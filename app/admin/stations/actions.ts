@@ -9,6 +9,7 @@ import {
   duplicateStation,
   getStation,
   saveStation,
+  updatePublicationStatus,
   updateCollectionStatus,
   VersionConflictError,
   type StationInput,
@@ -135,15 +136,71 @@ export async function batchStatusAction(formData: FormData): Promise<void> {
     return { id, version: Number(versionText) };
   }).filter(({ id, version }) => id && Number.isSafeInteger(version));
   const status = readText(formData, "status") as Exclude<CollectionStatus, "unknown">;
+  const publishedSelections = selections.filter(
+    ({ id }) => getStation(id)?.publicationStatus === "published",
+  );
+  if (!publishedSelections.length) {
+    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("批量收量状态操作只适用于已发布号台。")));
+  }
   try {
     updateCollectionStatus(
-      selections.map(({ id }) => id),
+      publishedSelections.map(({ id }) => id),
       status,
       actor,
-      Object.fromEntries(selections.map(({ id, version }) => [id, version])),
+      Object.fromEntries(publishedSelections.map(({ id, version }) => [id, version])),
     );
   } catch (error) {
     redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect(stationsPath(adminPath, "?updated=1"));
+  const skipped = selections.length - publishedSelections.length;
+  redirect(stationsPath(adminPath, "?updated=" + publishedSelections.length + (skipped ? "&skipped=" + skipped : "")));
+}
+
+export async function batchPublicationAction(formData: FormData): Promise<void> {
+  const { actor, adminPath } = await requireActor();
+  const selections = formData.getAll("ids").map(String).map((value) => {
+    const [id, versionText] = value.split("|");
+    return { id, version: Number(versionText) };
+  }).filter(({ id, version }) => id && Number.isSafeInteger(version));
+  const publicationStatus = String(formData.get("publicationStatus") ?? "");
+
+  if (!selections.length) {
+    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("请先勾选需要上线或下线的号台。")));
+  }
+  if (publicationStatus !== "published" && publicationStatus !== "draft") {
+    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("请选择上线或下线操作。")));
+  }
+
+  const sourceStatus = publicationStatus === "published" ? "draft" : "published";
+  const eligibleSelections = selections.filter(
+    ({ id }) => getStation(id)?.publicationStatus === sourceStatus,
+  );
+  if (!eligibleSelections.length) {
+    redirect(stationsPath(
+      adminPath,
+      "?error=" + encodeURIComponent(
+        publicationStatus === "published"
+          ? "所选号台中没有可上线的草稿。"
+          : "所选号台中没有已发布记录可下线。",
+      ),
+    ));
+  }
+
+  try {
+    updatePublicationStatus(
+      eligibleSelections.map(({ id }) => id),
+      publicationStatus,
+      actor,
+      Object.fromEntries(eligibleSelections.map(({ id, version }) => [id, version])),
+    );
+  } catch (error) {
+    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent(getSafeError(error))));
+  }
+
+  const result = publicationStatus === "published" ? "published" : "unpublished";
+  const skipped = selections.length - eligibleSelections.length;
+  redirect(stationsPath(
+    adminPath,
+    "?" + result + "=" + eligibleSelections.length + (skipped ? "&skipped=" + skipped : ""),
+  ));
 }

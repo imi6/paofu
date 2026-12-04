@@ -816,6 +816,80 @@ export function updateCollectionStatus(
   })();
 }
 
+export function updatePublicationStatus(
+  ids: string[],
+  publicationStatus: "draft" | "published",
+  actor: string,
+  expectedVersions: Record<string, number> = {},
+): void {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) {
+    throw new DataValidationError("请选择1至100条号台记录。");
+  }
+  if (publicationStatus !== "draft" && publicationStatus !== "published") {
+    throw new DataValidationError("发布状态无效。");
+  }
+
+  const db = getDatabase();
+  const now = new Date().toISOString();
+  db.transaction(() => {
+    const uniqueIds = [...new Set(ids)];
+    const stations = uniqueIds.map((id) => {
+      const station = getStation(id);
+      if (!station || station.publicationStatus === "archived") {
+        throw new DataValidationError("已归档号台不能批量上线或下线，请先恢复为草稿。");
+      }
+      const requiredCurrentStatus = publicationStatus === "published" ? "draft" : "published";
+      if (station.publicationStatus !== requiredCurrentStatus) {
+        throw new DataValidationError(
+          publicationStatus === "published"
+            ? "批量上线只能选择草稿，请取消已发布的号台。"
+            : "批量下线只能选择已发布号台，请取消草稿。",
+        );
+      }
+      if (expectedVersions[id] !== undefined && station.version !== expectedVersions[id]) {
+        throw new VersionConflictError();
+      }
+      if (publicationStatus === "published") {
+        try {
+          normalizeStation({ ...station, publicationStatus: "published" });
+        } catch (error) {
+          if (error instanceof DataValidationError) {
+            throw new DataValidationError(station.name + "：" + error.message);
+          }
+          throw error;
+        }
+      }
+      return station;
+    });
+
+    const update = db.prepare(
+      "UPDATE stations SET publication_status = ?, version = version + 1, updated_at = ?, public_updated_at = ? WHERE id = ?",
+    );
+    for (const station of stations) {
+      if (station.publicationStatus === publicationStatus) continue;
+      update.run(publicationStatus, now, now, station.id);
+      recordChange(
+        db,
+        station.id,
+        station.name,
+        publicationStatus === "published" ? "批量上线号台" : "批量下线号台",
+        actor,
+        {
+          publicationStatus: {
+            oldValue: station.publicationStatus,
+            newValue: publicationStatus,
+          },
+        },
+        now,
+      );
+    }
+
+    if (stations.some((station) => station.publicationStatus !== publicationStatus)) {
+      db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
+    }
+  })();
+}
+
 export function archiveStation(id: string, expectedVersion: number, actor: string): Station {
   const station = getStation(id);
   if (!station) throw new DataValidationError("找不到这条号台记录。");

@@ -7,7 +7,14 @@ import type { CollectionStatus, PublicationStatus } from "../../../lib/types";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { StationForm } from "./station-form";
-import { archiveStationAction, batchStatusAction, duplicateStationAction, restoreStationAction } from "./actions";
+import { SelectAllStations } from "./select-all";
+import {
+  archiveStationAction,
+  batchPublicationAction,
+  batchStatusAction,
+  duplicateStationAction,
+  restoreStationAction,
+} from "./actions";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -56,23 +63,57 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
 
         {message && <p className={styles.error} role="alert">{message}</p>}
         {params.saved && <p className={styles.notice}>号台已保存。</p>}
-        {params.updated && <p className={styles.notice}>收量状态已更新。</p>}
+        {params.updated && (
+          <p className={styles.notice}>
+            已更新 {params.updated} 个已发布号台的收量状态。
+            {params.skipped ? `草稿未参与本次操作（${params.skipped} 个）。` : ""}
+          </p>
+        )}
+        {params.published && <p className={styles.notice}>已上线 {params.published} 个号台。{params.skipped ? `已跳过 ${params.skipped} 个非草稿号台。` : ""}</p>}
+        {params.unpublished && <p className={styles.notice}>已下线 {params.unpublished} 个号台，记录仍保留为草稿。{params.skipped ? `已跳过 ${params.skipped} 个非已发布号台。` : ""}</p>}
         {params.archived && <p className={styles.notice}>号台已归档。</p>}
         {params.restored && <p className={styles.notice}>号台已恢复为草稿，请核对后重新发布。</p>}
         {params.copied && <p className={styles.notice}>已复制为草稿，请检查内容后保存。</p>}
 
         {(showNew || editing) && <StationForm station={editing} error={message} adminPath={adminPath} />}
 
-        <section className={styles.card}>
-          <h2>号台记录 <span className={styles.muted}>共 {stations.length} 条</span></h2>
-          <form id="bulk-form" action={batchStatusAction} className={styles.actions}>
-            <label className={styles.label} htmlFor="batch-status">批量设置已发布号台</label>
-            <select className={styles.select} id="batch-status" name="status" defaultValue="paused" style={{ width: "auto" }}>
-              <option value="collecting">收量中</option>
-              <option value="paused">暂停</option>
-              <option value="full">已满</option>
-            </select>
-            <button className={styles.buttonSecondary} type="submit">更新选中项</button>
+        <section className={styles.card + " " + styles.stationCard}>
+          <div className={styles.tableHeading}>
+            <div>
+              <h2>号台记录</h2>
+              <p className={styles.muted}>共 {stations.length} 条。草稿不会出现在公开网站，归档记录需要单独恢复。</p>
+            </div>
+            <span className={styles.countPill}>{stations.length} 条</span>
+          </div>
+          <form id="bulk-form" action={batchStatusAction} className={styles.bulkToolbar}>
+            <div className={styles.bulkCopy}>
+              <strong>批量操作</strong>
+              <span>先勾选号台，再选择上线、下线或收量状态操作。</span>
+            </div>
+            <div className={styles.bulkActions}>
+              <button
+                className={styles.button}
+                type="submit"
+                formAction={batchPublicationAction}
+                name="publicationStatus"
+                value="published"
+              >批量上线</button>
+              <button
+                className={styles.buttonSecondary}
+                type="submit"
+                formAction={batchPublicationAction}
+                name="publicationStatus"
+                value="draft"
+              >批量下线</button>
+              <span className={styles.bulkDivider} />
+              <label className={styles.bulkStatusLabel} htmlFor="batch-status">设置已发布号台</label>
+              <select className={styles.select} id="batch-status" name="status" defaultValue="paused">
+                <option value="collecting">收量中</option>
+                <option value="paused">暂停</option>
+                <option value="full">已满</option>
+              </select>
+              <button className={styles.buttonSecondary} type="submit">更新收量状态</button>
+            </div>
           </form>
 
           {stations.length === 0 ? (
@@ -81,18 +122,18 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead>
-                  <tr><th>选择</th><th>号台</th><th>报价</th><th>状态</th><th>收量</th><th>更新时间</th><th>操作</th></tr>
+                  <tr><th className={styles.selectionColumn}><SelectAllStations className={styles.selectAllStations} /></th><th>号台</th><th>报价</th><th>发布状态</th><th>收量状态</th><th>更新时间</th><th>操作</th></tr>
                 </thead>
                 <tbody>
                   {stations.map((station) => (
                     <tr key={station.id}>
                       <td>
-                        {station.publicationStatus === "published" && <input form="bulk-form" aria-label={`选择${station.name}`} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />}
+                        {station.publicationStatus !== "archived" && <input form="bulk-form" aria-label={`选择${station.name}`} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />}
                       </td>
                       <td><Link className={styles.stationName} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{station.name || "未命名号台"}</Link></td>
                       <td>{station.quotes.map((quote) => <div key={quote.id}>{quoteSummary(quote.amount, quote.unitText, quote.label)}</div>)}</td>
-                      <td><span className={styles.status}>{publicationLabels[station.publicationStatus]}</span></td>
-                      <td><span className={styles.status}>{collectionLabels[station.collectionStatus]}</span></td>
+                      <td><span className={styles.status + " " + styles["publication" + station.publicationStatus]}>{publicationLabels[station.publicationStatus]}</span></td>
+                      <td><span className={styles.status + " " + styles["collection" + station.collectionStatus]}>{collectionLabels[station.collectionStatus]}</span></td>
                       <td>{station.publicUpdatedAt ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(station.publicUpdatedAt)) : "—"}</td>
                       <td>
                         <div className={styles.rowActions}>
