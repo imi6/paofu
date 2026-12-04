@@ -1,0 +1,17 @@
+# 首次启动前，将 .env.example 复制为 .env 并填写管理员凭据。
+services:
+  paofu:
+    image: ghcr.io/imi6/paofu:latest
+    pull_policy: always
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /app/data/ccmax.sqlite
+    ports:
+      - "${PAOFU_PORT:-3000}:3000"
+    volumes:
+      - paofu-data:/app/data
+
+volumes:
+  paofu-data:
