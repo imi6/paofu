@@ -12,7 +12,4 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - paofu-data:/app/data
-
-volumes:
-  paofu-data:
+      - /www/wwwroot/pf.zzshu.cc/data:/app/data
