@@ -620,11 +620,13 @@ function recordChange(
   `).run(stationId, stationName, action, actor, JSON.stringify(changes), createdAt);
 }
 
-function diffValues(oldValues: Record<string, unknown>, newValues: Record<string, unknown>) {
+function diffValues(oldValues: object, newValues: object) {
+  const oldRecord = oldValues as Record<string, unknown>;
+  const newRecord = newValues as Record<string, unknown>;
   const changes: Record<string, { oldValue: unknown; newValue: unknown }> = {};
-  for (const key of Object.keys(newValues)) {
-    if (JSON.stringify(oldValues[key]) !== JSON.stringify(newValues[key])) {
-      changes[key] = { oldValue: oldValues[key] ?? null, newValue: newValues[key] ?? null };
+  for (const key of Object.keys(newRecord)) {
+    if (JSON.stringify(oldRecord[key]) !== JSON.stringify(newRecord[key])) {
+      changes[key] = { oldValue: oldRecord[key] ?? null, newValue: newRecord[key] ?? null };
     }
   }
   return changes;
