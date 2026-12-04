@@ -331,11 +331,15 @@ function getDatabase(): SqliteDatabase {
       channel_url, contact_url, site_url, updated_at
     ) VALUES (1, ?, ?, '', ?, ?, '', '', '')
   `).run(
-    "CCMAX",
+    "CCMAX + Gemini 跑付",
     "长期收量，多号台可选。查看当前报价与要求，选择合适的号台。",
     "长期收量，Coding 与蒸馏多种类型可选。24H 随时结账，回款及时。",
     "https://t.me/ccpaofu",
   );
+
+  database.prepare(
+    "UPDATE site_settings SET site_name = ?, updated_at = ? WHERE id = 1 AND site_name = 'CCMAX'",
+  ).run("CCMAX + Gemini 跑付", new Date().toISOString());
 
   const stationColumns = database.prepare("PRAGMA table_info(stations)").all() as Array<{ name: string }>;
   if (!stationColumns.some((column) => column.name === "source_text")) {

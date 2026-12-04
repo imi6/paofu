@@ -145,7 +145,7 @@ function buildAnnouncement(
   siteUrl: string,
 ) {
   const lines = [
-    `🔥 ${settings.siteName || "CCMAX 长期收量"}`,
+    `🔥 ${settings.siteName || "CCMAX + Gemini 跑付"}`,
     settings.introduction,
     ...stations.map((station) => formatStation(station, siteUrl)),
   ].filter(Boolean);
@@ -369,7 +369,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             <span className="brand-mark" aria-hidden="true">
               C
             </span>
-            <span className="brand-name">{settings.siteName || "CCMAX"}</span>
+            <span className="brand-name">{settings.siteName || "CCMAX + Gemini"}</span>
           </a>
           <nav className="header-links" aria-label="站点导航">
             <a href="#stations">号台目录</a>
@@ -731,7 +731,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
 
         <footer className="site-footer">
           <a className="footer-brand" href="#top">
-            {settings.siteName || "CCMAX"}
+            {settings.siteName || "CCMAX + Gemini"}
           </a>
           <span>号台信息以页面最新展示为准</span>
           {settings.channelUrl && (

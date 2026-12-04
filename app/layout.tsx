@@ -4,8 +4,8 @@ import "../components/catalog.css";
 import "./stations/[id]/detail.css";
 
 export const metadata: Metadata = {
-  title: "CCMAX 长期收量",
-  description: "CCMAX Coding 与蒸馏号台信息，查看当前报价、模型和号型要求。",
+  title: "CCMAX + Gemini 跑付号台",
+  description: "查看 CCMAX 与 Gemini 跑付号台的报价、模型和号型要求。",
 };
 
 export default function RootLayout({
