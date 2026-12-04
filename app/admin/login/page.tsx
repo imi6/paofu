@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   return (
     <main className={styles.loginPage}>
       <section className={styles.loginCard}>
-        <p className={styles.muted}>CCMAX + Gemini 管理后台</p>
+        <p className={styles.muted}>跑付平台管理后台</p>
         <h1>管理员登录</h1>
         <p className={styles.muted}>使用部署时配置的管理员账号进入。</p>
         {error === "invalid" && <p className={styles.error} role="alert">账号或密码不正确。</p>}
