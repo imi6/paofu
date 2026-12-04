@@ -332,8 +332,8 @@ function getDatabase(): SqliteDatabase {
     ) VALUES (1, ?, ?, '', ?, ?, '', '', '')
   `).run(
     "跑付平台",
-    "对照各号台的报价、类型、模型与号型要求，确认适配后联系安排合作。",
-    "长期收量，Coding 与蒸馏多种类型可选。24H 随时结账，回款及时。",
+    "从报价、模型到号型要求，先把每台信息看清楚。确认适配后，再联系沟通合作。",
+    "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结账，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
     "https://t.me/ccpaofu",
   );
 
@@ -344,9 +344,17 @@ function getDatabase(): SqliteDatabase {
   database.prepare(
     "UPDATE site_settings SET introduction = ?, updated_at = ? WHERE id = 1 AND introduction = ?",
   ).run(
-    "对照各号台的报价、类型、模型与号型要求，确认适配后联系安排合作。",
+    "从报价、模型到号型要求，先把每台信息看清楚。确认适配后，再联系沟通合作。",
     new Date().toISOString(),
     "长期收量，多号台可选。查看当前报价与要求，选择合适的号台。",
+  );
+
+  database.prepare(
+    "UPDATE site_settings SET cooperation_text = ?, updated_at = ? WHERE id = 1 AND cooperation_text = ?",
+  ).run(
+    "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结账，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
+    new Date().toISOString(),
+    "长期收量，Coding 与蒸馏多种类型可选。24H 随时结账，回款及时。",
   );
 
   const stationColumns = database.prepare("PRAGMA table_info(stations)").all() as Array<{ name: string }>;

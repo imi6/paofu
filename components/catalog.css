@@ -1892,6 +1892,42 @@
   line-height: 1.85;
 }
 
+.closing-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  margin: 16px 0 66px;
+  padding: 27px 30px;
+  border: 1px solid #dce8f4;
+  border-radius: 17px;
+  background:
+    radial-gradient(circle at 90% 10%, rgb(221 243 242 / 88%), transparent 18rem),
+    linear-gradient(110deg, #f6faff, #fff 63%);
+}
+
+.closing-cta h2 {
+  margin: 7px 0 6px;
+  color: var(--ink);
+  font-size: clamp(21px, 2.6vw, 29px);
+  font-weight: 690;
+  letter-spacing: -0.045em;
+}
+
+.closing-cta > div:first-child > p:last-child {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.closing-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
 .site-footer {
   border-top-color: #dce6e9;
   color: #7e909d;
@@ -2107,6 +2143,22 @@
     gap: 16px;
     margin: 25px 0 46px;
     padding-top: 26px;
+  }
+
+  .closing-cta {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 17px;
+    margin: 2px 0 45px;
+    padding: 21px 18px;
+  }
+
+  .closing-actions {
+    width: 100%;
+  }
+
+  .closing-actions > a {
+    flex: 1;
   }
 
   .faq-heading > p:last-child {

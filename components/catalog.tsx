@@ -401,7 +401,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             </h1>
             <p>
               {settings.introduction ||
-                "对照各号台的报价、类型、模型与号型要求，确认适配后联系安排合作。"}
+                "从报价、模型到号型要求，先把每台信息看清楚。确认适配后，再联系沟通合作。"}
             </p>
             <div className="hero-actions">
               <a className="hero-primary-link" href="#stations">
@@ -462,28 +462,28 @@ export default function Catalog({ stations, settings }: CatalogProps) {
           <div className="how-heading">
             <div>
               <p className="section-kicker">合作流程</p>
-              <h2>先了解要求，再选择号台</h2>
+              <h2>看清信息，再开始合作</h2>
             </div>
-            <p>每个号台的类型、报价、模型和号型要求集中展示，方便合作前核对。</p>
+            <p>把合作前需要核对的信息集中在一起，减少来回询问，选择更直接。</p>
           </div>
           <div className="step-grid">
             <article className="step-card">
               <span className="step-number">01</span>
               <span className="step-icon" aria-hidden="true">⌕</span>
-              <h3>浏览号台信息</h3>
-              <p>查看当前公开的号台、报价和收量状态。</p>
+              <h3>查看当前号台</h3>
+              <p>浏览公开报价、业务类型和当前收量状态。</p>
             </article>
             <article className="step-card">
               <span className="step-number">02</span>
               <span className="step-icon step-icon-blue" aria-hidden="true">✓</span>
-              <h3>核对合作要求</h3>
-              <p>确认业务类型、模型说明和自己的号型是否符合。</p>
+              <h3>核对模型与号型</h3>
+              <p>逐项查看号台说明，确认模型和号型要求是否符合。</p>
             </article>
             <article className="step-card">
               <span className="step-number">03</span>
               <span className="step-icon step-icon-teal" aria-hidden="true">↗</span>
-              <h3>联系沟通安排</h3>
-              <p>咨询时提供号型、模型及数量，确认合适后安排合作。</p>
+              <h3>沟通合作安排</h3>
+              <p>提供号型、模型及数量，双方确认合适后安排合作。</p>
             </article>
           </div>
         </section>
@@ -493,7 +493,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             <div>
               <p className="section-kicker">公开号台与当前报价</p>
               <h2>找到适合自己的跑付台</h2>
-              <p className="directory-description">按业务类型、模型、号型要求和收量状态筛选。</p>
+              <p className="directory-description">按业务类型、模型、号型要求和收量状态筛选，报价与说明以号台详情为准。</p>
             </div>
             <p className="directory-count">
               展示 <strong>{visibleStations.length}</strong> / {publicStations.length} 个号台
@@ -793,21 +793,45 @@ export default function Catalog({ stations, settings }: CatalogProps) {
           <div className="faq-heading">
             <p className="section-kicker">合作前了解</p>
             <h2>常见问题</h2>
-            <p>报价与要求以各号台当前公开的信息为准。</p>
+            <p>先了解号台信息怎么读，再按自己的情况选择。</p>
           </div>
           <div className="faq-list">
             <details className="faq-item">
-              <summary>咨询时需要提供哪些信息？<span aria-hidden="true">+</span></summary>
-              <p>提供号型、模型及数量，方便核对对应号台的要求。</p>
+              <summary>报价应该怎么看？<span aria-hidden="true">+</span></summary>
+              <p>每张号台卡片会列出报价及单位。同一号台有多档报价时会分别展示，请结合对应说明查看。</p>
             </details>
             <details className="faq-item">
-              <summary>如何选择适合的号台？<span aria-hidden="true">+</span></summary>
-              <p>先查看业务类型、模型说明、报价和号型要求，再按自己的情况筛选。</p>
+              <summary>怎么判断号台是否适合？<span aria-hidden="true">+</span></summary>
+              <p>先核对业务类型、模型描述和完整号型要求，再按页面标签筛选。具体要求以号台详情为准。</p>
+            </details>
+            <details className="faq-item">
+              <summary>联系时需要提供哪些信息？<span aria-hidden="true">+</span></summary>
+              <p>提供号型、模型及数量，方便双方核对对应号台的要求。</p>
             </details>
             <details className="faq-item">
               <summary>结账安排如何查看？<span aria-hidden="true">+</span></summary>
-              <p>平台合作说明注明 24H 随时结账、回款及时。具体合作结算口径请联系确认。</p>
+              <p>合作说明为 24H 随时结账、回款及时。具体结账口径请在合作前沟通确认。</p>
             </details>
+            <details className="faq-item">
+              <summary>怎么确认信息是否最新？<span aria-hidden="true">+</span></summary>
+              <p>号台详情会显示业务信息更新时间。报价和收量状态可能调整，联系前请以页面当前展示为准。</p>
+            </details>
+          </div>
+        </section>
+
+        <section className="closing-cta">
+          <div>
+            <p className="section-kicker">长期收量 · 持续合作</p>
+            <h2>手里有号？从查看要求开始。</h2>
+            <p>先选择合适的号台，联系时带上号型、模型和数量。</p>
+          </div>
+          <div className="closing-actions">
+            <a className="hero-primary-link" href="#stations">查看当前号台 <span aria-hidden="true">↗</span></a>
+            {settings.channelUrl && (
+              <a className="hero-secondary-link" href={settings.channelUrl} target="_blank" rel="noreferrer">
+                关注频道
+              </a>
+            )}
           </div>
         </section>
 
