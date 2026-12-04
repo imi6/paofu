@@ -372,7 +372,9 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             <span className="brand-name">{settings.siteName || "跑付平台"}</span>
           </a>
           <nav className="header-links" aria-label="站点导航">
+            <a href="#how-it-works">合作流程</a>
             <a href="#stations">号台目录</a>
+            <a href="#faq">常见问题</a>
             {settings.channelUrl && (
               <a href={settings.channelUrl} target="_blank" rel="noreferrer">
                 关注频道 <span aria-hidden="true">↗</span>
@@ -389,36 +391,63 @@ export default function Catalog({ stations, settings }: CatalogProps) {
         <section className="hero" id="top">
           <div className="hero-copy">
             <div className="eyebrow">
-              <span className="live-dot" aria-hidden="true" />
-              长期合作 · 多台可选
+              <span className="eyebrow-mark" aria-hidden="true">01</span>
+              面向跑付合作伙伴
             </div>
             <h1>
-              让手上的额度
+              让闲置额度
               <br />
-              <span>找到合适的号台。</span>
+              <span>找到合适的跑付台。</span>
             </h1>
             <p>
               {settings.introduction ||
-                "Coding / 蒸馏，多种类型可选。查看报价与要求，找到合适的合作方式。"}
+                "对照各号台的报价、类型、模型与号型要求，确认适配后联系安排合作。"}
             </p>
-            <a className="hero-link" href="#stations">
-              浏览当前号台 <span aria-hidden="true">↓</span>
-            </a>
+            <div className="hero-actions">
+              <a className="hero-primary-link" href="#stations">
+                浏览当前号台 <span aria-hidden="true">↗</span>
+              </a>
+              {settings.channelUrl && (
+                <a className="hero-secondary-link" href={settings.channelUrl} target="_blank" rel="noreferrer">
+                  关注频道
+                </a>
+              )}
+            </div>
           </div>
-          <div className="hero-card" aria-label="号台信息统计">
-            <div className="hero-card-orbit" aria-hidden="true">
-              <span />
-              <span />
-              <span />
+          <div className="hero-visual" aria-label="跑付号台合作信息">
+            <svg className="hero-connections" viewBox="0 0 520 420" fill="none" aria-hidden="true">
+              <path d="M112 106 251 206M410 92 270 199M124 326 246 224M406 315 272 224" />
+              <circle cx="260" cy="210" r="128" />
+              <circle cx="260" cy="210" r="173" />
+            </svg>
+            <div className="visual-orbit-tag orbit-tag-one"><span className="orbit-tag-dot" />Coding</div>
+            <div className="visual-orbit-tag orbit-tag-two"><span className="orbit-tag-dot orbit-tag-teal" />蒸馏</div>
+            <div className="visual-orbit-tag orbit-tag-three"><span className="orbit-tag-dot orbit-tag-amber" />多台可选</div>
+            <div className="hero-hub">
+              <span className="hub-mark" aria-hidden="true">跑</span>
+              <span className="hub-label">跑付平台</span>
+              <strong>{String(publicStations.length).padStart(2, "0")}</strong>
+              <span className="hub-caption">当前公开号台</span>
             </div>
-            <div className="hero-card-content">
-              <p className="hero-card-label">当前公开号台</p>
-              <p className="hero-card-value">{String(publicStations.length).padStart(2, "0")}</p>
-              <div className="hero-card-footer">
-                <span className="hero-card-pulse" aria-hidden="true" />
-                {collectingCount} 个正在收量
-              </div>
+            <div className="hero-visual-note">
+              <span className="visual-note-mark" aria-hidden="true">↗</span>
+              <span><strong>{collectingCount}</strong> 个号台正在收量</span>
             </div>
+          </div>
+        </section>
+
+        <section className="value-strip" aria-label="合作信息">
+          <div className="value-item">
+            <span className="value-index">01</span>
+            <div><strong>长期收量</strong><span>支持持续合作</span></div>
+          </div>
+          <div className="value-item">
+            <span className="value-index">02</span>
+            <div><strong>多台可选</strong><span>Coding / 蒸馏</span></div>
+          </div>
+          <div className="value-item">
+            <span className="value-index">03</span>
+            <div><strong>结账及时</strong><span>24H 随时结账，回款及时</span></div>
           </div>
         </section>
 
@@ -429,11 +458,42 @@ export default function Catalog({ stations, settings }: CatalogProps) {
           </aside>
         )}
 
+        <section className="how-section" id="how-it-works">
+          <div className="how-heading">
+            <div>
+              <p className="section-kicker">合作流程</p>
+              <h2>先了解要求，再选择号台</h2>
+            </div>
+            <p>每个号台的类型、报价、模型和号型要求集中展示，方便合作前核对。</p>
+          </div>
+          <div className="step-grid">
+            <article className="step-card">
+              <span className="step-number">01</span>
+              <span className="step-icon" aria-hidden="true">⌕</span>
+              <h3>浏览号台信息</h3>
+              <p>查看当前公开的号台、报价和收量状态。</p>
+            </article>
+            <article className="step-card">
+              <span className="step-number">02</span>
+              <span className="step-icon step-icon-blue" aria-hidden="true">✓</span>
+              <h3>核对合作要求</h3>
+              <p>确认业务类型、模型说明和自己的号型是否符合。</p>
+            </article>
+            <article className="step-card">
+              <span className="step-number">03</span>
+              <span className="step-icon step-icon-teal" aria-hidden="true">↗</span>
+              <h3>联系沟通安排</h3>
+              <p>咨询时提供号型、模型及数量，确认合适后安排合作。</p>
+            </article>
+          </div>
+        </section>
+
         <section className="directory" id="stations">
           <div className="directory-heading">
             <div>
-              <p className="section-kicker">号台目录</p>
-              <h2>选择适合你的合作方式</h2>
+              <p className="section-kicker">公开号台与当前报价</p>
+              <h2>找到适合自己的跑付台</h2>
+              <p className="directory-description">按业务类型、模型、号型要求和收量状态筛选。</p>
             </div>
             <p className="directory-count">
               展示 <strong>{visibleStations.length}</strong> / {publicStations.length} 个号台
@@ -728,6 +788,28 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             <p>{settings.cooperationText}</p>
           </section>
         )}
+
+        <section className="faq-section" id="faq">
+          <div className="faq-heading">
+            <p className="section-kicker">合作前了解</p>
+            <h2>常见问题</h2>
+            <p>报价与要求以各号台当前公开的信息为准。</p>
+          </div>
+          <div className="faq-list">
+            <details className="faq-item">
+              <summary>咨询时需要提供哪些信息？<span aria-hidden="true">+</span></summary>
+              <p>提供号型、模型及数量，方便核对对应号台的要求。</p>
+            </details>
+            <details className="faq-item">
+              <summary>如何选择适合的号台？<span aria-hidden="true">+</span></summary>
+              <p>先查看业务类型、模型说明、报价和号型要求，再按自己的情况筛选。</p>
+            </details>
+            <details className="faq-item">
+              <summary>结账安排如何查看？<span aria-hidden="true">+</span></summary>
+              <p>平台合作说明注明 24H 随时结账、回款及时。具体合作结算口径请联系确认。</p>
+            </details>
+          </div>
+        </section>
 
         <footer className="site-footer">
           <a className="footer-brand" href="#top">

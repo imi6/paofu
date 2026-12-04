@@ -332,7 +332,7 @@ function getDatabase(): SqliteDatabase {
     ) VALUES (1, ?, ?, '', ?, ?, '', '', '')
   `).run(
     "跑付平台",
-    "长期收量，多号台可选。查看当前报价与要求，选择合适的号台。",
+    "对照各号台的报价、类型、模型与号型要求，确认适配后联系安排合作。",
     "长期收量，Coding 与蒸馏多种类型可选。24H 随时结账，回款及时。",
     "https://t.me/ccpaofu",
   );
@@ -340,6 +340,14 @@ function getDatabase(): SqliteDatabase {
   database.prepare(
     "UPDATE site_settings SET site_name = ?, updated_at = ? WHERE id = 1 AND site_name IN (?, ?, ?)",
   ).run("跑付平台", new Date().toISOString(), "CCMAX", "CCMAX + Gemini", "CCMAX + Gemini 跑付");
+
+  database.prepare(
+    "UPDATE site_settings SET introduction = ?, updated_at = ? WHERE id = 1 AND introduction = ?",
+  ).run(
+    "对照各号台的报价、类型、模型与号型要求，确认适配后联系安排合作。",
+    new Date().toISOString(),
+    "长期收量，多号台可选。查看当前报价与要求，选择合适的号台。",
+  );
 
   const stationColumns = database.prepare("PRAGMA table_info(stations)").all() as Array<{ name: string }>;
   if (!stationColumns.some((column) => column.name === "source_text")) {
