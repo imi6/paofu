@@ -8,7 +8,7 @@ export function getAdminPath(): string {
     : "/" + configuredPath;
   const adminPath = normalizedPath.replace(/\/+$/, "");
 
-  if (!/^\/[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/.test(adminPath)) {
+  if (!/^\/[A-Za-z0-9][A-Za-z0-9/_-]{0,127}$/.test(adminPath) || adminPath.includes("//")) {
     return fallbackAdminPath;
   }
 
