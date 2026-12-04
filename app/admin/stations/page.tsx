@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
 import { getAdminStations } from "../../../lib/db";
+import { getAdminPath } from "../../../lib/admin-path";
 import type { CollectionStatus, PublicationStatus } from "../../../lib/types";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
@@ -33,7 +34,8 @@ function quoteSummary(amount: string, unit: string, label: string): string {
 }
 
 export default async function StationsPage({ searchParams }: StationsPageProps) {
-  if (!(await hasAdminSession())) redirect("/admin/login");
+  const adminPath = getAdminPath();
+  if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const params = await searchParams;
   const stations = getAdminStations();
   const editing = params.edit ? stations.find((station) => station.id === params.edit) ?? null : null;
@@ -49,7 +51,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
             <h1>号台管理</h1>
             <p className={styles.muted}>维护报价、业务信息和收量状态。只有已发布记录会出现在网站上。</p>
           </div>
-          <Link className={styles.button} href="/admin/stations?new=1#station-editor">新增号台</Link>
+          <Link className={styles.button} href={adminPath + "/stations?new=1#station-editor"}>新增号台</Link>
         </div>
 
         {message && <p className={styles.error} role="alert">{message}</p>}
@@ -59,7 +61,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
         {params.restored && <p className={styles.notice}>号台已恢复为草稿，请核对后重新发布。</p>}
         {params.copied && <p className={styles.notice}>已复制为草稿，请检查内容后保存。</p>}
 
-        {(showNew || editing) && <StationForm station={editing} error={message} />}
+        {(showNew || editing) && <StationForm station={editing} error={message} adminPath={adminPath} />}
 
         <section className={styles.card}>
           <h2>号台记录 <span className={styles.muted}>共 {stations.length} 条</span></h2>
@@ -87,14 +89,14 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                       <td>
                         {station.publicationStatus === "published" && <input form="bulk-form" aria-label={`选择${station.name}`} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />}
                       </td>
-                      <td><Link className={styles.stationName} href={`/admin/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{station.name || "未命名号台"}</Link></td>
+                      <td><Link className={styles.stationName} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{station.name || "未命名号台"}</Link></td>
                       <td>{station.quotes.map((quote) => <div key={quote.id}>{quoteSummary(quote.amount, quote.unitText, quote.label)}</div>)}</td>
                       <td><span className={styles.status}>{publicationLabels[station.publicationStatus]}</span></td>
                       <td><span className={styles.status}>{collectionLabels[station.collectionStatus]}</span></td>
                       <td>{station.publicUpdatedAt ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(station.publicUpdatedAt)) : "—"}</td>
                       <td>
                         <div className={styles.rowActions}>
-                          <Link className={styles.smallButton} href={`/admin/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>编辑</Link>
+                          <Link className={styles.smallButton} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>编辑</Link>
                           {station.publicationStatus === "archived" ? (
                             <form action={restoreStationAction}>
                               <input type="hidden" name="id" value={station.id} />

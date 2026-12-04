@@ -8,11 +8,12 @@ import styles from "../admin.module.css";
 interface StationFormProps {
   station: AdminStation | null;
   error?: string;
+  adminPath: string;
 }
 
 const emptyQuote = () => ({ label: "", amount: "", unitText: "", note: "" });
 
-export function StationForm({ station, error }: StationFormProps) {
+export function StationForm({ station, error, adminPath }: StationFormProps) {
   const [saveState, formAction, isSaving] = useActionState(saveStationAction, { error: "" });
   const [quotes, setQuotes] = useState(
     station?.quotes.length
@@ -142,7 +143,7 @@ export function StationForm({ station, error }: StationFormProps) {
           <button className={styles.button} type="submit" disabled={isSaving}>
             {isSaving ? "保存中…" : "保存号台"}
           </button>
-          <a className={styles.buttonSecondary} href="/admin/stations">返回列表</a>
+          <a className={styles.buttonSecondary} href={adminPath + "/stations"}>返回列表</a>
         </div>
       </form>
     </section>

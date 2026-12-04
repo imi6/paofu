@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAdminSession, verifyAdminCredentials } from "../../../lib/auth";
+import { getAdminPath } from "../../../lib/admin-path";
 
 interface AttemptState {
   count: number;
@@ -20,6 +21,7 @@ function getRequestKey(headerValues: Pick<Headers, "get">): string {
 }
 
 export async function loginAction(formData: FormData): Promise<void> {
+  const adminPath = getAdminPath();
   const requestHeaders = await headers();
   const requestKey = getRequestKey(requestHeaders);
   const now = Date.now();
@@ -29,7 +31,7 @@ export async function loginAction(formData: FormData): Promise<void> {
     : { count: 0, startedAt: now };
 
   if (activeAttempt.count >= maxAttempts) {
-    redirect("/admin/login?error=locked");
+    redirect(adminPath + "/login?error=locked");
   }
 
   const username = String(formData.get("username") ?? "");
@@ -38,10 +40,10 @@ export async function loginAction(formData: FormData): Promise<void> {
 
   if (!accepted) {
     attempts.set(requestKey, { count: activeAttempt.count + 1, startedAt: activeAttempt.startedAt });
-    redirect("/admin/login?error=invalid");
+    redirect(adminPath + "/login?error=invalid");
   }
 
   attempts.delete(requestKey);
   await createAdminSession();
-  redirect("/admin/stations");
+  redirect(adminPath + "/stations");
 }

@@ -1,4 +1,4 @@
-# 启动前替换密码和会话密钥占位值。真实凭据不要提交到 Git。
+# 启动前替换管理员密码、会话密钥和后台路径。真实凭据不要提交到 Git。
 services:
   paofu:
     image: ghcr.io/imi6/paofu:latest
@@ -10,6 +10,8 @@ services:
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: "请替换为强密码"
       SESSION_SECRET: "请替换为至少32字节的随机密钥"
+      # 使用16至64位字母、数字、连字符或下划线，并自行设置随机路径。
+      ADMIN_PATH: "/replace-this-with-a-random-path"
       DATABASE_PATH: /app/data/ccmax.sqlite
     ports:
       - "3000:3000"

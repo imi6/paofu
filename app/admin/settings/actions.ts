@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
 import { DataValidationError, saveSiteSettings } from "../../../lib/db";
+import { getAdminPath } from "../../../lib/admin-path";
 
 export async function saveSettingsAction(formData: FormData): Promise<void> {
-  if (!(await hasAdminSession())) redirect("/admin/login");
+  const adminPath = getAdminPath();
+  if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
   try {
     saveSiteSettings({
@@ -21,8 +23,8 @@ export async function saveSettingsAction(formData: FormData): Promise<void> {
     }, actor);
   } catch (error) {
     const message = error instanceof DataValidationError ? error.message : "保存失败，请检查输入后重试。";
-    redirect(`/admin/settings?error=${encodeURIComponent(message)}`);
+    redirect(adminPath + `/settings?error=${encodeURIComponent(message)}`);
   }
   revalidatePath("/");
-  redirect("/admin/settings?saved=1");
+  redirect(adminPath + "/settings?saved=1");
 }

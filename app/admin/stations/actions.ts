@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
+import { getAdminPath } from "../../../lib/admin-path";
 import {
   archiveStation,
   DataValidationError,
@@ -15,7 +16,7 @@ import {
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
 
 async function requireActor(): Promise<string> {
-  if (!(await hasAdminSession())) redirect("/admin/login");
+  if (!(await hasAdminSession())) redirect(getAdminPath() + "/login");
   return process.env.ADMIN_USERNAME?.trim() || "管理员";
 }
 
@@ -30,6 +31,10 @@ function readTags(formData: FormData, key: string): string[] {
 function getSafeError(error: unknown): string {
   if (error instanceof DataValidationError || error instanceof VersionConflictError) return error.message;
   return "保存失败，请刷新后重试。";
+}
+
+function stationsPath(query = ""): string {
+  return getAdminPath() + "/stations" + query;
 }
 
 export async function saveStationAction(
@@ -80,7 +85,7 @@ export async function saveStationAction(
     return { error: getSafeError(error) };
   }
 
-  redirect("/admin/stations?saved=1");
+  redirect(stationsPath("?saved=1"));
 }
 
 export async function duplicateStationAction(formData: FormData): Promise<void> {
@@ -90,9 +95,9 @@ export async function duplicateStationAction(formData: FormData): Promise<void> 
   try {
     stationId = duplicateStation(id, actor).id;
   } catch (error) {
-    redirect(`/admin/stations?error=${encodeURIComponent(getSafeError(error))}`);
+    redirect(stationsPath(`?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect(`/admin/stations?edit=${encodeURIComponent(stationId)}&copied=1`);
+  redirect(stationsPath(`?edit=${encodeURIComponent(stationId)}&copied=1`));
 }
 
 export async function archiveStationAction(formData: FormData): Promise<void> {
@@ -101,9 +106,9 @@ export async function archiveStationAction(formData: FormData): Promise<void> {
   try {
     archiveStation(id, Number(readText(formData, "version")), actor);
   } catch (error) {
-    redirect(`/admin/stations?error=${encodeURIComponent(getSafeError(error))}`);
+    redirect(stationsPath(`?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect("/admin/stations?archived=1");
+  redirect(stationsPath("?archived=1"));
 }
 
 export async function restoreStationAction(formData: FormData): Promise<void> {
@@ -117,9 +122,9 @@ export async function restoreStationAction(formData: FormData): Promise<void> {
     }
     saveStation({ ...station, version: stationVersion, publicationStatus: "draft" }, actor);
   } catch (error) {
-    redirect(`/admin/stations?error=${encodeURIComponent(getSafeError(error))}`);
+    redirect(stationsPath(`?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect("/admin/stations?restored=1");
+  redirect(stationsPath("?restored=1"));
 }
 
 export async function batchStatusAction(formData: FormData): Promise<void> {
@@ -137,7 +142,7 @@ export async function batchStatusAction(formData: FormData): Promise<void> {
       Object.fromEntries(selections.map(({ id, version }) => [id, version])),
     );
   } catch (error) {
-    redirect(`/admin/stations?error=${encodeURIComponent(getSafeError(error))}`);
+    redirect(stationsPath(`?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect("/admin/stations?updated=1");
+  redirect(stationsPath("?updated=1"));
 }

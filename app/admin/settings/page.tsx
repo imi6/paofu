@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
 import { getSiteSettings } from "../../../lib/db";
+import { getAdminPath } from "../../../lib/admin-path";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
@@ -12,7 +13,7 @@ interface SettingsPageProps {
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
-  if (!(await hasAdminSession())) redirect("/admin/login");
+  if (!(await hasAdminSession())) redirect(getAdminPath() + "/login");
   const [settings, params] = await Promise.all([getSiteSettings(), searchParams]);
 
   return (
