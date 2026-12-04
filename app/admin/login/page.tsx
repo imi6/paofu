@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
-import { getAdminPath } from "../../../lib/admin-path";
+import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { loginAction } from "./actions";
 import styles from "../admin.module.css";
 
@@ -11,7 +11,7 @@ interface LoginPageProps {
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const adminPath = getAdminPath();
+  const adminPath = await getRequestAdminPath();
   if (await hasAdminSession()) redirect(adminPath + "/stations");
   const { error } = await searchParams;
 

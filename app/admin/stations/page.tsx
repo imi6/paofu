@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
 import { getAdminStations } from "../../../lib/db";
-import { getAdminPath } from "../../../lib/admin-path";
+import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { CollectionStatus, PublicationStatus } from "../../../lib/types";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
@@ -34,7 +34,7 @@ function quoteSummary(amount: string, unit: string, label: string): string {
 }
 
 export default async function StationsPage({ searchParams }: StationsPageProps) {
-  const adminPath = getAdminPath();
+  const adminPath = await getRequestAdminPath();
   if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const params = await searchParams;
   const stations = getAdminStations();

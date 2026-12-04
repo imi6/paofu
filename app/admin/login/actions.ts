@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAdminSession, verifyAdminCredentials } from "../../../lib/auth";
-import { getAdminPath } from "../../../lib/admin-path";
+import { getAdminPath, isValidAdminPath } from "../../../lib/admin-path";
 
 interface AttemptState {
   count: number;
@@ -20,9 +20,29 @@ function getRequestKey(headerValues: Pick<Headers, "get">): string {
   return realIp || forwarded || "unknown";
 }
 
+function getLoginPathFromRequest(headerValues: Pick<Headers, "get">): string {
+  const middlewareAdminPath = headerValues.get("x-internal-admin-path");
+  if (middlewareAdminPath && isValidAdminPath(middlewareAdminPath)) {
+    return middlewareAdminPath;
+  }
+
+  const referer = headerValues.get("referer");
+  if (!referer) return getAdminPath();
+
+  try {
+    const pathname = new URL(referer).pathname.replace(/\/+$/, "");
+    if (!pathname.endsWith("/login")) return getAdminPath();
+
+    const requestedAdminPath = pathname.slice(0, -"/login".length);
+    return isValidAdminPath(requestedAdminPath) ? requestedAdminPath : getAdminPath();
+  } catch {
+    return getAdminPath();
+  }
+}
+
 export async function loginAction(formData: FormData): Promise<void> {
-  const adminPath = getAdminPath();
   const requestHeaders = await headers();
+  const adminPath = getLoginPathFromRequest(requestHeaders);
   const requestKey = getRequestKey(requestHeaders);
   const now = Date.now();
   const currentAttempt = attempts.get(requestKey);

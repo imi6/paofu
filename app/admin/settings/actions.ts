@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
 import { DataValidationError, saveSiteSettings } from "../../../lib/db";
-import { getAdminPath } from "../../../lib/admin-path";
+import { getRequestAdminPath } from "../../../lib/request-admin-path";
 
 export async function saveSettingsAction(formData: FormData): Promise<void> {
-  const adminPath = getAdminPath();
+  const adminPath = await getRequestAdminPath();
   if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
   try {

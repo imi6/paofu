@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { getAdminPath } from "../../lib/admin-path";
+import { getRequestAdminPath } from "../../lib/request-admin-path";
 import { logoutAction } from "./actions";
 import styles from "./admin.module.css";
 
-export function AdminNavigation() {
-  const adminPath = getAdminPath();
+export async function AdminNavigation() {
+  const adminPath = await getRequestAdminPath();
   return (
     <header className={styles.topbar}>
       <Link href="/" className={styles.brand}>跑付平台管理台</Link>

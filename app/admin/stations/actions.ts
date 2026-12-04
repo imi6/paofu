@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
-import { getAdminPath } from "../../../lib/admin-path";
+import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import {
   archiveStation,
   DataValidationError,
@@ -15,9 +15,10 @@ import {
 } from "../../../lib/db";
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
 
-async function requireActor(): Promise<string> {
-  if (!(await hasAdminSession())) redirect(getAdminPath() + "/login");
-  return process.env.ADMIN_USERNAME?.trim() || "管理员";
+async function requireActor(): Promise<{ actor: string; adminPath: string }> {
+  const adminPath = await getRequestAdminPath();
+  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  return { actor: process.env.ADMIN_USERNAME?.trim() || "管理员", adminPath };
 }
 
 function readText(formData: FormData, key: string): string {
@@ -33,15 +34,15 @@ function getSafeError(error: unknown): string {
   return "保存失败，请刷新后重试。";
 }
 
-function stationsPath(query = ""): string {
-  return getAdminPath() + "/stations" + query;
+function stationsPath(adminPath: string, query = ""): string {
+  return adminPath + "/stations" + query;
 }
 
 export async function saveStationAction(
   _previousState: { error: string },
   formData: FormData,
 ): Promise<{ error: string }> {
-  const actor = await requireActor();
+  const { actor, adminPath } = await requireActor();
   const id = readText(formData, "id");
   const serviceTypes = formData.getAll("serviceTypes").map(String).filter(
     (value): value is ServiceType => value === "coding" || value === "distillation",
@@ -85,34 +86,34 @@ export async function saveStationAction(
     return { error: getSafeError(error) };
   }
 
-  redirect(stationsPath("?saved=1"));
+  redirect(stationsPath(adminPath, "?saved=1"));
 }
 
 export async function duplicateStationAction(formData: FormData): Promise<void> {
-  const actor = await requireActor();
+  const { actor, adminPath } = await requireActor();
   const id = readText(formData, "id");
   let stationId: string;
   try {
     stationId = duplicateStation(id, actor).id;
   } catch (error) {
-    redirect(stationsPath(`?error=${encodeURIComponent(getSafeError(error))}`));
+    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect(stationsPath(`?edit=${encodeURIComponent(stationId)}&copied=1`));
+  redirect(stationsPath(adminPath, `?edit=${encodeURIComponent(stationId)}&copied=1`));
 }
 
 export async function archiveStationAction(formData: FormData): Promise<void> {
-  const actor = await requireActor();
+  const { actor, adminPath } = await requireActor();
   const id = readText(formData, "id");
   try {
     archiveStation(id, Number(readText(formData, "version")), actor);
   } catch (error) {
-    redirect(stationsPath(`?error=${encodeURIComponent(getSafeError(error))}`));
+    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect(stationsPath("?archived=1"));
+  redirect(stationsPath(adminPath, "?archived=1"));
 }
 
 export async function restoreStationAction(formData: FormData): Promise<void> {
-  const actor = await requireActor();
+  const { actor, adminPath } = await requireActor();
   const id = readText(formData, "id");
   const stationVersion = Number(readText(formData, "version"));
   try {
@@ -122,13 +123,13 @@ export async function restoreStationAction(formData: FormData): Promise<void> {
     }
     saveStation({ ...station, version: stationVersion, publicationStatus: "draft" }, actor);
   } catch (error) {
-    redirect(stationsPath(`?error=${encodeURIComponent(getSafeError(error))}`));
+    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect(stationsPath("?restored=1"));
+  redirect(stationsPath(adminPath, "?restored=1"));
 }
 
 export async function batchStatusAction(formData: FormData): Promise<void> {
-  const actor = await requireActor();
+  const { actor, adminPath } = await requireActor();
   const selections = formData.getAll("ids").map(String).map((value) => {
     const [id, versionText] = value.split("|");
     return { id, version: Number(versionText) };
@@ -142,7 +143,7 @@ export async function batchStatusAction(formData: FormData): Promise<void> {
       Object.fromEntries(selections.map(({ id, version }) => [id, version])),
     );
   } catch (error) {
-    redirect(stationsPath(`?error=${encodeURIComponent(getSafeError(error))}`));
+    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
-  redirect(stationsPath("?updated=1"));
+  redirect(stationsPath(adminPath, "?updated=1"));
 }

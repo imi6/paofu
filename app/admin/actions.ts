@@ -2,9 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { clearAdminSession } from "../../lib/auth";
-import { getAdminPath } from "../../lib/admin-path";
+import { getRequestAdminPath } from "../../lib/request-admin-path";
 
 export async function logoutAction(): Promise<void> {
   await clearAdminSession();
-  redirect(getAdminPath() + "/login");
+  redirect((await getRequestAdminPath()) + "/login");
 }

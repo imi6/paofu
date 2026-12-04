@@ -17,7 +17,11 @@ export function middleware(request: NextRequest) {
   if (normalizedPathname === adminPath || normalizedPathname.startsWith(adminPath + "/")) {
     const rewrittenUrl = request.nextUrl.clone();
     rewrittenUrl.pathname = internalAdminPath + normalizedPathname.slice(adminPath.length);
-    return NextResponse.rewrite(rewrittenUrl);
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-internal-admin-path", adminPath);
+    return NextResponse.rewrite(rewrittenUrl, {
+      request: { headers: requestHeaders },
+    });
   }
 
   return NextResponse.next();
