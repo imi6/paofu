@@ -1,0 +1,66 @@
+:root {
+  color-scheme: light;
+  --color-ink: #20241f;
+  --color-muted: #737a72;
+  --color-paper: #f8f8f5;
+  --color-surface: #ffffff;
+  --color-line: #e6e8e1;
+  --color-accent: #336b4b;
+  --color-accent-soft: #eaf2ec;
+  --color-warning: #997027;
+  --color-warning-soft: #f7f0e1;
+  --color-danger: #a44e42;
+  --color-danger-soft: #f8ebe8;
+  --radius-card: 18px;
+  --shadow-card: 0 8px 24px rgb(28 36 28 / 4%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: var(--color-paper);
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgb(51 107 75 / 25%);
+  outline-offset: 2px;
+}
+
+::selection {
+  color: var(--color-ink);
+  background: #cfe0d3;
+}

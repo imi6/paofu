@@ -1,0 +1,143 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { hasAdminSession } from "../../../lib/auth";
+import {
+  archiveStation,
+  DataValidationError,
+  duplicateStation,
+  getStation,
+  saveStation,
+  updateCollectionStatus,
+  VersionConflictError,
+  type StationInput,
+} from "../../../lib/db";
+import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
+
+async function requireActor(): Promise<string> {
+  if (!(await hasAdminSession())) redirect("/admin/login");
+  return process.env.ADMIN_USERNAME?.trim() || "管理员";
+}
+
+function readText(formData: FormData, key: string): string {
+  return String(formData.get(key) ?? "");
+}
+
+function readTags(formData: FormData, key: string): string[] {
+  return readText(formData, key).split(/[,，\n]/).map((item) => item.trim()).filter(Boolean);
+}
+
+function getSafeError(error: unknown): string {
+  if (error instanceof DataValidationError || error instanceof VersionConflictError) return error.message;
+  return "保存失败，请刷新后重试。";
+}
+
+export async function saveStationAction(
+  _previousState: { error: string },
+  formData: FormData,
+): Promise<{ error: string }> {
+  const actor = await requireActor();
+  const id = readText(formData, "id");
+  const serviceTypes = formData.getAll("serviceTypes").map(String).filter(
+    (value): value is ServiceType => value === "coding" || value === "distillation",
+  );
+  const collectionStatus = readText(formData, "collectionStatus") as CollectionStatus;
+  const publicationStatus = readText(formData, "publicationStatus") as PublicationStatus;
+  const quoteAmounts = formData.getAll("quoteAmount");
+  const quoteLabels = formData.getAll("quoteLabel");
+  const quoteUnits = formData.getAll("quoteUnit");
+  const quoteNotes = formData.getAll("quoteNote");
+  const quoteCount = Math.max(quoteAmounts.length, quoteLabels.length, quoteUnits.length, quoteNotes.length);
+
+  const input: StationInput = {
+    id: id || undefined,
+    version: id ? Number(readText(formData, "version")) : undefined,
+    sourceText: readText(formData, "sourceText"),
+    name: readText(formData, "name"),
+    serviceTypes,
+    modelTags: readTags(formData, "modelTags"),
+    modelDescription: readText(formData, "modelDescription"),
+    accountTags: readTags(formData, "accountTags"),
+    requirementText: readText(formData, "requirementText"),
+    collectionStatus,
+    publicationStatus,
+    publicNote: readText(formData, "publicNote"),
+    internalNote: readText(formData, "internalNote"),
+    isPinned: formData.get("isPinned") === "on",
+    sortOrder: Number(readText(formData, "sortOrder")),
+    quotes: Array.from({ length: quoteCount }, (_, index) => ({
+      amount: String(quoteAmounts[index] ?? ""),
+      label: String(quoteLabels[index] ?? ""),
+      unitText: String(quoteUnits[index] ?? ""),
+      note: String(quoteNotes[index] ?? ""),
+      sortOrder: index,
+    })),
+  };
+
+  try {
+    saveStation(input, actor);
+  } catch (error) {
+    return { error: getSafeError(error) };
+  }
+
+  redirect("/admin/stations?saved=1");
+}
+
+export async function duplicateStationAction(formData: FormData): Promise<void> {
+  const actor = await requireActor();
+  const id = readText(formData, "id");
+  let stationId: string;
+  try {
+    stationId = duplicateStation(id, actor).id;
+  } catch (error) {
+    redirect(`/admin/stations?error=${encodeURIComponent(getSafeError(error))}`);
+  }
+  redirect(`/admin/stations?edit=${encodeURIComponent(stationId)}&copied=1`);
+}
+
+export async function archiveStationAction(formData: FormData): Promise<void> {
+  const actor = await requireActor();
+  const id = readText(formData, "id");
+  try {
+    archiveStation(id, Number(readText(formData, "version")), actor);
+  } catch (error) {
+    redirect(`/admin/stations?error=${encodeURIComponent(getSafeError(error))}`);
+  }
+  redirect("/admin/stations?archived=1");
+}
+
+export async function restoreStationAction(formData: FormData): Promise<void> {
+  const actor = await requireActor();
+  const id = readText(formData, "id");
+  const stationVersion = Number(readText(formData, "version"));
+  try {
+    const station = getStation(id);
+    if (!station || station.publicationStatus !== "archived") {
+      throw new DataValidationError("该号台当前无法恢复。");
+    }
+    saveStation({ ...station, version: stationVersion, publicationStatus: "draft" }, actor);
+  } catch (error) {
+    redirect(`/admin/stations?error=${encodeURIComponent(getSafeError(error))}`);
+  }
+  redirect("/admin/stations?restored=1");
+}
+
+export async function batchStatusAction(formData: FormData): Promise<void> {
+  const actor = await requireActor();
+  const selections = formData.getAll("ids").map(String).map((value) => {
+    const [id, versionText] = value.split("|");
+    return { id, version: Number(versionText) };
+  }).filter(({ id, version }) => id && Number.isSafeInteger(version));
+  const status = readText(formData, "status") as Exclude<CollectionStatus, "unknown">;
+  try {
+    updateCollectionStatus(
+      selections.map(({ id }) => id),
+      status,
+      actor,
+      Object.fromEntries(selections.map(({ id, version }) => [id, version])),
+    );
+  } catch (error) {
+    redirect(`/admin/stations?error=${encodeURIComponent(getSafeError(error))}`);
+  }
+  redirect("/admin/stations?updated=1");
+}

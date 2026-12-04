@@ -1,0 +1,150 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import type { AdminStation } from "../../../lib/db";
+import { saveStationAction } from "./actions";
+import styles from "../admin.module.css";
+
+interface StationFormProps {
+  station: AdminStation | null;
+  error?: string;
+}
+
+const emptyQuote = () => ({ label: "", amount: "", unitText: "", note: "" });
+
+export function StationForm({ station, error }: StationFormProps) {
+  const [saveState, formAction, isSaving] = useActionState(saveStationAction, { error: "" });
+  const [quotes, setQuotes] = useState(
+    station?.quotes.length
+      ? station.quotes.map(({ label, amount, unitText, note }) => ({ label, amount, unitText, note }))
+      : [emptyQuote()],
+  );
+
+  return (
+    <section className={styles.card} id="station-editor">
+      <h2>{station ? `编辑${station.name}` : "新增号台"}</h2>
+      {(saveState.error || error) && (
+        <p className={styles.error} role="alert">{saveState.error || error}</p>
+      )}
+      <form action={formAction}>
+        <input type="hidden" name="id" value={station?.id ?? ""} />
+        <input type="hidden" name="version" value={station?.version ?? ""} />
+
+        <div className={styles.grid}>
+          <div className={styles.field}>
+            <label htmlFor="station-name">展示名称</label>
+            <input className={styles.input} id="station-name" name="name" maxLength={40} defaultValue={station?.name ?? ""} placeholder="例如：号台11" />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="station-order">排序值</label>
+            <input className={styles.input} id="station-order" name="sortOrder" type="number" min="0" max="100000" defaultValue={station?.sortOrder ?? 0} />
+          </div>
+        </div>
+
+        <fieldset className={styles.field}>
+          <legend className={styles.label}>业务类型</legend>
+          <div className={styles.checkGroup}>
+            <label className={styles.check}><input type="checkbox" name="serviceTypes" value="coding" defaultChecked={station?.serviceTypes.includes("coding")} />Coding</label>
+            <label className={styles.check}><input type="checkbox" name="serviceTypes" value="distillation" defaultChecked={station?.serviceTypes.includes("distillation")} />蒸馏</label>
+          </div>
+        </fieldset>
+
+        <div className={styles.field}>
+          <label htmlFor="model-description">模型说明</label>
+          <textarea className={styles.textarea} id="model-description" name="modelDescription" maxLength={300} defaultValue={station?.modelDescription ?? ""} placeholder="保留主次、系列和数量说明" />
+        </div>
+        <div className={styles.grid}>
+          <div className={styles.field}>
+            <label htmlFor="model-tags">模型筛选标签</label>
+            <input className={styles.input} id="model-tags" name="modelTags" defaultValue={station?.modelTags.join(", ") ?? ""} placeholder="OP, F5" />
+            <span className={styles.muted}>用逗号分开，仅填写已核对的标签。</span>
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="account-tags">号型筛选标签</label>
+            <input className={styles.input} id="account-tags" name="accountTags" defaultValue={station?.accountTags.join(", ") ?? ""} placeholder="team, pro, 5x, 20x" />
+            <span className={styles.muted}>只填写确认支持的号型，不能从要求原文推断。</span>
+          </div>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="requirements">号型要求原文</label>
+          <textarea className={styles.textarea} id="requirements" name="requirementText" maxLength={300} defaultValue={station?.requirementText ?? ""} placeholder="完整保留原始要求" />
+        </div>
+
+        <div className={styles.field}>
+          <span className={styles.label}>报价</span>
+          {quotes.map((quote, index) => (
+            <div className={styles.quoteEditor} key={`quote-${index}`}>
+              <div className={styles.field}>
+                <label htmlFor={`quote-label-${index}`}>报价名称</label>
+                <input className={styles.input} id={`quote-label-${index}`} name="quoteLabel" maxLength={40} defaultValue={quote.label} placeholder="单价或F、O" />
+              </div>
+              <div className={styles.field}>
+                <label htmlFor={`quote-amount-${index}`}>金额</label>
+                <input className={styles.input} id={`quote-amount-${index}`} name="quoteAmount" inputMode="decimal" defaultValue={quote.amount} placeholder="1.9" />
+              </div>
+              <div className={styles.field}>
+                <label htmlFor={`quote-unit-${index}`}>单位</label>
+                <input className={styles.input} id={`quote-unit-${index}`} name="quoteUnit" maxLength={40} defaultValue={quote.unitText} placeholder="刀" />
+              </div>
+              <div className={styles.field}>
+                <label htmlFor={`quote-note-${index}`}>报价说明</label>
+                <input className={styles.input} id={`quote-note-${index}`} name="quoteNote" maxLength={200} defaultValue={quote.note} placeholder="可选" />
+              </div>
+              <button
+                className={styles.buttonDanger}
+                type="button"
+                onClick={() => setQuotes((current) => current.length > 1 ? current.filter((_, itemIndex) => itemIndex !== index) : current)}
+                aria-label={`删除第${index + 1}条报价`}
+              >删除</button>
+            </div>
+          ))}
+          <button className={styles.buttonSecondary} type="button" onClick={() => setQuotes((current) => current.length < 20 ? [...current, emptyQuote()] : current)}>增加一条报价</button>
+        </div>
+
+        <div className={styles.grid}>
+          <div className={styles.field}>
+            <label htmlFor="collection-status">当前收量状态</label>
+            <select className={styles.select} id="collection-status" name="collectionStatus" defaultValue={station?.collectionStatus ?? "unknown"}>
+              <option value="unknown">待确认</option>
+              <option value="collecting">收量中</option>
+              <option value="paused">暂停</option>
+              <option value="full">已满</option>
+            </select>
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="publication-status">发布状态</label>
+            <select className={styles.select} id="publication-status" name="publicationStatus" defaultValue={station?.publicationStatus ?? "draft"}>
+              <option value="draft">草稿</option>
+              <option value="published">已发布</option>
+              <option value="archived">已归档</option>
+            </select>
+          </div>
+        </div>
+
+        <div className={styles.field}>
+          <label htmlFor="public-note">公开备注</label>
+          <textarea className={styles.textarea} id="public-note" name="publicNote" maxLength={500} defaultValue={station?.publicNote ?? ""} placeholder="访客可见的补充说明" />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="internal-note">内部待核对说明</label>
+          <textarea className={styles.textarea} id="internal-note" name="internalNote" maxLength={1000} defaultValue={station?.internalNote ?? ""} />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="source-text">原始材料</label>
+          <textarea className={styles.textarea} id="source-text" name="sourceText" maxLength={2000} defaultValue={station?.sourceText ?? ""} />
+        </div>
+        <label className={styles.check}>
+          <input type="checkbox" name="isPinned" defaultChecked={station?.isPinned ?? false} />在同状态号台中置顶
+        </label>
+
+        <p className={styles.muted}>发布需要补齐模型与号型标签、已确认的报价单位，并明确选择当前收量状态。保存草稿允许保留待核对信息。</p>
+        <div className={styles.actions}>
+          <button className={styles.button} type="submit" disabled={isSaving}>
+            {isSaving ? "保存中…" : "保存号台"}
+          </button>
+          <a className={styles.buttonSecondary} href="/admin/stations">返回列表</a>
+        </div>
+      </form>
+    </section>
+  );
+}

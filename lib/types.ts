@@ -1,0 +1,67 @@
+export type ServiceType = "coding" | "distillation";
+
+export type CollectionStatus =
+  | "unknown"
+  | "collecting"
+  | "paused"
+  | "full";
+
+export type PublicationStatus = "draft" | "published" | "archived";
+
+export interface StationQuote {
+  id: string;
+  label: string;
+  amount: string;
+  unitText: string;
+  note: string;
+  sortOrder: number;
+}
+
+export interface Station {
+  id: string;
+  name: string;
+  serviceTypes: ServiceType[];
+  modelTags: string[];
+  modelDescription: string;
+  accountTags: string[];
+  requirementText: string;
+  collectionStatus: CollectionStatus;
+  publicationStatus: PublicationStatus;
+  publicNote: string;
+  internalNote: string;
+  isPinned: boolean;
+  sortOrder: number;
+  version: number;
+  quotes: StationQuote[];
+  createdAt: string;
+  updatedAt: string;
+  publicUpdatedAt: string | null;
+}
+
+export type PublicStation = Pick<
+  Station,
+  | "id"
+  | "name"
+  | "serviceTypes"
+  | "modelTags"
+  | "modelDescription"
+  | "accountTags"
+  | "requirementText"
+  | "collectionStatus"
+  | "publicNote"
+  | "isPinned"
+  | "sortOrder"
+  | "quotes"
+  | "publicUpdatedAt"
+>;
+
+export interface SiteSettings {
+  siteName: string;
+  introduction: string;
+  announcement: string;
+  cooperationText: string;
+  channelUrl: string;
+  contactUrl: string;
+  siteUrl: string;
+  updatedAt: string;
+}
