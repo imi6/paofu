@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
-import { getAdminStations } from "../../../lib/db";
+import { getAdminStations, getStationPublishIssues } from "../../../lib/db";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
-import type { CollectionStatus, PublicationStatus } from "../../../lib/types";
+import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { StationForm } from "./station-form";
-import { SelectAllStations } from "./select-all";
+import { SelectAllStations, SelectionTools } from "./select-all";
 import {
   archiveStationAction,
   batchPublicationAction,
@@ -45,6 +45,39 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
   if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const params = await searchParams;
   const stations = getAdminStations();
+  const searchQuery = (params.q ?? "").trim().slice(0, 80);
+  const publicationFilter = ["draft", "published", "archived"].includes(params.publication ?? "")
+    ? params.publication as PublicationStatus
+    : "all";
+  const collectionFilter = ["unknown", "collecting", "paused", "full"].includes(params.collection ?? "")
+    ? params.collection as CollectionStatus
+    : "all";
+  const serviceFilter = ["coding", "distillation"].includes(params.type ?? "")
+    ? params.type as ServiceType
+    : "all";
+  const searchText = searchQuery.toLocaleLowerCase("zh-CN");
+  const visibleStations = stations.filter((station) => {
+    if (publicationFilter !== "all" && station.publicationStatus !== publicationFilter) return false;
+    if (collectionFilter !== "all" && station.collectionStatus !== collectionFilter) return false;
+    if (serviceFilter !== "all" && !station.serviceTypes.includes(serviceFilter)) return false;
+    if (!searchText) return true;
+
+    const searchableText = [
+      station.name,
+      station.modelDescription,
+      station.requirementText,
+      station.sourceText,
+      ...station.modelTags,
+      ...station.quotes.flatMap((quote) => [quote.label, quote.amount, quote.unitText]),
+    ].join(" ").toLocaleLowerCase("zh-CN");
+    return searchableText.includes(searchText);
+  });
+  const publishIssuesByStation = new Map(
+    visibleStations
+      .filter((station) => station.publicationStatus === "draft")
+      .map((station) => [station.id, getStationPublishIssues(station)]),
+  );
+  const publishReadyCount = [...publishIssuesByStation.values()].filter((issues) => issues.length === 0).length;
   const editing = params.edit ? stations.find((station) => station.id === params.edit) ?? null : null;
   const showNew = params.new === "1";
   const message = params.error;
@@ -56,7 +89,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
         <div className={styles.heading}>
           <div>
             <h1>号台管理</h1>
-            <p className={styles.muted}>维护报价、业务信息和收量状态。只有已发布记录会出现在网站上。</p>
+            <p className={styles.muted}>维护报价、业务信息和收量状态。当前筛选结果中有 {publishReadyCount} 条草稿已满足上线要求。</p>
           </div>
           <Link className={styles.button} href={adminPath + "/stations?new=1#station-editor"}>新增号台</Link>
         </div>
@@ -85,11 +118,59 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
             </div>
             <span className={styles.countPill}>{stations.length} 条</span>
           </div>
+
+          <form action={adminPath + "/stations"} method="get" className={styles.stationFilters}>
+            <label className={styles.filterSearch}>
+              <span>搜索号台</span>
+              <input
+                className={styles.input}
+                type="search"
+                name="q"
+                maxLength={80}
+                defaultValue={searchQuery}
+                placeholder="名称、模型、要求或报价"
+              />
+            </label>
+            <label className={styles.filterField}>
+              <span>发布状态</span>
+              <select className={styles.select} name="publication" defaultValue={publicationFilter}>
+                <option value="all">全部状态</option>
+                <option value="draft">草稿</option>
+                <option value="published">已发布</option>
+                <option value="archived">已归档</option>
+              </select>
+            </label>
+            <label className={styles.filterField}>
+              <span>收量状态</span>
+              <select className={styles.select} name="collection" defaultValue={collectionFilter}>
+                <option value="all">全部状态</option>
+                <option value="unknown">待确认</option>
+                <option value="collecting">收量中</option>
+                <option value="paused">暂停</option>
+                <option value="full">已满</option>
+              </select>
+            </label>
+            <label className={styles.filterField}>
+              <span>业务类型</span>
+              <select className={styles.select} name="type" defaultValue={serviceFilter}>
+                <option value="all">全部类型</option>
+                <option value="coding">Coding</option>
+                <option value="distillation">蒸馏</option>
+              </select>
+            </label>
+            <button className={styles.button} type="submit">筛选</button>
+            <Link className={styles.buttonSecondary} href={adminPath + "/stations"}>清除</Link>
+            <span className={styles.filterResult}>
+              显示 <strong>{visibleStations.length}</strong> / {stations.length}
+            </span>
+          </form>
+
           <form id="bulk-form" action={batchStatusAction} className={styles.bulkToolbar}>
             <div className={styles.bulkCopy}>
               <span className={styles.bulkEyebrow}>批量管理</span>
               <strong>先选择号台，再执行操作</strong>
-              <span>上线草稿会通过必填检查；下线后内容保留在草稿中。</span>
+              <span>上线草稿会检查必填项；下线后内容保留为草稿。</span>
+              <SelectionTools />
             </div>
             <div className={styles.bulkActions}>
               <div className={styles.publicationActions}>
@@ -122,6 +203,8 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
 
           {stations.length === 0 ? (
             <p className={styles.muted}>还没有号台记录。可以先新增草稿，补齐信息后再发布。</p>
+          ) : visibleStations.length === 0 ? (
+            <p className={styles.filterNoResults}>没有符合条件的号台。调整筛选条件后再试。</p>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
@@ -129,14 +212,27 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                   <tr><th className={styles.selectionColumn}><SelectAllStations className={styles.selectAllStations} /></th><th>号台</th><th>报价</th><th>发布状态</th><th>收量状态</th><th>更新时间</th><th>操作</th></tr>
                 </thead>
                 <tbody>
-                  {stations.map((station) => (
+                  {visibleStations.map((station) => (
                     <tr key={station.id}>
                       <td>
-                        {station.publicationStatus !== "archived" && <input form="bulk-form" aria-label={`选择${station.name}`} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />}
+                        {station.publicationStatus !== "archived" && <input form="bulk-form" aria-label={`选择${station.name}`} data-publication-status={station.publicationStatus} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />}
                       </td>
                       <td><Link className={styles.stationName} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{station.name || "未命名号台"}</Link></td>
                       <td>{station.quotes.map((quote) => <div key={quote.id}>{quoteSummary(quote.amount, quote.unitText, quote.label)}</div>)}</td>
-                      <td><span className={styles.status + " " + styles["publication" + station.publicationStatus]}>{publicationLabels[station.publicationStatus]}</span></td>
+                      <td>
+                        <span className={styles.status + " " + styles["publication" + station.publicationStatus]}>{publicationLabels[station.publicationStatus]}</span>
+                        {station.publicationStatus === "draft" && (() => {
+                          const issues = publishIssuesByStation.get(station.id) ?? [];
+                          return (
+                            <span
+                              className={styles.readiness + " " + (issues.length ? styles.readinessPending : styles.readinessReady)}
+                              title={issues.join("\n") || "已满足上线必填项"}
+                            >
+                              {issues[0] ?? "可以上线"}
+                            </span>
+                          );
+                        })()}
+                      </td>
                       <td><span className={styles.status + " " + styles["collection" + station.collectionStatus]}>{collectionLabels[station.collectionStatus]}</span></td>
                       <td>{station.publicUpdatedAt ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(station.publicUpdatedAt)) : "—"}</td>
                       <td>

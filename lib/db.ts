@@ -527,6 +527,44 @@ function cleanStringArray(value: unknown, field: string, maxItems = 20): string[
   return [...new Set(value.map((item) => cleanString(item, field, 40)).filter(Boolean))];
 }
 
+export function getStationPublishIssues(station: StationInput): string[] {
+  const issues: string[] = [];
+  if (typeof station.name !== "string" || !station.name.trim()) issues.push("请填写号台名称。");
+  if (!Array.isArray(station.serviceTypes) || station.serviceTypes.length === 0) issues.push("请至少选择一种业务类型。");
+  if (typeof station.modelDescription !== "string" || !station.modelDescription.trim()) issues.push("请填写模型说明。");
+  if (!Array.isArray(station.modelTags) || !station.modelTags.some((tag) => typeof tag === "string" && tag.trim())) {
+    issues.push("请至少选择一个模型标签。");
+  }
+  if (typeof station.requirementText !== "string" || !station.requirementText.trim()) issues.push("请填写号型要求。");
+  if (!Array.isArray(station.accountTags) || !station.accountTags.some((tag) => typeof tag === "string" && tag.trim())) {
+    issues.push("请至少选择一个号型标签。");
+  }
+  if (station.collectionStatus === "unknown") issues.push("请确认当前收量状态。");
+
+  const quotes = Array.isArray(station.quotes) ? station.quotes : [];
+  if (quotes.length === 0) {
+    issues.push("请至少添加一条有效报价。");
+  } else {
+    if (quotes.some((quote) => {
+      const amount = String(quote.amount ?? "").trim();
+      return amount !== "" && (!/^\d+(?:\.\d{1,4})?$/.test(amount) || Number(amount) <= 0);
+    })) {
+      issues.push("报价金额必须是大于0的数字，最多保留4位小数。");
+    }
+    if (quotes.some((quote) => !String(quote.amount ?? "").trim() || !String(quote.unitText ?? "").trim())) {
+      issues.push("请补齐每条报价的金额和单位。");
+    }
+    if (quotes.length > 1) {
+      const labels = quotes.map((quote) => String(quote.label ?? "").trim());
+      if (labels.some((label) => !label) || new Set(labels).size !== labels.length) {
+        issues.push("多条报价需要填写不重复的名称。");
+      }
+    }
+  }
+
+  return issues;
+}
+
 function normalizeStation(input: StationInput): StationInput {
   const serviceTypes = cleanStringArray(input.serviceTypes, "业务类型", 2) as ServiceType[];
   if (serviceTypes.some((item) => item !== "coding" && item !== "distillation")) {
@@ -560,22 +598,8 @@ function normalizeStation(input: StationInput): StationInput {
   });
 
   if (input.publicationStatus === "published") {
-    if (!cleanString(input.name, "名称", 40)) throw new DataValidationError("请填写号台名称。");
-    if (!serviceTypes.length) throw new DataValidationError("请至少选择一种业务类型。");
-    if (!cleanString(input.modelDescription, "模型说明", 300)) throw new DataValidationError("请填写模型说明。");
-    if (!cleanStringArray(input.modelTags, "模型标签").length) throw new DataValidationError("请至少选择一个模型标签。");
-    if (!cleanString(input.requirementText, "号型要求", 300)) throw new DataValidationError("请填写号型要求。");
-    if (!cleanStringArray(input.accountTags, "号型标签").length) throw new DataValidationError("请至少选择一个号型标签。");
-    if (input.collectionStatus === "unknown") throw new DataValidationError("发布前请确认当前收量状态。");
-    if (!quotes.length || quotes.some((quote) => !quote.amount || !quote.unitText)) {
-      throw new DataValidationError("发布前请补齐每条报价的金额和单位。");
-    }
-    if (quotes.length > 1) {
-      const labels = quotes.map((quote) => quote.label.trim());
-      if (labels.some((label) => !label) || new Set(labels).size !== labels.length) {
-        throw new DataValidationError("多条报价需要填写不重复的名称。");
-      }
-    }
+    const issue = getStationPublishIssues({ ...input, serviceTypes, quotes })[0];
+    if (issue) throw new DataValidationError(issue);
   }
 
   const sortOrder = Number(input.sortOrder);

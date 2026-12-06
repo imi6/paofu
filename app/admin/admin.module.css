@@ -152,6 +152,57 @@
   padding: clamp(20px, 3vw, 28px);
 }
 
+.stationFilters {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.5fr) repeat(3, minmax(135px, 0.8fr)) auto auto;
+  align-items: end;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 13px 14px;
+  border: 1px solid #e5edf2;
+  border-radius: 13px;
+  background: #fbfdff;
+}
+
+.filterSearch,
+.filterField {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: #536778;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.filterSearch .input,
+.filterField .select {
+  min-height: 40px;
+  font-size: 12px;
+}
+
+.filterResult {
+  grid-column: 1 / -1;
+  color: #718494;
+  font-size: 11px;
+  text-align: right;
+}
+
+.filterResult strong {
+  color: #10283f;
+  font-size: 13px;
+}
+
+.filterNoResults {
+  margin: 0;
+  padding: 28px 12px;
+  border: 1px dashed #d6e3eb;
+  border-radius: 12px;
+  color: #536778;
+  background: #fbfdff;
+  font-size: 13px;
+  text-align: center;
+}
+
 .bulkToolbar {
   display: flex;
   align-items: stretch;
@@ -191,6 +242,38 @@
   color: #718494;
   font-size: 11px;
   line-height: 1.6;
+}
+
+.selectionTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.selectionTools button {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid #dce6eb;
+  border-radius: 7px;
+  color: #245bff;
+  background: #fff;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.selectionTools button:hover {
+  border-color: #c5d7fb;
+  background: #f2f6ff;
+}
+
+.selectionCount {
+  margin-right: 3px;
+  color: #536778;
+  font-size: 10px;
+  font-weight: 650;
 }
 
 .bulkActions {
@@ -462,6 +545,22 @@
   background: #e4f5f3;
 }
 
+.readiness {
+  display: block;
+  max-width: 220px;
+  margin-top: 5px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.readinessPending {
+  color: #8a611b;
+}
+
+.readinessReady {
+  color: #107c74;
+}
+
 .publicationarchived,
 .collectionfull {
   color: #8a611b;
@@ -606,6 +705,20 @@
 
   .tableHeading {
     align-items: center;
+  }
+
+  .stationFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .filterSearch {
+    grid-column: 1 / -1;
+  }
+
+  .filterResult {
+    align-self: center;
+    grid-column: 1 / -1;
   }
 
   .bulkToolbar {
