@@ -87,32 +87,36 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
           </div>
           <form id="bulk-form" action={batchStatusAction} className={styles.bulkToolbar}>
             <div className={styles.bulkCopy}>
-              <strong>批量操作</strong>
-              <span>先勾选号台，再选择上线、下线或收量状态操作。</span>
+              <span className={styles.bulkEyebrow}>批量管理</span>
+              <strong>先选择号台，再执行操作</strong>
+              <span>上线草稿会通过必填检查；下线后内容保留在草稿中。</span>
             </div>
             <div className={styles.bulkActions}>
-              <button
-                className={styles.button}
-                type="submit"
-                formAction={batchPublicationAction}
-                name="publicationStatus"
-                value="published"
-              >批量上线</button>
-              <button
-                className={styles.buttonSecondary}
-                type="submit"
-                formAction={batchPublicationAction}
-                name="publicationStatus"
-                value="draft"
-              >批量下线</button>
-              <span className={styles.bulkDivider} />
-              <label className={styles.bulkStatusLabel} htmlFor="batch-status">设置已发布号台</label>
-              <select className={styles.select} id="batch-status" name="status" defaultValue="paused">
-                <option value="collecting">收量中</option>
-                <option value="paused">暂停</option>
-                <option value="full">已满</option>
-              </select>
-              <button className={styles.buttonSecondary} type="submit">更新收量状态</button>
+              <div className={styles.publicationActions}>
+                <button
+                  className={styles.button}
+                  type="submit"
+                  formAction={batchPublicationAction}
+                  name="publicationStatus"
+                  value="published"
+                >批量上线</button>
+                <button
+                  className={styles.buttonSecondary}
+                  type="submit"
+                  formAction={batchPublicationAction}
+                  name="publicationStatus"
+                  value="draft"
+                >批量下线</button>
+              </div>
+              <div className={styles.collectionActions}>
+                <label className={styles.bulkStatusLabel} htmlFor="batch-status">收量状态</label>
+                <select className={styles.select} id="batch-status" name="status" defaultValue="paused">
+                  <option value="collecting">收量中</option>
+                  <option value="paused">暂停</option>
+                  <option value="full">已满</option>
+                </select>
+                <button className={styles.buttonSecondary} type="submit">更新状态</button>
+              </div>
             </div>
           </form>
 
