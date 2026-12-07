@@ -109,23 +109,47 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
         </div>
 
         <div className={styles.grid}>
-          <div className={styles.field}>
-            <label htmlFor="collection-status">当前收量状态</label>
-            <select className={styles.select} id="collection-status" name="collectionStatus" defaultValue={station?.collectionStatus ?? "unknown"}>
-              <option value="unknown">待确认</option>
-              <option value="collecting">收量中</option>
-              <option value="paused">暂停</option>
-              <option value="full">已满</option>
-            </select>
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="publication-status">发布状态</label>
-            <select className={styles.select} id="publication-status" name="publicationStatus" defaultValue={station?.publicationStatus ?? "draft"}>
-              <option value="draft">草稿</option>
-              <option value="published">已发布</option>
-              <option value="archived">已归档</option>
-            </select>
-          </div>
+          <fieldset className={`${styles.field} ${styles.choiceField}`}>
+            <legend className={styles.label}>当前收量状态</legend>
+            <div className={styles.choiceGroup}>
+              {[
+                ["unknown", "待确认"],
+                ["collecting", "收量中"],
+                ["paused", "暂停"],
+                ["full", "已满"],
+              ].map(([value, label]) => (
+                <label className={styles.choiceOption} key={value}>
+                  <input
+                    type="radio"
+                    name="collectionStatus"
+                    value={value}
+                    defaultChecked={(station?.collectionStatus ?? "unknown") === value}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className={`${styles.field} ${styles.choiceField}`}>
+            <legend className={styles.label}>发布状态</legend>
+            <div className={styles.choiceGroup}>
+              {[
+                ["draft", "草稿"],
+                ["published", "已发布"],
+                ["archived", "已归档"],
+              ].map(([value, label]) => (
+                <label className={styles.choiceOption} key={value}>
+                  <input
+                    type="radio"
+                    name="publicationStatus"
+                    value={value}
+                    defaultChecked={(station?.publicationStatus ?? "draft") === value}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </div>
 
         <div className={styles.field}>
@@ -133,8 +157,8 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <textarea className={styles.textarea} id="public-note" name="publicNote" maxLength={500} defaultValue={station?.publicNote ?? ""} placeholder="访客可见的补充说明" />
         </div>
         <div className={styles.field}>
-          <label htmlFor="internal-note">内部待核对说明</label>
-          <textarea className={styles.textarea} id="internal-note" name="internalNote" maxLength={1000} defaultValue={station?.internalNote ?? ""} />
+          <label htmlFor="internal-note">内部备注（仅后台可见）</label>
+          <textarea className={styles.textarea} id="internal-note" name="internalNote" maxLength={1000} defaultValue={station?.internalNote ?? ""} placeholder="可简短记录待核对事项" />
         </div>
         <div className={styles.field}>
           <label htmlFor="source-text">原始材料</label>

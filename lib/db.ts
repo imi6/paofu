@@ -76,7 +76,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "20x及以上！",
     publicNote: "",
-    internalNote: "待确认实际号型标签与当前收量状态。",
+    internalNote: "核对号型和收量状态。",
     quotes: [{ amount: "1.9", unitText: "刀" }],
   },
   {
@@ -88,7 +88,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "20x及以上！",
     publicNote: "",
-    internalNote: "待确认实际号型标签与当前收量状态。",
+    internalNote: "核对号型和收量状态。",
     quotes: [{ amount: "1.9", unitText: "刀" }],
   },
   {
@@ -100,7 +100,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "team 5x 20x及以上均可！",
     publicNote: "",
-    internalNote: "待确认team、5x、20x标签的实际支持范围及当前收量状态。",
+    internalNote: "核对支持号型和收量状态。",
     quotes: [{ amount: "2.6", unitText: "刀" }],
   },
   {
@@ -112,7 +112,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "team pro 5x 20x及以上均可！",
     publicNote: "",
-    internalNote: "待确认team、pro、5x、20x标签的实际支持范围及当前收量状态。",
+    internalNote: "核对支持号型和收量状态。",
     quotes: [{ amount: "2.2", unitText: "刀" }],
   },
   {
@@ -124,7 +124,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "20x及以上！",
     publicNote: "",
-    internalNote: "待确认实际号型标签与当前收量状态。",
+    internalNote: "核对号型和收量状态。",
     quotes: [{ amount: "2", unitText: "刀" }],
   },
   {
@@ -136,7 +136,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "team 5x 20x及以上均可！",
     publicNote: "",
-    internalNote: "待确认team、5x、20x标签的实际支持范围及当前收量状态。",
+    internalNote: "核对支持号型和收量状态。",
     quotes: [{ amount: "1.4", unitText: "刀" }],
   },
   {
@@ -148,7 +148,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "team pro 5x 20x及以上均可！",
     publicNote: "",
-    internalNote: "原始备注“防封可以”，待确认是否公开及准确措辞。待确认team、pro、5x、20x标签的实际支持范围及当前收量状态。",
+    internalNote: "核对“防封”备注和支持号型。",
     quotes: [{ amount: "1.5", unitText: "刀" }],
   },
   {
@@ -160,7 +160,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "team pro 5x 20x及以上均可！",
     publicNote: "",
-    internalNote: "待确认F、O的含义、O档单位及号型标签的实际支持范围。",
+    internalNote: "核对F、O报价和号型。",
     quotes: [
       { label: "F", amount: "3.1", unitText: "刀" },
       { label: "O", amount: "1.9", unitText: "", sortOrder: 1 },
@@ -175,7 +175,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "team pro 5x 20x及以上均可！",
     publicNote: "",
-    internalNote: "待确认报价单位、号型标签的实际支持范围及当前收量状态。",
+    internalNote: "核对报价单位和号型。",
     quotes: [{ amount: "2.2", unitText: "" }],
   },
   {
@@ -187,7 +187,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "team pro 5x 20x及以上均可！",
     publicNote: "",
-    internalNote: "待确认报价单位、号型标签的实际支持范围及当前收量状态。",
+    internalNote: "核对报价单位和号型。",
     quotes: [{ amount: "1.9", unitText: "" }],
   },
   {
@@ -199,10 +199,39 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     accountTags: [],
     requirementText: "类型、模型细节及号型要求待确认。",
     publicNote: "",
-    internalNote: "待补充业务类型、具体模型、号型要求及当前收量状态。",
+    internalNote: "信息待核对。",
     quotes: [{ amount: "1.6", unitText: "刀" }],
   },
 ];
+
+const legacySeedInternalNotes = [
+  ["seed-1", "待确认实际号型标签与当前收量状态。", "核对号型和收量状态。"],
+  ["seed-2", "待确认实际号型标签与当前收量状态。", "核对号型和收量状态。"],
+  ["seed-3", "待确认team、5x、20x标签的实际支持范围及当前收量状态。", "核对支持号型和收量状态。"],
+  ["seed-4", "待确认team、pro、5x、20x标签的实际支持范围及当前收量状态。", "核对支持号型和收量状态。"],
+  ["seed-5", "待确认实际号型标签与当前收量状态。", "核对号型和收量状态。"],
+  ["seed-6", "待确认team、5x、20x标签的实际支持范围及当前收量状态。", "核对支持号型和收量状态。"],
+  ["seed-7", "原始备注“防封可以”，待确认是否公开及准确措辞。待确认team、pro、5x、20x标签的实际支持范围及当前收量状态。", "核对“防封”备注和支持号型。"],
+  ["seed-8", "待确认F、O的含义、O档单位及号型标签的实际支持范围。", "核对F、O报价和号型。"],
+  ["seed-9", "待确认报价单位、号型标签的实际支持范围及当前收量状态。", "核对报价单位和号型。"],
+  ["seed-10", "待确认报价单位、号型标签的实际支持范围及当前收量状态。", "核对报价单位和号型。"],
+  ["seed-11", "待补充业务类型、具体模型、号型要求及当前收量状态。", "信息待核对。"],
+] as const;
+
+function shortenLegacySeedNotes(db: SqliteDatabase): void {
+  const update = db.prepare(`
+    UPDATE stations
+    SET internal_note = ?, version = version + 1, updated_at = ?
+    WHERE id = ? AND internal_note = ?
+  `);
+  const now = new Date().toISOString();
+
+  db.transaction(() => {
+    for (const [id, oldNote, newNote] of legacySeedInternalNotes) {
+      update.run(newNote, now, id, oldNote);
+    }
+  })();
+}
 
 function seedInitialStations(db: SqliteDatabase): void {
   const count = (db.prepare("SELECT COUNT(*) AS count FROM stations").get() as { count: number }).count;
@@ -367,6 +396,7 @@ function getDatabase(): SqliteDatabase {
     database.exec("ALTER TABLE stations ADD COLUMN website_url TEXT NOT NULL DEFAULT ''");
   }
   seedInitialStations(database);
+  shortenLegacySeedNotes(database);
 
   return database;
 }

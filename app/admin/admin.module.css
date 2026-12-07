@@ -398,6 +398,64 @@
   accent-color: #245bff;
 }
 
+.choiceField {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choiceField legend {
+  padding: 0;
+}
+
+.choiceGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.choiceOption {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.choiceOption input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.choiceOption span {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 0 13px;
+  border: 1px solid #d8e2e7;
+  border-radius: 10px;
+  color: #536778;
+  background: #fff;
+  font-size: 13px;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.choiceOption input:checked + span {
+  border-color: #245bff;
+  color: #1748d2;
+  background: #edf3ff;
+  box-shadow: inset 0 0 0 1px rgb(36 91 255 / 8%);
+}
+
+.choiceOption input:focus-visible + span {
+  outline: 3px solid rgb(36 91 255 / 18%);
+  outline-offset: 2px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
