@@ -1,12 +1,12 @@
 :root {
   color-scheme: light;
-  --color-ink: #20241f;
-  --color-muted: #737a72;
-  --color-paper: #f8f8f5;
+  --color-ink: #10283f;
+  --color-muted: #536778;
+  --color-paper: #f2f7f8;
   --color-surface: #ffffff;
-  --color-line: #e6e8e1;
-  --color-accent: #336b4b;
-  --color-accent-soft: #eaf2ec;
+  --color-line: #dde6e8;
+  --color-accent: #245bff;
+  --color-accent-soft: #edf3ff;
   --color-warning: #997027;
   --color-warning-soft: #f7f0e1;
   --color-danger: #a44e42;
@@ -56,11 +56,11 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid rgb(51 107 75 / 25%);
+  outline: 3px solid rgb(36 91 255 / 25%);
   outline-offset: 2px;
 }
 
 ::selection {
   color: var(--color-ink);
-  background: #cfe0d3;
+  background: #dce7ff;
 }
