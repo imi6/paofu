@@ -20,6 +20,7 @@ export interface StationQuote {
 export interface Station {
   id: string;
   name: string;
+  websiteUrl: string;
   serviceTypes: ServiceType[];
   modelTags: string[];
   modelDescription: string;
@@ -42,6 +43,7 @@ export type PublicStation = Pick<
   Station,
   | "id"
   | "name"
+  | "websiteUrl"
   | "serviceTypes"
   | "modelTags"
   | "modelDescription"

@@ -96,6 +96,15 @@ export default async function StationPage({
           <p>{station.requirementText}</p>
         </section>
 
+        {station.websiteUrl ? (
+          <section className="detail-section" aria-labelledby="detail-website-heading">
+            <h2 id="detail-website-heading">访问网址</h2>
+            <a className="detail-website-link" href={station.websiteUrl} target="_blank" rel="noopener noreferrer">
+              打开访问网址 <span aria-hidden="true">↗</span>
+            </a>
+          </section>
+        ) : null}
+
         {station.publicNote ? (
           <section className="detail-section" aria-labelledby="detail-note-heading">
             <h2 id="detail-note-heading">说明</h2>

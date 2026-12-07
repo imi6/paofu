@@ -21,6 +21,7 @@ export interface StationInput {
   version?: number;
   sourceText?: string;
   name: string;
+  websiteUrl?: string;
   serviceTypes: ServiceType[];
   modelTags: string[];
   modelDescription: string;
@@ -276,6 +277,7 @@ function getDatabase(): SqliteDatabase {
       public_note TEXT NOT NULL DEFAULT '',
       internal_note TEXT NOT NULL DEFAULT '',
       source_text TEXT NOT NULL DEFAULT '',
+      website_url TEXT NOT NULL DEFAULT '',
       is_pinned INTEGER NOT NULL DEFAULT 0,
       sort_order INTEGER NOT NULL DEFAULT 0,
       version INTEGER NOT NULL DEFAULT 1,
@@ -361,6 +363,9 @@ function getDatabase(): SqliteDatabase {
   if (!stationColumns.some((column) => column.name === "source_text")) {
     database.exec("ALTER TABLE stations ADD COLUMN source_text TEXT NOT NULL DEFAULT ''");
   }
+  if (!stationColumns.some((column) => column.name === "website_url")) {
+    database.exec("ALTER TABLE stations ADD COLUMN website_url TEXT NOT NULL DEFAULT ''");
+  }
   seedInitialStations(database);
 
   return database;
@@ -395,6 +400,7 @@ function mapStation(row: Record<string, unknown>, quotes: StationQuote[], expose
     serviceTypes: parseArray(String(row.service_types)) as ServiceType[],
     modelTags: parseArray(String(row.model_tags)),
     modelDescription: String(row.model_description ?? ""),
+    websiteUrl: String(row.website_url ?? ""),
     accountTags: parseArray(String(row.account_tags)),
     requirementText: String(row.requirement_text ?? ""),
     collectionStatus: String(row.collection_status) as CollectionStatus,
@@ -416,7 +422,7 @@ function listStations(publicOnly: boolean): AdminStation[] {
   const db = getDatabase();
   const condition = publicOnly ? "WHERE publication_status = 'published'" : "";
   const selectedColumns = publicOnly
-    ? "id, name, service_types, model_tags, model_description, account_tags, requirement_text, collection_status, publication_status, public_note, is_pinned, sort_order, version, created_at, updated_at, public_updated_at"
+    ? "id, name, website_url, service_types, model_tags, model_description, account_tags, requirement_text, collection_status, publication_status, public_note, is_pinned, sort_order, version, created_at, updated_at, public_updated_at"
     : "*";
   const rows = db.prepare(`
     SELECT ${selectedColumns} FROM stations ${condition}
@@ -452,6 +458,7 @@ function toPublicStation(station: AdminStation): PublicStation {
   return {
     id: station.id,
     name: station.name,
+    websiteUrl: station.websiteUrl,
     serviceTypes: station.serviceTypes,
     modelTags: station.modelTags,
     modelDescription: station.modelDescription,
@@ -473,7 +480,7 @@ export function getPublicStations(): PublicStation[] {
 export function getPublicStation(id: string): PublicStation | null {
   const db = getDatabase();
   const row = db.prepare(`
-    SELECT id, name, service_types, model_tags, model_description, account_tags,
+    SELECT id, name, website_url, service_types, model_tags, model_description, account_tags,
       requirement_text, collection_status, publication_status, public_note, is_pinned,
       sort_order, version, created_at, updated_at, public_updated_at
     FROM stations WHERE id = ? AND publication_status = 'published'
@@ -536,9 +543,6 @@ export function getStationPublishIssues(station: StationInput): string[] {
     issues.push("请至少选择一个模型标签。");
   }
   if (typeof station.requirementText !== "string" || !station.requirementText.trim()) issues.push("请填写号型要求。");
-  if (!Array.isArray(station.accountTags) || !station.accountTags.some((tag) => typeof tag === "string" && tag.trim())) {
-    issues.push("请至少选择一个号型标签。");
-  }
   if (station.collectionStatus === "unknown") issues.push("请确认当前收量状态。");
 
   const quotes = Array.isArray(station.quotes) ? station.quotes : [];
@@ -610,6 +614,7 @@ function normalizeStation(input: StationInput): StationInput {
   return {
     ...input,
     name: cleanString(input.name, "名称", 40),
+    websiteUrl: normalizeUrl(input.websiteUrl ?? "", "访问网址"),
     serviceTypes,
     modelTags: cleanStringArray(input.modelTags, "模型标签"),
     modelDescription: cleanString(input.modelDescription, "模型说明", 300),
@@ -627,6 +632,7 @@ function normalizeStation(input: StationInput): StationInput {
 function toComparable(station: StationInput): Record<string, unknown> {
   return {
     name: station.name,
+    websiteUrl: station.websiteUrl ?? "",
     serviceTypes: station.serviceTypes,
     modelTags: station.modelTags,
     modelDescription: station.modelDescription,
@@ -696,7 +702,7 @@ export function saveStation(input: StationInput, actor: string): Station {
       JSON.stringify(newValues.quotes);
     const publicKeys = new Set([
       "name", "serviceTypes", "modelTags", "modelDescription", "accountTags", "requirementText",
-      "collectionStatus", "publicationStatus", "publicNote", "isPinned", "sortOrder", "quotes",
+      "websiteUrl", "collectionStatus", "publicationStatus", "publicNote", "isPinned", "sortOrder", "quotes",
     ]);
     const visibleBefore = current?.publicationStatus === "published";
     const visibleAfter = normalized.publicationStatus === "published";
@@ -711,12 +717,12 @@ export function saveStation(input: StationInput, actor: string): Station {
 
     db.prepare(`
       INSERT INTO stations (
-        id, name, service_types, model_tags, model_description, account_tags, requirement_text,
+        id, name, website_url, service_types, model_tags, model_description, account_tags, requirement_text,
         collection_status, publication_status, public_note, internal_note, source_text, is_pinned,
         sort_order, version, created_at, updated_at, public_updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
-        name=excluded.name, service_types=excluded.service_types, model_tags=excluded.model_tags,
+        name=excluded.name, website_url=excluded.website_url, service_types=excluded.service_types, model_tags=excluded.model_tags,
         model_description=excluded.model_description, account_tags=excluded.account_tags,
         requirement_text=excluded.requirement_text, collection_status=excluded.collection_status,
         publication_status=excluded.publication_status, public_note=excluded.public_note,
@@ -726,6 +732,7 @@ export function saveStation(input: StationInput, actor: string): Station {
     `).run(
       id,
       normalized.name,
+      normalized.websiteUrl,
       JSON.stringify(normalized.serviceTypes),
       JSON.stringify(normalized.modelTags),
       normalized.modelDescription,
@@ -860,14 +867,14 @@ export function updatePublicationStatus(
     const stations = uniqueIds.map((id) => {
       const station = getStation(id);
       if (!station || station.publicationStatus === "archived") {
-        throw new DataValidationError("已归档号台不能批量上线或下线，请先恢复为草稿。");
+        throw new DataValidationError("已归档号台无法上线或下线，请先恢复为草稿。");
       }
       const requiredCurrentStatus = publicationStatus === "published" ? "draft" : "published";
       if (station.publicationStatus !== requiredCurrentStatus) {
         throw new DataValidationError(
           publicationStatus === "published"
-            ? "批量上线只能选择草稿，请取消已发布的号台。"
-            : "批量下线只能选择已发布号台，请取消草稿。",
+            ? "上线只适用于草稿号台，请刷新列表后重试。"
+            : "下线只适用于已发布号台，请刷新列表后重试。",
         );
       }
       if (expectedVersions[id] !== undefined && station.version !== expectedVersions[id]) {

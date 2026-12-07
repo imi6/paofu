@@ -14,6 +14,7 @@ import {
   batchStatusAction,
   duplicateStationAction,
   restoreStationAction,
+  updateStationPublicationAction,
 } from "./actions";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -238,6 +239,20 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                       <td>
                         <div className={styles.rowActions}>
                           <Link className={styles.smallButton} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>编辑</Link>
+                          {station.publicationStatus !== "archived" && (
+                            <form action={updateStationPublicationAction}>
+                              <input type="hidden" name="id" value={station.id} />
+                              <input type="hidden" name="version" value={station.version} />
+                              <input
+                                type="hidden"
+                                name="publicationStatus"
+                                value={station.publicationStatus === "draft" ? "published" : "draft"}
+                              />
+                              <button className={styles.smallButton} type="submit">
+                                {station.publicationStatus === "draft" ? "上线" : "下线"}
+                              </button>
+                            </form>
+                          )}
                           {station.publicationStatus === "archived" ? (
                             <form action={restoreStationAction}>
                               <input type="hidden" name="id" value={station.id} />

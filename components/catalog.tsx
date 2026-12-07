@@ -135,6 +135,7 @@ function formatStation(station: PublicStation, siteUrl: string) {
     `查看详情：${siteUrl.replace(/\/$/, "")}/stations/${encodeURIComponent(station.id)}`,
   ];
 
+  if (station.websiteUrl) lines.push(`访问网址：${station.websiteUrl}`);
   if (station.publicNote) lines.push(`备注：${station.publicNote}`);
   return lines.join("\n");
 }
@@ -738,6 +739,11 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                     <div className="station-card-footer">
                       <span>{getUpdatedAt(station.publicUpdatedAt)}</span>
                       <div className="station-actions">
+                        {station.websiteUrl && (
+                          <a className="detail-link" href={station.websiteUrl} target="_blank" rel="noopener noreferrer">
+                            访问网址 <span aria-hidden="true">↗</span>
+                          </a>
+                        )}
                         <a className="detail-link" href={`/stations/${encodeURIComponent(station.id)}`}>
                           查看详情 <span aria-hidden="true">↗</span>
                         </a>

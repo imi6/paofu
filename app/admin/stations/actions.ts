@@ -61,6 +61,7 @@ export async function saveStationAction(
     version: id ? Number(readText(formData, "version")) : undefined,
     sourceText: readText(formData, "sourceText"),
     name: readText(formData, "name"),
+    websiteUrl: readText(formData, "websiteUrl"),
     serviceTypes,
     modelTags: readTags(formData, "modelTags"),
     modelDescription: readText(formData, "modelDescription"),
@@ -202,5 +203,31 @@ export async function batchPublicationAction(formData: FormData): Promise<void> 
   redirect(stationsPath(
     adminPath,
     "?" + result + "=" + eligibleSelections.length + (skipped ? "&skipped=" + skipped : ""),
+  ));
+}
+
+export async function updateStationPublicationAction(formData: FormData): Promise<void> {
+  const { actor, adminPath } = await requireActor();
+  const id = readText(formData, "id").trim();
+  const versionText = readText(formData, "version").trim();
+  const version = Number(versionText);
+  const publicationStatus = readText(formData, "publicationStatus");
+
+  if (!id || !versionText || !Number.isSafeInteger(version) || version < 1) {
+    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("号台信息已失效，请刷新列表后重试。")));
+  }
+  if (publicationStatus !== "draft" && publicationStatus !== "published") {
+    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("上线状态无效，请刷新列表后重试。")));
+  }
+
+  try {
+    updatePublicationStatus([id], publicationStatus, actor, { [id]: version });
+  } catch (error) {
+    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+  }
+
+  redirect(stationsPath(
+    adminPath,
+    publicationStatus === "published" ? "?published=1" : "?unpublished=1",
   ));
 }

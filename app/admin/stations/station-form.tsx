@@ -42,6 +42,12 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           </div>
         </div>
 
+        <div className={styles.field}>
+          <label htmlFor="station-website">访问网址（选填）</label>
+          <input className={styles.input} id="station-website" name="websiteUrl" type="url" maxLength={500} defaultValue={station?.websiteUrl ?? ""} placeholder="https://example.com" />
+          <span className={styles.muted}>填写后会在公开号台卡片和详情页显示。</span>
+        </div>
+
         <fieldset className={styles.field}>
           <legend className={styles.label}>业务类型</legend>
           <div className={styles.checkGroup}>
@@ -63,7 +69,7 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <div className={styles.field}>
             <label htmlFor="account-tags">号型筛选标签</label>
             <input className={styles.input} id="account-tags" name="accountTags" defaultValue={station?.accountTags.join(", ") ?? ""} placeholder="team, pro, 5x, 20x" />
-            <span className={styles.muted}>只填写确认支持的号型，不能从要求原文推断。</span>
+            <span className={styles.muted}>选填，仅用于访客筛选。没有确认标签时可以留空。</span>
           </div>
         </div>
         <div className={styles.field}>
@@ -138,7 +144,7 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <input type="checkbox" name="isPinned" defaultChecked={station?.isPinned ?? false} />在同状态号台中置顶
         </label>
 
-        <p className={styles.muted}>发布需要补齐模型与号型标签、已确认的报价单位，并明确选择当前收量状态。保存草稿允许保留待核对信息。</p>
+        <p className={styles.muted}>发布需要填写模型筛选标签、完整号型要求原文和有效报价，并确认当前收量状态。号型筛选标签可以留空。</p>
         <div className={styles.actions}>
           <button className={styles.button} type="submit" disabled={isSaving}>
             {isSaving ? "保存中…" : "保存号台"}
