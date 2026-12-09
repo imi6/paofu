@@ -499,29 +499,6 @@
   color: #fff;
 }
 
-.copy-filtered-button {
-  display: inline-flex;
-  min-height: 36px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0 11px;
-  border: 1px solid #d9e3d9;
-  border-radius: 8px;
-  background: white;
-  color: #55705b;
-  cursor: pointer;
-  font-size: 10px;
-  font-weight: 650;
-  white-space: nowrap;
-  margin-left: auto;
-}
-
-.copy-filtered-button:hover {
-  background: #f1f6f1;
-  border-color: #c8d8ca;
-}
-
 .copy-feedback {
   position: relative;
   display: flex;
@@ -992,17 +969,14 @@
   }
 
   .search-field {
-    flex: 1 1 240px;
+    flex: 1 1 100%;
+    order: 1;
   }
 
   .filter-list {
     flex: 1 1 100%;
-    order: 1;
+    order: 0;
     padding-top: 2px;
-  }
-
-  .copy-filtered-button {
-    order: 2;
   }
 
   .station-grid {
@@ -1126,12 +1100,13 @@
   .search-field {
     height: 37px;
     flex: 1 1 100%;
+    order: 1;
   }
 
   .filter-list {
     flex-wrap: wrap;
     gap: 5px;
-    order: 1;
+    order: 0;
     overflow: visible;
   }
 
@@ -1146,12 +1121,6 @@
   .platform-glyph {
     width: 16px;
     height: 16px;
-  }
-
-  .copy-filtered-button {
-    min-height: 34px;
-    padding: 0 8px;
-    font-size: 9px;
   }
 
   .station-grid {

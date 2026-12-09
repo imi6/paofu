@@ -18,7 +18,7 @@ interface CatalogProps {
 
 interface Filters {
   search: string;
-  platforms: PlatformGroup[];
+  platform: PlatformGroup | "";
 }
 
 const statusLabels: Record<CollectionStatus, string> = {
@@ -42,7 +42,7 @@ const statusOrder: Record<CollectionStatus, number> = {
 
 const emptyFilters: Filters = {
   search: "",
-  platforms: [],
+  platform: "",
 };
 
 const platformGroups: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
@@ -50,31 +50,24 @@ const platformGroups: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
 function readFilters(search: string): Filters {
   const params = new URLSearchParams(search);
   const allowedPlatforms = new Set(platformGroups);
+  const platform = params.getAll("platform").find(
+    (value): value is PlatformGroup => allowedPlatforms.has(value as PlatformGroup),
+  );
 
   return {
     search: params.get("q")?.trim() ?? "",
-    platforms: params
-      .getAll("platform")
-      .filter((value): value is PlatformGroup =>
-        allowedPlatforms.has(value as PlatformGroup),
-      ),
+    platform: platform ?? "",
   };
 }
 
 function writeFilters(filters: Filters) {
   const params = new URLSearchParams();
   if (filters.search) params.set("q", filters.search);
-  filters.platforms.forEach((value) => params.append("platform", value));
+  if (filters.platform) params.set("platform", filters.platform);
 
   const query = params.toString();
   const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
   window.history.replaceState(null, "", nextUrl);
-}
-
-function toggleValue<T extends string>(values: T[], value: T): T[] {
-  return values.includes(value)
-    ? values.filter((item) => item !== value)
-    : [...values, value];
 }
 
 function getStatusLabel(status: CollectionStatus) {
@@ -201,8 +194,8 @@ export default function Catalog({ stations, settings }: CatalogProps) {
         return false;
       }
       if (
-        filters.platforms.length > 0 &&
-        !filters.platforms.some((platform) => station.platformTags.includes(platform))
+        filters.platform &&
+        !station.platformTags.includes(filters.platform)
       ) {
         return false;
       }
@@ -222,7 +215,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
     .at(-1) ?? "";
   const hasFilters =
     Boolean(filters.search) ||
-    filters.platforms.length > 0;
+    Boolean(filters.platform);
 
   function updateFilters(update: Partial<Filters>) {
     setFilters((current) => ({ ...current, ...update }));
@@ -397,6 +390,35 @@ export default function Catalog({ stations, settings }: CatalogProps) {
           </p>
 
           <div className="catalog-toolbar">
+            <div className="filter-list" role="group" aria-label="按平台筛选">
+              <button
+                className="platform-filter-button"
+                type="button"
+                aria-pressed={!filters.platform}
+                onClick={() => updateFilters({ platform: "" })}
+              >
+                全部
+              </button>
+              {platformGroups.map((platform) => {
+                const selected = filters.platform === platform;
+                return (
+                  <button
+                    className="platform-filter-button"
+                    type="button"
+                    key={platform}
+                    data-platform={platform}
+                    aria-pressed={selected}
+                    onClick={() => updateFilters({ platform })}
+                  >
+                    <span className="platform-filter-icon">
+                      <PlatformIcon platform={platform} />
+                    </span>
+                    {platform}
+                  </button>
+                );
+              })}
+            </div>
+
             <label className="search-field">
               <span className="search-icon" aria-hidden="true">
                 <svg viewBox="0 0 20 20" fill="none">
@@ -412,45 +434,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                 placeholder="搜索号台名称…"
               />
             </label>
-
-            <div className="filter-list" aria-label="筛选号台">
-              <button
-                className="platform-filter-button"
-                type="button"
-                aria-pressed={filters.platforms.length === 0}
-                onClick={() => updateFilters({ platforms: [] })}
-              >
-                全部
-              </button>
-              {platformGroups.map((platform) => {
-                const selected = filters.platforms.includes(platform);
-                return (
-                  <button
-                    className="platform-filter-button"
-                    type="button"
-                    key={platform}
-                    data-platform={platform}
-                    aria-pressed={selected}
-                    onClick={() => updateFilters({ platforms: toggleValue(filters.platforms, platform) })}
-                  >
-                    <span className="platform-filter-icon">
-                      <PlatformIcon platform={platform} />
-                    </span>
-                    {platform}
-                  </button>
-                );
-              })}
-            </div>
-
-            {hasFilters && (
-              <button
-                className="copy-filtered-button"
-                type="button"
-                onClick={() => copyAnnouncement(visibleStations)}
-              >
-                复制当前结果
-              </button>
-            )}
           </div>
 
           {(copyMessage || copyFallback) && (
