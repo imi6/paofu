@@ -10,13 +10,12 @@ import type {
   PublicStation,
   ServiceType,
   SiteSettings,
-  TodayPublicAccessLog,
 } from "../lib/types";
 
 interface CatalogProps {
   stations: PublicStation[];
   settings: SiteSettings;
-  todayAccessLog: TodayPublicAccessLog;
+  todayVisitorCount: number;
 }
 
 interface Filters {
@@ -94,16 +93,6 @@ function getUpdatedAt(value: string | null) {
   }).format(date)} 北京时间`;
 }
 
-function formatAccessTime(value: string) {
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(value));
-}
-
 function formatStation(station: PublicStation, siteUrl: string) {
   const quoteLines = [...station.quotes]
     .sort((left, right) => left.sortOrder - right.sortOrder)
@@ -147,7 +136,7 @@ function buildAnnouncement(
   return lines.join("\n\n");
 }
 
-export default function Catalog({ stations, settings, todayAccessLog }: CatalogProps) {
+export default function Catalog({ stations, settings, todayVisitorCount }: CatalogProps) {
   const router = useRouter();
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [copyMessage, setCopyMessage] = useState("");
@@ -817,29 +806,10 @@ export default function Catalog({ stations, settings, todayAccessLog }: CatalogP
           )}
         </footer>
 
-        <section className="daily-access-log" aria-labelledby="daily-access-log-title">
-          <div className="daily-access-log-heading">
-            <div>
-              <p className="section-kicker">北京时间</p>
-              <h2 id="daily-access-log-title">今日访问日志</h2>
-            </div>
-            <p><strong>{todayAccessLog.total}</strong> 次访问</p>
-          </div>
-          {todayAccessLog.entries.length > 0 ? (
-            <ol className="daily-access-log-list">
-              {todayAccessLog.entries.map((entry) => (
-                <li key={entry.id}>
-                  <time dateTime={entry.createdAt}>{formatAccessTime(entry.createdAt)}</time>
-                  <span>{entry.pageName}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="daily-access-log-empty">今天还没有访问记录。</p>
-          )}
-          {todayAccessLog.total > todayAccessLog.entries.length && (
-            <p className="daily-access-log-note">这里只显示最近 {todayAccessLog.entries.length} 条。</p>
-          )}
+        <section className="daily-visitor-count" aria-label="今日访客">
+          <span>今日访客</span>
+          <strong>{todayVisitorCount}</strong>
+          <span>人</span>
         </section>
       </div>
     </main>

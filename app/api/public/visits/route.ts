@@ -1,21 +1,38 @@
-import { recordPublicPageVisit } from "@/lib/db";
+import { randomUUID } from "node:crypto";
+import { recordPublicVisitor } from "@/lib/db";
 
 export const runtime = "nodejs";
 
-export async function POST(request: Request) {
-  const payload: unknown = await request.json().catch(() => null);
-  if (
-    typeof payload !== "object" ||
-    payload === null ||
-    !("pathname" in payload) ||
-    typeof payload.pathname !== "string"
-  ) {
-    return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
-  }
+const visitorCookieName = "paofu_visitor_id";
+const visitorIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-  const recorded = recordPublicPageVisit(payload.pathname);
+function readVisitorCookie(request: Request): string {
+  const cookies = request.headers.get("cookie")?.split(";") ?? [];
+  const cookie = cookies.find((item) => item.trim().startsWith(`${visitorCookieName}=`));
+  return cookie?.trim().slice(visitorCookieName.length + 1) ?? "";
+}
+
+export async function POST(request: Request) {
+  const currentVisitorId = readVisitorCookie(request);
+  const visitorId = visitorIdPattern.test(currentVisitorId) ? currentVisitorId : randomUUID();
+  recordPublicVisitor(visitorId);
+
+  const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
+  const secure = forwardedProtocol === "https" || new URL(request.url).protocol === "https:";
+  const cookieAttributes = [
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=31536000",
+    ...(secure ? ["Secure"] : []),
+  ].join("; ");
+
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  if (visitorId !== currentVisitorId) {
+    headers.set("Set-Cookie", `${visitorCookieName}=${visitorId}; ${cookieAttributes}`);
+  }
   return new Response(null, {
-    status: recorded ? 204 : 400,
-    headers: { "Cache-Control": "no-store" },
+    status: 204,
+    headers,
   });
 }

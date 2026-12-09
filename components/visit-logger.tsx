@@ -20,8 +20,6 @@ export function VisitLogger() {
     lastLoggedPath.current = pathname;
     fetch("/api/public/visits", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pathname }),
     })
       .then((response) => {
         if (response.ok) router.refresh();

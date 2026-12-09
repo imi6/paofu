@@ -3,7 +3,7 @@ import "server-only";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type {
   CollectionStatus,
   PublicationStatus,
@@ -13,7 +13,6 @@ import type {
   SiteSettings,
   Station,
   StationQuote,
-  TodayPublicAccessLog,
 } from "./types";
 
 type SqliteDatabase = InstanceType<typeof Database>;
@@ -483,13 +482,12 @@ function getDatabase(): SqliteDatabase {
     CREATE INDEX IF NOT EXISTS idx_change_logs_created
       ON change_logs(created_at DESC);
 
-    CREATE TABLE IF NOT EXISTS public_access_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      page_name TEXT NOT NULL,
-      created_at TEXT NOT NULL
+    CREATE TABLE IF NOT EXISTS public_daily_visitors (
+      visit_date TEXT NOT NULL,
+      visitor_hash TEXT NOT NULL,
+      first_seen_at TEXT NOT NULL,
+      PRIMARY KEY (visit_date, visitor_hash)
     );
-    CREATE INDEX IF NOT EXISTS idx_public_access_logs_created
-      ON public_access_logs(created_at DESC);
   `);
 
   const quoteColumns = database.prepare("PRAGMA table_info(station_quotes)").all() as Array<{ name: string }>;
@@ -1265,7 +1263,7 @@ export function getRecentChanges(limit = 100): ChangeLogEntry[] {
   });
 }
 
-function getChinaDayBounds(now = new Date()): { start: string; end: string } {
+function getChinaDateKey(now = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Shanghai",
     year: "numeric",
@@ -1275,67 +1273,26 @@ function getChinaDayBounds(now = new Date()): { start: string; end: string } {
   const year = Number(parts.find((part) => part.type === "year")?.value);
   const month = Number(parts.find((part) => part.type === "month")?.value);
   const day = Number(parts.find((part) => part.type === "day")?.value);
-  const startDate = new Date(Date.UTC(year, month - 1, day) - 8 * 60 * 60 * 1000);
-  const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
-  return { start: startDate.toISOString(), end: endDate.toISOString() };
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-export function recordPublicPageVisit(pathname: string): boolean {
-  if (typeof pathname !== "string" || pathname.length > 300 || pathname.includes("?")) return false;
-
-  let pageName: string;
-  if (pathname === "/") {
-    pageName = "首页";
-  } else {
-    const stationMatch = pathname.match(/^\/stations\/([^/]+)\/?$/);
-    if (!stationMatch) return false;
-
-    let stationId: string;
-    try {
-      stationId = decodeURIComponent(stationMatch[1]);
-    } catch {
-      return false;
-    }
-
-    const station = getDatabase().prepare(`
-      SELECT name FROM stations
-      WHERE id = ? AND publication_status = 'published'
-    `).get(stationId) as { name: string } | undefined;
-    if (!station) return false;
-    pageName = `${station.name}详情`;
-  }
-
+export function recordPublicVisitor(visitorId: string): void {
+  const visitorHash = createHash("sha256").update(visitorId).digest("hex");
   const db = getDatabase();
   const now = new Date();
-  const cleanupBefore = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const saveVisit = db.transaction(() => {
-    db.prepare("INSERT INTO public_access_logs (page_name, created_at) VALUES (?, ?)")
-      .run(pageName, now.toISOString());
-    db.prepare("DELETE FROM public_access_logs WHERE created_at < ?").run(cleanupBefore);
+  const cleanupBefore = getChinaDateKey(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
+  const saveVisitor = db.transaction(() => {
+    db.prepare(`
+      INSERT OR IGNORE INTO public_daily_visitors (visit_date, visitor_hash, first_seen_at)
+      VALUES (?, ?, ?)
+    `).run(getChinaDateKey(now), visitorHash, now.toISOString());
+    db.prepare("DELETE FROM public_daily_visitors WHERE visit_date < ?").run(cleanupBefore);
   });
-  saveVisit.immediate();
-  return true;
+  saveVisitor.immediate();
 }
 
-export function getTodayPublicAccessLog(limit = 10): TodayPublicAccessLog {
-  const db = getDatabase();
-  const { start, end } = getChinaDayBounds();
-  const total = (db.prepare(`
-    SELECT COUNT(*) AS total FROM public_access_logs
-    WHERE created_at >= ? AND created_at < ?
-  `).get(start, end) as { total: number }).total;
-  const entries = db.prepare(`
-    SELECT id, page_name, created_at FROM public_access_logs
-    WHERE created_at >= ? AND created_at < ?
-    ORDER BY created_at DESC, id DESC LIMIT ?
-  `).all(start, end, Math.max(1, Math.min(50, Math.trunc(limit)))) as Array<Record<string, unknown>>;
-
-  return {
-    total,
-    entries: entries.map((entry) => ({
-      id: Number(entry.id),
-      pageName: String(entry.page_name),
-      createdAt: String(entry.created_at),
-    })),
-  };
+export function getTodayPublicVisitorCount(): number {
+  return (getDatabase().prepare(`
+    SELECT COUNT(*) AS total FROM public_daily_visitors WHERE visit_date = ?
+  `).get(getChinaDateKey()) as { total: number }).total;
 }
