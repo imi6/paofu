@@ -639,6 +639,9 @@ export default function Catalog({ stations, settings, todayAccessLog }: CatalogP
                             <div className="quote-row" key={quote.id}>
                               {quote.label && <span className="quote-label">{quote.label}</span>}
                               <span className="quote-amount">{quote.amount}</span>
+                              {quote.priceIncreased && (
+                                <span className="price-increase-arrow" aria-label="价格上涨" title="价格上涨">↑</span>
+                              )}
                               {quote.unitText && <span className="quote-unit">/ {quote.unitText}</span>}
                               {quote.note && <span className="quote-note">{quote.note}</span>}
                             </div>

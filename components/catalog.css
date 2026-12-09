@@ -853,6 +853,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.price-increase-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: #d83b43;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1;
+}
+
 .quote-unit {
   color: #738077;
   font-size: 12px;

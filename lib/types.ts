@@ -14,6 +14,7 @@ export interface StationQuote {
   id: string;
   label: string;
   amount: string;
+  priceIncreased: boolean;
   unitText: string;
   note: string;
   sortOrder: number;

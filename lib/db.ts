@@ -340,6 +340,75 @@ function seedInitialStations(db: SqliteDatabase): void {
   })();
 }
 
+function backfillPriceIncreaseFlags(db: SqliteDatabase): void {
+  const history = db.prepare(`
+    SELECT station_id, changes_json FROM change_logs
+    WHERE station_id IS NOT NULL
+    ORDER BY id DESC
+  `).all() as Array<{ station_id: string; changes_json: string }>;
+  const latestPriceChanges = new Map<string, boolean>();
+
+  for (const entry of history) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(entry.changes_json);
+    } catch {
+      continue;
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) continue;
+
+    const quoteChange = (parsed as Record<string, unknown>).quotes;
+    if (typeof quoteChange !== "object" || quoteChange === null || Array.isArray(quoteChange)) continue;
+    const oldValue = (quoteChange as Record<string, unknown>).oldValue;
+    const newValue = (quoteChange as Record<string, unknown>).newValue;
+    const oldQuotes = Array.isArray(oldValue) ? oldValue : [];
+    const newQuotes = Array.isArray(newValue) ? newValue : [];
+    const getLabel = (quote: unknown) => {
+      if (typeof quote !== "object" || quote === null || Array.isArray(quote)) return "";
+      const label = (quote as Record<string, unknown>).label;
+      return typeof label === "string" ? label.trim().toLocaleLowerCase("zh-CN") : "";
+    };
+    const getAmount = (quote: unknown) => {
+      if (typeof quote !== "object" || quote === null || Array.isArray(quote)) return Number.NaN;
+      const amount = (quote as Record<string, unknown>).amount;
+      return typeof amount === "string" || typeof amount === "number" ? Number(amount) : Number.NaN;
+    };
+
+    for (const newQuote of newQuotes) {
+      const label = getLabel(newQuote);
+      const key = `${entry.station_id}\u0000${label}`;
+      if (latestPriceChanges.has(key)) continue;
+      const oldQuote = oldQuotes.find((candidate) => getLabel(candidate) === label);
+      if (!oldQuote) {
+        latestPriceChanges.set(key, false);
+        continue;
+      }
+      const oldAmount = getAmount(oldQuote);
+      const newAmount = getAmount(newQuote);
+      if (Number.isFinite(oldAmount) && Number.isFinite(newAmount) && oldAmount !== newAmount) {
+        latestPriceChanges.set(key, newAmount > oldAmount);
+      }
+    }
+
+    for (const oldQuote of oldQuotes) {
+      const label = getLabel(oldQuote);
+      if (!newQuotes.some((candidate) => getLabel(candidate) === label)) {
+        const key = `${entry.station_id}\u0000${label}`;
+        if (!latestPriceChanges.has(key)) latestPriceChanges.set(key, false);
+      }
+    }
+  }
+
+  const quoteRows = db.prepare(
+    "SELECT id, station_id, label FROM station_quotes",
+  ).all() as Array<{ id: string; station_id: string; label: string }>;
+  const update = db.prepare("UPDATE station_quotes SET price_increased = ? WHERE id = ?");
+  for (const quote of quoteRows) {
+    const key = `${quote.station_id}\u0000${quote.label.trim().toLocaleLowerCase("zh-CN")}`;
+    update.run(latestPriceChanges.get(key) ? 1 : 0, quote.id);
+  }
+}
+
 function getDatabase(): SqliteDatabase {
   if (database) return database;
 
@@ -378,6 +447,7 @@ function getDatabase(): SqliteDatabase {
       station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
       label TEXT NOT NULL DEFAULT '',
       amount TEXT NOT NULL,
+      price_increased INTEGER NOT NULL DEFAULT 0,
       unit_text TEXT NOT NULL DEFAULT '',
       note TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL DEFAULT 0
@@ -421,6 +491,12 @@ function getDatabase(): SqliteDatabase {
     CREATE INDEX IF NOT EXISTS idx_public_access_logs_created
       ON public_access_logs(created_at DESC);
   `);
+
+  const quoteColumns = database.prepare("PRAGMA table_info(station_quotes)").all() as Array<{ name: string }>;
+  if (!quoteColumns.some((column) => column.name === "price_increased")) {
+    database.exec("ALTER TABLE station_quotes ADD COLUMN price_increased INTEGER NOT NULL DEFAULT 0");
+    backfillPriceIncreaseFlags(database);
+  }
 
   database.prepare(`
     INSERT OR IGNORE INTO site_settings (
@@ -496,6 +572,7 @@ function mapQuote(row: Record<string, unknown>): StationQuote {
     id: String(row.id),
     label: String(row.label ?? ""),
     amount: String(row.amount),
+    priceIncreased: Number(row.price_increased ?? 0) === 1,
     unitText: String(row.unit_text ?? ""),
     note: String(row.note ?? ""),
     sortOrder: Number(row.sort_order ?? 0),
@@ -815,12 +892,27 @@ export function saveStation(input: StationInput, actor: string): Station {
 
     const id = current?.id ?? randomUUID();
     const oldValues = current ? toComparable(current) : {};
-    const newValues = toComparable(normalized);
+    const quotesWithPriceTrend = (normalized.quotes ?? []).map((quote) => {
+      const normalizedLabel = (quote.label ?? "").trim().toLocaleLowerCase("zh-CN");
+      const previousQuote = current?.quotes.find(
+        (currentQuote) => currentQuote.label.trim().toLocaleLowerCase("zh-CN") === normalizedLabel,
+      ) ?? (current?.quotes.length === normalized.quotes.length ? current.quotes[(normalized.quotes ?? []).indexOf(quote)] : undefined);
+      const previousAmount = Number(previousQuote?.amount);
+      const amount = Number(quote.amount);
+      const hasComparableAmounts = Boolean(previousQuote?.amount.trim() && quote.amount.trim());
+      const priceIncreased = hasComparableAmounts && amount > previousAmount
+        ? true
+        : hasComparableAmounts && amount < previousAmount
+          ? false
+          : previousQuote?.priceIncreased ?? false;
+      return { ...quote, priceIncreased };
+    });
+    const newValues = toComparable({ ...normalized, quotes: quotesWithPriceTrend });
     const changes = diffValues(oldValues, newValues);
     if (current && Object.keys(changes).length === 0) return current;
 
     const quotesChanged = JSON.stringify(current?.quotes.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })) ?? []) !==
-      JSON.stringify(newValues.quotes);
+      JSON.stringify(quotesWithPriceTrend.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })));
     const publicKeys = new Set([
       "name", "platformTags", "serviceTypes", "modelTags", "modelDescription", "accountTags", "requirementText",
       "websiteUrl", "collectionStatus", "publicationStatus", "publicNote", "isPinned", "sortOrder", "quotes",
@@ -881,11 +973,11 @@ export function saveStation(input: StationInput, actor: string): Station {
     if (quotesChanged || !current) {
       db.prepare("DELETE FROM station_quotes WHERE station_id = ?").run(id);
       const insertQuote = db.prepare(`
-        INSERT INTO station_quotes (id, station_id, label, amount, unit_text, note, sort_order)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO station_quotes (id, station_id, label, amount, price_increased, unit_text, note, sort_order)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const quote of normalized.quotes ?? []) {
-        insertQuote.run(quote.id || randomUUID(), id, quote.label, quote.amount, quote.unitText, quote.note, quote.sortOrder);
+      for (const quote of quotesWithPriceTrend) {
+        insertQuote.run(quote.id || randomUUID(), id, quote.label, quote.amount, quote.priceIncreased ? 1 : 0, quote.unitText, quote.note, quote.sortOrder);
       }
     }
 
