@@ -176,16 +176,7 @@
 .detail-tag .platform-glyph {
   width: 15px;
   height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-.detail-tag[data-platform="Gemini"] .platform-glyph path {
   fill: currentColor;
-  stroke: none;
 }
 
 .detail-updated {

@@ -144,7 +144,6 @@ function buildAnnouncement(
 export default function Catalog({ stations, settings }: CatalogProps) {
   const router = useRouter();
   const [filters, setFilters] = useState<Filters>(emptyFilters);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [copyMessage, setCopyMessage] = useState("");
   const [copyFallback, setCopyFallback] = useState("");
   const [hasLoadedFilters, setHasLoadedFilters] = useState(false);
@@ -179,11 +178,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
   }, [router]);
 
   const publicStations = stations;
-
-  useEffect(() => {
-    const publicIds = new Set(publicStations.map((station) => station.id));
-    setSelectedIds((current) => current.filter((id) => publicIds.has(id)));
-  }, [publicStations]);
 
   const sortedStations = useMemo(
     () =>
@@ -226,9 +220,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
     .filter(Boolean)
     .sort()
     .at(-1) ?? "";
-  const checkedCount = visibleStations.filter((station) =>
-    selectedIds.includes(station.id),
-  ).length;
   const hasFilters =
     Boolean(filters.search) ||
     filters.platforms.length > 0;
@@ -239,10 +230,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
 
   function clearFilters() {
     setFilters(emptyFilters);
-  }
-
-  function toggleSelection(id: string) {
-    setSelectedIds((current) => toggleValue(current, id));
   }
 
   async function copyAnnouncement(targetStations: PublicStation[]) {
@@ -413,8 +400,8 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             <label className="search-field">
               <span className="search-icon" aria-hidden="true">
                 <svg viewBox="0 0 20 20" fill="none">
-                  <circle cx="8.7" cy="8.7" r="5.7" />
-                  <path d="m13 13 4 4" />
+                  <circle cx="8.5" cy="8.5" r="5.5" />
+                  <path d="m12.7 12.7 4.1 4.1" />
                 </svg>
               </span>
               <span className="sr-only">搜索号台名称</span>
@@ -455,17 +442,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
               })}
             </div>
 
-            <button
-              className="copy-all-button"
-              type="button"
-              onClick={() =>
-                copyAnnouncement(
-                  publicStations.filter((station) => station.collectionStatus === "collecting"),
-                )
-              }
-            >
-              <span aria-hidden="true">▤</span> 复制收量中号台
-            </button>
             {hasFilters && (
               <button
                 className="copy-filtered-button"
@@ -501,31 +477,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             </div>
           )}
 
-          {selectedIds.length > 0 && (
-            <div className="selection-bar">
-              <span>
-                已选择 <strong>{selectedIds.length}</strong> 个号台
-                {checkedCount !== selectedIds.length && "（部分筛选结果已隐藏）"}
-              </span>
-              <div>
-                <button
-                  type="button"
-                  className="selection-copy"
-                  onClick={() =>
-                    copyAnnouncement(
-                      publicStations.filter((station) => selectedIds.includes(station.id)),
-                    )
-                  }
-                >
-                  复制已选内容
-                </button>
-                <button type="button" onClick={() => setSelectedIds([])}>
-                  取消选择
-                </button>
-              </div>
-            </div>
-          )}
-
           {visibleStations.length > 0 ? (
             <div className="station-grid">
               {visibleStations.map((station) => {
@@ -535,15 +486,18 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                 return (
                   <article className="station-card" key={station.id}>
                     <div className="station-card-topline">
-                      <label className="station-select">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(station.id)}
-                          onChange={() => toggleSelection(station.id)}
-                          aria-label={`选择${station.name}`}
-                        />
-                        <span>选择</span>
-                      </label>
+                      {station.platformTags.length > 0 && (
+                        <div className="station-platform-groups" aria-label="平台分组">
+                          {station.platformTags.map((platform) => (
+                            <span className="platform-tag" key={platform} data-platform={platform}>
+                              <span className="platform-filter-icon">
+                                <PlatformIcon platform={platform} />
+                              </span>
+                              {platform}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <span className={`status-badge ${statusClass}`}>
                         <span className="status-dot" aria-hidden="true" />
                         {getStatusLabel(status)}
@@ -573,21 +527,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                     </div>
 
                     <div className="station-meta">
-                      {station.platformTags.length > 0 && (
-                        <div className="station-meta-row">
-                          <span className="meta-label">平台</span>
-                          <div className="tag-list subtle-tags platform-tags">
-                            {station.platformTags.map((tag) => (
-                              <span className="subtle-tag platform-tag" key={tag} data-platform={tag}>
-                                <span className="platform-filter-icon">
-                                  <PlatformIcon platform={tag} />
-                                </span>
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
                       <div className="station-meta-row">
                         <span className="meta-label">类型</span>
                         <div className="tag-list">

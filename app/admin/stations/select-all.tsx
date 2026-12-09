@@ -30,7 +30,7 @@ export function SelectAllStations({ className }: { className: string }) {
     <label className={className}>
       <input
         data-select-all-stations
-        aria-label="选择所有可批量操作的号台"
+        aria-label="选择所有号台"
         type="checkbox"
         onChange={(event) => {
           const checked = event.currentTarget.checked;

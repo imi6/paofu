@@ -8,10 +8,13 @@ import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { StationForm } from "./station-form";
 import { SelectAllStations, SelectionTools } from "./select-all";
+import { ConfirmSubmitButton } from "./confirm-submit-button";
 import {
   archiveStationAction,
+  batchDeleteAction,
   batchPublicationAction,
   batchStatusAction,
+  deleteStationAction,
   duplicateStationAction,
   restoreStationAction,
   updateStationPublicationAction,
@@ -107,6 +110,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
         {params.unpublished && <p className={styles.notice}>已下线 {params.unpublished} 个号台，记录仍保留为草稿。{params.skipped ? `已跳过 ${params.skipped} 个非已发布号台。` : ""}</p>}
         {params.archived && <p className={styles.notice}>号台已归档。</p>}
         {params.restored && <p className={styles.notice}>号台已恢复为草稿，请核对后重新发布。</p>}
+        {params.deleted && <p className={styles.notice}>已删除 {params.deleted} 个号台及其报价。</p>}
         {params.copied && <p className={styles.notice}>已复制为草稿，请检查内容后保存。</p>}
 
         {(showNew || editing) && <StationForm station={editing} error={message} adminPath={adminPath} />}
@@ -199,6 +203,13 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                 </select>
                 <button className={styles.buttonSecondary} type="submit">更新状态</button>
               </div>
+              <ConfirmSubmitButton
+                className={styles.buttonDanger}
+                formAction={batchDeleteAction}
+                confirmMessage="确定永久删除所选号台吗？删除后无法恢复。"
+              >
+                批量删除
+              </ConfirmSubmitButton>
             </div>
           </form>
 
@@ -216,7 +227,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                   {visibleStations.map((station) => (
                     <tr key={station.id}>
                       <td>
-                        {station.publicationStatus !== "archived" && <input form="bulk-form" aria-label={`选择${station.name}`} data-publication-status={station.publicationStatus} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />}
+                        <input form="bulk-form" aria-label={`选择${station.name}`} data-publication-status={station.publicationStatus} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />
                       </td>
                       <td><Link className={styles.stationName} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{station.name || "未命名号台"}</Link></td>
                       <td>{station.quotes.map((quote) => <div key={quote.id}>{quoteSummary(quote.amount, quote.unitText, quote.label)}</div>)}</td>
@@ -272,6 +283,16 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                               <button className={styles.smallButton} type="submit">归档</button>
                             </form>
                           )}
+                          <form action={deleteStationAction}>
+                            <input type="hidden" name="id" value={station.id} />
+                            <input type="hidden" name="version" value={station.version} />
+                            <ConfirmSubmitButton
+                              className={`${styles.smallButton} ${styles.smallButtonDanger}`}
+                              confirmMessage={`确定永久删除“${station.name}”吗？删除后无法恢复。`}
+                            >
+                              删除
+                            </ConfirmSubmitButton>
+                          </form>
                         </div>
                       </td>
                     </tr>

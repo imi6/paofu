@@ -1002,6 +1002,54 @@ export function archiveStation(id: string, expectedVersion: number, actor: strin
   }, actor);
 }
 
+export function deleteStations(
+  ids: string[],
+  expectedVersions: Record<string, number>,
+  actor: string,
+): void {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) {
+    throw new DataValidationError("请选择1至100条号台记录删除。");
+  }
+
+  const uniqueIds = [...new Set(ids)];
+  const db = getDatabase();
+  const now = new Date().toISOString();
+
+  const removeStations = db.transaction(() => {
+    const stations = uniqueIds.map((id) => {
+      const station = getStation(id);
+      const expectedVersion = expectedVersions[id];
+      if (!station) throw new DataValidationError("有号台已不存在，请刷新列表后重试。");
+      if (!Number.isSafeInteger(expectedVersion) || station.version !== expectedVersion) {
+        throw new VersionConflictError();
+      }
+      return station;
+    });
+
+    const removeStation = db.prepare("DELETE FROM stations WHERE id = ? AND version = ?");
+    for (const station of stations) {
+      recordChange(
+        db,
+        station.id,
+        station.name,
+        "删除号台",
+        actor,
+        {
+          station: { oldValue: station, newValue: null },
+        },
+        now,
+      );
+      const result = removeStation.run(station.id, station.version);
+      if (result.changes !== 1) throw new VersionConflictError();
+    }
+
+    if (stations.some((station) => station.publicationStatus === "published")) {
+      db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
+    }
+  });
+  removeStations.immediate();
+}
+
 function normalizeUrl(value: unknown, field: string): string {
   const urlText = cleanString(value, field, 500);
   if (!urlText) return "";

@@ -7,6 +7,7 @@ import {
   archiveStation,
   DataValidationError,
   duplicateStation,
+  deleteStations,
   getStation,
   saveStation,
   updatePublicationStatus,
@@ -116,6 +117,25 @@ export async function archiveStationAction(formData: FormData): Promise<void> {
   redirect(stationsPath(adminPath, "?archived=1"));
 }
 
+export async function deleteStationAction(formData: FormData): Promise<void> {
+  const { actor, adminPath } = await requireActor();
+  const id = readText(formData, "id").trim();
+  const versionText = readText(formData, "version").trim();
+  const version = Number(versionText);
+
+  if (!id || !versionText || !Number.isSafeInteger(version) || version < 1) {
+    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("号台信息已失效，请刷新列表后重试。")));
+  }
+
+  try {
+    deleteStations([id], { [id]: version }, actor);
+  } catch (error) {
+    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+  }
+
+  redirect(stationsPath(adminPath, "?deleted=1"));
+}
+
 export async function restoreStationAction(formData: FormData): Promise<void> {
   const { actor, adminPath } = await requireActor();
   const id = readText(formData, "id");
@@ -206,6 +226,30 @@ export async function batchPublicationAction(formData: FormData): Promise<void> 
     adminPath,
     "?" + result + "=" + eligibleSelections.length + (skipped ? "&skipped=" + skipped : ""),
   ));
+}
+
+export async function batchDeleteAction(formData: FormData): Promise<void> {
+  const { actor, adminPath } = await requireActor();
+  const selections = formData.getAll("ids").map(String).map((value) => {
+    const [id, versionText] = value.split("|");
+    return { id, version: Number(versionText) };
+  }).filter(({ id, version }) => id && Number.isSafeInteger(version));
+
+  if (selections.length === 0) {
+    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("请先勾选需要删除的号台。")));
+  }
+
+  try {
+    deleteStations(
+      selections.map(({ id }) => id),
+      Object.fromEntries(selections.map(({ id, version }) => [id, version])),
+      actor,
+    );
+  } catch (error) {
+    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+  }
+
+  redirect(stationsPath(adminPath, "?deleted=" + new Set(selections.map(({ id }) => id)).size));
 }
 
 export async function updateStationPublicationAction(formData: FormData): Promise<void> {

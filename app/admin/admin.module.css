@@ -653,6 +653,14 @@
   background: #edf3ff;
 }
 
+.smallButtonDanger {
+  color: #a3442e;
+}
+
+.smallButtonDanger:hover {
+  background: #fff0eb;
+}
+
 .button:disabled,
 .buttonSecondary:disabled,
 .buttonDanger:disabled {
