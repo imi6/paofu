@@ -421,7 +421,7 @@ function getDatabase(): SqliteDatabase {
   `).run(
     "跑付平台",
     "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。",
-    "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结账，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
+    "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结算，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
     "https://t.me/ccpaofu",
   );
 
@@ -441,10 +441,17 @@ function getDatabase(): SqliteDatabase {
   database.prepare(
     "UPDATE site_settings SET cooperation_text = ?, updated_at = ? WHERE id = 1 AND cooperation_text = ?",
   ).run(
-    "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结账，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
+    "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结算，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
     new Date().toISOString(),
     "长期收量，Coding 与蒸馏多种类型可选。24H 随时结账，回款及时。",
   );
+
+  database.prepare(`
+    UPDATE site_settings
+    SET cooperation_text = REPLACE(cooperation_text, '24H 随时结账', '24H 随时结算'),
+      updated_at = ?
+    WHERE id = 1 AND INSTR(cooperation_text, '24H 随时结账') > 0
+  `).run(new Date().toISOString());
 
   const stationColumns = database.prepare("PRAGMA table_info(stations)").all() as Array<{ name: string }>;
   if (!stationColumns.some((column) => column.name === "source_text")) {

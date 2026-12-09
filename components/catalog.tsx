@@ -332,7 +332,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
           </div>
           <div className="value-item">
             <span className="value-index">03</span>
-            <div><strong>结账及时</strong><span>24H 随时结账，回款及时</span></div>
+            <div><strong>随时结算</strong><span>24H 随时结算，回款及时</span></div>
           </div>
         </section>
 
@@ -639,8 +639,8 @@ export default function Catalog({ stations, settings }: CatalogProps) {
               <p>提供号型、模型及数量，方便双方核对对应号台的要求。</p>
             </details>
             <details className="faq-item">
-              <summary>结账安排如何查看？<span aria-hidden="true">+</span></summary>
-              <p>合作说明为 24H 随时结账、回款及时。具体结账口径请在合作前沟通确认。</p>
+              <summary>结算安排如何查看？<span aria-hidden="true">+</span></summary>
+              <p>支持24H随时结算，回款及时。具体结算口径请在合作前沟通确认。</p>
             </details>
             <details className="faq-item">
               <summary>怎么确认信息是否最新？<span aria-hidden="true">+</span></summary>
