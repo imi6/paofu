@@ -562,22 +562,21 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                     {station.publicNote && <p className="station-note">{station.publicNote}</p>}
 
                     <div className="station-card-footer">
-                      <span>{getUpdatedAt(station.publicUpdatedAt)}</span>
                       <div className="station-actions">
                         {station.websiteUrl && (
-                          <a className="detail-link" href={station.websiteUrl} target="_blank" rel="noopener noreferrer">
+                          <a className="station-action-button" href={station.websiteUrl} target="_blank" rel="noopener noreferrer">
                             访问网址 <span aria-hidden="true">↗</span>
                           </a>
                         )}
-                        <a className="detail-link" href={`/stations/${encodeURIComponent(station.id)}`}>
+                        <a className="station-action-button" href={`/stations/${encodeURIComponent(station.id)}`}>
                           查看详情 <span aria-hidden="true">↗</span>
                         </a>
                         <button
-                          className="copy-station-button"
+                          className="station-action-button"
                           type="button"
                           onClick={() => copyAnnouncement([station])}
                         >
-                          复制信息 <span aria-hidden="true">↗</span>
+                          复制信息
                         </button>
                       </div>
                     </div>

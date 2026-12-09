@@ -800,41 +800,48 @@
 
 .station-card-footer {
   display: flex;
-  min-height: 38px;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px;
   margin-top: auto;
   padding-top: 13px;
-  color: #9aa19b;
-  font-size: 11px;
 }
 
 .station-actions {
   display: flex;
-  flex: none;
+  width: 100%;
   align-items: center;
-  gap: 11px;
+  gap: 7px;
 }
 
-.detail-link,
-.copy-station-button {
-  display: inline-flex;
+.station-action-button {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  flex: 1 1 0;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--green) !important;
+  padding: 0 8px;
+  border: 1px solid #d8e2e7;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--green);
   cursor: pointer;
-  font-size: 12px;
+  font: inherit;
+  font-size: 11px;
   font-weight: 650;
   white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
 }
 
-.detail-link:hover,
-.copy-station-button:hover {
-  color: var(--green-dark) !important;
+.station-action-button:hover {
+  border-color: #bfd1c2;
+  background: #f5f8f4;
+  color: var(--green-dark);
+}
+
+.station-action-button:focus-visible {
+  outline: 3px solid rgb(36 91 255 / 18%);
+  outline-offset: 2px;
 }
 
 .empty-state {
