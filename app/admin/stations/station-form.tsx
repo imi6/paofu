@@ -31,6 +31,24 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
         <input type="hidden" name="id" value={station?.id ?? ""} />
         <input type="hidden" name="version" value={station?.version ?? ""} />
 
+        <fieldset className={styles.field}>
+          <legend className={styles.label}>平台分组</legend>
+          <div className={styles.checkGroup}>
+            {(["Claude", "Gemini", "OpenAI"] as const).map((platform) => (
+              <label className={styles.check} key={platform}>
+                <input
+                  type="checkbox"
+                  name="platformTags"
+                  value={platform}
+                  defaultChecked={station?.platformTags.includes(platform)}
+                />
+                {platform}
+              </label>
+            ))}
+          </div>
+          <span className={styles.muted}>可多选，访客可按平台分组筛选。</span>
+        </fieldset>
+
         <div className={styles.grid}>
           <div className={styles.field}>
             <label htmlFor="station-name">展示名称</label>
@@ -60,23 +78,6 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <label htmlFor="model-description">模型说明</label>
           <textarea className={styles.textarea} id="model-description" name="modelDescription" maxLength={300} defaultValue={station?.modelDescription ?? ""} placeholder="保留主次、系列和数量说明" />
         </div>
-        <fieldset className={styles.field}>
-          <legend className={styles.label}>平台分组</legend>
-          <div className={styles.checkGroup}>
-            {(["Claude", "Gemini", "OpenAI"] as const).map((platform) => (
-              <label className={styles.check} key={platform}>
-                <input
-                  type="checkbox"
-                  name="platformTags"
-                  value={platform}
-                  defaultChecked={station?.platformTags.includes(platform)}
-                />
-                {platform}
-              </label>
-            ))}
-          </div>
-          <span className={styles.muted}>可多选，访客可以按平台分组筛选。</span>
-        </fieldset>
         <div className={styles.grid}>
           <div className={styles.field}>
             <label htmlFor="model-tags">模型筛选标签</label>
@@ -172,14 +173,6 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
         <div className={styles.field}>
           <label htmlFor="public-note">公开备注</label>
           <textarea className={styles.textarea} id="public-note" name="publicNote" maxLength={500} defaultValue={station?.publicNote ?? ""} placeholder="访客可见的补充说明" />
-        </div>
-        <div className={styles.field}>
-          <label htmlFor="internal-note">内部备注（仅后台可见）</label>
-          <textarea className={styles.textarea} id="internal-note" name="internalNote" maxLength={1000} defaultValue={station?.internalNote ?? ""} placeholder="可简短记录待核对事项" />
-        </div>
-        <div className={styles.field}>
-          <label htmlFor="source-text">原始材料</label>
-          <textarea className={styles.textarea} id="source-text" name="sourceText" maxLength={2000} defaultValue={station?.sourceText ?? ""} />
         </div>
         <label className={styles.check}>
           <input type="checkbox" name="isPinned" defaultChecked={station?.isPinned ?? false} />在同状态号台中置顶

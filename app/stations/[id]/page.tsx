@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import CopyInquiry from "@/components/copy-inquiry";
+import { PlatformIcon } from "@/components/platform-icon";
 import { getPublicStation, getSiteSettings } from "@/lib/db";
 import type { CollectionStatus } from "@/lib/types";
 
@@ -91,7 +92,10 @@ export default async function StationPage({
             <h2 id="detail-platform-heading">平台分组</h2>
             <div className="detail-tags">
               {station.platformTags.map((platform) => (
-                <span className="detail-tag" key={platform}>{platform}</span>
+                <span className="detail-tag" key={platform} data-platform={platform}>
+                  <PlatformIcon platform={platform} />
+                  {platform}
+                </span>
               ))}
             </div>
           </section>

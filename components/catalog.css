@@ -423,109 +423,92 @@
 
 .filter-list {
   display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 5px;
-}
-
-.catalog-filter {
-  position: relative;
-  flex: none;
-}
-
-.catalog-filter summary {
-  display: flex;
-  min-height: 36px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 0 9px;
-  border-radius: 8px;
-  color: #626d65;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-  list-style: none;
-  white-space: nowrap;
 }
 
-.catalog-filter summary::-webkit-details-marker {
-  display: none;
-}
-
-.catalog-filter summary:hover,
-.catalog-filter[open] summary {
-  background: #eff3ee;
-  color: var(--green-dark);
-}
-
-.filter-count {
-  display: grid;
-  width: 16px;
-  height: 16px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--green);
-  color: white;
-  font-size: 9px;
-  line-height: 1;
-}
-
-.filter-chevron {
-  color: #919992;
-  font-size: 14px;
-  line-height: 1;
-  transition: transform 120ms ease;
-}
-
-.catalog-filter[open] .filter-chevron {
-  transform: rotate(180deg);
-}
-
-.filter-options {
-  position: absolute;
-  top: calc(100% + 7px);
-  left: 0;
-  z-index: 5;
-  display: grid;
-  min-width: 170px;
-  gap: 2px;
-  padding: 7px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: white;
-  box-shadow: 0 12px 30px rgba(28, 45, 34, 0.12);
-}
-
-.filter-option {
-  display: flex;
+.platform-filter-button {
+  display: inline-flex;
+  min-height: 38px;
+  flex: none;
   align-items: center;
-  gap: 9px;
-  padding: 8px 9px;
-  border-radius: 7px;
-  color: #505b53;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid #dce5ef;
+  border-radius: 9px;
+  color: #465b70;
+  background: #fff;
   cursor: pointer;
-  font-size: 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
 }
 
-.filter-option:hover {
-  background: #f4f7f3;
+.platform-filter-button:hover {
+  border-color: #b9ccee;
+  background: #f7f9ff;
 }
 
-.filter-option input,
-.station-select input {
-  width: 14px;
-  height: 14px;
-  accent-color: var(--green);
+.platform-filter-button[aria-pressed="true"] {
+  border-color: #245bff;
+  color: #fff;
+  background: #245bff;
+  box-shadow: 0 5px 13px rgb(36 91 255 / 15%);
 }
 
-.filter-empty {
-  margin: 0;
-  padding: 9px;
-  color: #89928b;
-  font-size: 11px;
+.platform-filter-button[aria-pressed="true"]:hover {
+  border-color: #1748d2;
+  background: #1748d2;
 }
 
-.clear-filters,
+.platform-filter-icon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+}
+
+.platform-glyph {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.platform-filter-button[data-platform="Claude"] .platform-filter-icon,
+.platform-tag[data-platform="Claude"] .platform-filter-icon {
+  color: #c15f3c;
+}
+
+.platform-filter-button[data-platform="Gemini"] .platform-filter-icon,
+.platform-tag[data-platform="Gemini"] .platform-filter-icon {
+  color: #4285f4;
+}
+
+.platform-filter-button[data-platform="Gemini"] .platform-glyph path,
+.platform-tag[data-platform="Gemini"] .platform-glyph path {
+  fill: currentColor;
+  stroke: none;
+}
+
+.platform-filter-button[data-platform="OpenAI"] .platform-filter-icon,
+.platform-tag[data-platform="OpenAI"] .platform-filter-icon {
+  color: #167c74;
+}
+
+.platform-filter-button[aria-pressed="true"] .platform-filter-icon {
+  color: #fff;
+}
+
 .selection-bar button {
   display: inline-flex;
   align-items: center;
@@ -539,13 +522,8 @@
   white-space: nowrap;
 }
 
-.clear-filters:hover,
 .selection-bar button:hover {
   color: var(--green-dark);
-}
-
-.clear-filters span {
-  color: #a3aaa4;
 }
 
 .copy-all-button {
@@ -903,9 +881,18 @@
 }
 
 .platform-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border-color: #dce6fb;
   color: #3158aa;
   background: #f2f6ff;
+}
+
+.platform-tag .platform-filter-icon,
+.platform-tag .platform-glyph {
+  width: 14px;
+  height: 14px;
 }
 
 .station-note {
@@ -1094,8 +1081,13 @@
 
   .filter-list {
     flex: 1 1 100%;
-    order: 3;
+    order: 1;
     padding-top: 2px;
+  }
+
+  .copy-all-button,
+  .copy-filtered-button {
+    order: 2;
   }
 
   .copy-all-button {
@@ -1227,19 +1219,22 @@
 
   .filter-list {
     flex-wrap: wrap;
-    gap: 2px;
-    order: 3;
+    gap: 5px;
+    order: 1;
     overflow: visible;
   }
 
-  .catalog-filter summary {
-    min-height: 33px;
-    padding: 0 7px;
-    font-size: 10px;
+  .platform-filter-button {
+    min-height: 34px;
+    gap: 5px;
+    padding: 0 8px;
+    font-size: 11px;
   }
 
-  .filter-options {
-    min-width: 154px;
+  .platform-filter-icon,
+  .platform-glyph {
+    width: 16px;
+    height: 16px;
   }
 
   .copy-all-button {

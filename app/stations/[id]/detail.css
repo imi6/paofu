@@ -163,11 +163,29 @@
 }
 
 .detail-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 10px;
   border-radius: 999px;
   color: #48534a;
   background: #f0f2ed;
   font-size: 12px;
+}
+
+.detail-tag .platform-glyph {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.detail-tag[data-platform="Gemini"] .platform-glyph path {
+  fill: currentColor;
+  stroke: none;
 }
 
 .detail-updated {

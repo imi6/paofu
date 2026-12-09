@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { PlatformIcon } from "./platform-icon";
 import type {
   CollectionStatus,
   PlatformGroup,
@@ -17,11 +18,7 @@ interface CatalogProps {
 
 interface Filters {
   search: string;
-  types: ServiceType[];
   platforms: PlatformGroup[];
-  models: string[];
-  accounts: string[];
-  statuses: CollectionStatus[];
 }
 
 const statusLabels: Record<CollectionStatus, string> = {
@@ -45,42 +42,21 @@ const statusOrder: Record<CollectionStatus, number> = {
 
 const emptyFilters: Filters = {
   search: "",
-  types: [],
   platforms: [],
-  models: [],
-  accounts: [],
-  statuses: [],
 };
+
+const platformGroups: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
 
 function readFilters(search: string): Filters {
   const params = new URLSearchParams(search);
-  const allowedTypes = new Set<ServiceType>(["coding", "distillation"]);
-  const allowedStatuses = new Set<CollectionStatus>([
-    "unknown",
-    "collecting",
-    "paused",
-    "full",
-  ]);
-  const allowedPlatforms = new Set<PlatformGroup>(["Claude", "Gemini", "OpenAI"]);
+  const allowedPlatforms = new Set(platformGroups);
 
   return {
     search: params.get("q")?.trim() ?? "",
-    types: params
-      .getAll("type")
-      .filter((value): value is ServiceType =>
-        allowedTypes.has(value as ServiceType),
-      ),
     platforms: params
       .getAll("platform")
       .filter((value): value is PlatformGroup =>
         allowedPlatforms.has(value as PlatformGroup),
-      ),
-    models: params.getAll("model"),
-    accounts: params.getAll("account"),
-    statuses: params
-      .getAll("status")
-      .filter((value): value is CollectionStatus =>
-        allowedStatuses.has(value as CollectionStatus),
       ),
   };
 }
@@ -88,11 +64,7 @@ function readFilters(search: string): Filters {
 function writeFilters(filters: Filters) {
   const params = new URLSearchParams();
   if (filters.search) params.set("q", filters.search);
-  filters.types.forEach((value) => params.append("type", value));
   filters.platforms.forEach((value) => params.append("platform", value));
-  filters.models.forEach((value) => params.append("model", value));
-  filters.accounts.forEach((value) => params.append("account", value));
-  filters.statuses.forEach((value) => params.append("status", value));
 
   const query = params.toString();
   const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
@@ -169,50 +141,6 @@ function buildAnnouncement(
   return lines.join("\n\n");
 }
 
-interface FilterGroupProps<T extends string> {
-  label: string;
-  options: { value: T; label: string }[];
-  selected: T[];
-  onToggle: (value: T) => void;
-}
-
-function FilterGroup<T extends string>({
-  label,
-  options,
-  selected,
-  onToggle,
-}: FilterGroupProps<T>) {
-  const selectedCount = selected.length;
-
-  return (
-    <details className="catalog-filter">
-      <summary>
-        {label}
-        {selectedCount > 0 && <span className="filter-count">{selectedCount}</span>}
-        <span className="filter-chevron" aria-hidden="true">
-          ⌄
-        </span>
-      </summary>
-      <div className="filter-options">
-        {options.length === 0 ? (
-          <p className="filter-empty">暂时没有可选项</p>
-        ) : (
-          options.map((option) => (
-            <label className="filter-option" key={option.value}>
-              <input
-                type="checkbox"
-                checked={selected.includes(option.value)}
-                onChange={() => onToggle(option.value)}
-              />
-              <span>{option.label}</span>
-            </label>
-          ))
-        )}
-      </div>
-    </details>
-  );
-}
-
 export default function Catalog({ stations, settings }: CatalogProps) {
   const router = useRouter();
   const [filters, setFilters] = useState<Filters>(emptyFilters);
@@ -271,19 +199,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
     [publicStations],
   );
 
-  const modelOptions = useMemo(
-    () => [...new Set(publicStations.flatMap((station) => station.modelTags))].sort(),
-    [publicStations],
-  );
-  const platformOptions = useMemo(
-    () => [...new Set(publicStations.flatMap((station) => station.platformTags))].sort(),
-    [publicStations],
-  );
-  const accountOptions = useMemo(
-    () => [...new Set(publicStations.flatMap((station) => station.accountTags))].sort(),
-    [publicStations],
-  );
-
   const visibleStations = useMemo(() => {
     const search = filters.search.trim().toLocaleLowerCase("zh-CN");
 
@@ -292,32 +207,8 @@ export default function Catalog({ stations, settings }: CatalogProps) {
         return false;
       }
       if (
-        filters.types.length > 0 &&
-        !filters.types.some((type) => station.serviceTypes.includes(type))
-      ) {
-        return false;
-      }
-      if (
         filters.platforms.length > 0 &&
         !filters.platforms.some((platform) => station.platformTags.includes(platform))
-      ) {
-        return false;
-      }
-      if (
-        filters.models.length > 0 &&
-        !filters.models.some((model) => station.modelTags.includes(model))
-      ) {
-        return false;
-      }
-      if (
-        filters.accounts.length > 0 &&
-        !filters.accounts.some((account) => station.accountTags.includes(account))
-      ) {
-        return false;
-      }
-      if (
-        filters.statuses.length > 0 &&
-        !filters.statuses.includes(station.collectionStatus)
       ) {
         return false;
       }
@@ -340,11 +231,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
   ).length;
   const hasFilters =
     Boolean(filters.search) ||
-    filters.types.length > 0 ||
-    filters.platforms.length > 0 ||
-    filters.models.length > 0 ||
-    filters.accounts.length > 0 ||
-    filters.statuses.length > 0;
+    filters.platforms.length > 0;
 
   function updateFilters(update: Partial<Filters>) {
     setFilters((current) => ({ ...current, ...update }));
@@ -377,13 +264,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
       setCopyMessage("浏览器未允许访问剪贴板，可手动复制下方内容");
     }
   }
-
-  const activeFiltersCount =
-    filters.types.length +
-    filters.platforms.length +
-    filters.models.length +
-    filters.accounts.length +
-    filters.statuses.length;
 
   return (
     <main className="catalog-page">
@@ -517,7 +397,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             <div>
               <p className="section-kicker">公开号台与当前报价</p>
               <h2>找到适合自己的跑付台</h2>
-              <p className="directory-description">按业务类型、模型、号型要求和收量状态筛选，报价与说明以号台详情为准。</p>
+              <p className="directory-description">按平台分组或号台名称查找，报价与说明以号台详情为准。</p>
             </div>
             <p className="directory-count">
               展示 <strong>{visibleStations.length}</strong> / {publicStations.length} 个号台
@@ -547,52 +427,32 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             </label>
 
             <div className="filter-list" aria-label="筛选号台">
-              <FilterGroup
-                label="业务类型"
-                options={([
-                  { value: "coding", label: "Coding" },
-                  { value: "distillation", label: "蒸馏" },
-                ] satisfies { value: ServiceType; label: string }[])}
-                selected={filters.types}
-                onToggle={(value) => updateFilters({ types: toggleValue(filters.types, value) })}
-              />
-              <FilterGroup
-                label="平台分组"
-                options={platformOptions.map((value) => ({ value, label: value }))}
-                selected={filters.platforms}
-                onToggle={(value) => updateFilters({ platforms: toggleValue(filters.platforms, value) })}
-              />
-              <FilterGroup
-                label="模型"
-                options={modelOptions.map((value) => ({ value, label: value }))}
-                selected={filters.models}
-                onToggle={(value) => updateFilters({ models: toggleValue(filters.models, value) })}
-              />
-              <FilterGroup
-                label="号型"
-                options={accountOptions.map((value) => ({ value, label: value }))}
-                selected={filters.accounts}
-                onToggle={(value) =>
-                  updateFilters({ accounts: toggleValue(filters.accounts, value) })
-                }
-              />
-              <FilterGroup
-                label="收量状态"
-                options={Object.entries(statusLabels).map(([value, label]) => ({
-                  value: value as CollectionStatus,
-                  label,
-                }))}
-                selected={filters.statuses}
-                onToggle={(value) =>
-                  updateFilters({ statuses: toggleValue(filters.statuses, value) })
-                }
-              />
-              {hasFilters && (
-                <button className="clear-filters" type="button" onClick={clearFilters}>
-                  清除筛选
-                  {activeFiltersCount > 0 && <span>+搜索</span>}
-                </button>
-              )}
+              <button
+                className="platform-filter-button"
+                type="button"
+                aria-pressed={filters.platforms.length === 0}
+                onClick={() => updateFilters({ platforms: [] })}
+              >
+                全部
+              </button>
+              {platformGroups.map((platform) => {
+                const selected = filters.platforms.includes(platform);
+                return (
+                  <button
+                    className="platform-filter-button"
+                    type="button"
+                    key={platform}
+                    data-platform={platform}
+                    aria-pressed={selected}
+                    onClick={() => updateFilters({ platforms: toggleValue(filters.platforms, platform) })}
+                  >
+                    <span className="platform-filter-icon">
+                      <PlatformIcon platform={platform} />
+                    </span>
+                    {platform}
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -718,7 +578,10 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                           <span className="meta-label">平台</span>
                           <div className="tag-list subtle-tags platform-tags">
                             {station.platformTags.map((tag) => (
-                              <span className="subtle-tag platform-tag" key={tag}>
+                              <span className="subtle-tag platform-tag" key={tag} data-platform={tag}>
+                                <span className="platform-filter-icon">
+                                  <PlatformIcon platform={tag} />
+                                </span>
                                 {tag}
                               </span>
                             ))}

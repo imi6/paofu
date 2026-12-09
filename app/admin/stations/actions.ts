@@ -45,6 +45,7 @@ export async function saveStationAction(
 ): Promise<{ error: string }> {
   const { actor, adminPath } = await requireActor();
   const id = readText(formData, "id");
+  const currentStation = id ? getStation(id) : null;
   const serviceTypes = formData.getAll("serviceTypes").map(String).filter(
     (value): value is ServiceType => value === "coding" || value === "distillation",
   );
@@ -59,7 +60,7 @@ export async function saveStationAction(
   const input: StationInput = {
     id: id || undefined,
     version: id ? Number(readText(formData, "version")) : undefined,
-    sourceText: readText(formData, "sourceText"),
+    sourceText: currentStation?.sourceText ?? "",
     name: readText(formData, "name"),
     websiteUrl: readText(formData, "websiteUrl"),
     platformTags: formData.getAll("platformTags").map(String),
@@ -71,7 +72,7 @@ export async function saveStationAction(
     collectionStatus,
     publicationStatus,
     publicNote: readText(formData, "publicNote"),
-    internalNote: readText(formData, "internalNote"),
+    internalNote: currentStation?.internalNote ?? "",
     isPinned: formData.get("isPinned") === "on",
     sortOrder: Number(readText(formData, "sortOrder")),
     quotes: Array.from({ length: quoteCount }, (_, index) => ({
