@@ -71,3 +71,14 @@ export interface SiteSettings {
   siteUrl: string;
   updatedAt: string;
 }
+
+export interface PublicAccessLogEntry {
+  id: number;
+  pageName: string;
+  createdAt: string;
+}
+
+export interface TodayPublicAccessLog {
+  total: number;
+  entries: PublicAccessLogEntry[];
+}

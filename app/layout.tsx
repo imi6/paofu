@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { VisitLogger } from "@/components/visit-logger";
 import "./globals.css";
 import "../components/catalog.css";
 import "./stations/[id]/detail.css";
@@ -15,7 +16,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <body>
+        <VisitLogger />
+        {children}
+      </body>
     </html>
   );
 }
