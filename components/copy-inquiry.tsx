@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PublicStation } from "@/lib/types";
+import { formatStationPackage } from "@/lib/station-package";
 
 interface CopyInquiryProps {
   station: PublicStation;
@@ -40,7 +41,7 @@ export default function CopyInquiry({ station, pageUrl }: CopyInquiryProps) {
       `报价：${station.quotes.map((quote) => formatQuote(quote.label, quote.amount, quote.unitText)).join("；")}`,
       `类型：${station.serviceTypes.map((type) => (type === "coding" ? "Coding" : "蒸馏")).join("＋")}`,
       `模型：${station.modelDescription}`,
-      `套餐：${station.requirementText || "全模型"}${station.accountTags.length > 0 ? `（${station.accountTags.join("、")}）` : ""}`,
+      `套餐：${formatStationPackage(station)}`,
       "我的号型：",
       "模型：",
       "数量：",

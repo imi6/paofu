@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import type { AdminStation } from "../../../lib/db";
+import { stripPackagePlatformName } from "../../../lib/station-package";
 import { saveStationAction } from "./actions";
 import styles from "../admin.module.css";
 
@@ -115,7 +116,7 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <span className={styles.muted}>用逗号分开，仅填写已核对的标签。</span>
         </div>
         <div className={styles.field}>
-          <label htmlFor="account-tags">号型筛选标签</label>
+          <label htmlFor="account-tags">套餐标签（选填）</label>
           <input
             className={styles.input}
             id="account-tags"
@@ -156,7 +157,7 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
         </div>
         <div className={styles.field}>
           <label htmlFor="requirements">套餐（选填）</label>
-          <textarea className={styles.textarea} id="requirements" name="requirementText" maxLength={300} defaultValue={station?.requirementText ?? ""} placeholder="填写套餐说明，留空时前台显示全模型" />
+          <textarea className={styles.textarea} id="requirements" name="requirementText" maxLength={300} defaultValue={station ? stripPackagePlatformName(station) : ""} placeholder="可填写套餐说明，套餐说明和标签都留空时显示全模型" />
         </div>
 
         <div className={styles.field}>
@@ -241,7 +242,7 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <input type="checkbox" name="isPinned" defaultChecked={station?.isPinned ?? false} />在同状态号台中置顶
         </label>
 
-        <p className={styles.muted}>发布需要填写模型筛选标签和有效报价，并确认当前收量状态。套餐和号型筛选标签均可留空，套餐留空时前台显示“全模型”。</p>
+        <p className={styles.muted}>发布需要填写模型筛选标签和有效报价，并确认当前收量状态。套餐说明和套餐标签均可留空；两者都留空时前台显示“全模型”。</p>
         <div className={styles.actions}>
           <button className={styles.button} type="submit" disabled={isSaving}>
             {isSaving ? "保存中…" : "保存号台"}

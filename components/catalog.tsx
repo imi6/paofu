@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PlatformIcon } from "./platform-icon";
+import { formatStationPackage, getStationPackageInfo } from "../lib/station-package";
 import type {
   CollectionStatus,
   PlatformGroup,
@@ -107,7 +108,7 @@ function formatStation(station: PublicStation, siteUrl: string) {
     `💰类型：${station.serviceTypes.map((type) => serviceLabels[type]).join(" + ") || "待补充"}`,
     ...(station.platformTags.length > 0 ? [`平台分组：${station.platformTags.join(" + ")}`] : []),
     `🤖模型：${station.modelDescription || "待补充"}`,
-    `套餐：${station.requirementText || "全模型"}${station.accountTags.length > 0 ? `（${station.accountTags.join("、")}）` : ""}`,
+    `套餐：${formatStationPackage(station)}`,
     `查看详情：${siteUrl.replace(/\/$/, "")}/stations/${encodeURIComponent(station.id)}`,
   ];
 
@@ -465,6 +466,10 @@ export default function Catalog({ stations, settings }: CatalogProps) {
               {visibleStations.map((station) => {
                 const status = station.collectionStatus;
                 const statusClass = `status-${status}`;
+                const packageInfo = getStationPackageInfo(station);
+                const visibleModelTags = station.modelTags.filter(
+                  (tag) => tag.trim().toLowerCase() !== station.modelDescription.trim().toLowerCase(),
+                );
 
                 return (
                   <article className="station-card" key={station.id}>
@@ -530,9 +535,9 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                           <p className="meta-description">
                             {station.modelDescription || "模型说明待补充"}
                           </p>
-                          {station.modelTags.length > 0 && (
+                          {visibleModelTags.length > 0 && (
                             <div className="tag-list subtle-tags">
-                              {station.modelTags.map((tag) => (
+                              {visibleModelTags.map((tag) => (
                                 <span className="subtle-tag" key={tag}>
                                   {tag}
                                 </span>
@@ -544,12 +549,12 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                       <div className="station-meta-row">
                         <span className="meta-label">套餐</span>
                         <div>
-                          <p className="meta-description requirement-text">
-                            {station.requirementText || "全模型"}
-                          </p>
-                          {station.accountTags.length > 0 && (
+                          {packageInfo.description && (
+                            <p className="meta-description requirement-text">{packageInfo.description}</p>
+                          )}
+                          {packageInfo.tags.length > 0 && (
                             <div className="tag-list subtle-tags">
-                              {station.accountTags.map((tag) => (
+                              {packageInfo.tags.map((tag) => (
                                 <span className="subtle-tag" key={tag}>
                                   {tag}
                                 </span>

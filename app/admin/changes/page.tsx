@@ -14,7 +14,7 @@ const changeFieldLabels: Record<string, string> = {
   serviceTypes: "业务类型",
   modelTags: "模型标签",
   modelDescription: "模型说明",
-  accountTags: "号型标签",
+  accountTags: "套餐标签",
   requirementText: "套餐",
   collectionStatus: "收量状态",
   publicationStatus: "发布状态",

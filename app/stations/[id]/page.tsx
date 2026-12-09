@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import CopyInquiry from "@/components/copy-inquiry";
 import { PlatformIcon } from "@/components/platform-icon";
 import { getPublicStation, getSiteSettings } from "@/lib/db";
+import { getStationPackageInfo } from "@/lib/station-package";
 import type { CollectionStatus } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,7 @@ export default async function StationPage({
 
   const settings = getSiteSettings();
   const status = statusPresentation[station.collectionStatus];
+  const packageInfo = getStationPackageInfo(station);
   const pageUrl = settings.siteUrl
     ? `${settings.siteUrl.replace(/\/$/, "")}/stations/${station.id}`
     : "";
@@ -108,10 +110,10 @@ export default async function StationPage({
 
         <section className="detail-section" aria-labelledby="detail-package-heading">
           <h2 id="detail-package-heading">套餐</h2>
-          <p>{station.requirementText || "全模型"}</p>
-          {station.accountTags.length > 0 ? (
+          {packageInfo.description ? <p>{packageInfo.description}</p> : null}
+          {packageInfo.tags.length > 0 ? (
             <div className="detail-tags">
-              {station.accountTags.map((tag) => (
+              {packageInfo.tags.map((tag) => (
                 <span className="detail-tag" key={tag}>{tag}</span>
               ))}
             </div>
