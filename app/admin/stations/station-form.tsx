@@ -11,7 +11,7 @@ interface StationFormProps {
   adminPath: string;
 }
 
-const emptyQuote = () => ({ label: "", amount: "", note: "" });
+const emptyQuote = () => ({ label: "", amount: "", unitText: "刀", note: "" });
 const accountTagOptions: Record<"Claude" | "Gemini" | "OpenAI", string[]> = {
   Claude: ["pro", "max", "team", "5x", "20x"],
   Gemini: ["pro", "ultra", "team", "5x", "20x"],
@@ -35,7 +35,7 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
   });
   const [quotes, setQuotes] = useState(
     station?.quotes.length
-      ? station.quotes.map(({ label, amount, note }) => ({ label, amount, note }))
+      ? station.quotes.map(({ label, amount, unitText, note }) => ({ label, amount, unitText, note }))
       : [emptyQuote()],
   );
   const availableAccountTags = Array.from(new Set(
