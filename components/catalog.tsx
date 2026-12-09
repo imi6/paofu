@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PlatformIcon } from "./platform-icon";
 import { formatStationPackage, getStationPackageInfo } from "../lib/station-package";
@@ -141,6 +141,59 @@ export default function Catalog({ stations, settings }: CatalogProps) {
   const [copyMessage, setCopyMessage] = useState("");
   const [copyFallback, setCopyFallback] = useState("");
   const [hasLoadedFilters, setHasLoadedFilters] = useState(false);
+  const announcementItems = settings.announcement
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const [isAnnouncementOpen, setIsAnnouncementOpen] = useState(announcementItems.length > 0);
+  const [announcementIndex, setAnnouncementIndex] = useState(0);
+  const announcementButtonRef = useRef<HTMLButtonElement>(null);
+
+  const closeAnnouncement = useCallback(() => {
+    setIsAnnouncementOpen(false);
+    window.requestAnimationFrame(() => announcementButtonRef.current?.focus());
+  }, []);
+
+  useEffect(() => {
+    setAnnouncementIndex(0);
+    setIsAnnouncementOpen(announcementItems.length > 0);
+  }, [settings.announcement, announcementItems.length]);
+
+  useEffect(() => {
+    if (!isAnnouncementOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeAnnouncement();
+      if (event.key === "ArrowLeft") {
+        setAnnouncementIndex((index) => Math.max(0, index - 1));
+      }
+      if (event.key === "ArrowRight") {
+        setAnnouncementIndex((index) => Math.min(announcementItems.length - 1, index + 1));
+      }
+      if (event.key === "Tab") {
+        const buttons = document.querySelectorAll<HTMLElement>(
+          ".announcement-dialog button:not(:disabled)",
+        );
+        const firstButton = buttons[0];
+        const lastButton = buttons[buttons.length - 1];
+        if (event.shiftKey && document.activeElement === firstButton) {
+          event.preventDefault();
+          lastButton?.focus();
+        } else if (!event.shiftKey && document.activeElement === lastButton) {
+          event.preventDefault();
+          firstButton?.focus();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isAnnouncementOpen, announcementItems.length, closeAnnouncement]);
 
   useEffect(() => {
     const syncFromUrl = () => setFilters(readFilters(window.location.search));
@@ -288,6 +341,13 @@ export default function Catalog({ stations, settings }: CatalogProps) {
               {settings.introduction ||
                 "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。"}
             </p>
+            <div className="settlement-highlight" aria-label="24小时随时结算，回款及时">
+              <span className="settlement-highlight-time">24H</span>
+              <span className="settlement-highlight-copy">
+                <strong>随时结算</strong>
+                <span>全天可结算，回款及时</span>
+              </span>
+            </div>
             <div className="hero-actions">
               <a className="hero-primary-link" href="#stations">
                 浏览当前号台 <span aria-hidden="true">↗</span>
@@ -336,11 +396,76 @@ export default function Catalog({ stations, settings }: CatalogProps) {
           </div>
         </section>
 
-        {settings.announcement && (
-          <aside className="announcement" aria-label="站点公告">
-            <span className="announcement-label">公告</span>
-            <p>{settings.announcement}</p>
-          </aside>
+        {announcementItems.length > 0 && (
+          <>
+            <aside className="announcement" aria-label="站点公告">
+              <span className="announcement-label">公告</span>
+              <p>共 {announcementItems.length} 条公告，点击逐条阅读。</p>
+              <button
+                className="announcement-open-button"
+                type="button"
+                ref={announcementButtonRef}
+                onClick={() => setIsAnnouncementOpen(true)}
+              >
+                阅读公告 <span aria-hidden="true">↗</span>
+              </button>
+            </aside>
+            {isAnnouncementOpen && (
+              <div
+                className="announcement-overlay"
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget) closeAnnouncement();
+                }}
+              >
+                <section
+                  className="announcement-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="announcement-dialog-title"
+                >
+                  <header className="announcement-dialog-header">
+                    <div>
+                      <span className="announcement-dialog-kicker">跑付平台</span>
+                      <h2 id="announcement-dialog-title">平台公告</h2>
+                    </div>
+                    <button
+                      className="announcement-dialog-close"
+                      type="button"
+                      aria-label="关闭公告"
+                      autoFocus
+                      onClick={closeAnnouncement}
+                    >
+                      ×
+                    </button>
+                  </header>
+                  <p className="announcement-dialog-count">
+                    第 {announcementIndex + 1} 条 / 共 {announcementItems.length} 条
+                  </p>
+                  <div className="announcement-dialog-message" aria-live="polite">
+                    {announcementItems[announcementIndex]}
+                  </div>
+                  <footer className="announcement-dialog-footer">
+                    <button
+                      className="announcement-dialog-nav"
+                      type="button"
+                      disabled={announcementIndex === 0}
+                      onClick={() => setAnnouncementIndex((index) => Math.max(0, index - 1))}
+                    >
+                      上一条
+                    </button>
+                    <button
+                      className="announcement-dialog-nav announcement-dialog-next"
+                      type="button"
+                      disabled={announcementIndex === announcementItems.length - 1}
+                      onClick={() => setAnnouncementIndex((index) => Math.min(announcementItems.length - 1, index + 1))}
+                    >
+                      下一条 <span aria-hidden="true">→</span>
+                    </button>
+                  </footer>
+                </section>
+              </div>
+            )}
+          </>
         )}
 
         <section className="how-section" id="how-it-works">

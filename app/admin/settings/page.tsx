@@ -41,7 +41,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             </div>
             <div className={styles.field}>
               <label htmlFor="announcement">首页公告</label>
-              <textarea className={styles.textarea} id="announcement" name="announcement" maxLength={300} defaultValue={settings.announcement} placeholder="留空时不显示公告" />
+              <textarea className={styles.textarea} id="announcement" name="announcement" maxLength={300} defaultValue={settings.announcement} placeholder="每行填写一条公告，留空时不显示公告" />
+              <span className={styles.muted}>每行一条，访客可在弹窗中逐条阅读。</span>
             </div>
             <div className={styles.field}>
               <label htmlFor="cooperation">合作说明</label>
