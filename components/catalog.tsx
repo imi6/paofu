@@ -349,15 +349,24 @@ export default function Catalog({ stations, settings, todayVisitorCount }: Catal
                 <span>全天可结算，回款及时</span>
               </span>
             </div>
+            <div className="hero-contact-panel" aria-label="开号联系与频道">
+              <span className="hero-contact-heading">开号联系</span>
+              <div className="hero-contact-links">
+                <a href="https://t.me/zhizhishubot" target="_blank" rel="noreferrer">
+                  @zhizhishubot <span aria-hidden="true">↗</span>
+                </a>
+                <a href="https://t.me/zhizhishushu" target="_blank" rel="noreferrer">
+                  @zhizhishushu <span aria-hidden="true">↗</span>
+                </a>
+                <a href="https://t.me/ccpaofu" target="_blank" rel="noreferrer">
+                  关注频道 <span aria-hidden="true">↗</span>
+                </a>
+              </div>
+            </div>
             <div className="hero-actions">
               <a className="hero-primary-link" href="#stations">
                 浏览当前号台 <span aria-hidden="true">↗</span>
               </a>
-              {settings.channelUrl && (
-                <a className="hero-secondary-link" href={settings.channelUrl} target="_blank" rel="noreferrer">
-                  关注频道
-                </a>
-              )}
             </div>
           </div>
           <div className="hero-visual" aria-label="跑付号台合作信息">
