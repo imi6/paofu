@@ -40,7 +40,7 @@ export default function CopyInquiry({ station, pageUrl }: CopyInquiryProps) {
       `咨询：${station.name}`,
       `报价：${station.quotes.map((quote) => formatQuote(quote.label, quote.amount, quote.unitText)).join("；")}`,
       `类型：${station.serviceTypes.map((type) => (type === "coding" ? "Coding" : "蒸馏")).join("＋")}`,
-      `模型：${station.modelDescription}`,
+      `模型：${station.modelTags.join("、") || station.modelDescription || "待补充"}`,
       `套餐：${formatStationPackage(station)}`,
       "我的号型：",
       "模型：",

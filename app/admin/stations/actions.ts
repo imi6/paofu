@@ -66,7 +66,7 @@ export async function saveStationAction(
     platformTags: formData.getAll("platformTags").map(String),
     serviceTypes,
     modelTags: readTags(formData, "modelTags"),
-    modelDescription: readText(formData, "modelDescription"),
+    modelDescription: currentStation?.modelDescription ?? "",
     accountTags: readTags(formData, "accountTags"),
     requirementText: readText(formData, "requirementText"),
     collectionStatus,

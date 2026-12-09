@@ -107,7 +107,7 @@ function formatStation(station: PublicStation, siteUrl: string) {
     `💲价格：${quoteLines.join("；") || "待补充"}`,
     `💰类型：${station.serviceTypes.map((type) => serviceLabels[type]).join(" + ") || "待补充"}`,
     ...(station.platformTags.length > 0 ? [`平台分组：${station.platformTags.join(" + ")}`] : []),
-    `🤖模型：${station.modelDescription || "待补充"}`,
+    `🤖模型：${station.modelTags.join("、") || station.modelDescription || "待补充"}`,
     `套餐：${formatStationPackage(station)}`,
     `查看详情：${siteUrl.replace(/\/$/, "")}/stations/${encodeURIComponent(station.id)}`,
   ];
@@ -467,9 +467,6 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                 const status = station.collectionStatus;
                 const statusClass = `status-${status}`;
                 const packageInfo = getStationPackageInfo(station);
-                const visibleModelTags = station.modelTags.filter(
-                  (tag) => tag.trim().toLowerCase() !== station.modelDescription.trim().toLowerCase(),
-                );
 
                 return (
                   <article className="station-card" key={station.id}>
@@ -532,18 +529,15 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                       <div className="station-meta-row">
                         <span className="meta-label">模型</span>
                         <div>
-                          <p className="meta-description">
-                            {station.modelDescription || "模型说明待补充"}
-                          </p>
-                          {visibleModelTags.length > 0 && (
+                          {station.modelTags.length > 0 ? (
                             <div className="tag-list subtle-tags">
-                              {visibleModelTags.map((tag) => (
+                              {station.modelTags.map((tag) => (
                                 <span className="subtle-tag" key={tag}>
                                   {tag}
                                 </span>
                               ))}
                             </div>
-                          )}
+                          ) : <p className="meta-description">{station.modelDescription || "模型待补充"}</p>}
                         </div>
                       </div>
                       <div className="station-meta-row">
@@ -639,7 +633,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             </details>
             <details className="faq-item">
               <summary>怎么判断号台是否适合？<span aria-hidden="true">+</span></summary>
-              <p>先核对业务类型、模型说明和套餐信息，再按页面标签筛选。具体信息以号台详情为准。</p>
+              <p>先核对业务类型、模型标签和套餐信息，再按页面分组筛选。具体信息以号台详情为准。</p>
             </details>
             <details className="faq-item">
               <summary>联系时需要提供哪些信息？<span aria-hidden="true">+</span></summary>

@@ -633,7 +633,6 @@ export function getStationPublishIssues(station: StationInput): string[] {
   const issues: string[] = [];
   if (typeof station.name !== "string" || !station.name.trim()) issues.push("请填写号台名称。");
   if (!Array.isArray(station.serviceTypes) || station.serviceTypes.length === 0) issues.push("请至少选择一种业务类型。");
-  if (typeof station.modelDescription !== "string" || !station.modelDescription.trim()) issues.push("请填写模型说明。");
   if (!Array.isArray(station.modelTags) || !station.modelTags.some((tag) => typeof tag === "string" && tag.trim())) {
     issues.push("请至少选择一个模型标签。");
   }

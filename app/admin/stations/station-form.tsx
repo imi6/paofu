@@ -107,10 +107,6 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
         </fieldset>
 
         <div className={styles.field}>
-          <label htmlFor="model-description">模型说明</label>
-          <textarea className={styles.textarea} id="model-description" name="modelDescription" maxLength={300} defaultValue={station?.modelDescription ?? ""} placeholder="保留主次、系列和数量说明" />
-        </div>
-        <div className={styles.field}>
           <label htmlFor="model-tags">模型筛选标签</label>
           <input className={styles.input} id="model-tags" name="modelTags" value={modelTagsText} onChange={(event) => setModelTagsText(event.currentTarget.value)} placeholder="OP, F5" />
           <span className={styles.muted}>用逗号分开，仅填写已核对的标签。</span>

@@ -105,7 +105,13 @@ export default async function StationPage({
 
         <section className="detail-section" aria-labelledby="detail-model-heading">
           <h2 id="detail-model-heading">模型</h2>
-          <p>{station.modelDescription}</p>
+          {station.modelTags.length > 0 ? (
+            <div className="detail-tags">
+              {station.modelTags.map((tag) => (
+                <span className="detail-tag" key={tag}>{tag}</span>
+              ))}
+            </div>
+          ) : <p>{station.modelDescription || "模型待补充"}</p>}
         </section>
 
         <section className="detail-section" aria-labelledby="detail-package-heading">
