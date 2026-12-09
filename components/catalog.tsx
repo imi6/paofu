@@ -107,7 +107,7 @@ function formatStation(station: PublicStation, siteUrl: string) {
     `💰类型：${station.serviceTypes.map((type) => serviceLabels[type]).join(" + ") || "待补充"}`,
     ...(station.platformTags.length > 0 ? [`平台分组：${station.platformTags.join(" + ")}`] : []),
     `🤖模型：${station.modelDescription || "待补充"}`,
-    `🔔要求：${station.requirementText || "待补充"}`,
+    `套餐：${station.requirementText || "全模型"}${station.accountTags.length > 0 ? `（${station.accountTags.join("、")}）` : ""}`,
     `查看详情：${siteUrl.replace(/\/$/, "")}/stations/${encodeURIComponent(station.id)}`,
   ];
 
@@ -285,7 +285,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             </h1>
             <p>
               {settings.introduction ||
-                "从报价、模型到号型要求，先把每台信息看清楚。确认适配后，再联系沟通合作。"}
+                "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。"}
             </p>
             <div className="hero-actions">
               <a className="hero-primary-link" href="#stations">
@@ -360,8 +360,8 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             <article className="step-card">
               <span className="step-number">02</span>
               <span className="step-icon step-icon-blue" aria-hidden="true">✓</span>
-              <h3>核对模型与号型</h3>
-              <p>逐项查看号台说明，确认模型和号型要求是否符合。</p>
+              <h3>核对模型与套餐</h3>
+              <p>逐项查看号台说明，确认模型、套餐和号型标签是否符合。</p>
             </article>
             <article className="step-card">
               <span className="step-number">03</span>
@@ -542,10 +542,10 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                         </div>
                       </div>
                       <div className="station-meta-row">
-                        <span className="meta-label">要求</span>
+                        <span className="meta-label">套餐</span>
                         <div>
                           <p className="meta-description requirement-text">
-                            {station.requirementText || "号型要求待补充"}
+                            {station.requirementText || "全模型"}
                           </p>
                           {station.accountTags.length > 0 && (
                             <div className="tag-list subtle-tags">
@@ -634,7 +634,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
             </details>
             <details className="faq-item">
               <summary>怎么判断号台是否适合？<span aria-hidden="true">+</span></summary>
-              <p>先核对业务类型、模型描述和完整号型要求，再按页面标签筛选。具体要求以号台详情为准。</p>
+              <p>先核对业务类型、模型说明和套餐信息，再按页面标签筛选。具体信息以号台详情为准。</p>
             </details>
             <details className="faq-item">
               <summary>联系时需要提供哪些信息？<span aria-hidden="true">+</span></summary>

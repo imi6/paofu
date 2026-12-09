@@ -420,7 +420,7 @@ function getDatabase(): SqliteDatabase {
     ) VALUES (1, ?, ?, '', ?, ?, '', '', '')
   `).run(
     "跑付平台",
-    "从报价、模型到号型要求，先把每台信息看清楚。确认适配后，再联系沟通合作。",
+    "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。",
     "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结账，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
     "https://t.me/ccpaofu",
   );
@@ -430,11 +430,12 @@ function getDatabase(): SqliteDatabase {
   ).run("跑付平台", new Date().toISOString(), "CCMAX", "CCMAX + Gemini", "CCMAX + Gemini 跑付");
 
   database.prepare(
-    "UPDATE site_settings SET introduction = ?, updated_at = ? WHERE id = 1 AND introduction = ?",
+    "UPDATE site_settings SET introduction = ?, updated_at = ? WHERE id = 1 AND introduction IN (?, ?)",
   ).run(
-    "从报价、模型到号型要求，先把每台信息看清楚。确认适配后，再联系沟通合作。",
+    "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。",
     new Date().toISOString(),
     "长期收量，多号台可选。查看当前报价与要求，选择合适的号台。",
+    "从报价、模型到号型要求，先把每台信息看清楚。确认适配后，再联系沟通合作。",
   );
 
   database.prepare(
@@ -636,7 +637,6 @@ export function getStationPublishIssues(station: StationInput): string[] {
   if (!Array.isArray(station.modelTags) || !station.modelTags.some((tag) => typeof tag === "string" && tag.trim())) {
     issues.push("请至少选择一个模型标签。");
   }
-  if (typeof station.requirementText !== "string" || !station.requirementText.trim()) issues.push("请填写号型要求。");
   if (station.collectionStatus === "unknown") issues.push("请确认当前收量状态。");
 
   const quotes = Array.isArray(station.quotes) ? station.quotes : [];
@@ -715,7 +715,7 @@ function normalizeStation(input: StationInput): StationInput {
     modelTags: cleanStringArray(input.modelTags, "模型标签"),
     modelDescription: cleanString(input.modelDescription, "模型说明", 300),
     accountTags: cleanStringArray(input.accountTags, "号型标签"),
-    requirementText: cleanString(input.requirementText, "号型要求", 300),
+    requirementText: cleanString(input.requirementText, "套餐", 300),
     publicNote: cleanString(input.publicNote, "公开备注", 500),
     internalNote: cleanString(input.internalNote, "内部备注", 1000),
     sourceText: cleanString(input.sourceText ?? "", "原始材料", 2000),

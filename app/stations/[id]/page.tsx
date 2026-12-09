@@ -106,9 +106,16 @@ export default async function StationPage({
           <p>{station.modelDescription}</p>
         </section>
 
-        <section className="detail-section" aria-labelledby="detail-requirement-heading">
-          <h2 id="detail-requirement-heading">号型要求</h2>
-          <p>{station.requirementText}</p>
+        <section className="detail-section" aria-labelledby="detail-package-heading">
+          <h2 id="detail-package-heading">套餐</h2>
+          <p>{station.requirementText || "全模型"}</p>
+          {station.accountTags.length > 0 ? (
+            <div className="detail-tags">
+              {station.accountTags.map((tag) => (
+                <span className="detail-tag" key={tag}>{tag}</span>
+              ))}
+            </div>
+          ) : null}
         </section>
 
         {station.websiteUrl ? (
@@ -137,7 +144,7 @@ export default async function StationPage({
             关注频道
           </a>
         ) : null}
-        <span>报价及要求以最新页面信息为准</span>
+        <span>报价及套餐以最新页面信息为准</span>
       </footer>
     </main>
   );

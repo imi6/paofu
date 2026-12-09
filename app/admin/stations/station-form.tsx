@@ -155,8 +155,8 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <span className={styles.muted}>可点选套餐简称，也可手动输入；多个标签用逗号分隔。</span>
         </div>
         <div className={styles.field}>
-          <label htmlFor="requirements">号型要求原文</label>
-          <textarea className={styles.textarea} id="requirements" name="requirementText" maxLength={300} defaultValue={station?.requirementText ?? ""} placeholder="完整保留原始要求" />
+          <label htmlFor="requirements">套餐（选填）</label>
+          <textarea className={styles.textarea} id="requirements" name="requirementText" maxLength={300} defaultValue={station?.requirementText ?? ""} placeholder="填写套餐说明，留空时前台显示全模型" />
         </div>
 
         <div className={styles.field}>
@@ -241,7 +241,7 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <input type="checkbox" name="isPinned" defaultChecked={station?.isPinned ?? false} />在同状态号台中置顶
         </label>
 
-        <p className={styles.muted}>发布需要填写模型筛选标签、完整号型要求原文和有效报价，并确认当前收量状态。号型筛选标签可以留空。</p>
+        <p className={styles.muted}>发布需要填写模型筛选标签和有效报价，并确认当前收量状态。套餐和号型筛选标签均可留空，套餐留空时前台显示“全模型”。</p>
         <div className={styles.actions}>
           <button className={styles.button} type="submit" disabled={isSaving}>
             {isSaving ? "保存中…" : "保存号台"}

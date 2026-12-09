@@ -5,7 +5,7 @@ import "./stations/[id]/detail.css";
 
 export const metadata: Metadata = {
   title: "跑付平台",
-  description: "查看跑付号台的报价、类型、模型和号型要求。",
+  description: "查看跑付号台的报价、类型、模型和套餐信息。",
 };
 
 export default function RootLayout({
