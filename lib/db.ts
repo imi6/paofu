@@ -8,6 +8,7 @@ import type {
   CollectionStatus,
   PublicationStatus,
   PublicStation,
+  PlatformGroup,
   ServiceType,
   SiteSettings,
   Station,
@@ -22,6 +23,7 @@ export interface StationInput {
   sourceText?: string;
   name: string;
   websiteUrl?: string;
+  platformTags?: string[];
   serviceTypes: ServiceType[];
   modelTags: string[];
   modelDescription: string;
@@ -194,7 +196,8 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     name: "Gemini 台子",
     sourceText: "Gemini 台子跑付 1.6/刀",
     serviceTypes: [],
-    modelTags: ["Gemini"],
+    modelTags: [],
+    platformTags: ["Gemini"],
     modelDescription: "Gemini（具体模型说明待确认）",
     accountTags: [],
     requirementText: "类型、模型细节及号型要求待确认。",
@@ -233,6 +236,23 @@ function shortenLegacySeedNotes(db: SqliteDatabase): void {
   })();
 }
 
+function migrateGeminiSeedPlatformTag(db: SqliteDatabase): void {
+  const now = new Date().toISOString();
+  const result = db.prepare(`
+    UPDATE stations
+    SET platform_tags = '["Gemini"]', model_tags = '[]', version = version + 1,
+      updated_at = ?, public_updated_at = CASE
+        WHEN publication_status = 'published' THEN ?
+        ELSE public_updated_at
+      END
+    WHERE id = 'seed-11' AND platform_tags = '[]' AND model_tags = '["Gemini"]'
+  `).run(now, now);
+
+  if (result.changes > 0) {
+    db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
+  }
+}
+
 function seedInitialStations(db: SqliteDatabase): void {
   const count = (db.prepare("SELECT COUNT(*) AS count FROM stations").get() as { count: number }).count;
   if (count > 0) return;
@@ -240,9 +260,9 @@ function seedInitialStations(db: SqliteDatabase): void {
   const insertStation = db.prepare(`
     INSERT INTO stations (
       id, name, service_types, model_tags, model_description, account_tags, requirement_text,
-      collection_status, publication_status, public_note, internal_note, source_text,
+      platform_tags, collection_status, publication_status, public_note, internal_note, source_text,
       is_pinned, sort_order, version, created_at, updated_at, public_updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', 'draft', ?, ?, ?, 0, ?, 1, ?, ?, NULL)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unknown', 'draft', ?, ?, ?, 0, ?, 1, ?, ?, NULL)
   `);
   const insertQuote = db.prepare(`
     INSERT INTO station_quotes (id, station_id, label, amount, unit_text, note, sort_order)
@@ -261,6 +281,7 @@ function seedInitialStations(db: SqliteDatabase): void {
         station.modelDescription,
         JSON.stringify(station.accountTags),
         station.requirementText,
+        JSON.stringify(station.platformTags ?? []),
         station.publicNote,
         station.internalNote,
         station.sourceText,
@@ -298,6 +319,7 @@ function getDatabase(): SqliteDatabase {
       name TEXT NOT NULL DEFAULT '',
       service_types TEXT NOT NULL DEFAULT '[]',
       model_tags TEXT NOT NULL DEFAULT '[]',
+      platform_tags TEXT NOT NULL DEFAULT '[]',
       model_description TEXT NOT NULL DEFAULT '',
       account_tags TEXT NOT NULL DEFAULT '[]',
       requirement_text TEXT NOT NULL DEFAULT '',
@@ -395,8 +417,12 @@ function getDatabase(): SqliteDatabase {
   if (!stationColumns.some((column) => column.name === "website_url")) {
     database.exec("ALTER TABLE stations ADD COLUMN website_url TEXT NOT NULL DEFAULT ''");
   }
+  if (!stationColumns.some((column) => column.name === "platform_tags")) {
+    database.exec("ALTER TABLE stations ADD COLUMN platform_tags TEXT NOT NULL DEFAULT '[]'");
+  }
   seedInitialStations(database);
   shortenLegacySeedNotes(database);
+  migrateGeminiSeedPlatformTag(database);
 
   return database;
 }
@@ -431,6 +457,7 @@ function mapStation(row: Record<string, unknown>, quotes: StationQuote[], expose
     modelTags: parseArray(String(row.model_tags)),
     modelDescription: String(row.model_description ?? ""),
     websiteUrl: String(row.website_url ?? ""),
+    platformTags: parseArray(String(row.platform_tags)) as PlatformGroup[],
     accountTags: parseArray(String(row.account_tags)),
     requirementText: String(row.requirement_text ?? ""),
     collectionStatus: String(row.collection_status) as CollectionStatus,
@@ -452,7 +479,7 @@ function listStations(publicOnly: boolean): AdminStation[] {
   const db = getDatabase();
   const condition = publicOnly ? "WHERE publication_status = 'published'" : "";
   const selectedColumns = publicOnly
-    ? "id, name, website_url, service_types, model_tags, model_description, account_tags, requirement_text, collection_status, publication_status, public_note, is_pinned, sort_order, version, created_at, updated_at, public_updated_at"
+    ? "id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags, requirement_text, collection_status, publication_status, public_note, is_pinned, sort_order, version, created_at, updated_at, public_updated_at"
     : "*";
   const rows = db.prepare(`
     SELECT ${selectedColumns} FROM stations ${condition}
@@ -489,6 +516,7 @@ function toPublicStation(station: AdminStation): PublicStation {
     id: station.id,
     name: station.name,
     websiteUrl: station.websiteUrl,
+    platformTags: station.platformTags,
     serviceTypes: station.serviceTypes,
     modelTags: station.modelTags,
     modelDescription: station.modelDescription,
@@ -510,7 +538,7 @@ export function getPublicStations(): PublicStation[] {
 export function getPublicStation(id: string): PublicStation | null {
   const db = getDatabase();
   const row = db.prepare(`
-    SELECT id, name, website_url, service_types, model_tags, model_description, account_tags,
+    SELECT id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags,
       requirement_text, collection_status, publication_status, public_note, is_pinned,
       sort_order, version, created_at, updated_at, public_updated_at
     FROM stations WHERE id = ? AND publication_status = 'published'
@@ -645,6 +673,7 @@ function normalizeStation(input: StationInput): StationInput {
     ...input,
     name: cleanString(input.name, "名称", 40),
     websiteUrl: normalizeUrl(input.websiteUrl ?? "", "访问网址"),
+    platformTags: normalizePlatformTags(input.platformTags ?? []),
     serviceTypes,
     modelTags: cleanStringArray(input.modelTags, "模型标签"),
     modelDescription: cleanString(input.modelDescription, "模型说明", 300),
@@ -659,10 +688,20 @@ function normalizeStation(input: StationInput): StationInput {
   };
 }
 
+function normalizePlatformTags(value: string[]): PlatformGroup[] {
+  const allowedGroups: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
+  const platformTags = cleanStringArray(value, "平台分组", allowedGroups.length);
+  if (platformTags.some((tag) => !allowedGroups.includes(tag as PlatformGroup))) {
+    throw new DataValidationError("平台分组无效，请选择Claude、Gemini或OpenAI。");
+  }
+  return platformTags as PlatformGroup[];
+}
+
 function toComparable(station: StationInput): Record<string, unknown> {
   return {
     name: station.name,
     websiteUrl: station.websiteUrl ?? "",
+    platformTags: station.platformTags ?? [],
     serviceTypes: station.serviceTypes,
     modelTags: station.modelTags,
     modelDescription: station.modelDescription,
@@ -731,7 +770,7 @@ export function saveStation(input: StationInput, actor: string): Station {
     const quotesChanged = JSON.stringify(current?.quotes.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })) ?? []) !==
       JSON.stringify(newValues.quotes);
     const publicKeys = new Set([
-      "name", "serviceTypes", "modelTags", "modelDescription", "accountTags", "requirementText",
+      "name", "platformTags", "serviceTypes", "modelTags", "modelDescription", "accountTags", "requirementText",
       "websiteUrl", "collectionStatus", "publicationStatus", "publicNote", "isPinned", "sortOrder", "quotes",
     ]);
     const visibleBefore = current?.publicationStatus === "published";
@@ -747,12 +786,13 @@ export function saveStation(input: StationInput, actor: string): Station {
 
     db.prepare(`
       INSERT INTO stations (
-        id, name, website_url, service_types, model_tags, model_description, account_tags, requirement_text,
+        id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags, requirement_text,
         collection_status, publication_status, public_note, internal_note, source_text, is_pinned,
         sort_order, version, created_at, updated_at, public_updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
-        name=excluded.name, website_url=excluded.website_url, service_types=excluded.service_types, model_tags=excluded.model_tags,
+        name=excluded.name, website_url=excluded.website_url, platform_tags=excluded.platform_tags,
+        service_types=excluded.service_types, model_tags=excluded.model_tags,
         model_description=excluded.model_description, account_tags=excluded.account_tags,
         requirement_text=excluded.requirement_text, collection_status=excluded.collection_status,
         publication_status=excluded.publication_status, public_note=excluded.public_note,
@@ -763,6 +803,7 @@ export function saveStation(input: StationInput, actor: string): Station {
       id,
       normalized.name,
       normalized.websiteUrl,
+      JSON.stringify(normalized.platformTags),
       JSON.stringify(normalized.serviceTypes),
       JSON.stringify(normalized.modelTags),
       normalized.modelDescription,

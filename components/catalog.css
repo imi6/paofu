@@ -902,6 +902,12 @@
   font-size: 11px;
 }
 
+.platform-tag {
+  border-color: #dce6fb;
+  color: #3158aa;
+  background: #f2f6ff;
+}
+
 .station-note {
   margin: 12px 0 0;
   padding: 9px 10px;

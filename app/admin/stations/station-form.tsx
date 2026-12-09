@@ -60,6 +60,23 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <label htmlFor="model-description">模型说明</label>
           <textarea className={styles.textarea} id="model-description" name="modelDescription" maxLength={300} defaultValue={station?.modelDescription ?? ""} placeholder="保留主次、系列和数量说明" />
         </div>
+        <fieldset className={styles.field}>
+          <legend className={styles.label}>平台分组</legend>
+          <div className={styles.checkGroup}>
+            {(["Claude", "Gemini", "OpenAI"] as const).map((platform) => (
+              <label className={styles.check} key={platform}>
+                <input
+                  type="checkbox"
+                  name="platformTags"
+                  value={platform}
+                  defaultChecked={station?.platformTags.includes(platform)}
+                />
+                {platform}
+              </label>
+            ))}
+          </div>
+          <span className={styles.muted}>可多选，访客可以按平台分组筛选。</span>
+        </fieldset>
         <div className={styles.grid}>
           <div className={styles.field}>
             <label htmlFor="model-tags">模型筛选标签</label>

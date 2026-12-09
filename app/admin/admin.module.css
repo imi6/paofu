@@ -277,25 +277,26 @@
 }
 
 .bulkActions {
-  display: grid;
-  flex: 0 1 610px;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 9px;
+  display: flex;
+  flex: 1 1 610px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
 }
 
 .publicationActions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 9px;
 }
 
 .collectionActions {
-  display: grid;
-  grid-template-columns: 80px minmax(130px, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
-  padding-top: 9px;
-  border-top: 1px solid #e4edf3;
 }
 
 .bulkStatusLabel {
@@ -306,7 +307,7 @@
 }
 
 .collectionActions .select {
-  width: 100%;
+  width: 150px;
   min-height: 40px;
 }
 
@@ -788,6 +789,8 @@
 
   .bulkActions {
     width: 100%;
+    flex: 0 1 auto;
+    justify-content: flex-start;
   }
 
   .bulkCopy {
@@ -795,15 +798,15 @@
   }
 
   .publicationActions > button {
-    flex: 1;
+    flex: none;
   }
 
   .collectionActions {
-    grid-template-columns: 70px minmax(0, 1fr);
+    flex: 1 1 100%;
   }
 
-  .collectionActions .buttonSecondary {
-    grid-column: 1 / -1;
+  .collectionActions .select {
+    flex: 1 1 120px;
   }
 
   .grid {

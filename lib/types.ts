@@ -8,6 +8,8 @@ export type CollectionStatus =
 
 export type PublicationStatus = "draft" | "published" | "archived";
 
+export type PlatformGroup = "Claude" | "Gemini" | "OpenAI";
+
 export interface StationQuote {
   id: string;
   label: string;
@@ -21,6 +23,7 @@ export interface Station {
   id: string;
   name: string;
   websiteUrl: string;
+  platformTags: PlatformGroup[];
   serviceTypes: ServiceType[];
   modelTags: string[];
   modelDescription: string;
@@ -44,6 +47,7 @@ export type PublicStation = Pick<
   | "id"
   | "name"
   | "websiteUrl"
+  | "platformTags"
   | "serviceTypes"
   | "modelTags"
   | "modelDescription"

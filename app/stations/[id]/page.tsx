@@ -86,6 +86,17 @@ export default async function StationPage({
           </div>
         </section>
 
+        {station.platformTags.length > 0 ? (
+          <section className="detail-section" aria-labelledby="detail-platform-heading">
+            <h2 id="detail-platform-heading">平台分组</h2>
+            <div className="detail-tags">
+              {station.platformTags.map((platform) => (
+                <span className="detail-tag" key={platform}>{platform}</span>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <section className="detail-section" aria-labelledby="detail-model-heading">
           <h2 id="detail-model-heading">模型</h2>
           <p>{station.modelDescription}</p>

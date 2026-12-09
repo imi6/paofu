@@ -68,6 +68,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
       station.modelDescription,
       station.requirementText,
       station.sourceText,
+      ...station.platformTags,
       ...station.modelTags,
       ...station.quotes.flatMap((quote) => [quote.label, quote.amount, quote.unitText]),
     ].join(" ").toLocaleLowerCase("zh-CN");

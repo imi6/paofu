@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
   CollectionStatus,
+  PlatformGroup,
   PublicStation,
   ServiceType,
   SiteSettings,
@@ -17,6 +18,7 @@ interface CatalogProps {
 interface Filters {
   search: string;
   types: ServiceType[];
+  platforms: PlatformGroup[];
   models: string[];
   accounts: string[];
   statuses: CollectionStatus[];
@@ -44,6 +46,7 @@ const statusOrder: Record<CollectionStatus, number> = {
 const emptyFilters: Filters = {
   search: "",
   types: [],
+  platforms: [],
   models: [],
   accounts: [],
   statuses: [],
@@ -58,6 +61,7 @@ function readFilters(search: string): Filters {
     "paused",
     "full",
   ]);
+  const allowedPlatforms = new Set<PlatformGroup>(["Claude", "Gemini", "OpenAI"]);
 
   return {
     search: params.get("q")?.trim() ?? "",
@@ -65,6 +69,11 @@ function readFilters(search: string): Filters {
       .getAll("type")
       .filter((value): value is ServiceType =>
         allowedTypes.has(value as ServiceType),
+      ),
+    platforms: params
+      .getAll("platform")
+      .filter((value): value is PlatformGroup =>
+        allowedPlatforms.has(value as PlatformGroup),
       ),
     models: params.getAll("model"),
     accounts: params.getAll("account"),
@@ -80,6 +89,7 @@ function writeFilters(filters: Filters) {
   const params = new URLSearchParams();
   if (filters.search) params.set("q", filters.search);
   filters.types.forEach((value) => params.append("type", value));
+  filters.platforms.forEach((value) => params.append("platform", value));
   filters.models.forEach((value) => params.append("model", value));
   filters.accounts.forEach((value) => params.append("account", value));
   filters.statuses.forEach((value) => params.append("status", value));
@@ -130,6 +140,7 @@ function formatStation(station: PublicStation, siteUrl: string) {
     `😃${station.name}｜${getStatusLabel(station.collectionStatus)}`,
     `💲价格：${quoteLines.join("；") || "待补充"}`,
     `💰类型：${station.serviceTypes.map((type) => serviceLabels[type]).join(" + ") || "待补充"}`,
+    ...(station.platformTags.length > 0 ? [`平台分组：${station.platformTags.join(" + ")}`] : []),
     `🤖模型：${station.modelDescription || "待补充"}`,
     `🔔要求：${station.requirementText || "待补充"}`,
     `查看详情：${siteUrl.replace(/\/$/, "")}/stations/${encodeURIComponent(station.id)}`,
@@ -264,6 +275,10 @@ export default function Catalog({ stations, settings }: CatalogProps) {
     () => [...new Set(publicStations.flatMap((station) => station.modelTags))].sort(),
     [publicStations],
   );
+  const platformOptions = useMemo(
+    () => [...new Set(publicStations.flatMap((station) => station.platformTags))].sort(),
+    [publicStations],
+  );
   const accountOptions = useMemo(
     () => [...new Set(publicStations.flatMap((station) => station.accountTags))].sort(),
     [publicStations],
@@ -279,6 +294,12 @@ export default function Catalog({ stations, settings }: CatalogProps) {
       if (
         filters.types.length > 0 &&
         !filters.types.some((type) => station.serviceTypes.includes(type))
+      ) {
+        return false;
+      }
+      if (
+        filters.platforms.length > 0 &&
+        !filters.platforms.some((platform) => station.platformTags.includes(platform))
       ) {
         return false;
       }
@@ -320,6 +341,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
   const hasFilters =
     Boolean(filters.search) ||
     filters.types.length > 0 ||
+    filters.platforms.length > 0 ||
     filters.models.length > 0 ||
     filters.accounts.length > 0 ||
     filters.statuses.length > 0;
@@ -358,6 +380,7 @@ export default function Catalog({ stations, settings }: CatalogProps) {
 
   const activeFiltersCount =
     filters.types.length +
+    filters.platforms.length +
     filters.models.length +
     filters.accounts.length +
     filters.statuses.length;
@@ -534,6 +557,12 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                 onToggle={(value) => updateFilters({ types: toggleValue(filters.types, value) })}
               />
               <FilterGroup
+                label="平台分组"
+                options={platformOptions.map((value) => ({ value, label: value }))}
+                selected={filters.platforms}
+                onToggle={(value) => updateFilters({ platforms: toggleValue(filters.platforms, value) })}
+              />
+              <FilterGroup
                 label="模型"
                 options={modelOptions.map((value) => ({ value, label: value }))}
                 selected={filters.models}
@@ -684,6 +713,18 @@ export default function Catalog({ stations, settings }: CatalogProps) {
                     </div>
 
                     <div className="station-meta">
+                      {station.platformTags.length > 0 && (
+                        <div className="station-meta-row">
+                          <span className="meta-label">平台</span>
+                          <div className="tag-list subtle-tags platform-tags">
+                            {station.platformTags.map((tag) => (
+                              <span className="subtle-tag platform-tag" key={tag}>
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       <div className="station-meta-row">
                         <span className="meta-label">类型</span>
                         <div className="tag-list">

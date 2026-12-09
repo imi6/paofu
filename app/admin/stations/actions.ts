@@ -62,6 +62,7 @@ export async function saveStationAction(
     sourceText: readText(formData, "sourceText"),
     name: readText(formData, "name"),
     websiteUrl: readText(formData, "websiteUrl"),
+    platformTags: formData.getAll("platformTags").map(String),
     serviceTypes,
     modelTags: readTags(formData, "modelTags"),
     modelDescription: readText(formData, "modelDescription"),
