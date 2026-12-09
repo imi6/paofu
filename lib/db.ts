@@ -165,7 +165,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     internalNote: "核对F、O报价和号型。",
     quotes: [
       { label: "F", amount: "3.1", unitText: "刀" },
-      { label: "O", amount: "1.9", unitText: "", sortOrder: 1 },
+      { label: "O", amount: "1.9", unitText: "刀", sortOrder: 1 },
     ],
   },
   {
@@ -178,7 +178,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     requirementText: "team pro 5x 20x及以上均可！",
     publicNote: "",
     internalNote: "核对报价单位和号型。",
-    quotes: [{ amount: "2.2", unitText: "" }],
+    quotes: [{ amount: "2.2", unitText: "刀" }],
   },
   {
     name: "号台10",
@@ -190,7 +190,7 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
     requirementText: "team pro 5x 20x及以上均可！",
     publicNote: "",
     internalNote: "核对报价单位和号型。",
-    quotes: [{ amount: "1.9", unitText: "" }],
+    quotes: [{ amount: "1.9", unitText: "刀" }],
   },
   {
     name: "Gemini 台子",
@@ -251,6 +251,41 @@ function migrateGeminiSeedPlatformTag(db: SqliteDatabase): void {
   if (result.changes > 0) {
     db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
   }
+}
+
+function fillDefaultQuoteUnits(db: SqliteDatabase): void {
+  const fillUnits = db.transaction(() => {
+    const stations = db.prepare(`
+      SELECT DISTINCT stations.id, stations.publication_status
+      FROM stations
+      INNER JOIN station_quotes ON station_quotes.station_id = stations.id
+      WHERE TRIM(station_quotes.unit_text) = ''
+    `).all() as Array<{ id: string; publication_status: PublicationStatus }>;
+
+    if (stations.length === 0) return;
+
+    const now = new Date().toISOString();
+    const updateQuotes = db.prepare(
+      "UPDATE station_quotes SET unit_text = '刀' WHERE station_id = ? AND TRIM(unit_text) = ''",
+    );
+    const updateStation = db.prepare(`
+      UPDATE stations
+      SET version = version + 1, updated_at = ?,
+        public_updated_at = CASE WHEN publication_status = 'published' THEN ? ELSE public_updated_at END
+      WHERE id = ?
+    `);
+
+    for (const station of stations) {
+      updateQuotes.run(station.id);
+      updateStation.run(now, now, station.id);
+    }
+
+    if (stations.some((station) => station.publication_status === "published")) {
+      db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
+    }
+  });
+
+  fillUnits.immediate();
 }
 
 function seedInitialStations(db: SqliteDatabase): void {
@@ -421,6 +456,7 @@ function getDatabase(): SqliteDatabase {
     database.exec("ALTER TABLE stations ADD COLUMN platform_tags TEXT NOT NULL DEFAULT '[]'");
   }
   seedInitialStations(database);
+  fillDefaultQuoteUnits(database);
   shortenLegacySeedNotes(database);
   migrateGeminiSeedPlatformTag(database);
 
@@ -646,6 +682,7 @@ function normalizeStation(input: StationInput): StationInput {
 
   const quotes = input.quotes.map((quote, index) => {
     const amount = cleanString(quote.amount, "报价金额", 24);
+    const unitText = cleanString(quote.unitText ?? "", "报价单位", 40) || "刀";
     if (amount && (!/^\d+(?:\.\d{1,4})?$/.test(amount) || Number(amount) <= 0)) {
       throw new DataValidationError("报价金额必须是大于0的数字，最多保留4位小数。");
     }
@@ -653,7 +690,7 @@ function normalizeStation(input: StationInput): StationInput {
       id: typeof quote.id === "string" && quote.id ? quote.id : randomUUID(),
       label: cleanString(quote.label ?? "", "报价名称", 40),
       amount,
-      unitText: cleanString(quote.unitText ?? "", "报价单位", 40),
+      unitText,
       note: cleanString(quote.note ?? "", "报价说明", 200),
       sortOrder: Number.isInteger(quote.sortOrder) ? Number(quote.sortOrder) : index,
     };

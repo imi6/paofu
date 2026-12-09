@@ -11,15 +11,36 @@ interface StationFormProps {
   adminPath: string;
 }
 
-const emptyQuote = () => ({ label: "", amount: "", unitText: "", note: "" });
+const emptyQuote = () => ({ label: "", amount: "", note: "" });
+const accountTagOptions: Record<"Claude" | "Gemini" | "OpenAI", string[]> = {
+  Claude: ["pro", "max", "team", "5x", "20x"],
+  Gemini: ["pro", "ultra", "team", "5x", "20x"],
+  OpenAI: ["plus", "pro", "team", "5x", "20x"],
+};
+
+const parseAccountTags = (value: string) => value
+  .split(/[，,\n]+/)
+  .map((tag) => tag.trim())
+  .filter(Boolean);
 
 export function StationForm({ station, error, adminPath }: StationFormProps) {
   const [saveState, formAction, isSaving] = useActionState(saveStationAction, { error: "" });
+  const [platformTags, setPlatformTags] = useState(station?.platformTags ?? []);
+  const [accountTagsText, setAccountTagsText] = useState(station?.accountTags.join(", ") ?? "");
+  const [modelTagsText, setModelTagsText] = useState(() => {
+    if (station?.platformTags.includes("Gemini") && station.modelTags.length === 0) {
+      return "Gemini全模型";
+    }
+    return station?.modelTags.join(", ") ?? "";
+  });
   const [quotes, setQuotes] = useState(
     station?.quotes.length
-      ? station.quotes.map(({ label, amount, unitText, note }) => ({ label, amount, unitText, note }))
+      ? station.quotes.map(({ label, amount, note }) => ({ label, amount, note }))
       : [emptyQuote()],
   );
+  const availableAccountTags = Array.from(new Set(
+    platformTags.flatMap((platform) => accountTagOptions[platform]),
+  ));
 
   return (
     <section className={styles.card} id="station-editor">
@@ -40,7 +61,17 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
                   type="checkbox"
                   name="platformTags"
                   value={platform}
-                  defaultChecked={station?.platformTags.includes(platform)}
+                  checked={platformTags.includes(platform)}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setPlatformTags((current) => checked
+                      ? [...current, platform]
+                      : current.filter((item) => item !== platform));
+
+                    if (platform === "Gemini" && checked) {
+                      setModelTagsText("Gemini全模型");
+                    }
+                  }}
                 />
                 {platform}
               </label>
@@ -78,17 +109,50 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <label htmlFor="model-description">模型说明</label>
           <textarea className={styles.textarea} id="model-description" name="modelDescription" maxLength={300} defaultValue={station?.modelDescription ?? ""} placeholder="保留主次、系列和数量说明" />
         </div>
-        <div className={styles.grid}>
-          <div className={styles.field}>
-            <label htmlFor="model-tags">模型筛选标签</label>
-            <input className={styles.input} id="model-tags" name="modelTags" defaultValue={station?.modelTags.join(", ") ?? ""} placeholder="OP, F5" />
-            <span className={styles.muted}>用逗号分开，仅填写已核对的标签。</span>
+        <div className={styles.field}>
+          <label htmlFor="model-tags">模型筛选标签</label>
+          <input className={styles.input} id="model-tags" name="modelTags" value={modelTagsText} onChange={(event) => setModelTagsText(event.currentTarget.value)} placeholder="OP, F5" />
+          <span className={styles.muted}>用逗号分开，仅填写已核对的标签。</span>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="account-tags">号型筛选标签</label>
+          <input
+            className={styles.input}
+            id="account-tags"
+            name="accountTags"
+            value={accountTagsText}
+            onChange={(event) => setAccountTagsText(event.currentTarget.value)}
+            placeholder="点击套餐快捷项，或手动输入标签"
+          />
+          <div className={styles.accountTagOptions} role="group" aria-label="套餐快捷选择">
+            {availableAccountTags.length > 0 ? (
+              <div className={styles.accountTagPlatform}>
+                <span>快捷选择</span>
+                {availableAccountTags.map((tag) => {
+                  const selected = parseAccountTags(accountTagsText)
+                    .some((item) => item.toLowerCase() === tag.toLowerCase());
+                  return (
+                    <button
+                      className={styles.accountTagButton}
+                      type="button"
+                      key={tag}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        const tags = parseAccountTags(accountTagsText);
+                        const matchingTag = tags.find((item) => item.toLowerCase() === tag.toLowerCase());
+                        setAccountTagsText(matchingTag
+                          ? tags.filter((item) => item !== matchingTag).join(", ")
+                          : [...tags, tag].join(", "));
+                      }}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : <span className={styles.muted}>先选择平台分组，显示对应套餐快捷项。</span>}
           </div>
-          <div className={styles.field}>
-            <label htmlFor="account-tags">号型筛选标签</label>
-            <input className={styles.input} id="account-tags" name="accountTags" defaultValue={station?.accountTags.join(", ") ?? ""} placeholder="team, pro, 5x, 20x" />
-            <span className={styles.muted}>选填，仅用于访客筛选。没有确认标签时可以留空。</span>
-          </div>
+          <span className={styles.muted}>可点选套餐简称，也可手动输入；多个标签用逗号分隔。</span>
         </div>
         <div className={styles.field}>
           <label htmlFor="requirements">号型要求原文</label>
@@ -105,11 +169,10 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
               </div>
               <div className={styles.field}>
                 <label htmlFor={`quote-amount-${index}`}>金额</label>
-                <input className={styles.input} id={`quote-amount-${index}`} name="quoteAmount" inputMode="decimal" defaultValue={quote.amount} placeholder="1.9" />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor={`quote-unit-${index}`}>单位</label>
-                <input className={styles.input} id={`quote-unit-${index}`} name="quoteUnit" maxLength={40} defaultValue={quote.unitText} placeholder="刀" />
+                <div className={styles.quoteAmountField}>
+                  <input className={styles.input} id={`quote-amount-${index}`} name="quoteAmount" inputMode="decimal" defaultValue={quote.amount} placeholder="1.9" />
+                  <span>/ {quote.unitText || "刀"}</span>
+                </div>
               </div>
               <div className={styles.field}>
                 <label htmlFor={`quote-note-${index}`}>报价说明</label>

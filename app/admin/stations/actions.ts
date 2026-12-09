@@ -28,7 +28,7 @@ function readText(formData: FormData, key: string): string {
 }
 
 function readTags(formData: FormData, key: string): string[] {
-  return readText(formData, key).split(/[,，\n]/).map((item) => item.trim()).filter(Boolean);
+  return readText(formData, key).split(/[,，\n]+/).map((item) => item.trim()).filter(Boolean);
 }
 
 function getSafeError(error: unknown): string {
@@ -54,9 +54,8 @@ export async function saveStationAction(
   const publicationStatus = readText(formData, "publicationStatus") as PublicationStatus;
   const quoteAmounts = formData.getAll("quoteAmount");
   const quoteLabels = formData.getAll("quoteLabel");
-  const quoteUnits = formData.getAll("quoteUnit");
   const quoteNotes = formData.getAll("quoteNote");
-  const quoteCount = Math.max(quoteAmounts.length, quoteLabels.length, quoteUnits.length, quoteNotes.length);
+  const quoteCount = Math.max(quoteAmounts.length, quoteLabels.length, quoteNotes.length);
 
   const input: StationInput = {
     id: id || undefined,
@@ -79,7 +78,7 @@ export async function saveStationAction(
     quotes: Array.from({ length: quoteCount }, (_, index) => ({
       amount: String(quoteAmounts[index] ?? ""),
       label: String(quoteLabels[index] ?? ""),
-      unitText: String(quoteUnits[index] ?? ""),
+      unitText: currentStation?.quotes[index]?.unitText || "刀",
       note: String(quoteNotes[index] ?? ""),
       sortOrder: index,
     })),
