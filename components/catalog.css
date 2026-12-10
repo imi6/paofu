@@ -1570,6 +1570,66 @@
   outline-offset: 2px;
 }
 
+.price-compare-panel {
+  display: flex;
+  width: min(100%, 530px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 11px 12px 11px 14px;
+  box-sizing: border-box;
+  border: 1px solid #f0cf9d;
+  border-radius: 12px;
+  background: #fff8eb;
+}
+
+.price-compare-panel > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.price-compare-panel strong {
+  color: #96531d;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.price-compare-panel > div > span {
+  color: #8a6a48;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.price-compare-panel a {
+  display: inline-flex;
+  min-height: 34px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 11px;
+  border-radius: 8px;
+  color: #fff;
+  background: #d77a26;
+  box-shadow: 0 4px 10px rgb(215 122 38 / 18%);
+  font-size: 11px;
+  font-weight: 750;
+  text-decoration: none;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.price-compare-panel a:hover {
+  transform: translateY(-1px);
+  background: #b96318;
+}
+
+.price-compare-panel a:focus-visible {
+  outline: 3px solid rgb(215 122 38 / 22%);
+  outline-offset: 2px;
+}
+
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2215,6 +2275,17 @@
     flex: 1 1 auto;
     padding: 0 9px;
     font-size: 11px;
+  }
+
+  .price-compare-panel {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 9px;
+    padding: 11px;
+  }
+
+  .price-compare-panel a {
+    width: 100%;
   }
 
   .hero-visual {

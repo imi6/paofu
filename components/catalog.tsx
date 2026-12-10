@@ -363,6 +363,19 @@ export default function Catalog({ stations, settings, todayVisitorCount }: Catal
                 </a>
               </div>
             </div>
+            <div className="price-compare-panel" aria-label="比价联系">
+              <div>
+                <strong>发现更高价？</strong>
+                <span>私聊发送对方价格，我帮你找高价渠道。</span>
+              </div>
+              <a
+                href={`https://t.me/zhizhishushu?text=${encodeURIComponent("比价咨询\n平台/套餐：\n对方报价：\n请帮我找高价渠道。")}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                发送高价报价 <span aria-hidden="true">↗</span>
+              </a>
+            </div>
             <div className="hero-actions">
               <a className="hero-primary-link" href="#stations">
                 浏览当前号台 <span aria-hidden="true">↗</span>
@@ -783,6 +796,10 @@ export default function Catalog({ stations, settings, todayVisitorCount }: Catal
             <details className="faq-item">
               <summary>怎么确认信息是否最新？<span aria-hidden="true">+</span></summary>
               <p>号台详情会显示业务信息更新时间。报价和收量状态可能调整，联系前请以页面当前展示为准。</p>
+            </details>
+            <details className="faq-item">
+              <summary>发现别人报价更高怎么办？<span aria-hidden="true">+</span></summary>
+              <p>直接私聊发送对方的价格、平台和套餐信息，我会帮你寻找更高价渠道。</p>
             </details>
           </div>
         </section>
