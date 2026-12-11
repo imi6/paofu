@@ -74,6 +74,7 @@ export async function saveStationAction(
     publicNote: readText(formData, "publicNote"),
     internalNote: currentStation?.internalNote ?? "",
     isPinned: formData.get("isPinned") === "on",
+    instantSettlement: formData.get("instantSettlement") === "on",
     sortOrder: Number(readText(formData, "sortOrder")),
     quotes: Array.from({ length: quoteCount }, (_, index) => ({
       amount: String(quoteAmounts[index] ?? ""),

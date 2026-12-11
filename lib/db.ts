@@ -34,6 +34,7 @@ export interface StationInput {
   publicNote: string;
   internalNote: string;
   isPinned: boolean;
+  instantSettlement?: boolean;
   sortOrder: number;
   quotes: Array<Partial<StationQuote> & Pick<StationQuote, "amount">>;
 }
@@ -434,6 +435,7 @@ function getDatabase(): SqliteDatabase {
       source_text TEXT NOT NULL DEFAULT '',
       website_url TEXT NOT NULL DEFAULT '',
       is_pinned INTEGER NOT NULL DEFAULT 0,
+      instant_settlement INTEGER NOT NULL DEFAULT 0,
       sort_order INTEGER NOT NULL DEFAULT 0,
       version INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL,
@@ -543,6 +545,9 @@ function getDatabase(): SqliteDatabase {
   if (!stationColumns.some((column) => column.name === "website_url")) {
     database.exec("ALTER TABLE stations ADD COLUMN website_url TEXT NOT NULL DEFAULT ''");
   }
+  if (!stationColumns.some((column) => column.name === "instant_settlement")) {
+    database.exec("ALTER TABLE stations ADD COLUMN instant_settlement INTEGER NOT NULL DEFAULT 0");
+  }
   if (!stationColumns.some((column) => column.name === "platform_tags")) {
     database.exec("ALTER TABLE stations ADD COLUMN platform_tags TEXT NOT NULL DEFAULT '[]'");
   }
@@ -594,6 +599,7 @@ function mapStation(row: Record<string, unknown>, quotes: StationQuote[], expose
     internalNote: exposeInternal ? String(row.internal_note ?? "") : "",
     sourceText: exposeInternal ? String(row.source_text ?? "") : "",
     isPinned: Number(row.is_pinned) === 1,
+    instantSettlement: Number(row.instant_settlement ?? 0) === 1,
     sortOrder: Number(row.sort_order ?? 0),
     version: Number(row.version ?? 1),
     quotes,
@@ -607,7 +613,7 @@ function listStations(publicOnly: boolean): AdminStation[] {
   const db = getDatabase();
   const condition = publicOnly ? "WHERE publication_status = 'published'" : "";
   const selectedColumns = publicOnly
-    ? "id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags, requirement_text, collection_status, publication_status, public_note, is_pinned, sort_order, version, created_at, updated_at, public_updated_at"
+    ? "id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags, requirement_text, collection_status, publication_status, public_note, is_pinned, instant_settlement, sort_order, version, created_at, updated_at, public_updated_at"
     : "*";
   const rows = db.prepare(`
     SELECT ${selectedColumns} FROM stations ${condition}
@@ -653,6 +659,7 @@ function toPublicStation(station: AdminStation): PublicStation {
     collectionStatus: station.collectionStatus,
     publicNote: station.publicNote,
     isPinned: station.isPinned,
+    instantSettlement: station.instantSettlement,
     sortOrder: station.sortOrder,
     quotes: station.quotes,
     publicUpdatedAt: station.publicUpdatedAt,
@@ -668,7 +675,7 @@ export function getPublicStation(id: string): PublicStation | null {
   const row = db.prepare(`
     SELECT id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags,
       requirement_text, collection_status, publication_status, public_note, is_pinned,
-      sort_order, version, created_at, updated_at, public_updated_at
+      instant_settlement, sort_order, version, created_at, updated_at, public_updated_at
     FROM stations WHERE id = ? AND publication_status = 'published'
   `).get(id) as Record<string, unknown> | undefined;
   if (!row) return null;
@@ -810,6 +817,7 @@ function normalizeStation(input: StationInput): StationInput {
     internalNote: cleanString(input.internalNote, "内部备注", 1000),
     sourceText: cleanString(input.sourceText ?? "", "原始材料", 2000),
     isPinned: Boolean(input.isPinned),
+    instantSettlement: Boolean(input.instantSettlement),
     sortOrder,
     quotes,
   };
@@ -840,6 +848,7 @@ function toComparable(station: StationInput): Record<string, unknown> {
     internalNote: station.internalNote,
     sourceText: station.sourceText ?? "",
     isPinned: station.isPinned,
+    instantSettlement: station.instantSettlement ?? false,
     sortOrder: station.sortOrder,
     quotes: station.quotes?.map(({ label, amount, unitText, note, sortOrder }) => ({
       label,
@@ -913,7 +922,7 @@ export function saveStation(input: StationInput, actor: string): Station {
       JSON.stringify(quotesWithPriceTrend.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })));
     const publicKeys = new Set([
       "name", "platformTags", "serviceTypes", "modelTags", "modelDescription", "accountTags", "requirementText",
-      "websiteUrl", "collectionStatus", "publicationStatus", "publicNote", "isPinned", "sortOrder", "quotes",
+      "websiteUrl", "collectionStatus", "publicationStatus", "publicNote", "isPinned", "instantSettlement", "sortOrder", "quotes",
     ]);
     const visibleBefore = current?.publicationStatus === "published";
     const visibleAfter = normalized.publicationStatus === "published";
@@ -929,9 +938,9 @@ export function saveStation(input: StationInput, actor: string): Station {
     db.prepare(`
       INSERT INTO stations (
         id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags, requirement_text,
-        collection_status, publication_status, public_note, internal_note, source_text, is_pinned,
+        collection_status, publication_status, public_note, internal_note, source_text, is_pinned, instant_settlement,
         sort_order, version, created_at, updated_at, public_updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name=excluded.name, website_url=excluded.website_url, platform_tags=excluded.platform_tags,
         service_types=excluded.service_types, model_tags=excluded.model_tags,
@@ -939,6 +948,7 @@ export function saveStation(input: StationInput, actor: string): Station {
         requirement_text=excluded.requirement_text, collection_status=excluded.collection_status,
         publication_status=excluded.publication_status, public_note=excluded.public_note,
         internal_note=excluded.internal_note, source_text=excluded.source_text, is_pinned=excluded.is_pinned,
+        instant_settlement=excluded.instant_settlement,
         sort_order=excluded.sort_order, version=excluded.version, updated_at=excluded.updated_at,
         public_updated_at=excluded.public_updated_at
     `).run(
@@ -957,6 +967,7 @@ export function saveStation(input: StationInput, actor: string): Station {
       normalized.internalNote,
       cleanString(normalized.sourceText ?? "", "原始材料", 2000),
       normalized.isPinned ? 1 : 0,
+      normalized.instantSettlement ? 1 : 0,
       sortOrder,
       version,
       current?.createdAt ?? now,

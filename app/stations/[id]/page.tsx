@@ -66,18 +66,26 @@ export default async function StationPage({
 
         <section className="detail-section" aria-labelledby="detail-price-heading">
           <h2 id="detail-price-heading">报价</h2>
-          <div className="detail-quotes">
-            {station.quotes.map((quote) => (
-              <div className="detail-quote" key={quote.id}>
-                {quote.label ? <span>{quote.label}</span> : null}
-                <strong>{quote.amount}</strong>
-                {quote.priceIncreased ? (
-                  <span className="price-increase-arrow" aria-label="价格上涨" title="价格上涨">↑</span>
-                ) : null}
-                <span>{quote.unitText ? `/ ${quote.unitText}` : "单位待确认"}</span>
-                {quote.note ? <small>{quote.note}</small> : null}
-              </div>
-            ))}
+          <div className="detail-price-row">
+            <div className="detail-quotes">
+              {station.quotes.map((quote) => (
+                <div className="detail-quote" key={quote.id}>
+                  {quote.label ? <span>{quote.label}</span> : null}
+                  <strong>{quote.amount}</strong>
+                  {quote.priceIncreased ? (
+                    <span className="price-increase-arrow" aria-label="价格上涨" title="价格上涨">↑</span>
+                  ) : null}
+                  <span>{quote.unitText ? `/ ${quote.unitText}` : "单位待确认"}</span>
+                  {quote.note ? <small>{quote.note}</small> : null}
+                </div>
+              ))}
+            </div>
+            {station.instantSettlement ? (
+              <span className="instant-settlement-badge">
+                <span className="instant-settlement-icon" aria-hidden="true" />
+                随时结算
+              </span>
+            ) : null}
           </div>
         </section>
 

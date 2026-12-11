@@ -93,6 +93,15 @@ function getUpdatedAt(value: string | null) {
   }).format(date)} 北京时间`;
 }
 
+function InstantSettlementBadge() {
+  return (
+    <span className="instant-settlement-badge">
+      <span className="instant-settlement-icon" aria-hidden="true" />
+      随时结算
+    </span>
+  );
+}
+
 function formatStation(station: PublicStation, siteUrl: string) {
   const quoteLines = [...station.quotes]
     .sort((left, right) => left.sortOrder - right.sortOrder)
@@ -643,23 +652,26 @@ export default function Catalog({ stations, settings, todayVisitorCount }: Catal
                     </div>
 
                     <div className="quote-block" aria-label="号台报价">
-                      {station.quotes.length > 0 ? (
-                        [...station.quotes]
-                          .sort((left, right) => left.sortOrder - right.sortOrder)
-                          .map((quote) => (
-                            <div className="quote-row" key={quote.id}>
-                              {quote.label && <span className="quote-label">{quote.label}</span>}
-                              <span className="quote-amount">{quote.amount}</span>
-                              {quote.priceIncreased && (
-                                <span className="price-increase-arrow" aria-label="价格上涨" title="价格上涨">↑</span>
-                              )}
-                              {quote.unitText && <span className="quote-unit">/ {quote.unitText}</span>}
-                              {quote.note && <span className="quote-note">{quote.note}</span>}
-                            </div>
-                          ))
-                      ) : (
-                        <span className="quote-pending">报价待补充</span>
-                      )}
+                      <div className="quote-list">
+                        {station.quotes.length > 0 ? (
+                          [...station.quotes]
+                            .sort((left, right) => left.sortOrder - right.sortOrder)
+                            .map((quote) => (
+                              <div className="quote-row" key={quote.id}>
+                                {quote.label && <span className="quote-label">{quote.label}</span>}
+                                <span className="quote-amount">{quote.amount}</span>
+                                {quote.priceIncreased && (
+                                  <span className="price-increase-arrow" aria-label="价格上涨" title="价格上涨">↑</span>
+                                )}
+                                {quote.unitText && <span className="quote-unit">/ {quote.unitText}</span>}
+                                {quote.note && <span className="quote-note">{quote.note}</span>}
+                              </div>
+                            ))
+                        ) : (
+                          <span className="quote-pending">报价待补充</span>
+                        )}
+                      </div>
+                      {station.instantSettlement && <InstantSettlementBadge />}
                     </div>
 
                     <div className="station-meta">

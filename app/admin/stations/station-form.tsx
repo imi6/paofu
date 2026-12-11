@@ -184,6 +184,10 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
             </div>
           ))}
           <button className={styles.buttonSecondary} type="button" onClick={() => setQuotes((current) => current.length < 20 ? [...current, emptyQuote()] : current)}>增加一条报价</button>
+          <label className={styles.check}>
+            <input type="checkbox" name="instantSettlement" defaultChecked={station?.instantSettlement ?? false} />
+            在报价右侧显示“随时结算”
+          </label>
         </div>
 
         <div className={styles.grid}>

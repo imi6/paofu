@@ -35,6 +35,7 @@ export interface Station {
   publicNote: string;
   internalNote: string;
   isPinned: boolean;
+  instantSettlement: boolean;
   sortOrder: number;
   version: number;
   quotes: StationQuote[];
@@ -57,6 +58,7 @@ export type PublicStation = Pick<
   | "collectionStatus"
   | "publicNote"
   | "isPinned"
+  | "instantSettlement"
   | "sortOrder"
   | "quotes"
   | "publicUpdatedAt"

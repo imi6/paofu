@@ -22,6 +22,7 @@ const changeFieldLabels: Record<string, string> = {
   internalNote: "内部备注",
   sourceText: "原始材料",
   isPinned: "置顶",
+  instantSettlement: "随时结算",
   sortOrder: "排序",
   quotes: "报价",
   siteName: "站点名称",
