@@ -1,82 +1,41 @@
-# 使用已有 MySQL 8.4：填好 .env 后执行 docker compose up -d --build。
-# migrate 是一次性建表/升级任务，完成后只保留 paofu 应用长期运行。
-x-app: &application
-  image: ${PAOFU_IMAGE:-paofu:external-mysql}
-  user: "1000:1000"
-  read_only: true
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
-  init: true
-  tmpfs:
-    - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
-    - /app/.next/cache:rw,noexec,nosuid,nodev,size=64m,uid=1000,gid=1000
-  volumes:
-    - type: bind
-      source: ${MYSQL_CERTS_DIR:-./mysql-certs}
-      target: /run/mysql-certs
-      read_only: true
-  extra_hosts:
-    - "host.docker.internal:host-gateway"
-
-x-db: &database
-  MYSQL_HOST: ${MYSQL_HOST:?Set MYSQL_HOST to an address reachable from Docker}
-  MYSQL_PORT: ${MYSQL_PORT:-3306}
-  MYSQL_DATABASE: ${MYSQL_DATABASE:-paofu}
-  MYSQL_TLS: ${MYSQL_TLS:-verify}
-  MYSQL_CA_FILE: ${MYSQL_CA_FILE:-}
-  MYSQL_PUBLIC_KEY_FILE: ${MYSQL_PUBLIC_KEY_FILE:-}
-
 services:
-  migrate:
-    <<: *application
-    restart: "no"
-    command: ["node", "scripts/migrate.cjs"]
-    environment:
-      <<: *database
-      MYSQL_USER: ${MYSQL_USER:-paofu_app}
-      MYSQL_MIGRATION_USER: ${MYSQL_MIGRATION_USER:-paofu_migrate}
-      MYSQL_MIGRATION_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?Set MYSQL_MIGRATION_PASSWORD}
-
   paofu:
-    <<: *application
+    image: ${PAOFU_IMAGE:-paofu:external-mysql}
     build: .
     restart: unless-stopped
-    depends_on:
-      migrate: { condition: service_completed_successfully }
+    environment:
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: ""
+      SESSION_SECRET: ""
+      ADMIN_PATH: /manage
+      TRUST_PROXY: "false"
+      MEMBER_REGISTRATION: "false"
+      TURNSTILE_SITE_KEY: ""
+      TURNSTILE_SECRET_KEY: ""
+      TURNSTILE_HOSTNAME: ""
+      ADMIN_TOTP_SECRET: ""
+      FIELD_KEYRING_FILE: /run/secrets/field_keyring
+      MYSQL_HOST: "" # 填容器可访问的 MySQL IP 或域名
+      MYSQL_DATABASE: paofu
+      MYSQL_USER: paofu_app
+      MYSQL_PASSWORD: ""
+      # 启动时用于建表和升级，完成迁移后不会传给网站进程。
+      MYSQL_MIGRATION_USER: paofu_migrate
+      MYSQL_MIGRATION_PASSWORD: ""
+      TELEGRAM_PUBLIC_URL: ""
+      TELEGRAM_BOT_USERNAME: ""
+      TELEGRAM_WEBHOOK_SECRET: ""
+      TELEGRAM_NOTIFY_TOKEN: ""
+      AGENTDATA_SUPPLIER_TOKEN: ""
+      AGENTDATA_USAGE_FIELD: ""
+      AGENTDATA_USAGE_TIMEZONE: ""
+      AGENTDATA_USAGE_UNIT: ""
     secrets:
       - field_keyring
-    environment:
-      <<: *database
-      MYSQL_USER: ${MYSQL_USER:-paofu_app}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
-      MYSQL_POOL_SIZE: ${MYSQL_POOL_SIZE:-8}
-      ADMIN_USERNAME: ${ADMIN_USERNAME:?Set ADMIN_USERNAME}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
-      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
-      ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:?Set ADMIN_TOTP_SECRET}
-      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?Set TURNSTILE_SITE_KEY}
-      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?Set TURNSTILE_SECRET_KEY}
-      TURNSTILE_HOSTNAME: ${TURNSTILE_HOSTNAME:?Set TURNSTILE_HOSTNAME}
-      FIELD_KEYRING_FILE: /run/secrets/field_keyring
-      ADMIN_PATH: ${ADMIN_PATH:-/manage}
-      TRUST_PROXY: ${TRUST_PROXY:-false}
-      MEMBER_REGISTRATION: ${MEMBER_REGISTRATION:-false}
-      AGENTDATA_SUPPLIER_TOKEN: ${AGENTDATA_SUPPLIER_TOKEN:-}
-      AGENTDATA_USAGE_FIELD: ${AGENTDATA_USAGE_FIELD:-}
-      AGENTDATA_USAGE_TIMEZONE: ${AGENTDATA_USAGE_TIMEZONE:-}
-      AGENTDATA_USAGE_UNIT: ${AGENTDATA_USAGE_UNIT:-}
-      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
-      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
-      TELEGRAM_PUBLIC_URL: ${TELEGRAM_PUBLIC_URL:-}
-      TELEGRAM_NOTIFY_TOKEN: ${TELEGRAM_NOTIFY_TOKEN:-}
-    ports: ["127.0.0.1:3000:3000"]
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/public/settings',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
+    ports:
+      - "127.0.0.1:3000:3000"
 
 secrets:
   field_keyring:
-    file: ${FIELD_KEYRING_FILE:?Set an absolute keyring file outside the repository}
+    # 将密钥环文件放到项目目录下的 secrets/field_keyring
+    file: ./secrets/field_keyring

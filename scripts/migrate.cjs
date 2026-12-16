@@ -65,6 +65,15 @@ async function migrate(conn) {
   }
 }
 
+async function migrateFromEnvironment(env = process.env) {
+  const { MYSQL_MIGRATION_USER: user, MYSQL_MIGRATION_PASSWORD: password } = env;
+  if (!user || !password || user.trim() === env.MYSQL_USER?.trim()) throw new Error('Configure a separate MYSQL_MIGRATION_USER and MYSQL_MIGRATION_PASSWORD');
+  const options = connectionOptions({ ...env, MYSQL_USER: user, MYSQL_PASSWORD: password });
+  const conn = await mysql.createConnection(options);
+  try { console.log(`MySQL schema v${schemaVersion}: ${await migrate(conn)} migration(s) applied.`); }
+  finally { await conn.end(); }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--check') {
@@ -76,15 +85,10 @@ async function main() {
     return;
   }
   if (args.length) throw new Error('Usage: npm run db:migrate [-- --check]');
-  const { MYSQL_MIGRATION_USER: user, MYSQL_MIGRATION_PASSWORD: password } = process.env;
-  if (!user || !password || user.trim() === process.env.MYSQL_USER?.trim()) throw new Error('Configure a separate MYSQL_MIGRATION_USER and MYSQL_MIGRATION_PASSWORD');
-  const options = connectionOptions({ ...process.env, MYSQL_USER: user, MYSQL_PASSWORD: password });
-  const conn = await mysql.createConnection(options);
-  try { console.log(`MySQL schema v${schemaVersion}: ${await migrate(conn)} migration(s) applied.`); }
-  finally { await conn.end(); }
+  await migrateFromEnvironment();
 }
 if (require.main === module) main().catch(error => {
   console.error('Migration stopped:', error.code || error.message);
   process.exitCode = 1;
 });
-module.exports = { migrate, migrations };
+module.exports = { migrate, migrations, migrateFromEnvironment };
