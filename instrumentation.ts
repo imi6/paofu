@@ -1,8 +1,10 @@
 export async function register() {
-  if (process.env.NEXT_RUNTIME === "nodejs") {
-    const { getSiteSettings } = await import("./lib/db");
-    getSiteSettings();
-    if (process.env.TELEGRAM_NOTIFY_TOKEN && process.env.NEXT_PHASE !== "phase-production-build") {
+  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NEXT_PHASE !== "phase-production-build") {
+    const { checkDatabase } = await import("./lib/mysql");
+    await checkDatabase();
+    const { checkSecurity } = await import("./lib/security-startup");
+    await checkSecurity();
+    if (process.env.TELEGRAM_NOTIFY_TOKEN) {
       const { notificationsConfigured, flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };
       if (!notificationsConfigured() || runtime.paofuTelegramWorker) return;

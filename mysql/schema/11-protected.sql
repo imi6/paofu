@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS settlement_vault (
+  member_id VARCHAR(128) PRIMARY KEY,
+  revision VARCHAR(128) NOT NULL,
+  details_box MEDIUMBLOB NOT NULL,
+  alipay_box MEDIUMBLOB NULL,
+  wechat_box MEDIUMBLOB NULL,
+  FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;

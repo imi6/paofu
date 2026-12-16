@@ -1,7 +1,9 @@
 import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
-import { DataValidationError, getDatabase } from "./db";
+import { DataValidationError } from "./db";
+import { open, seal } from "./field-vault.cjs";
+import { getDatabase } from "./mysql";
 
 // Two files plus multipart headers must fit in one 1 MiB server action request.
 export const maxQrBytes = 400 * 1024;
@@ -16,51 +18,52 @@ export interface SettlementInfo {
   revision: string;
 }
 
-let initialized: ReturnType<typeof getDatabase> | undefined;
+function context(memberId: string, field: "details" | QrChannel) {
+  return JSON.stringify(["settlement", memberId, field]);
+}
 
-function profileDb() {
-  const db = getDatabase();
-  if (initialized === db) return db;
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS settlement_profiles (
-      member_id TEXT PRIMARY KEY NOT NULL REFERENCES members(id) ON DELETE CASCADE,
-      binance_uid TEXT NOT NULL,
-      bsc_address TEXT NOT NULL,
-      tron_address TEXT NOT NULL,
-      alipay BLOB,
-      wechat BLOB,
-      revision TEXT NOT NULL
-    );
-  `);
-  if (!db.inTransaction) initialized = db;
-  return db;
+function openDetails(memberId: string, box: Buffer) {
+  const bytes = open(box, context(memberId, "details"));
+  try {
+    const { binanceUid, bscAddress, tronAddress } = JSON.parse(bytes.toString("utf8"));
+    if (typeof binanceUid === "string" && typeof bscAddress === "string" && typeof tronAddress === "string") {
+      return { binanceUid, bscAddress, tronAddress };
+    }
+  } catch {
+    // JSON parser errors can include fragments of the decrypted data.
+  }
+  throw new Error("Invalid settlement details");
 }
 
 // Never include image bytes in the page, action state or admin list.
-export function getSettlementProfile(memberId: string): SettlementInfo {
-  const row = profileDb().prepare(`
-    SELECT binance_uid AS binanceUid, bsc_address AS bscAddress, tron_address AS tronAddress,
-           alipay IS NOT NULL AS alipay, wechat IS NOT NULL AS wechat, revision
-    FROM settlement_profiles WHERE member_id = ?
-  `).get(memberId) as (Omit<SettlementInfo, QrChannel> & Record<QrChannel, number>) | undefined;
-  return row
-    ? { ...row, alipay: Boolean(row.alipay), wechat: Boolean(row.wechat) }
-    : { binanceUid: "", bscAddress: "", tronAddress: "", alipay: false, wechat: false, revision: "" };
+export async function getSettlementProfile(memberId: string): Promise<SettlementInfo> {
+  const row = await getDatabase().prepare(`
+    SELECT details_box, alipay_box IS NOT NULL AS alipay, wechat_box IS NOT NULL AS wechat, revision
+    FROM settlement_vault WHERE member_id = ?
+  `).get<{ details_box: Buffer; alipay: number; wechat: number; revision: string }>(memberId);
+  if (!row) return { binanceUid: "", bscAddress: "", tronAddress: "", alipay: false, wechat: false, revision: "" };
+  return {
+    ...openDetails(memberId, row.details_box),
+    alipay: Boolean(row.alipay), wechat: Boolean(row.wechat), revision: row.revision,
+  };
 }
 
-export function membersWithSettlementProfile(): Set<string> {
-  const ids = profileDb().prepare("SELECT member_id FROM settlement_profiles").pluck().all() as string[];
-  return new Set(ids);
+export async function membersWithSettlementProfile(): Promise<Set<string>> {
+  const rows = await getDatabase().prepare("SELECT member_id FROM settlement_vault").all<{ member_id: string }>();
+  return new Set(rows.map((row) => row.member_id));
 }
 
-export function getSettlementImage(memberId: string, channel: QrChannel, revision: string) {
+export async function getSettlementImage(memberId: string, channel: QrChannel, revision: string) {
   if (channel !== "alipay" && channel !== "wechat") return null;
-  const bytes = profileDb().prepare(`
-    SELECT CASE WHEN ? = 'alipay' THEN alipay ELSE wechat END
-    FROM settlement_profiles WHERE member_id = ? AND revision = ?
-  `).pluck().get(channel, memberId, revision) as Buffer | null | undefined;
-  if (!bytes) return null;
-  return { bytes, type: bytes[0] === 0x89 ? "image/png" : "image/jpeg" };
+  const row = await getDatabase().prepare(`
+    SELECT ${channel === "alipay" ? "alipay_box" : "wechat_box"} AS qrBox
+    FROM settlement_vault WHERE member_id = ? AND revision = ?
+  `).get<{ qrBox: Buffer | null }>(memberId, revision);
+  if (!row || row.qrBox === null) return null;
+  const bytes = open(row.qrBox, context(memberId, channel));
+  if (bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a") return { bytes, type: "image/png" };
+  if (bytes.subarray(0, 3).toString("hex") === "ffd8ff") return { bytes, type: "image/jpeg" };
+  throw new Error("Invalid settlement image");
 }
 
 function validTronAddress(value: string): boolean {
@@ -115,6 +118,11 @@ async function readImage(form: FormData, channel: QrChannel): Promise<Buffer | n
   }
 }
 
+async function imageBox(memberId: string, form: FormData, channel: QrChannel) {
+  const bytes = await readImage(form, channel);
+  return bytes && seal(bytes, context(memberId, channel));
+}
+
 const fields = new Set(["binanceUid", "bscAddress", "tronAddress", "revision", "alipay", "wechat", "remove-alipay", "remove-wechat"]);
 
 export async function saveSettlementProfile(memberId: string, form: FormData): Promise<SettlementInfo> {
@@ -132,31 +140,41 @@ export async function saveSettlementProfile(memberId: string, form: FormData): P
   }
   if (tronAddress && !validTronAddress(tronAddress)) throw new DataValidationError("Tron 地址校验失败，请核对以 T 开头的 34 位地址。");
 
-  const alipay = await readImage(form, "alipay");
-  const wechat = await readImage(form, "wechat");
-  const db = profileDb();
-  return db.transaction(() => {
-    const previous = getSettlementProfile(memberId);
-    if (previous.revision !== revision) throw new DataValidationError("收款信息已在其他页面更新，请刷新后再修改。");
-    const hasAlipay = alipay === undefined ? previous.alipay : !!alipay;
-    const hasWechat = wechat === undefined ? previous.wechat : !!wechat;
+  const alipayBox = await imageBox(memberId, form, "alipay");
+  const wechatBox = await imageBox(memberId, form, "wechat");
+  const detailsBox = seal(JSON.stringify({ binanceUid, bscAddress, tronAddress }), context(memberId, "details"));
+  const db = getDatabase();
+  return await db.transaction(async () => {
+    // A profile may not exist yet. Lock its owner before comparing even the first revision.
+    const owner = await db.prepare("SELECT id FROM members WHERE id = ? FOR UPDATE").get(memberId);
+    if (!owner) throw new DataValidationError("成员不存在。");
+    const previous = await getSettlementProfile(memberId);
+    const conflict = "收款信息已在其他页面更新，请刷新后再修改。";
+    if (previous.revision !== revision) throw new DataValidationError(conflict);
+    const hasAlipay = alipayBox === undefined ? previous.alipay : !!alipayBox;
+    const hasWechat = wechatBox === undefined ? previous.wechat : !!wechatBox;
     if (!binanceUid && !bscAddress && !tronAddress && !hasAlipay && !hasWechat) {
-      db.prepare("DELETE FROM settlement_profiles WHERE member_id = ?").run(memberId);
+      if (revision) {
+        const result = await db.prepare("DELETE FROM settlement_vault WHERE member_id = ? AND revision = ?")
+          .run(memberId, revision);
+        if (!result.changes) throw new DataValidationError(conflict);
+      }
+    } else if (!revision) {
+      await db.prepare(`
+        INSERT INTO settlement_vault (member_id, revision, details_box, alipay_box, wechat_box)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(memberId, randomUUID(), detailsBox, alipayBox ?? null, wechatBox ?? null);
     } else {
-      db.prepare(`
-        INSERT INTO settlement_profiles (member_id, binance_uid, bsc_address, tron_address, alipay, wechat, revision)
-        VALUES (@memberId, @binanceUid, @bscAddress, @tronAddress, @alipay, @wechat, @revision)
-        ON CONFLICT(member_id) DO UPDATE SET
-          binance_uid = excluded.binance_uid, bsc_address = excluded.bsc_address,
-          tron_address = excluded.tron_address, revision = excluded.revision,
-          alipay = CASE WHEN @keepAlipay THEN alipay ELSE excluded.alipay END,
-          wechat = CASE WHEN @keepWechat THEN wechat ELSE excluded.wechat END
-      `).run({
-        memberId, binanceUid, bscAddress, tronAddress, revision: randomUUID(),
-        alipay: alipay ?? null, wechat: wechat ?? null,
-        keepAlipay: Number(alipay === undefined), keepWechat: Number(wechat === undefined),
-      });
+      // Only bind sealed values or explicit deletions; omitted channels stay untouched.
+      const updates = ["details_box = ?", "revision = ?"];
+      const values: (string | Buffer | null)[] = [detailsBox, randomUUID()];
+      if (alipayBox !== undefined) { updates.push("alipay_box = ?"); values.push(alipayBox); }
+      if (wechatBox !== undefined) { updates.push("wechat_box = ?"); values.push(wechatBox); }
+      const result = await db.prepare(`
+        UPDATE settlement_vault SET ${updates.join(", ")} WHERE member_id = ? AND revision = ?
+      `).run(...values, memberId, revision);
+      if (!result.changes) throw new DataValidationError(conflict);
     }
-    return getSettlementProfile(memberId);
-  }).immediate();
+    return await getSettlementProfile(memberId);
+  });
 }

@@ -25,7 +25,7 @@ export async function reviewOpeningAction(data: FormData): Promise<void> {
     redirect(`${path}?${params}`);
   }
   try {
-    reviewOpening(id, decision === "approve");
+    await reviewOpening(id, decision === "approve");
   } catch (error) {
     params.set("result", error instanceof DataValidationError ? "invalid" : "failed");
     redirect(`${path}?${params}`);

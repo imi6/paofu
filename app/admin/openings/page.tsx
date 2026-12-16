@@ -23,7 +23,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
   const path = adminPath + "/openings";
   const status = params.status === "all" || params.status === "approved" || params.status === "rejected" ? params.status : "pending";
   const page = typeof params.page === "string" && /^[1-9]\d{0,7}$/.test(params.page) ? Number(params.page) : 1;
-  const { records, hasMore } = getAdminOpenings(page, status);
+  const { records, hasMore }: { records: Opening[]; hasMore: boolean } = await getAdminOpenings(page, status);
   const labels: Record<Opening["status"] | "all", string> = {
     pending: t("待审核", "Pending"), approved: t("已批准", "Approved"),
     rejected: t("已拒绝", "Rejected"), all: t("全部", "All"),

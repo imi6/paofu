@@ -8,6 +8,8 @@ import { currentMember } from "@/lib/members";
 import { getStatement, statementTotals, type BillFilters } from "./statement";
 import styles from "./bills.module.css";
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata() {
   const { t } = await getI18n();
   return { title: t("我的账单", "My Bills"), robots: { index: false, follow: false } };
@@ -61,7 +63,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const { bills, stations, station, status, month, query } = getStatement(member.id, await searchParams);
+  const { bills, stations, station, status, month, query } = await getStatement(member.id, await searchParams);
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;

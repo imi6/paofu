@@ -1,24 +1,99 @@
-# 启动前替换管理员密码、会话密钥和后台路径。真实凭据不要提交到 Git。
+# 新库：填好 .env 后执行 docker compose build paofu 和 docker compose up -d。
+# 旧库：先停旧站写入并做一致性备份；先启动 mysql 和 migrate，导入只读快照并核对数据后再启动 paofu。
+x-app: &application
+  image: ${PAOFU_IMAGE:-paofu:mysql-local}
+  user: "1000:1000"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    - /app/.next/cache:rw,noexec,nosuid,nodev,size=64m,uid=1000,gid=1000
+  volumes:
+    - mysql_socket:/run/mysqld:ro
+
+x-db: &database
+  MYSQL_DATABASE: paofu
+  MYSQL_SOCKET: /run/mysqld/mysqld.sock
+  MYSQL_TLS: local
+
 services:
-  paofu:
-    image: ghcr.io/imi6/paofu:latest
-    pull_policy: always
+  mysql:
+    image: mysql:8.4
     restart: unless-stopped
-    # 以容器 root 访问宿主机映射目录，确保 SQLite 可写。
-    user: "0:0"
+    network_mode: none
+    command: ["--skip-networking", "--mysqlx=0", "--local-infile=0", "--socket=/var/run/mysqld/mysqld.sock", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_bin"]
     environment:
-      ADMIN_USERNAME: admin
-      ADMIN_PASSWORD: "请替换为强密码"
-      SESSION_SECRET: "请替换为至少32字节的随机密钥"
-      # 可设置自定义后台路径，例如 /my-admin-path。
-      ADMIN_PATH: "/replace-this-with-a-random-path"
-      DATABASE_PATH: /app/data/ccmax.sqlite
-      MEMBER_REGISTRATION: "${MEMBER_REGISTRATION:-false}"
-      TELEGRAM_BOT_USERNAME: "${TELEGRAM_BOT_USERNAME:-}"
-      TELEGRAM_WEBHOOK_SECRET: "${TELEGRAM_WEBHOOK_SECRET:-}"
-      TELEGRAM_PUBLIC_URL: "${TELEGRAM_PUBLIC_URL:-}"
-      TELEGRAM_NOTIFY_TOKEN: "${TELEGRAM_NOTIFY_TOKEN:-}"
-    ports:
-      - "3000:3000"
+      MYSQL_DATABASE: paofu
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      PAOFU_APP_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      PAOFU_MIGRATION_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?Set MYSQL_MIGRATION_PASSWORD}
     volumes:
-      - /www/wwwroot/pf.zzshu.cc/data:/app/data
+      - mysql_data:/var/lib/mysql
+      - mysql_socket:/var/run/mysqld
+      - ./mysql/init.sh:/docker-entrypoint-initdb.d/01-paofu.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(cat /proc/1/comm)\" = mysqld && MYSQL_PWD=\"$$PAOFU_APP_PASSWORD\" mysql --protocol=socket --socket=/var/run/mysqld/mysqld.sock -u paofu_app -D paofu -e 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 20s
+
+  migrate:
+    <<: *application
+    network_mode: none
+    restart: "no"
+    depends_on:
+      mysql: { condition: service_healthy }
+    command: ["node", "scripts/migrate.cjs"]
+    environment:
+      <<: *database
+      MYSQL_MIGRATION_USER: paofu_migrate
+      MYSQL_MIGRATION_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?Set MYSQL_MIGRATION_PASSWORD}
+
+  paofu:
+    <<: *application
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mysql: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    secrets:
+      - field_keyring
+    environment:
+      <<: *database
+      MYSQL_USER: paofu_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_POOL_SIZE: ${MYSQL_POOL_SIZE:-8}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:?Set ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:?Set ADMIN_TOTP_SECRET}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?Set TURNSTILE_SITE_KEY}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?Set TURNSTILE_SECRET_KEY}
+      TURNSTILE_HOSTNAME: ${TURNSTILE_HOSTNAME:?Set TURNSTILE_HOSTNAME}
+      FIELD_KEYRING_FILE: /run/secrets/field_keyring
+      ADMIN_PATH: ${ADMIN_PATH:-/manage}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      MEMBER_REGISTRATION: ${MEMBER_REGISTRATION:-false}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_PUBLIC_URL: ${TELEGRAM_PUBLIC_URL:-}
+      TELEGRAM_NOTIFY_TOKEN: ${TELEGRAM_NOTIFY_TOKEN:-}
+    ports: ["127.0.0.1:3000:3000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/public/settings',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  mysql_data:
+  mysql_socket:
+
+secrets:
+  field_keyring:
+    file: ${FIELD_KEYRING_FILE:?Set an absolute keyring file outside the repository}

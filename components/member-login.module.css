@@ -15,6 +15,9 @@
 
 .panel, .stack, .panel label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .panel h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.35; }
+.factorTitle { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.verification { min-width: 0; max-width: 100%; overflow-x: auto; }
+.verification > .help { margin-top: 4px; text-align: center; }
 .panel label { gap: 6px; font-size: 13.5px; font-weight: 500; color: var(--sp-slate-700); }
 
 .panel input {
@@ -33,7 +36,9 @@
 .panel input:focus { border-color: var(--sp-slate-900); outline: none; }
 .panel input::placeholder { font-size: 13px; color: var(--sp-slate-400); }
 .panel input[name="code"] { font-size: 19px; font-variant-numeric: tabular-nums; letter-spacing: 0.2em; }
+.panel input[type="password"][name="code"] { font-size: 16px; letter-spacing: 0.06em; }
 .panel input[name="code"]::placeholder { letter-spacing: normal; }
+.panel :is(input, button, a):focus-visible { outline: 2px solid var(--sp-slate-900); outline-offset: 2px; }
 
 .steps {
   display: grid;
@@ -133,6 +138,10 @@
 
 .separator { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--sp-slate-500); }
 .separator::before, .separator::after { content: ""; flex: 1; border-top: 1px solid var(--color-line); }
+
+@media (max-width: 480px) {
+  .panel input { font-size: 16px; }
+}
 
 @media (max-width: 360px) {
   .panel { padding: 14px; }

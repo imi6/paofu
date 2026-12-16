@@ -20,7 +20,7 @@ export async function billingAction(form: FormData): Promise<void> {
   const action = field("action");
   try {
     if (action === "create") {
-      createBill({
+      await createBill({
         memberId,
         quoteKey: field("quoteKey"),
         startDate: field("startDate"),
@@ -28,9 +28,9 @@ export async function billingAction(form: FormData): Promise<void> {
         usage: field("usage") || null,
       });
     } else if (action === "verify") {
-      verifyBill(memberId, field("id"), field("usage"));
+      await verifyBill(memberId, field("id"), field("usage"));
     } else if (action === "pay") {
-      markBillPaid(memberId, field("id"), field("receipt"));
+      await markBillPaid(memberId, field("id"), field("receipt"));
     } else {
       throw new DataValidationError("未知对账操作。");
     }

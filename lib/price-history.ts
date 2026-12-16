@@ -1,14 +1,15 @@
 import "server-only";
 
-import type Database from "better-sqlite3";
+import type { Database } from "./mysql";
 import type { MarketEvent, PricePoint } from "./portal-types";
 import type { PublicStation, Station, StationQuote } from "./types";
 
 type Quote = Pick<StationQuote, "label" | "unitText" | "amount">;
-type Snapshot = Quote & { stationId: string; publicUpdatedAt: string | null };
-type Adjustment = Required<Pick<MarketEvent, "id" | "stationId" | "stationName" | "label" | "unit" | "before" | "after">> & {
+type Adjustment = Required<Pick<MarketEvent, "stationId" | "stationName" | "label" | "unit" | "before" | "after">> & {
+  sequenceId: number | string;
   effectiveMs: number;
 };
+type HistoryRow = { quoteId: string; dayIndex: number; amount: string | null } | ({ quoteId: null } & Adjustment);
 
 const DAY = 86_400_000;
 const BEIJING_OFFSET = 8 * 3_600_000;
@@ -22,51 +23,48 @@ function price(amount: string): bigint | null {
   return value > 0n ? value : null;
 }
 
-function prepareInsert(db: Database.Database) {
+function prepareInsert(db: Database) {
   return db.prepare(`
     INSERT INTO public_price_history (station_id, label, unit_text, effective_ms, amount, previous_amount)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
 }
 
-export function initPriceHistory(db: Database.Database): void {
-  db.transaction(() => {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS public_price_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
-        label TEXT NOT NULL,
-        unit_text TEXT NOT NULL CHECK (unit_text <> ''),
-        effective_ms INTEGER NOT NULL,
-        amount TEXT,
-        previous_amount TEXT,
-        CHECK (previous_amount IS NULL OR (amount IS NOT NULL AND previous_amount <> amount))
-      );
-      CREATE INDEX IF NOT EXISTS idx_public_price_series
-        ON public_price_history(station_id, label, unit_text, effective_ms DESC, id DESC);
-      CREATE INDEX IF NOT EXISTS idx_public_price_events
-        ON public_price_history(effective_ms DESC, id DESC) WHERE previous_amount IS NOT NULL;
-    `);
-
-    // Legacy change_logs contain draft changes. Only the current snapshot is known to
-    // have been public since public_updated_at (or since this migration if unknown).
-    const snapshots = db.prepare<[], Snapshot>(`
-      SELECT s.id AS stationId, s.public_updated_at AS publicUpdatedAt,
-        q.label, q.unit_text AS unitText, q.amount
-      FROM stations s JOIN station_quotes q ON q.station_id = s.id
+/** Explicit data backfill only. Legacy change logs may contain draft prices. */
+export async function initPriceHistory(db: Database): Promise<void> {
+  await db.transaction(async () => {
+    const candidates = await db.prepare(`
+      SELECT s.id FROM stations s
       WHERE s.publication_status = 'published' AND NOT EXISTS (
         SELECT 1 FROM public_price_history h WHERE h.station_id = s.id
       )
-    `).all();
+    `).all<{ id: string }>();
+    // Take only candidate parent locks, in the same order as batch station edits.
+    // After waiting, recheck both publication and the absence of earlier history.
+    const lock = db.prepare(`
+      SELECT public_updated_at AS publicUpdatedAt FROM stations
+      WHERE id = ? AND publication_status = 'published' FOR UPDATE
+    `);
+    const snapshots = db.prepare(`
+      SELECT q.label, q.unit_text AS unitText, q.amount FROM station_quotes q
+      WHERE q.station_id = ? AND NOT EXISTS (
+        SELECT 1 FROM public_price_history h WHERE h.station_id = q.station_id
+      )
+      ORDER BY q.sort_order, q.id
+    `);
     const insert = prepareInsert(db);
     const now = Date.now();
-    for (const quote of snapshots) {
-      if (!quote.unitText.trim() || price(quote.amount) === null) continue;
-      const since = Date.parse(quote.publicUpdatedAt ?? "");
-      insert.run(quote.stationId, quote.label.trim(), quote.unitText.trim(),
-        Number.isFinite(since) ? since : now, quote.amount, null);
+    for (const id of candidates.map(row => row.id).sort()) {
+      const station = await lock.get<{ publicUpdatedAt: string | null }>(id);
+      if (!station) continue;
+      const since = Date.parse(station.publicUpdatedAt ?? "");
+      for (const quote of await snapshots.all<Quote>(id)) {
+        if (!quote.unitText.trim() || price(quote.amount) === null) continue;
+        await insert.run(id, quote.label.trim(), quote.unitText.trim(),
+          Number.isFinite(since) ? since : now, quote.amount, null);
+      }
     }
-  }).immediate();
+  });
 }
 
 function publicQuotes(station: Station | null) {
@@ -82,14 +80,14 @@ function publicQuotes(station: Station | null) {
 }
 
 /** Called inside the station write transaction. A null amount ends a public interval. */
-export function recordPriceHistory(
-  db: Database.Database,
+export async function recordPriceHistory(
+  db: Database,
   before: Station | null,
   after: Station | null,
   at: string,
-): void {
+): Promise<void> {
   if (!after) {
-    if (before) db.prepare("DELETE FROM public_price_history WHERE station_id = ?").run(before.id);
+    if (before) await db.prepare("DELETE FROM public_price_history WHERE station_id = ?").run(before.id);
     return;
   }
   if (before?.publicationStatus !== "published" && after.publicationStatus !== "published") return;
@@ -100,10 +98,10 @@ export function recordPriceHistory(
   for (const [key, current] of newQuotes) {
     const previous = oldQuotes.get(key);
     if (previous && price(previous.amount) === price(current.amount)) continue;
-    insert.run(after.id, current.label, current.unitText, time, current.amount, previous?.amount ?? null);
+    await insert.run(after.id, current.label, current.unitText, time, current.amount, previous?.amount ?? null);
   }
   for (const [key, previous] of oldQuotes) {
-    if (!newQuotes.has(key)) insert.run(after.id, previous.label, previous.unitText, time, null, null);
+    if (!newQuotes.has(key)) await insert.run(after.id, previous.label, previous.unitText, time, null, null);
   }
 }
 
@@ -119,75 +117,91 @@ function beijingDays(now: number) {
 }
 
 const eventColumns = `
-  'price-' || h.id AS id, s.id AS stationId, s.name AS stationName,
-  h.label, h.unit_text AS unit, h.previous_amount AS before, h.amount AS after,
+  h.id AS sequenceId, s.id AS stationId, s.name AS stationName,
+  h.label, h.unit_text AS unit, h.previous_amount AS \`before\`, h.amount AS \`after\`,
   h.effective_ms AS effectiveMs`;
 const publicEvent = `
   JOIN stations s ON s.id = h.station_id
-  WHERE h.previous_amount IS NOT NULL AND h.effective_ms <= ? AND s.publication_status = 'published'`;
+  WHERE h.is_adjustment = 1 AND h.effective_ms <= ? AND s.publication_status = 'published'`;
 
-function asEvent({ effectiveMs, ...row }: Adjustment): MarketEvent {
+function asEvent({ sequenceId, stationId, stationName, label, unit, before, after, effectiveMs }: Adjustment): MarketEvent {
   return {
-    ...row,
+    id: `price-${sequenceId}`,
+    stationId, stationName, label, unit, before, after,
     kind: "price",
-    title: `${row.stationName}${row.label ? ` · ${row.label}` : ""} 调价`,
-    body: `单价由 ${row.before} 元/${row.unit} 调整为 ${row.after} 元/${row.unit}。`,
+    title: `${stationName}${label ? ` · ${label}` : ""} 调价`,
+    body: `单价由 ${before} 元/${unit} 调整为 ${after} 元/${unit}。`,
     publishedAt: new Date(effectiveMs).toISOString(),
   };
 }
 
 /** A shared link can outlive the bounded feed, but never the station's visibility. */
-export function getPriceEvent(db: Database.Database, id: string, now = new Date()): MarketEvent | null {
+export async function getPriceEvent(db: Database, id: string, now = new Date()): Promise<MarketEvent | null> {
   const match = /^price-([1-9]\d{0,18})$/.exec(id);
   if (!match) return null;
-  const row = db.prepare<[number, string], Adjustment>(`
-    SELECT ${eventColumns} FROM public_price_history h ${publicEvent} AND h.id = ?
-  `).get(now.getTime(), match[1]);
+  const row = await db.prepare(`
+    SELECT ${eventColumns} FROM public_price_history h ${publicEvent} AND h.id = CAST(? AS UNSIGNED)
+  `).get<Adjustment>(now.getTime(), match[1]);
   return row ? asEvent(row) : null;
 }
 
-export function getPriceHistory(
-  db: Database.Database,
+export async function getPriceHistory(
+  db: Database,
   stations: PublicStation[],
   now = new Date(),
-): { events: MarketEvent[]; trends: Record<string, PricePoint[]> } {
+): Promise<{ events: MarketEvent[]; trends: Record<string, PricePoint[]> }> {
   if (!stations.length) return { events: [], trends: {} };
   const days = beijingDays(now.getTime());
   const quotes = stations.flatMap(station => station.quotes.map(quote => [
     station.id, quote.id, quote.label.trim(), quote.unitText.trim(),
   ]));
 
-  return db.transaction(() => {
-    // One indexed as-of lookup per endpoint, including the last change before the
-    // window. Never fall back to today's price for dates preceding publication.
-    const points = db.prepare<[string, string], { quoteId: string; day: number; amount: string | null }>(`
-      SELECT json_extract(q.value, '$[1]') AS quoteId, d.key AS day, (
-        SELECT h.amount FROM public_price_history h
-        WHERE h.station_id = s.id AND h.label = json_extract(q.value, '$[2]')
-          AND h.unit_text = json_extract(q.value, '$[3]') AND h.effective_ms <= d.value
-        ORDER BY h.effective_ms DESC, h.id DESC LIMIT 1
-      ) AS amount
-      FROM json_each(?) q
-      CROSS JOIN stations s ON s.id = json_extract(q.value, '$[0]')
-      CROSS JOIN json_each(?) d
-      WHERE s.publication_status = 'published'
-    `).iterate(JSON.stringify(quotes), JSON.stringify(days.map(day => day.cutoff)));
-    const trends = new Map<string, PricePoint[]>();
-    for (const { quoteId, day, amount } of points) {
-      const series = trends.get(quoteId) ?? [];
-      series[day] = { date: days[day].date, amount: amount === null ? null : Number(amount) };
-      trends.set(quoteId, series);
+  // One statement gives both branches the same visibility snapshot at READ COMMITTED.
+  // Each endpoint looks back beyond the window if necessary. Only real adjustments
+  // enter the bounded feed, including for visible stations with no current quotes.
+  const rows = await db.prepare(`
+    SELECT q.quote_id AS quoteId, d.day_no - 1 AS dayIndex, (
+      SELECT h.amount FROM public_price_history h
+      WHERE h.station_id = s.id AND h.label = q.label AND h.unit_text = q.unit_text
+        AND h.effective_ms <= d.cutoff_ms
+      ORDER BY h.effective_ms DESC, h.id DESC LIMIT 1
+    ) AS amount,
+      NULL AS sequenceId, NULL AS stationId, NULL AS stationName, NULL AS label,
+      NULL AS unit, NULL AS \`before\`, NULL AS \`after\`, NULL AS effectiveMs
+    FROM JSON_TABLE(CAST(? AS JSON), '$[*]' COLUMNS (
+      station_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$[0]',
+      quote_id VARCHAR(128) CHARACTER SET utf8mb4 PATH '$[1]',
+      label VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$[2]',
+      unit_text VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$[3]'
+    )) AS q
+    JOIN stations s ON s.id = q.station_id
+    CROSS JOIN JSON_TABLE(CAST(? AS JSON), '$[*]' COLUMNS (day_no FOR ORDINALITY, cutoff_ms BIGINT PATH '$')) AS d
+    WHERE s.publication_status = 'published'
+    UNION ALL
+    (
+      SELECT NULL, NULL, NULL, ${eventColumns}
+      FROM public_price_history h ${publicEvent}
+        AND h.station_id IN (
+          SELECT wanted.station_id FROM JSON_TABLE(CAST(? AS JSON), '$[*]' COLUMNS (
+            station_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$'
+          )) AS wanted
+        )
+      ORDER BY h.effective_ms DESC, h.id DESC LIMIT ${EVENT_LIMIT}
+    )
+    ORDER BY effectiveMs DESC, sequenceId DESC
+  `).all<HistoryRow>(JSON.stringify(quotes), JSON.stringify(days.map(day => day.cutoff)),
+    now.getTime(), JSON.stringify(stations.map(station => station.id)));
+  const trends = new Map<string, PricePoint[]>();
+  const events: MarketEvent[] = [];
+  for (const row of rows) {
+    if (row.quoteId === null) {
+      events.push(asEvent(row));
+      continue;
     }
-
-    // Drive the limited feed by publication time, not by station: otherwise SQLite
-    // can sort every matching station's entire history before applying the limit.
-    const adjustments = db.prepare<[number, string, number], Adjustment>(`
-      SELECT ${eventColumns}
-      FROM public_price_history h INDEXED BY idx_public_price_events
-      ${publicEvent}
-        AND h.station_id IN (SELECT value FROM json_each(?))
-      ORDER BY h.effective_ms DESC, h.id DESC LIMIT ?
-    `).all(now.getTime(), JSON.stringify(stations.map(station => station.id)), EVENT_LIMIT);
-    return { events: adjustments.map(asEvent), trends: Object.fromEntries(trends) };
-  })();
+    const { quoteId, dayIndex, amount } = row;
+    const series = trends.get(quoteId) ?? [];
+    series[dayIndex] = { date: days[dayIndex].date, amount: amount === null ? null : Number(amount) };
+    trends.set(quoteId, series);
+  }
+  return { events, trends: Object.fromEntries(trends) };
 }

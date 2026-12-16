@@ -17,8 +17,9 @@ export type TelegramView =
   | { kind: "pending"; ref: string; expiresAt: number; telegramId: string | null; confirmed: boolean; url?: string }
   | { kind: "linked"; telegramId: string; notifications: boolean | null };
 
-function linked(memberId: string, telegramId: string): TelegramView {
-  return { kind: "linked", telegramId, notifications: notificationsConfigured() ? notificationsEnabled(memberId) : null };
+async function linked(memberId: string, telegramId: string): Promise<TelegramView> {
+  const notifications = notificationsConfigured() ? await notificationsEnabled(memberId) : null;
+  return { kind: "linked", telegramId, notifications };
 }
 
 export async function telegramAction(expectedId: string, command: TelegramCommand): Promise<TelegramView> {
@@ -29,21 +30,21 @@ export async function telegramAction(expectedId: string, command: TelegramComman
     if (telegramId) {
       if (command.action === "notifications" && notificationsConfigured()) {
         if (typeof command.enabled !== "boolean") return { kind: "failed" };
-        setNotifications(id, command.enabled);
+        await setNotifications(id, command.enabled);
       }
-      return linked(id, telegramId);
+      return await linked(id, telegramId);
     }
 
     const config = telegramConfig();
     if (!config) return { kind: "disabled" };
     if (command.action === "start") {
-      const { url, ref, expiresAt } = startMemberLink(id);
+      const { url, ref, expiresAt } = await startMemberLink(id);
       if (!url.startsWith(`https://t.me/${config.username}?start=`)) return { kind: "failed" };
       return { kind: "pending", ref, expiresAt, url, telegramId: null, confirmed: false };
     }
     if (command.action === "notifications") return { kind: "failed" };
 
-    const request = memberLinkStatus(id);
+    const request = await memberLinkStatus(id);
     if (!request && command.action === "status" && command.ref === undefined) return { kind: "idle" };
     if (!request || request.expiresAt <= Date.now() ||
         (command.ref !== undefined && command.ref !== request.ref)) return { kind: "expired" };
@@ -54,12 +55,12 @@ export async function telegramAction(expectedId: string, command: TelegramComman
     // Mutations must match the exact request the member reviewed on this page.
     if (command.ref !== ref) return { kind: "expired" };
     if (command.action === "cancel") {
-      cancelMemberLink(id, ref);
+      await cancelMemberLink(id, ref);
       return { kind: "cancelled" };
     }
     if (command.action === "finish" && confirmed && request.telegramId && command.telegramId === request.telegramId) {
-      finishMemberLink(id, ref);
-      return linked(id, request.telegramId);
+      await finishMemberLink(id, ref);
+      return await linked(id, request.telegramId);
     }
     return { kind: "failed" };
   } catch {

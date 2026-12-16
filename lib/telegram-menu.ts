@@ -21,7 +21,7 @@ function eventLine(source: MarketEvent, locale: Locale): string {
   return `${beijing(event.publishedAt, locale)} ${kind}${translate(locale, "｜", " | ")}${plain(title, 160)}\n${plain(event.body, 180)}`;
 }
 
-export function telegramMenu(command: string, chatId: number, origin: string | null, locale: Locale = "zh-CN"): object {
+export async function telegramMenu(command: string, chatId: number, origin: string | null, locale: Locale = "zh-CN"): Promise<object> {
   const t = (zh: string, en: string) => translate(locale, zh, en);
   const pages = {
     "/me": t("登录 / 个人中心", "Sign in / My account"),
@@ -33,8 +33,8 @@ export function telegramMenu(command: string, chatId: number, origin: string | n
   type Keyboard = (keyof typeof pages)[][];
   const menu: Keyboard = [["/platforms", "/updates"], ["/claim", "/bills"], ["/me"]];
   const { settings, stations, events } = ["market", "stock", "updates"].includes(command)
-    ? getMarket()
-    : { settings: getSiteSettings(), stations: [], events: [] };
+    ? await getMarket()
+    : { settings: await getSiteSettings(), stations: [], events: [] };
 
   function send(title: string, lines: string[], buttons: Keyboard = menu) {
     let text = `${plain(displayContent(settings.siteName, locale))} · ${title}`;

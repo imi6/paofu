@@ -1,0 +1,27 @@
+.root {
+  min-width: 0;
+  color: var(--sp-slate-600);
+  font-size: 13px;
+  text-align: center;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--sp-outage-ink);
+}
+
+.error button {
+  padding: 6px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: #fff;
+  color: var(--sp-slate-900);
+  font: inherit;
+  cursor: pointer;
+}
+
+.error button:hover { background: var(--sp-slate-50); }

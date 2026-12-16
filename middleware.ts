@@ -2,29 +2,48 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAdminPath } from "./lib/admin-path";
 
 const internalAdminPath = "/admin";
+const privatePages = ["/me", "/claim", "/bills", "/member-auth", "/member-profile", "/api/telegram"];
+
+function policy() {
+  const dev = process.env.NODE_ENV === "development";
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
+  return [
+    "default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${dev ? " 'unsafe-eval'" : ""}`,
+    "frame-src https://challenges.cloudflare.com",
+    "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
+    `connect-src 'self' https://challenges.cloudflare.com${dev ? " ws: wss:" : ""}`,
+  ].join("; ");
+}
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const normalizedPathname = pathname.endsWith("/") && pathname !== "/"
-    ? pathname.slice(0, -1)
-    : pathname;
+  const path = pathname.endsWith("/") && pathname !== "/" ? pathname.slice(0, -1) : pathname;
+  const matches = (base: string) => path === base || path.startsWith(base + "/");
+  if (matches(internalAdminPath)) return new NextResponse(null, { status: 404 });
+
   const adminPath = getAdminPath();
-
-  if (normalizedPathname === internalAdminPath || normalizedPathname.startsWith(internalAdminPath + "/")) {
-    return new NextResponse(null, { status: 404 });
+  const admin = matches(adminPath);
+  const headers = new Headers(request.headers);
+  headers.delete("x-internal-admin-path");
+  const csp = policy();
+  // Next reads this request header when adding the nonce to its own bootstrap scripts.
+  headers.set("Content-Security-Policy", csp);
+  let response: NextResponse;
+  if (admin) {
+    const url = request.nextUrl.clone();
+    url.pathname = internalAdminPath + path.slice(adminPath.length);
+    headers.set("x-internal-admin-path", adminPath);
+    response = NextResponse.rewrite(url, { request: { headers } });
+  } else {
+    response = NextResponse.next({ request: { headers } });
   }
-
-  if (normalizedPathname === adminPath || normalizedPathname.startsWith(adminPath + "/")) {
-    const rewrittenUrl = request.nextUrl.clone();
-    rewrittenUrl.pathname = internalAdminPath + normalizedPathname.slice(adminPath.length);
-    const requestHeaders = new Headers(request.headers);
-    requestHeaders.set("x-internal-admin-path", adminPath);
-    return NextResponse.rewrite(rewrittenUrl, {
-      request: { headers: requestHeaders },
-    });
+  response.headers.set("Content-Security-Policy", csp);
+  if (admin || privatePages.some(matches)) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
-
-  return NextResponse.next();
+  return response;
 }
 
 export const config = {

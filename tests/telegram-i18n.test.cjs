@@ -29,9 +29,9 @@ const i18n = {
   localizeEvent: (event, locale) => locale === "en" ? { ...event, title: "New price" } : event,
 };
 const menu = load("lib/telegram-menu.ts", {
-  "server-only": {}, "./i18n": i18n, "./db": { getSiteSettings: () => settings },
+  "server-only": {}, "./i18n": i18n, "./db": { getSiteSettings: async () => settings },
   "./catalog": { beijing: (_, locale) => `08:00 ${locale}`, stockLabel: (_, locale) => `Stock ${locale}` },
-  "./market": { getMarket: () => ({
+  "./market": { getMarket: async () => ({
     settings,
     stations: [{ name: "Demo", stock: 2, quotes: [{ label: "标准", amount: 10, unitText: "席位" }] }],
     events: [{ kind: "price", title: "新价格", body: "Demo https://example.test" }],
@@ -40,14 +40,15 @@ const menu = load("lib/telegram-menu.ts", {
 const token = "x".repeat(43);
 const { POST } = load("app/api/telegram/webhook/route.ts", {
   "node:crypto": require("node:crypto"), "@/lib/i18n": i18n, "@/lib/telegram-menu": menu,
-  "@/lib/telegram-ops": { handleTelegramUpdate: (_, __, run) => run().body },
-  "@/lib/telegram-workbench": {getBotLocale: (_, fallback) => fallback, quickAction: () => null},
-  "@/lib/telegram-desk": {deskCommand: () => undefined, linkAnswer: () => null},
+  "@/lib/request-body": load("lib/request-body.ts", { "server-only": {}, "node:net": require("node:net") }),
+  "@/lib/telegram-ops": { handleTelegramUpdate: async (_, __, run) => (await run()).body },
+  "@/lib/telegram-workbench": { getBotLocale: async (_, fallback) => fallback, quickAction: () => null },
+  "@/lib/telegram-desk": { deskCommand: () => undefined, linkAnswer: async () => null },
   "@/lib/telegram-notifications": {notificationsConfigured: () => false},
   "@/lib/members": {
     telegramConfig: () => ({ origin, username: "demo_bot", secret: "test" }),
-    pairTelegram: () => ({ ref: "ABCD", code: "012345", callback: token }),
-    confirmTelegram: () => true, denyTelegram: () => true,
+    pairTelegram: async () => ({ ref: "ABCD", code: "012345", callback: token }),
+    confirmTelegram: async () => true, denyTelegram: async () => true,
   },
 });
 
@@ -64,25 +65,26 @@ async function send(language_code, data, callback = false) {
   return response.json();
 }
 
-test("menu defaults to Chinese; English changes text but not button URLs", () => {
+test("menu defaults to Chinese; English changes text but not button URLs", async () => {
   for (const cmd of ["start", "help", "market", "stock", "updates", "login", "me", "claim", "bills", "unknown"]) {
-    const zh = menu.telegramMenu(cmd, 7, origin);
-    const en = menu.telegramMenu(cmd, 7, origin, "en");
+    const zh = await menu.telegramMenu(cmd, 7, origin);
+    const en = await menu.telegramMenu(cmd, 7, origin, "en");
     const links = msg => msg.reply_markup.inline_keyboard.flat().map(button => button.url);
-    assert.deepEqual(zh, menu.telegramMenu(cmd, 7, origin, "zh-CN"));
+    assert.deepEqual(zh, await menu.telegramMenu(cmd, 7, origin, "zh-CN"));
     assert.match(zh.text, /\p{Script=Han}/u);
     assert.doesNotMatch(JSON.stringify(en), /\p{Script=Han}/u);
     assert.deepEqual(links(en), links(zh));
   }
-  assert.equal(menu.telegramMenu("help", 7, null, "en").reply_markup, undefined);
+  assert.equal((await menu.telegramMenu("help", 7, null, "en")).reply_markup, undefined);
 });
 
-test("localized market data uses the selected locale and still strips links", () => {
-  const text = cmd => menu.telegramMenu(cmd, 7, origin, "en").text;
-  assert.match(text("market"), /Standard: CNY 10\/Seat/);
-  assert.match(text("stock"), /Stock en/);
-  assert.match(text("updates"), /08:00 en Price change \| New price/);
-  assert.doesNotMatch(text("updates"), /example\.test/);
+test("localized market data uses the selected locale and still strips links", async () => {
+  const text = async cmd => (await menu.telegramMenu(cmd, 7, origin, "en")).text;
+  assert.match(await text("market"), /Standard: CNY 10\/Seat/);
+  assert.match(await text("stock"), /Stock en/);
+  const updates = await text("updates");
+  assert.match(updates, /08:00 en Price change \| New price/);
+  assert.doesNotMatch(updates, /example\.test/);
 });
 
 test("sender language selects English only for English tags", async () => {

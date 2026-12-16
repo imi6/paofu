@@ -10,8 +10,7 @@ export async function SettlementProfile() {
   noStore();
   const member = await currentMember();
   if (!member) return null;
-  const { t } = await getI18n();
-  const profile = getSettlementProfile(member.id);
+  const [{ t }, profile] = await Promise.all([getI18n(), getSettlementProfile(member.id)]);
   return (
     <section id="settlement-profile" className={styles.card} aria-labelledby="settlement-heading">
       <h2 id="settlement-heading">{t("收款信息", "Payout details")} <span>{t("选填", "Optional")}</span></h2>

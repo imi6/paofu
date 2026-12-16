@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
+import { Turnstile } from "@/components/turnstile";
 import { localizeMessage } from "@/lib/i18n";
 import styles from "@/components/member-login.module.css";
 
@@ -14,11 +15,13 @@ const expired = "本次登录已失效，请重新发起登录并使用新的核
 const pollError = "暂时无法获取登录状态，正在重试…";
 const networkError = "暂时无法连接，请重试。";
 const cancelError = "未能确认取消，请勿继续使用原链接。可重新发起登录。";
+const cancelMfaError = "未能确认取消两步验证，请重新登录。";
 const clientErrors = new Map([
   [expired, "This sign-in request has expired. Start again and use the new reference code."],
   [pollError, "Unable to check your sign-in status. Retrying…"],
   [networkError, "Unable to connect. Please try again."],
   [cancelError, "We couldn’t confirm cancellation. Do not use the original link. You can start a new sign-in request."],
+  [cancelMfaError, "We couldn’t confirm cancellation of two-step verification. Please sign in again."],
 ]);
 type Challenge = {
   ref: string;
@@ -27,16 +30,22 @@ type Challenge = {
   state: (typeof steps)[number]["state"];
   telegramId?: string;
 };
-type Action = "login" | "register" | "start" | "status" | "cancel";
-type LoginProps = { next: string; bot?: string; local: boolean };
+type Action = "login" | "register" | "start" | "status" | "cancel" | "mfa" | "cancelMfa";
+type LoginProps = { next: string; bot?: string; local: boolean; siteKey?: string | null };
 
 function remaining(expiresAt: number) {
   return Math.max(0, Math.min(300, Math.ceil((expiresAt - Date.now()) / 1000)));
 }
 
-export function LoginForm({ next, bot, local }: LoginProps) {
+export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
   const { locale, t } = useI18n();
   const [register, setRegister] = useState(false);
+  const minPasswordLength = register ? 15 : 10;
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [resetKey, setResetKey] = useState(0);
+  const needsToken = !!siteKey && !turnstileToken;
+  const [factor, setFactor] = useState<"totp" | "recovery" | null>(null);
+  const recovery = factor === "recovery";
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [opened, setOpened] = useState(false);
@@ -44,6 +53,9 @@ export function LoginForm({ next, bot, local }: LoginProps) {
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState("");
   const pending = useRef<{ controller: AbortController; poll: boolean } | null>(null);
+  const stopPolling = useRef<(() => void) | null>(null);
+  const passwordHelp = useId();
+  const factorTitle = useId();
   const codeHelp = useId();
   const ref = challenge?.ref;
   const state = challenge?.state;
@@ -54,16 +66,21 @@ export function LoginForm({ next, bot, local }: LoginProps) {
     pending.current = null;
   }, []);
   useEffect(() => stopRequest, [stopRequest]);
+  useEffect(() => { setTurnstileToken(""); }, [locale, siteKey]);
 
   const finish = useCallback((message: string) => {
+    stopPolling.current?.();
     stopRequest();
     setBusy(null);
     setChallenge(null);
-    setRetry(Boolean(message));
+    setFactor(null);
+    setRetry(!factor && Boolean(message));
     setError(message);
-  }, [stopRequest]);
+  }, [factor, stopRequest]);
 
   const submit = useCallback(async (action: Action, fields: Record<string, string> = {}) => {
+    const initial = action === "login" || action === "register" || action === "start";
+    if (initial && needsToken) return;
     const poll = action === "status" && !fields.code;
     // A user action may replace a background check, never the other way around.
     if (pending.current) {
@@ -81,6 +98,7 @@ export function LoginForm({ next, bot, local }: LoginProps) {
     const failed = () => {
       if (pending.current !== request) return;
       if (action === "cancel") return finish(cancelError);
+      if (action === "cancelMfa") return finish(cancelMfaError);
       stopRequest();
       setBusy(null);
       setError(poll && state !== "code" ? pollError : networkError);
@@ -90,19 +108,32 @@ export function LoginForm({ next, bot, local }: LoginProps) {
     try {
       const response = await fetch("/member-auth", {
         method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...fields }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(initial ? { action, ...fields, turnstileToken } : { action, ...fields }),
         signal: request.controller.signal,
       });
       const result = await response.json();
       if (pending.current !== request) return;
       if (Date.now() >= deadline) return failed();
+      if (action === "cancelMfa") return finish(result.error || "");
+      if (result.state === "mfa") {
+        // Detach timers and focus listeners before React commits the next screen.
+        stopPolling.current?.();
+        setChallenge(null);
+        setRegister(false);
+        setRetry(false);
+        setFactor((current) => current ?? "totp");
+        setError(result.hint ?? "");
+        return;
+      }
       if (expiresAt && !remaining(expiresAt)) return finish(expired);
       if (result.error) {
-        if (fields.ref) return finish(result.error);
+        if (fields.ref || action === "mfa") return finish(result.error);
         setError(result.error);
       } else if (result.state === "cancelled") {
         finish("");
       } else if (result.state === "done") {
+        stopPolling.current?.();
         setChallenge(null);
         window.location.replace(next);
       } else if (action === "start") {
@@ -123,12 +154,17 @@ export function LoginForm({ next, bot, local }: LoginProps) {
       failed();
     } finally {
       window.clearTimeout(timeout);
+      // A submitted token is single-use, even if the response never arrived.
+      if (initial && siteKey) {
+        setTurnstileToken("");
+        setResetKey((key) => key + 1);
+      }
       if (pending.current === request) {
         pending.current = null;
         if (!poll) setBusy(null);
       }
     }
-  }, [bot, expiresAt, finish, next, state, stopRequest]);
+  }, [bot, expiresAt, finish, needsToken, next, siteKey, state, stopRequest, turnstileToken]);
 
   useEffect(() => {
     if (!ref || !expiresAt) return;
@@ -147,13 +183,16 @@ export function LoginForm({ next, bot, local }: LoginProps) {
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
-    return () => {
+    const stop = () => {
       window.clearInterval(clock);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
+      stopPolling.current = null;
     };
+    stopPolling.current = stop;
+    return stop;
   }, [expiresAt, finish, ref, state, submit]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -161,9 +200,12 @@ export function LoginForm({ next, bot, local }: LoginProps) {
     if (busy) return;
     const form = event.currentTarget;
     const data = new FormData(form);
-    if (challenge) {
+    if (factor) {
+      void submit("mfa", { code: String(data.get("code")).trim() });
+    } else if (challenge) {
       void submit("status", { ref: challenge.ref, code: String(data.get("code")) });
     } else {
+      if (needsToken) return;
       void submit(register ? "register" : "login", { name: String(data.get("name")), password: String(data.get("password")) });
     }
     form.querySelector<HTMLInputElement>("input[type=password],input[name=code]")!.value = "";
@@ -176,7 +218,7 @@ export function LoginForm({ next, bot, local }: LoginProps) {
   const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   return (
     <>
-      {bot && (
+      {bot && !factor && (
         <ol className={styles.steps} aria-label={t("Telegram 登录步骤", "Telegram sign-in steps")}>
           {steps.map((step, index) => (
             <li key={step.state} aria-current={index === current ? "step" : undefined} data-complete={index < current}>
@@ -185,7 +227,32 @@ export function LoginForm({ next, bot, local }: LoginProps) {
           ))}
         </ol>
       )}
-      {challenge ? (
+      {factor ? (
+        <form className={styles.stack} action="/member-auth" method="post" onSubmit={onSubmit}
+          aria-labelledby={factorTitle} autoComplete="off">
+          <h3 id={factorTitle} className={styles.factorTitle}>{t("两步验证", "Two-step verification")}</h3>
+          <p id={codeHelp} className={styles.help}>{recovery
+            ? t("输入为本站保存的一个未使用的恢复码。每个恢复码仅可使用一次。", "Enter an unused recovery code you saved for this site. Each code works only once.")
+            : t("打开验证器应用，输入本站账号当前的 6 位动态码。请勿向他人或机器人发送此码。", "Enter the current 6-digit code for this site from your authenticator app. Never send it to anyone or to a bot.")}</p>
+          <label>{recovery ? t("一次性恢复码", "One-time recovery code") : t("6 位动态码", "6-digit authenticator code")}
+            <input key={factor} name="code" type={recovery ? "password" : "text"} aria-describedby={codeHelp}
+              autoComplete={recovery ? "off" : "one-time-code"} inputMode={recovery ? "text" : "numeric"}
+              autoCapitalize="none" spellCheck={false} pattern={recovery ? undefined : "[0-9]{6}"}
+              maxLength={recovery ? 128 : 6} required autoFocus readOnly={!!busy} />
+          </label>
+          {error && <p className={styles.error} role="alert">{message}</p>}
+          <button className={styles.primary} disabled={!!busy}>
+            {busy === "mfa" ? t("正在验证…", "Verifying…") : t("验证并登录", "Verify and sign in")}
+          </button>
+          <button className={styles.secondary} type="button" disabled={!!busy}
+            onClick={() => { setFactor(recovery ? "totp" : "recovery"); setError(""); }}>
+            {recovery ? t("改用动态码", "Use an authenticator code") : t("改用一次性恢复码", "Use a recovery code")}
+          </button>
+          <button className={styles.link} type="button" disabled={!!busy} onClick={() => submit("cancelMfa")}>
+            {busy === "cancelMfa" ? t("正在取消…", "Canceling…") : t("取消验证，返回登录", "Cancel and return to sign-in")}
+          </button>
+        </form>
+      ) : challenge ? (
         <div className={styles.stack}>
           <div className={styles.reference}>
             <div>{t("核对码", "Reference code")} <strong>{challenge.ref}</strong></div>
@@ -246,9 +313,15 @@ export function LoginForm({ next, bot, local }: LoginProps) {
       ) : (
         <>
           {retry && error && <p className={styles.error} role="alert">{message}</p>}
+          {siteKey && (
+            <div className={styles.verification}>
+              <Turnstile key={`${locale}:${siteKey}`} siteKey={siteKey} action="member_auth" onToken={setTurnstileToken} resetKey={resetKey} />
+              {needsToken && !busy && <p className={styles.help} role="status">{t("请先完成人机验证再继续。", "Complete the security check to continue.")}</p>}
+            </div>
+          )}
           {bot && (
             <div>
-              <button className={styles.primary} disabled={!!busy} onClick={() => submit("start")}>
+              <button className={styles.primary} disabled={!!busy || needsToken} onClick={() => submit("start")}>
                 {busy === "start" ? t("正在发起登录…", "Starting sign-in…") : retry
                   ? t("重新发起 Telegram 登录", "Restart Telegram sign-in") : t("使用 Telegram 登录", "Sign in with Telegram")}
               </button>
@@ -265,10 +338,13 @@ export function LoginForm({ next, bot, local }: LoginProps) {
                 <input name="name" autoComplete="off" minLength={3} maxLength={24} required placeholder={t("3–24 个汉字、字母、数字、_ 或 -", "3–24: Chinese characters, letters, digits, _ or -")} />
               </label>
               <label>{t("本站密码", "Site password")}
-                <input type="password" name="password" autoComplete="off" minLength={10} maxLength={128} required placeholder={t("10–128 位，仅用于本站", "10–128 characters, for this site only")} />
+                <input type="password" name="password" autoComplete="off" minLength={minPasswordLength} maxLength={128} required aria-describedby={passwordHelp} />
               </label>
-              <p className={styles.help}>{t("请勿使用管理员或其他网站的账号和密码。", "Do not use an administrator’s credentials or reuse an account or password from another site.")}</p>
-              <button className={styles.primary} disabled={!!busy}>{register ? t("注册并登录", "Register and sign in") : t("登录", "Sign in")}</button>
+              <p id={passwordHelp} className={styles.help}>{t(
+                `密码须为 ${minPasswordLength}–128 个字符。请勿使用管理员或其他网站的账号和密码。`,
+                `Use ${minPasswordLength}–128 characters. Do not use an administrator’s credentials or reuse credentials from another site.`,
+              )}</p>
+              <button className={styles.primary} disabled={!!busy || needsToken}>{register ? t("注册并登录", "Register and sign in") : t("登录", "Sign in")}</button>
               <button className={styles.link} type="button" disabled={!!busy} onClick={() => { setRegister(!register); setError(""); setRetry(false); }}>
                 {register ? t("已有会员名？返回登录", "Already a member? Sign in") : t("还没有会员名？注册本站会员", "New here? Register for an account")}
               </button>

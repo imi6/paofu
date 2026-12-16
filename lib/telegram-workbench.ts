@@ -1,25 +1,16 @@
 import "server-only";
-import { getDatabase } from "./db";
+import { getDatabase } from "./mysql";
 import { i18n, type Locale } from "./i18n";
 
-function localeDatabase() {
-  const db = getDatabase();
-  db.exec(`CREATE TABLE IF NOT EXISTS telegram_bot_locales (
-    telegram_id TEXT PRIMARY KEY NOT NULL,
-    locale TEXT NOT NULL CHECK (locale IN ('zh-CN', 'en'))
-  )`);
-  return db;
-}
-
-export function getBotLocale(telegramId: string, fallback: Locale): Locale {
-  const row = localeDatabase().prepare("SELECT locale FROM telegram_bot_locales WHERE telegram_id = ?")
-    .get(telegramId) as { locale: Locale } | undefined;
+export async function getBotLocale(telegramId: string, fallback: Locale): Promise<Locale> {
+  const row = await getDatabase().prepare("SELECT locale FROM telegram_bot_locales WHERE telegram_id = ?")
+    .get<{ locale: Locale }>(telegramId);
   return row?.locale ?? fallback;
 }
 
-export function setBotLocale(telegramId: string, locale: Locale): void {
-  localeDatabase().prepare(`INSERT INTO telegram_bot_locales (telegram_id, locale) VALUES (?, ?)
-    ON CONFLICT(telegram_id) DO UPDATE SET locale = excluded.locale`).run(telegramId, locale);
+export async function setBotLocale(telegramId: string, locale: Locale): Promise<void> {
+  await getDatabase().prepare(`INSERT INTO telegram_bot_locales (telegram_id, locale) VALUES (?, ?) AS incoming
+    ON DUPLICATE KEY UPDATE locale = incoming.locale`).run(telegramId, locale);
 }
 
 function send(chatId: number, text: string, reply_markup: object) {

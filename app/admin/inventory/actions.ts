@@ -24,7 +24,7 @@ export async function saveInventoryAction(data: FormData): Promise<void> {
     if (/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) params.set("station", stationId);
     const revision = field(data, "revision");
     if (!/^\d+$/.test(revision)) throw new DataValidationError("请刷新页面后重新提交。");
-    const added = saveInventory({
+    const added = await saveInventory({
       stationId,
       revision: Number(revision),
       mode: field(data, "mode"),

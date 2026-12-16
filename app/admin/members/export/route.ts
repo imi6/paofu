@@ -1,5 +1,6 @@
 import { hasAdminSession } from "@/lib/auth";
 import { localeFromRequest, translate } from "@/lib/i18n";
+import { securityEvent } from "@/lib/security-events";
 import { memberFilters, memberList, membersCsv } from "../member-list";
 
 export const dynamic = "force-dynamic";
@@ -17,11 +18,14 @@ export async function GET(request: Request) {
   }
   const params = new URL(request.url).searchParams;
   const filters = memberFilters(params.get("q") ?? "", params.get("binding") ?? "", params.get("profile") ?? "");
-  return new Response(membersCsv(memberList(filters).rows, locale), {
+  const { rows } = await memberList(filters);
+  const response = new Response(membersCsv(rows, locale), {
     headers: {
       ...headers,
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="members.csv"',
     },
   });
+  await securityEvent("admin.export", "admin");
+  return response;
 }

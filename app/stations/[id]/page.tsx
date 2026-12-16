@@ -12,7 +12,7 @@ export async function generateMetadata() {
 }
 
 export default async function StationPage({params}: {params: Promise<{id:string}>}) {
-  const {id} = await params;
-  if (!getMarket().stations.some(s => s.id === id)) notFound();
+  const [{id}, {stations}] = await Promise.all([params, getMarket()]);
+  if (!stations.some(s => s.id === id)) notFound();
   return <PortalShell><StationDetail id={id}/></PortalShell>;
 }

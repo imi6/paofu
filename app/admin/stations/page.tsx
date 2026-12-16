@@ -55,7 +55,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
   }
 
   const params = await searchParams;
-  const stations = getAdminStations();
+  const stations = await getAdminStations();
   const searchQuery = (params.q ?? "").trim().slice(0, 80);
   const publicationFilter = ["draft", "published", "archived"].includes(params.publication ?? "")
     ? params.publication as PublicationStatus

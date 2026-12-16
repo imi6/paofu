@@ -25,9 +25,9 @@ type Props = {
 };
 
 export default async function UpdatePage({ params, searchParams }: Props) {
-  const [{ id }, search, { locale, t }] = await Promise.all([params, searchParams, getI18n()]);
-  const original = getMarket().events.find(item => item.id === id) ?? getPriceEvent(getDatabase(), id);
-  if (!original) notFound();
+  const [{ id }, search, { locale, t }, { events, stations }] = await Promise.all([params, searchParams, getI18n(), getMarket()]);
+  const original = events.find(item => item.id === id) ?? await getPriceEvent(getDatabase(), id);
+  if (!original || !stations.some(station => station.id === original.stationId)) notFound();
   const event = localizeEvent(original, locale);
 
   const filters = readFilters({

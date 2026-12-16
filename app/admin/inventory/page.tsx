@@ -103,11 +103,10 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
   const path = adminPath + "/inventory";
   const params = await searchParams;
   const page = typeof params.page === "string" && /^[1-9]\d{0,7}$/.test(params.page) ? Number(params.page) : 1;
-  const stations = getAdminInventory();
+  const [stations, { records, hasMore }] = await Promise.all([getAdminInventory(), getAllocationHistory(page)]);
   const selected = stations.find((station) => station.id === params.station);
   const publicStock = stations.reduce((sum, station) => sum + (station.publicationStatus === "published" ? station.available : 0), 0);
-  const { records, hasMore } = getAllocationHistory(page);
-  const members = new Map(records.length ? listMembers().map((member) => [member.id, member.name] as const) : []);
+  const members = new Map(records.length ? (await listMembers()).map((member) => [member.id, member.name] as const) : []);
   const error = typeof params.error === "string" && params.error.slice(0, 120);
   const added = typeof params.added === "string" && /^\d{1,3}$/.test(params.added) ? Number(params.added) : null;
 

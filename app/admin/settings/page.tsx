@@ -34,6 +34,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
 
         <section className={styles.card}>
           <form action={saveSettingsAction}>
+            <input type="hidden" name="updatedAt" value={settings.updatedAt} />
             <div className={styles.field}>
               <label htmlFor="site-name">{t("站点名称", "Site name")}</label>
               <input className={styles.input} id="site-name" name="siteName" maxLength={40} defaultValue={settings.siteName} required />

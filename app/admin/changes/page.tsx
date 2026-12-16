@@ -10,7 +10,7 @@ import styles from "../admin.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
 
-type Change = ReturnType<typeof getRecentChanges>[number];
+type Change = Awaited<ReturnType<typeof getRecentChanges>>[number];
 type I18n = Awaited<ReturnType<typeof getI18n>>;
 
 const changeFieldLabels: Record<string, [string, string]> = {
@@ -179,7 +179,7 @@ export default async function ChangesPage() {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
   const i18n = await getI18n();
   const { locale, t } = i18n;
-  const changes = getRecentChanges(100);
+  const changes = await getRecentChanges(100);
   const dateFormat = new Intl.DateTimeFormat(locale, {
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",

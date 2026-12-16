@@ -1,10 +1,8 @@
 import "server-only";
 
-import Database from "better-sqlite3";
-import { mkdirSync } from "node:fs";
-import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { initPriceHistory, recordPriceHistory } from "./price-history";
+import { getDatabase, type Database } from "./mysql";
+import { recordPriceHistory } from "./price-history";
 import type {
   CollectionStatus,
   PublicationStatus,
@@ -16,7 +14,7 @@ import type {
   StationQuote,
 } from "./types";
 
-type SqliteDatabase = InstanceType<typeof Database>;
+export { getDatabase, type Database };
 
 export interface StationInput {
   id?: string;
@@ -67,8 +65,6 @@ export class VersionConflictError extends Error {
     this.name = "VersionConflictError";
   }
 }
-
-let database: SqliteDatabase | undefined;
 
 const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionStatus" | "publicationStatus" | "isPinned" | "sortOrder">> = [
   {
@@ -209,356 +205,47 @@ const initialStations: Array<Omit<StationInput, "id" | "version" | "collectionSt
   },
 ];
 
-const legacySeedInternalNotes = [
-  ["seed-1", "待确认实际号型标签与当前收量状态。", "核对号型和收量状态。"],
-  ["seed-2", "待确认实际号型标签与当前收量状态。", "核对号型和收量状态。"],
-  ["seed-3", "待确认team、5x、20x标签的实际支持范围及当前收量状态。", "核对支持号型和收量状态。"],
-  ["seed-4", "待确认team、pro、5x、20x标签的实际支持范围及当前收量状态。", "核对支持号型和收量状态。"],
-  ["seed-5", "待确认实际号型标签与当前收量状态。", "核对号型和收量状态。"],
-  ["seed-6", "待确认team、5x、20x标签的实际支持范围及当前收量状态。", "核对支持号型和收量状态。"],
-  ["seed-7", "原始备注“防封可以”，待确认是否公开及准确措辞。待确认team、pro、5x、20x标签的实际支持范围及当前收量状态。", "核对“防封”备注和支持号型。"],
-  ["seed-8", "待确认F、O的含义、O档单位及号型标签的实际支持范围。", "核对F、O报价和号型。"],
-  ["seed-9", "待确认报价单位、号型标签的实际支持范围及当前收量状态。", "核对报价单位和号型。"],
-  ["seed-10", "待确认报价单位、号型标签的实际支持范围及当前收量状态。", "核对报价单位和号型。"],
-  ["seed-11", "待补充业务类型、具体模型、号型要求及当前收量状态。", "信息待核对。"],
-] as const;
+const defaultSettings: SiteSettings = {
+  siteName: "跑付平台",
+  introduction: "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。",
+  announcement: "",
+  cooperationText: "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结算，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
+  channelUrl: "https://t.me/ccpaofu",
+  contactUrl: "",
+  siteUrl: "",
+  updatedAt: "",
+};
 
-function shortenLegacySeedNotes(db: SqliteDatabase): void {
-  const update = db.prepare(`
-    UPDATE stations
-    SET internal_note = ?, version = version + 1, updated_at = ?
-    WHERE id = ? AND internal_note = ?
-  `);
-  const now = new Date().toISOString();
-
-  db.transaction(() => {
-    for (const [id, oldNote, newNote] of legacySeedInternalNotes) {
-      update.run(newNote, now, id, oldNote);
-    }
-  })();
+function checkChanges(result: { changes: number }, expected = 1): void {
+  if (result.changes !== expected) throw new VersionConflictError();
 }
 
-function migrateGeminiSeedPlatformTag(db: SqliteDatabase): void {
-  const now = new Date().toISOString();
-  const result = db.prepare(`
-    UPDATE stations
-    SET platform_tags = '["Gemini"]', model_tags = '[]', version = version + 1,
-      updated_at = ?, public_updated_at = CASE
-        WHEN publication_status = 'published' THEN ?
-        ELSE public_updated_at
-      END
-    WHERE id = 'seed-11' AND platform_tags = '[]' AND model_tags = '["Gemini"]'
-  `).run(now, now);
-
-  if (result.changes > 0) {
-    db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
-  }
-}
-
-function fillDefaultQuoteUnits(db: SqliteDatabase): void {
-  const fillUnits = db.transaction(() => {
-    const stations = db.prepare(`
-      SELECT DISTINCT stations.id, stations.publication_status
-      FROM stations
-      INNER JOIN station_quotes ON station_quotes.station_id = stations.id
-      WHERE TRIM(station_quotes.unit_text) = ''
-    `).all() as Array<{ id: string; publication_status: PublicationStatus }>;
-
-    if (stations.length === 0) return;
+/** Opt-in only: a fresh demo database starts with unpublished drafts, not a public price history. */
+export async function seedInitialStations(): Promise<void> {
+  const db = getDatabase();
+  await db.transaction(async () => {
+    // Do not resurrect deleted stations with IDs still in audit history.
+    if (await db.prepare("SELECT 1 FROM stations LIMIT 1").get() ||
+        await db.prepare("SELECT 1 FROM change_logs LIMIT 1").get() ||
+        await db.prepare("SELECT 1 FROM site_settings LIMIT 1").get() ||
+        await db.prepare("SELECT 1 FROM public_daily_visitors LIMIT 1").get()) return;
 
     const now = new Date().toISOString();
-    const updateQuotes = db.prepare(
-      "UPDATE station_quotes SET unit_text = '刀' WHERE station_id = ? AND TRIM(unit_text) = ''",
-    );
-    const updateStation = db.prepare(`
-      UPDATE stations
-      SET version = version + 1, updated_at = ?,
-        public_updated_at = CASE WHEN publication_status = 'published' THEN ? ELSE public_updated_at END
-      WHERE id = ?
-    `);
-
-    for (const station of stations) {
-      updateQuotes.run(station.id);
-      updateStation.run(now, now, station.id);
-    }
-
-    if (stations.some((station) => station.publication_status === "published")) {
-      db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
+    for (const [index, sample] of initialStations.entries()) {
+      const id = `seed-${index + 1}`;
+      const station = normalizeStation({
+        ...sample, collectionStatus: "unknown", publicationStatus: "draft", isPinned: false, sortOrder: (index + 1) * 10,
+      });
+      // READ COMMITTED does not lock an empty range. Concurrent seeders contend on seed-1.
+      const inserted = await db.prepare(`
+        INSERT INTO stations SET ${stationAssignments}, id = ?, created_at = ?
+        ON DUPLICATE KEY UPDATE id = id
+      `).run(...stationValues(station, now, null), id, now);
+      if (index === 0 && inserted.changes === 0) return;
+      checkChanges(inserted);
+      await insertQuotes(db, id, station.quotes);
     }
   });
-
-  fillUnits.immediate();
-}
-
-function seedInitialStations(db: SqliteDatabase): void {
-  const count = (db.prepare("SELECT COUNT(*) AS count FROM stations").get() as { count: number }).count;
-  if (count > 0) return;
-
-  const insertStation = db.prepare(`
-    INSERT INTO stations (
-      id, name, service_types, model_tags, model_description, account_tags, requirement_text,
-      platform_tags, collection_status, publication_status, public_note, internal_note, source_text,
-      is_pinned, sort_order, version, created_at, updated_at, public_updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unknown', 'draft', ?, ?, ?, 0, ?, 1, ?, ?, NULL)
-  `);
-  const insertQuote = db.prepare(`
-    INSERT INTO station_quotes (id, station_id, label, amount, unit_text, note, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-  const now = new Date().toISOString();
-
-  db.transaction(() => {
-    for (const [index, station] of initialStations.entries()) {
-      const id = `seed-${index + 1}`;
-      insertStation.run(
-        id,
-        station.name,
-        JSON.stringify(station.serviceTypes),
-        JSON.stringify(station.modelTags),
-        station.modelDescription,
-        JSON.stringify(station.accountTags),
-        station.requirementText,
-        JSON.stringify(station.platformTags ?? []),
-        station.publicNote,
-        station.internalNote,
-        station.sourceText,
-        (index + 1) * 10,
-        now,
-        now,
-      );
-      station.quotes.forEach((quote, quoteIndex) => {
-        insertQuote.run(
-          randomUUID(),
-          id,
-          quote.label ?? "",
-          quote.amount,
-          quote.unitText ?? "",
-          quote.note ?? "",
-          quote.sortOrder ?? quoteIndex,
-        );
-      });
-    }
-  })();
-}
-
-function backfillPriceIncreaseFlags(db: SqliteDatabase): void {
-  const history = db.prepare(`
-    SELECT station_id, changes_json FROM change_logs
-    WHERE station_id IS NOT NULL
-    ORDER BY id DESC
-  `).all() as Array<{ station_id: string; changes_json: string }>;
-  const latestPriceChanges = new Map<string, boolean>();
-
-  for (const entry of history) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(entry.changes_json);
-    } catch {
-      continue;
-    }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) continue;
-
-    const quoteChange = (parsed as Record<string, unknown>).quotes;
-    if (typeof quoteChange !== "object" || quoteChange === null || Array.isArray(quoteChange)) continue;
-    const oldValue = (quoteChange as Record<string, unknown>).oldValue;
-    const newValue = (quoteChange as Record<string, unknown>).newValue;
-    const oldQuotes = Array.isArray(oldValue) ? oldValue : [];
-    const newQuotes = Array.isArray(newValue) ? newValue : [];
-    const getLabel = (quote: unknown) => {
-      if (typeof quote !== "object" || quote === null || Array.isArray(quote)) return "";
-      const label = (quote as Record<string, unknown>).label;
-      return typeof label === "string" ? label.trim().toLocaleLowerCase("zh-CN") : "";
-    };
-    const getAmount = (quote: unknown) => {
-      if (typeof quote !== "object" || quote === null || Array.isArray(quote)) return Number.NaN;
-      const amount = (quote as Record<string, unknown>).amount;
-      return typeof amount === "string" || typeof amount === "number" ? Number(amount) : Number.NaN;
-    };
-
-    for (const newQuote of newQuotes) {
-      const label = getLabel(newQuote);
-      const key = `${entry.station_id}\u0000${label}`;
-      if (latestPriceChanges.has(key)) continue;
-      const oldQuote = oldQuotes.find((candidate) => getLabel(candidate) === label);
-      if (!oldQuote) {
-        latestPriceChanges.set(key, false);
-        continue;
-      }
-      const oldAmount = getAmount(oldQuote);
-      const newAmount = getAmount(newQuote);
-      if (Number.isFinite(oldAmount) && Number.isFinite(newAmount) && oldAmount !== newAmount) {
-        latestPriceChanges.set(key, newAmount > oldAmount);
-      }
-    }
-
-    for (const oldQuote of oldQuotes) {
-      const label = getLabel(oldQuote);
-      if (!newQuotes.some((candidate) => getLabel(candidate) === label)) {
-        const key = `${entry.station_id}\u0000${label}`;
-        if (!latestPriceChanges.has(key)) latestPriceChanges.set(key, false);
-      }
-    }
-  }
-
-  const quoteRows = db.prepare(
-    "SELECT id, station_id, label FROM station_quotes",
-  ).all() as Array<{ id: string; station_id: string; label: string }>;
-  const update = db.prepare("UPDATE station_quotes SET price_increased = ? WHERE id = ?");
-  for (const quote of quoteRows) {
-    const key = `${quote.station_id}\u0000${quote.label.trim().toLocaleLowerCase("zh-CN")}`;
-    update.run(latestPriceChanges.get(key) ? 1 : 0, quote.id);
-  }
-}
-
-export function getDatabase(): SqliteDatabase {
-  if (database) return database;
-
-  const filename = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "ccmax.sqlite");
-  mkdirSync(path.dirname(filename), { recursive: true });
-
-  database = new Database(filename);
-  database.pragma("journal_mode = WAL");
-  database.pragma("foreign_keys = ON");
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS stations (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL DEFAULT '',
-      service_types TEXT NOT NULL DEFAULT '[]',
-      model_tags TEXT NOT NULL DEFAULT '[]',
-      platform_tags TEXT NOT NULL DEFAULT '[]',
-      model_description TEXT NOT NULL DEFAULT '',
-      account_tags TEXT NOT NULL DEFAULT '[]',
-      requirement_text TEXT NOT NULL DEFAULT '',
-      collection_status TEXT NOT NULL DEFAULT 'unknown',
-      publication_status TEXT NOT NULL DEFAULT 'draft',
-      public_note TEXT NOT NULL DEFAULT '',
-      internal_note TEXT NOT NULL DEFAULT '',
-      source_text TEXT NOT NULL DEFAULT '',
-      website_url TEXT NOT NULL DEFAULT '',
-      is_pinned INTEGER NOT NULL DEFAULT 0,
-      instant_settlement INTEGER NOT NULL DEFAULT 0,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      version INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      public_updated_at TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS station_quotes (
-      id TEXT PRIMARY KEY,
-      station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
-      label TEXT NOT NULL DEFAULT '',
-      amount TEXT NOT NULL,
-      price_increased INTEGER NOT NULL DEFAULT 0,
-      unit_text TEXT NOT NULL DEFAULT '',
-      note TEXT NOT NULL DEFAULT '',
-      sort_order INTEGER NOT NULL DEFAULT 0
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_stations_public_order
-      ON stations(publication_status, collection_status, sort_order);
-    CREATE INDEX IF NOT EXISTS idx_quotes_station_order
-      ON station_quotes(station_id, sort_order);
-
-    CREATE TABLE IF NOT EXISTS site_settings (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      site_name TEXT NOT NULL,
-      introduction TEXT NOT NULL,
-      announcement TEXT NOT NULL,
-      cooperation_text TEXT NOT NULL,
-      channel_url TEXT NOT NULL,
-      contact_url TEXT NOT NULL,
-      site_url TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS change_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      station_id TEXT,
-      station_name TEXT NOT NULL,
-      action TEXT NOT NULL,
-      actor TEXT NOT NULL,
-      changes_json TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_change_logs_created
-      ON change_logs(created_at DESC);
-
-    CREATE TABLE IF NOT EXISTS public_daily_visitors (
-      visit_date TEXT NOT NULL,
-      visitor_hash TEXT NOT NULL,
-      first_seen_at TEXT NOT NULL,
-      PRIMARY KEY (visit_date, visitor_hash)
-    );
-  `);
-
-  const quoteColumns = database.prepare("PRAGMA table_info(station_quotes)").all() as Array<{ name: string }>;
-  if (!quoteColumns.some((column) => column.name === "price_increased")) {
-    database.exec("ALTER TABLE station_quotes ADD COLUMN price_increased INTEGER NOT NULL DEFAULT 0");
-    backfillPriceIncreaseFlags(database);
-  }
-
-  database.prepare(`
-    INSERT OR IGNORE INTO site_settings (
-      id, site_name, introduction, announcement, cooperation_text,
-      channel_url, contact_url, site_url, updated_at
-    ) VALUES (1, ?, ?, '', ?, ?, '', '', '')
-  `).run(
-    "跑付平台",
-    "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。",
-    "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结算，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
-    "https://t.me/ccpaofu",
-  );
-
-  database.prepare(
-    "UPDATE site_settings SET site_name = ?, updated_at = ? WHERE id = 1 AND site_name IN (?, ?, ?)",
-  ).run("跑付平台", new Date().toISOString(), "CCMAX", "CCMAX + Gemini", "CCMAX + Gemini 跑付");
-
-  database.prepare(
-    "UPDATE site_settings SET introduction = ?, updated_at = ? WHERE id = 1 AND introduction IN (?, ?)",
-  ).run(
-    "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。",
-    new Date().toISOString(),
-    "长期收量，多号台可选。查看当前报价与要求，选择合适的号台。",
-    "从报价、模型到号型要求，先把每台信息看清楚。确认适配后，再联系沟通合作。",
-  );
-
-  database.prepare(
-    "UPDATE site_settings SET cooperation_text = ?, updated_at = ? WHERE id = 1 AND cooperation_text = ?",
-  ).run(
-    "我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结算，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。",
-    new Date().toISOString(),
-    "长期收量，Coding 与蒸馏多种类型可选。24H 随时结账，回款及时。",
-  );
-
-  database.prepare(`
-    UPDATE site_settings
-    SET cooperation_text = REPLACE(cooperation_text, '24H 随时结账', '24H 随时结算'),
-      updated_at = ?
-    WHERE id = 1 AND INSTR(cooperation_text, '24H 随时结账') > 0
-  `).run(new Date().toISOString());
-
-  const stationColumns = database.prepare("PRAGMA table_info(stations)").all() as Array<{ name: string }>;
-  if (!stationColumns.some((column) => column.name === "source_text")) {
-    database.exec("ALTER TABLE stations ADD COLUMN source_text TEXT NOT NULL DEFAULT ''");
-  }
-  if (!stationColumns.some((column) => column.name === "website_url")) {
-    database.exec("ALTER TABLE stations ADD COLUMN website_url TEXT NOT NULL DEFAULT ''");
-  }
-  if (!stationColumns.some((column) => column.name === "instant_settlement")) {
-    database.exec("ALTER TABLE stations ADD COLUMN instant_settlement INTEGER NOT NULL DEFAULT 0");
-  }
-  if (!stationColumns.some((column) => column.name === "platform_tags")) {
-    database.exec("ALTER TABLE stations ADD COLUMN platform_tags TEXT NOT NULL DEFAULT '[]'");
-  }
-  seedInitialStations(database);
-  fillDefaultQuoteUnits(database);
-  shortenLegacySeedNotes(database);
-  migrateGeminiSeedPlatformTag(database);
-  initPriceHistory(database);
-
-  return database;
 }
 
 function parseArray(value: string): string[] {
@@ -574,17 +261,17 @@ function parseArray(value: string): string[] {
 
 function mapQuote(row: Record<string, unknown>): StationQuote {
   return {
-    id: String(row.id),
+    id: String(row.quote_id),
     label: String(row.label ?? ""),
     amount: String(row.amount),
     priceIncreased: Number(row.price_increased ?? 0) === 1,
     unitText: String(row.unit_text ?? ""),
     note: String(row.note ?? ""),
-    sortOrder: Number(row.sort_order ?? 0),
+    sortOrder: Number(row.quote_sort_order ?? 0),
   };
 }
 
-function mapStation(row: Record<string, unknown>, quotes: StationQuote[], exposeInternal = true): AdminStation {
+function mapPublicStation(row: Record<string, unknown>): PublicStation {
   return {
     id: String(row.id),
     name: String(row.name ?? ""),
@@ -596,113 +283,111 @@ function mapStation(row: Record<string, unknown>, quotes: StationQuote[], expose
     accountTags: parseArray(String(row.account_tags)),
     requirementText: String(row.requirement_text ?? ""),
     collectionStatus: String(row.collection_status) as CollectionStatus,
-    publicationStatus: String(row.publication_status) as PublicationStatus,
     publicNote: String(row.public_note ?? ""),
-    internalNote: exposeInternal ? String(row.internal_note ?? "") : "",
-    sourceText: exposeInternal ? String(row.source_text ?? "") : "",
     isPinned: Number(row.is_pinned) === 1,
     instantSettlement: Number(row.instant_settlement ?? 0) === 1,
     sortOrder: Number(row.sort_order ?? 0),
-    version: Number(row.version ?? 1),
-    quotes,
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
+    quotes: [],
     publicUpdatedAt: row.public_updated_at ? String(row.public_updated_at) : null,
   };
 }
 
-function listStations(publicOnly: boolean): AdminStation[] {
-  const db = getDatabase();
-  const condition = publicOnly ? "WHERE publication_status = 'published'" : "";
-  const selectedColumns = publicOnly
-    ? "id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags, requirement_text, collection_status, publication_status, public_note, is_pinned, instant_settlement, sort_order, version, created_at, updated_at, public_updated_at"
-    : "*";
-  const rows = db.prepare(`
-    SELECT ${selectedColumns} FROM stations ${condition}
-    ORDER BY
-      CASE collection_status
-        WHEN 'collecting' THEN 0
-        WHEN 'full' THEN 1
-        WHEN 'paused' THEN 2
-        ELSE 3
-      END,
-      is_pinned DESC, sort_order ASC, name COLLATE NOCASE ASC, id ASC
-  `).all() as Array<Record<string, unknown>>;
-
-  const quoteCondition = publicOnly
-    ? "WHERE station_id IN (SELECT id FROM stations WHERE publication_status = 'published')"
-    : "";
-  const quoteRows = db.prepare(`
-    SELECT * FROM station_quotes ${quoteCondition} ORDER BY sort_order ASC, id ASC
-  `).all() as Array<Record<string, unknown>>;
-  const quotesByStation = new Map<string, StationQuote[]>();
-
-  for (const row of quoteRows) {
-    const stationId = String(row.station_id);
-    const quotes = quotesByStation.get(stationId) ?? [];
-    quotes.push(mapQuote(row));
-    quotesByStation.set(stationId, quotes);
-  }
-
-  return rows.map((row) => mapStation(row, quotesByStation.get(String(row.id)) ?? []));
-}
-
-function toPublicStation(station: AdminStation): PublicStation {
+function mapAdminStation(row: Record<string, unknown>): AdminStation {
   return {
-    id: station.id,
-    name: station.name,
-    websiteUrl: station.websiteUrl,
-    platformTags: station.platformTags,
-    serviceTypes: station.serviceTypes,
-    modelTags: station.modelTags,
-    modelDescription: station.modelDescription,
-    accountTags: station.accountTags,
-    requirementText: station.requirementText,
-    collectionStatus: station.collectionStatus,
-    publicNote: station.publicNote,
-    isPinned: station.isPinned,
-    instantSettlement: station.instantSettlement,
-    sortOrder: station.sortOrder,
-    quotes: station.quotes,
-    publicUpdatedAt: station.publicUpdatedAt,
+    ...mapPublicStation(row),
+    publicationStatus: String(row.publication_status) as PublicationStatus,
+    internalNote: String(row.internal_note ?? ""),
+    sourceText: String(row.source_text ?? ""),
+    version: Number(row.version),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
   };
 }
 
-export function getPublicStations(): PublicStation[] {
-  return listStations(true).map(toPublicStation);
+const publicColumns = `s.id, s.name, s.website_url, s.platform_tags, s.service_types, s.model_tags,
+  s.model_description, s.account_tags, s.requirement_text, s.collection_status, s.public_note,
+  s.is_pinned, s.instant_settlement, s.sort_order, s.public_updated_at`;
+
+// A single statement keeps publication state and quotes on the same READ COMMITTED snapshot.
+async function readStations(mode: "public", id?: string): Promise<PublicStation[]>;
+async function readStations(mode: "admin", id?: string): Promise<AdminStation[]>;
+async function readStations(mode: "locked", id: string): Promise<AdminStation[]>;
+async function readStations(mode: "public" | "admin" | "locked", id?: string): Promise<PublicStation[]> {
+  const filters = [];
+  if (mode === "public") filters.push("s.publication_status = 'published'");
+  if (id !== undefined) filters.push("s.id = ?");
+  const rows = await getDatabase().prepare(`
+    SELECT ${mode === "public" ? publicColumns : "s.*"}, q.id AS quote_id, q.label, q.amount,
+      q.price_increased, q.unit_text, q.note, q.sort_order AS quote_sort_order
+    FROM stations s LEFT JOIN station_quotes q ON q.station_id = s.id
+    ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
+    ORDER BY CASE s.collection_status
+        WHEN 'collecting' THEN 0 WHEN 'full' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
+      s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_0900_as_ci, s.id, q.sort_order, q.id
+    ${mode === "locked" ? "FOR UPDATE" : ""}
+  `).all(...(id === undefined ? [] : [id]));
+  const stations = new Map<string, PublicStation>();
+  for (const row of rows) {
+    const stationId = String(row.id);
+    let station = stations.get(stationId);
+    if (!station) {
+      station = mode === "public" ? mapPublicStation(row) : mapAdminStation(row);
+      stations.set(stationId, station);
+    }
+    if (row.quote_id !== null) station.quotes.push(mapQuote(row));
+  }
+  return [...stations.values()];
 }
 
-export function getPublicStation(id: string): PublicStation | null {
-  const db = getDatabase();
-  const row = db.prepare(`
-    SELECT id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags,
-      requirement_text, collection_status, publication_status, public_note, is_pinned,
-      instant_settlement, sort_order, version, created_at, updated_at, public_updated_at
-    FROM stations WHERE id = ? AND publication_status = 'published'
-  `).get(id) as Record<string, unknown> | undefined;
-  if (!row) return null;
-  const quoteRows = db.prepare(
-    "SELECT * FROM station_quotes WHERE station_id = ? ORDER BY sort_order ASC, id ASC",
-  ).all(id) as Array<Record<string, unknown>>;
-  return toPublicStation(mapStation(row, quoteRows.map(mapQuote)));
+export async function getPublicStations(): Promise<PublicStation[]> {
+  return readStations("public");
 }
 
-export function getAdminStations(): AdminStation[] {
-  return listStations(false);
+export async function getPublicStation(id: string): Promise<PublicStation | null> {
+  if (typeof id !== "string") return null;
+  return (await readStations("public", id))[0] ?? null;
 }
 
-export function getStation(id: string): AdminStation | null {
-  const db = getDatabase();
-  const row = db.prepare("SELECT * FROM stations WHERE id = ?").get(id) as Record<string, unknown> | undefined;
-  if (!row) return null;
-  const quoteRows = db.prepare(
-    "SELECT * FROM station_quotes WHERE station_id = ? ORDER BY sort_order ASC, id ASC",
-  ).all(id) as Array<Record<string, unknown>>;
-  return mapStation(row, quoteRows.map(mapQuote));
+export async function getAdminStations(): Promise<AdminStation[]> {
+  return readStations("admin");
 }
 
-export function getSiteSettings(): SiteSettings {
-  const row = getDatabase().prepare("SELECT * FROM site_settings WHERE id = 1").get() as Record<string, unknown>;
+export async function getStation(id: string): Promise<AdminStation | null> {
+  if (typeof id !== "string") return null;
+  return (await readStations("admin", id))[0] ?? null;
+}
+
+async function lockStation(id: string, missing = "找不到这条号台记录。"): Promise<AdminStation> {
+  if (typeof id !== "string") throw new DataValidationError(missing);
+  const [station] = await readStations("locked", id);
+  if (!station) throw new DataValidationError(missing);
+  return station;
+}
+
+async function lockStations(ids: string[], missing: string): Promise<AdminStation[]> {
+  const stations: AdminStation[] = [];
+  // Always acquire parent and quote locks in the same order, irrespective of UI selection order.
+  for (const id of [...new Set(ids)].sort()) stations.push(await lockStation(id, missing));
+  return stations;
+}
+
+async function readSettings(db: Database, lock: boolean): Promise<SiteSettings> {
+  if (lock) {
+    // Serialize first writes even when the singleton does not exist yet. Never reset a saved value.
+    const defaults = defaultSettings;
+    const result = await db.prepare(`
+      INSERT INTO site_settings (id, site_name, introduction, announcement, cooperation_text,
+        channel_url, contact_url, site_url, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE id = id
+    `).run(defaults.siteName, defaults.introduction, defaults.announcement, defaults.cooperationText,
+      defaults.channelUrl, defaults.contactUrl, defaults.siteUrl, defaults.updatedAt);
+    if (result.changes !== 0 && result.changes !== 1) throw new VersionConflictError();
+  }
+  const row = await db.prepare(`SELECT * FROM site_settings WHERE id = 1${lock ? " FOR UPDATE" : ""}`).get();
+  if (!row) {
+    if (lock) throw new VersionConflictError();
+    return { ...defaultSettings };
+  }
   return {
     siteName: String(row.site_name),
     introduction: String(row.introduction),
@@ -713,6 +398,23 @@ export function getSiteSettings(): SiteSettings {
     siteUrl: String(row.site_url),
     updatedAt: String(row.updated_at),
   };
+}
+
+export async function getSiteSettings(): Promise<SiteSettings> {
+  return readSettings(getDatabase(), false);
+}
+
+// updated_at is the settings edit token; two commits in one millisecond must never share it.
+function nextSettingsTime(previous: string): string {
+  const last = Date.parse(previous);
+  const now = Date.now();
+  return new Date(last >= now ? last + 1 : now).toISOString();
+}
+
+async function touchSettings(db: Database): Promise<void> {
+  const current = await readSettings(db, true);
+  checkChanges(await db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1 AND updated_at = ?")
+    .run(nextSettingsTime(current.updatedAt), current.updatedAt));
 }
 
 function cleanString(value: unknown, field: string, maxLength: number): string {
@@ -727,6 +429,14 @@ function cleanStringArray(value: unknown, field: string, maxItems = 20): string[
     throw new DataValidationError(`${field}格式无效。`);
   }
   return [...new Set(value.map((item) => cleanString(item, field, 40)).filter(Boolean))];
+}
+
+// Compare four-place quotes without losing low digits of long decimal strings.
+function priceUnits(amount: string): bigint | null {
+  if (amount.length > 24 || !/^\d+(?:\.\d{1,4})?$/.test(amount)) return null;
+  const [whole, fraction = ""] = amount.split(".");
+  const units = BigInt(whole + fraction.padEnd(4, "0"));
+  return units > 0n ? units : null;
 }
 
 export function getStationPublishIssues(station: StationInput): string[] {
@@ -744,7 +454,7 @@ export function getStationPublishIssues(station: StationInput): string[] {
   } else {
     if (quotes.some((quote) => {
       const amount = String(quote.amount ?? "").trim();
-      return amount !== "" && (!/^\d+(?:\.\d{1,4})?$/.test(amount) || Number(amount) <= 0);
+      return amount !== "" && priceUnits(amount) === null;
     })) {
       issues.push("报价金额必须是大于0的数字，最多保留4位小数。");
     }
@@ -762,7 +472,7 @@ export function getStationPublishIssues(station: StationInput): string[] {
   return issues;
 }
 
-function normalizeStation(input: StationInput): StationInput {
+function normalizeStation(input: StationInput) {
   const serviceTypes = cleanStringArray(input.serviceTypes, "业务类型", 2) as ServiceType[];
   if (serviceTypes.some((item) => item !== "coding" && item !== "distillation")) {
     throw new DataValidationError("业务类型无效。");
@@ -782,16 +492,17 @@ function normalizeStation(input: StationInput): StationInput {
   const quotes = input.quotes.map((quote, index) => {
     const amount = cleanString(quote.amount, "报价金额", 24);
     const unitText = cleanString(quote.unitText ?? "", "报价单位", 40) || "刀";
-    if (amount && (!/^\d+(?:\.\d{1,4})?$/.test(amount) || Number(amount) <= 0)) {
+    if (amount && priceUnits(amount) === null) {
       throw new DataValidationError("报价金额必须是大于0的数字，最多保留4位小数。");
     }
     return {
       id: typeof quote.id === "string" && quote.id ? quote.id : randomUUID(),
       label: cleanString(quote.label ?? "", "报价名称", 40),
       amount,
+      priceIncreased: false,
       unitText,
       note: cleanString(quote.note ?? "", "报价说明", 200),
-      sortOrder: Number.isInteger(quote.sortOrder) ? Number(quote.sortOrder) : index,
+      sortOrder: Number.isSafeInteger(quote.sortOrder) ? Number(quote.sortOrder) : index,
     };
   });
 
@@ -862,19 +573,19 @@ function toComparable(station: StationInput): Record<string, unknown> {
   };
 }
 
-function recordChange(
-  db: SqliteDatabase,
+async function recordChange(
+  db: Database,
   stationId: string | null,
   stationName: string,
   action: string,
   actor: string,
   changes: Record<string, { oldValue: unknown; newValue: unknown }>,
   createdAt: string,
-): void {
-  db.prepare(`
-    INSERT INTO change_logs (station_id, station_name, action, actor, changes_json, created_at)
+): Promise<void> {
+  checkChanges(await db.prepare(`
+    INSERT INTO change_logs (station_id, station_name, \`action\`, actor, changes_json, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
-  `).run(stationId, stationName, action, actor, JSON.stringify(changes), createdAt);
+  `).run(stationId, stationName, action, actor, JSON.stringify(changes), createdAt));
 }
 
 function diffValues(oldValues: object, newValues: object) {
@@ -889,148 +600,129 @@ function diffValues(oldValues: object, newValues: object) {
   return changes;
 }
 
-export function saveStation(input: StationInput, actor: string): Station {
-  const normalized = normalizeStation(input);
-  const db = getDatabase();
+type NormalizedStation = ReturnType<typeof normalizeStation>;
+
+const stationAssignments = `name = ?, website_url = ?, platform_tags = ?, service_types = ?, model_tags = ?,
+  model_description = ?, account_tags = ?, requirement_text = ?, collection_status = ?, publication_status = ?,
+  public_note = ?, internal_note = ?, source_text = ?, is_pinned = ?, instant_settlement = ?, sort_order = ?,
+  updated_at = ?, public_updated_at = ?`;
+
+function stationValues(station: NormalizedStation, now: string, publicUpdatedAt: string | null) {
+  return [
+    station.name, station.websiteUrl, JSON.stringify(station.platformTags), JSON.stringify(station.serviceTypes),
+    JSON.stringify(station.modelTags), station.modelDescription, JSON.stringify(station.accountTags),
+    station.requirementText, station.collectionStatus, station.publicationStatus, station.publicNote,
+    station.internalNote, station.sourceText, station.isPinned ? 1 : 0, station.instantSettlement ? 1 : 0,
+    station.sortOrder, now, publicUpdatedAt,
+  ];
+}
+
+async function insertQuotes(db: Database, id: string, quotes: StationQuote[]): Promise<void> {
+  const insert = db.prepare(`
+    INSERT INTO station_quotes (id, station_id, label, amount, price_increased, unit_text, note, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const quote of quotes) {
+    checkChanges(await insert.run(quote.id, id, quote.label, quote.amount, quote.priceIncreased ? 1 : 0,
+      quote.unitText, quote.note, quote.sortOrder));
+  }
+}
+
+const publicKeys = new Set([
+  "name", "platformTags", "serviceTypes", "modelTags", "modelDescription", "accountTags", "requirementText",
+  "websiteUrl", "collectionStatus", "publicationStatus", "publicNote", "isPinned", "instantSettlement", "sortOrder", "quotes",
+]);
+
+// Called inside a transaction, after taking the original station and quote locks for edits.
+async function saveLockedStation(
+  db: Database, normalized: NormalizedStation, current: AdminStation | null, actor: string,
+): Promise<AdminStation> {
+  if (current && current.version !== normalized.version) throw new VersionConflictError();
+  const id = current?.id ?? randomUUID();
+  if (!current && normalized.sortOrder === 0) {
+    // This is a display hint, not an identifier. Equal orders are resolved by name and primary key.
+    const last = await db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM stations")
+      .get<{ max_order: number }>();
+    normalized.sortOrder = Math.min(100000, Number(last?.max_order ?? 0) + 10);
+  }
+
+  const changes = diffValues(current ? toComparable(current) : {}, toComparable(normalized));
+  if (current && Object.keys(changes).length === 0) return current;
+  const visibleBefore = current?.publicationStatus === "published";
+  const visibleAfter = normalized.publicationStatus === "published";
+  const publicChanged = (visibleBefore || visibleAfter) && Object.keys(changes).some(key => publicKeys.has(key));
   const now = new Date().toISOString();
+  const values = stationValues(normalized, now, publicChanged ? now : current?.publicUpdatedAt ?? null);
+  if (current) {
+    checkChanges(await db.prepare(`
+      UPDATE stations SET ${stationAssignments}, version = version + 1 WHERE id = ? AND version = ?
+    `).run(...values, id, current.version));
+  } else {
+    checkChanges(await db.prepare(`
+      INSERT INTO stations SET ${stationAssignments}, id = ?, created_at = ?
+    `).run(...values, id, now));
+  }
 
-  const save = db.transaction(() => {
-    const current = normalized.id ? getStation(normalized.id) : null;
-    if (normalized.id && !current) throw new DataValidationError("找不到这条号台记录。");
-    if (current && current.version !== normalized.version) throw new VersionConflictError();
-
-    const id = current?.id ?? randomUUID();
-    const oldValues = current ? toComparable(current) : {};
-    const quotesWithPriceTrend = (normalized.quotes ?? []).map((quote) => {
-      // Only compare the same publicly visible tier and unit across consecutive edits.
-      const previousQuote = current?.publicationStatus === "published" && normalized.publicationStatus === "published"
-        ? current.quotes.find(item => item.label === quote.label && item.unitText === quote.unitText)
-        : undefined;
-      const previousAmount = Number(previousQuote?.amount);
-      const amount = Number(quote.amount);
-      const hasComparableAmounts = Boolean(previousQuote?.amount.trim() && quote.amount.trim());
-      const priceIncreased = hasComparableAmounts && amount > previousAmount
-        ? true
-        : hasComparableAmounts && amount < previousAmount
-          ? false
-          : previousQuote?.priceIncreased ?? false;
-      return { ...quote, priceIncreased };
-    });
-    const newValues = toComparable({ ...normalized, quotes: quotesWithPriceTrend });
-    const changes = diffValues(oldValues, newValues);
-    if (current && Object.keys(changes).length === 0) return current;
-
-    const quotesChanged = current?.publicationStatus !== normalized.publicationStatus ||
-      JSON.stringify(current?.quotes.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })) ?? []) !==
-      JSON.stringify(quotesWithPriceTrend.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })));
-    const publicKeys = new Set([
-      "name", "platformTags", "serviceTypes", "modelTags", "modelDescription", "accountTags", "requirementText",
-      "websiteUrl", "collectionStatus", "publicationStatus", "publicNote", "isPinned", "instantSettlement", "sortOrder", "quotes",
-    ]);
-    const visibleBefore = current?.publicationStatus === "published";
-    const visibleAfter = normalized.publicationStatus === "published";
-    const publicChanged = (visibleBefore || visibleAfter) &&
-      (!current || Object.keys(changes).some((key) => publicKeys.has(key)));
-    const publicUpdatedAt = publicChanged ? now : current?.publicUpdatedAt ?? null;
-    const version = current ? current.version + 1 : 1;
-    const maxSortOrder = current ? normalized.sortOrder : Number(
-      (db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS max FROM stations").get() as { max: number }).max,
-    ) + 10;
-    const sortOrder = current ? normalized.sortOrder : (normalized.sortOrder || maxSortOrder);
-
-    db.prepare(`
-      INSERT INTO stations (
-        id, name, website_url, platform_tags, service_types, model_tags, model_description, account_tags, requirement_text,
-        collection_status, publication_status, public_note, internal_note, source_text, is_pinned, instant_settlement,
-        sort_order, version, created_at, updated_at, public_updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        name=excluded.name, website_url=excluded.website_url, platform_tags=excluded.platform_tags,
-        service_types=excluded.service_types, model_tags=excluded.model_tags,
-        model_description=excluded.model_description, account_tags=excluded.account_tags,
-        requirement_text=excluded.requirement_text, collection_status=excluded.collection_status,
-        publication_status=excluded.publication_status, public_note=excluded.public_note,
-        internal_note=excluded.internal_note, source_text=excluded.source_text, is_pinned=excluded.is_pinned,
-        instant_settlement=excluded.instant_settlement,
-        sort_order=excluded.sort_order, version=excluded.version, updated_at=excluded.updated_at,
-        public_updated_at=excluded.public_updated_at
-    `).run(
-      id,
-      normalized.name,
-      normalized.websiteUrl,
-      JSON.stringify(normalized.platformTags),
-      JSON.stringify(normalized.serviceTypes),
-      JSON.stringify(normalized.modelTags),
-      normalized.modelDescription,
-      JSON.stringify(normalized.accountTags),
-      normalized.requirementText,
-      normalized.collectionStatus,
-      normalized.publicationStatus,
-      normalized.publicNote,
-      normalized.internalNote,
-      cleanString(normalized.sourceText ?? "", "原始材料", 2000),
-      normalized.isPinned ? 1 : 0,
-      normalized.instantSettlement ? 1 : 0,
-      sortOrder,
-      version,
-      current?.createdAt ?? now,
-      now,
-      publicUpdatedAt,
-    );
-
-    if (publicChanged) {
-      db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
+  if (!current || changes.quotes || changes.publicationStatus) {
+    if (current) {
+      checkChanges(await db.prepare("DELETE FROM station_quotes WHERE station_id = ?").run(id), current.quotes.length);
     }
-
-    if (quotesChanged || !current) {
-      db.prepare("DELETE FROM station_quotes WHERE station_id = ?").run(id);
-      const insertQuote = db.prepare(`
-        INSERT INTO station_quotes (id, station_id, label, amount, price_increased, unit_text, note, sort_order)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      for (const quote of quotesWithPriceTrend) {
-        insertQuote.run(quote.id || randomUUID(), id, quote.label, quote.amount, quote.priceIncreased ? 1 : 0, quote.unitText, quote.note, quote.sortOrder);
+    if (visibleBefore && visibleAfter) {
+      // Compare only a continuously public tier in the same unit. Equal prices retain the last direction.
+      for (const quote of normalized.quotes) {
+        const previous = current.quotes.find(q => q.label === quote.label && q.unitText === quote.unitText);
+        if (!previous) continue;
+        const before = priceUnits(previous.amount);
+        const after = priceUnits(quote.amount);
+        quote.priceIncreased = before !== null && after !== null && before !== after
+          ? after > before : previous.priceIncreased;
       }
     }
+    await insertQuotes(db, id, normalized.quotes);
+  }
 
-    recordChange(
-      db,
-      id,
-      normalized.name || current?.name || "未命名号台",
-      current ? "更新号台" : "新建号台",
-      actor,
-      changes,
-      now,
-    );
-    const saved = getStation(id) as Station;
-    recordPriceHistory(db, current, saved, now);
-    return saved;
+  await recordChange(db, id, normalized.name || current?.name || "未命名号台",
+    current ? "更新号台" : "新建号台", actor, changes, now);
+  const saved = await getStation(id);
+  if (!saved || saved.version !== (current?.version ?? 0) + 1) throw new VersionConflictError();
+  await recordPriceHistory(db, current, saved, now);
+  if (publicChanged) await touchSettings(db);
+  return saved;
+}
+
+export async function saveStation(input: StationInput, actor: string): Promise<Station> {
+  const normalized = normalizeStation(input);
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const current = normalized.id ? await lockStation(normalized.id) : null;
+    return saveLockedStation(db, normalized, current, actor);
   });
-
-  return save();
 }
 
-export function duplicateStation(id: string, actor: string): Station {
-  const original = getStation(id);
-  if (!original) throw new DataValidationError("找不到这条号台记录。");
-  return saveStation({
-    ...original,
-    id: undefined,
-    version: undefined,
-    name: `${original.name}（副本）`,
-    collectionStatus: "unknown",
-    publicationStatus: "draft",
-    sortOrder: 0,
-    quotes: original.quotes.map((quote) => ({ ...quote, id: randomUUID() })),
-  }, actor);
+export async function duplicateStation(id: string, actor: string): Promise<Station> {
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const original = await lockStation(id);
+    const copy = normalizeStation({
+      ...original,
+      id: undefined,
+      version: undefined,
+      name: `${original.name}（副本）`,
+      collectionStatus: "unknown",
+      publicationStatus: "draft",
+      sortOrder: 0,
+      quotes: original.quotes.map((quote) => ({ ...quote, id: randomUUID() })),
+    });
+    return saveLockedStation(db, copy, null, actor);
+  });
 }
 
-export function updateCollectionStatus(
+export async function updateCollectionStatus(
   ids: string[],
   status: Exclude<CollectionStatus, "unknown">,
   actor: string,
   expectedVersions: Record<string, number> = {},
-): void {
+): Promise<void> {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) {
     throw new DataValidationError("请选择1至100条号台记录。");
   }
@@ -1039,30 +731,29 @@ export function updateCollectionStatus(
   }
 
   const db = getDatabase();
-  const now = new Date().toISOString();
-  db.transaction(() => {
-    const uniqueIds = [...new Set(ids)];
-    for (const id of uniqueIds) {
-      const station = getStation(id);
-      if (!station || station.publicationStatus !== "published") {
-        throw new DataValidationError("批量操作只能应用于已发布号台，请刷新列表后重试。");
-      }
+  await db.transaction(async () => {
+    const missing = "批量操作只能应用于已发布号台，请刷新列表后重试。";
+    const stations = await lockStations(ids, missing);
+    for (const station of stations) {
+      const id = station.id;
+      if (station.publicationStatus !== "published") throw new DataValidationError(missing);
       if (expectedVersions[id] !== undefined && station.version !== expectedVersions[id]) {
         throw new VersionConflictError();
       }
     }
+    const now = new Date().toISOString();
     const update = db.prepare(`
       UPDATE stations
       SET collection_status = ?, version = version + 1, updated_at = ?, public_updated_at = ?
-      WHERE id = ?
+      WHERE id = ? AND version = ? AND publication_status = 'published'
     `);
     let publicChanged = false;
-    for (const id of uniqueIds) {
-      const station = getStation(id) as Station;
+    for (const station of stations) {
+      const id = station.id;
       if (station.collectionStatus === status) continue;
-      update.run(status, now, now, id);
+      checkChanges(await update.run(status, now, now, id, station.version));
       publicChanged = true;
-      recordChange(
+      await recordChange(
         db,
         id,
         station.name,
@@ -1072,16 +763,16 @@ export function updateCollectionStatus(
         now,
       );
     }
-    if (publicChanged) db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
-  })();
+    if (publicChanged) await touchSettings(db);
+  });
 }
 
-export function updatePublicationStatus(
+export async function updatePublicationStatus(
   ids: string[],
   publicationStatus: "draft" | "published",
   actor: string,
   expectedVersions: Record<string, number> = {},
-): void {
+): Promise<void> {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) {
     throw new DataValidationError("请选择1至100条号台记录。");
   }
@@ -1090,15 +781,13 @@ export function updatePublicationStatus(
   }
 
   const db = getDatabase();
-  const now = new Date().toISOString();
-  db.transaction(() => {
-    const uniqueIds = [...new Set(ids)];
-    const stations = uniqueIds.map((id) => {
-      const station = getStation(id);
-      if (!station || station.publicationStatus === "archived") {
-        throw new DataValidationError("已归档号台无法上线或下线，请先恢复为草稿。");
-      }
-      const requiredCurrentStatus = publicationStatus === "published" ? "draft" : "published";
+  await db.transaction(async () => {
+    const missing = "已归档号台无法上线或下线，请先恢复为草稿。";
+    const stations = await lockStations(ids, missing);
+    const requiredCurrentStatus = publicationStatus === "published" ? "draft" : "published";
+    for (const station of stations) {
+      const id = station.id;
+      if (station.publicationStatus === "archived") throw new DataValidationError(missing);
       if (station.publicationStatus !== requiredCurrentStatus) {
         throw new DataValidationError(
           publicationStatus === "published"
@@ -1119,18 +808,19 @@ export function updatePublicationStatus(
           throw error;
         }
       }
-      return station;
-    });
+    }
 
-    const update = db.prepare(
-      "UPDATE stations SET publication_status = ?, version = version + 1, updated_at = ?, public_updated_at = ? WHERE id = ?",
-    );
+    const now = new Date().toISOString();
+    const update = db.prepare(`
+      UPDATE stations SET publication_status = ?, version = version + 1, updated_at = ?, public_updated_at = ?
+      WHERE id = ? AND version = ? AND publication_status = ?
+    `);
+    const reset = db.prepare("UPDATE station_quotes SET price_increased = 0 WHERE station_id = ? AND price_increased = 1");
     for (const station of stations) {
-      if (station.publicationStatus === publicationStatus) continue;
-      update.run(publicationStatus, now, now, station.id);
-      db.prepare("UPDATE station_quotes SET price_increased = 0 WHERE station_id = ?").run(station.id);
-      recordPriceHistory(db, station, { ...station, publicationStatus }, now);
-      recordChange(
+      checkChanges(await update.run(publicationStatus, now, now, station.id, station.version, requiredCurrentStatus));
+      checkChanges(await reset.run(station.id), station.quotes.filter(quote => quote.priceIncreased).length);
+      await recordPriceHistory(db, station, { ...station, publicationStatus }, now);
+      await recordChange(
         db,
         station.id,
         station.name,
@@ -1146,49 +836,42 @@ export function updatePublicationStatus(
       );
     }
 
-    if (stations.some((station) => station.publicationStatus !== publicationStatus)) {
-      db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
-    }
-  })();
+    await touchSettings(db);
+  });
 }
 
-export function archiveStation(id: string, expectedVersion: number, actor: string): Station {
-  const station = getStation(id);
-  if (!station) throw new DataValidationError("找不到这条号台记录。");
-  return saveStation({
-    ...station,
-    version: expectedVersion,
-    publicationStatus: "archived",
-  }, actor);
+export async function archiveStation(id: string, expectedVersion: number, actor: string): Promise<Station> {
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const station = await lockStation(id);
+    const archived = normalizeStation({ ...station, version: expectedVersion, publicationStatus: "archived" });
+    return saveLockedStation(db, archived, station, actor);
+  });
 }
 
-export function deleteStations(
+export async function deleteStations(
   ids: string[],
   expectedVersions: Record<string, number>,
   actor: string,
-): void {
+): Promise<void> {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) {
     throw new DataValidationError("请选择1至100条号台记录删除。");
   }
 
-  const uniqueIds = [...new Set(ids)];
   const db = getDatabase();
-  const now = new Date().toISOString();
-
-  const removeStations = db.transaction(() => {
-    const stations = uniqueIds.map((id) => {
-      const station = getStation(id);
-      const expectedVersion = expectedVersions[id];
-      if (!station) throw new DataValidationError("有号台已不存在，请刷新列表后重试。");
+  await db.transaction(async () => {
+    const stations = await lockStations(ids, "有号台已不存在，请刷新列表后重试。");
+    for (const station of stations) {
+      const expectedVersion = expectedVersions[station.id];
       if (!Number.isSafeInteger(expectedVersion) || station.version !== expectedVersion) {
         throw new VersionConflictError();
       }
-      return station;
-    });
+    }
 
+    const now = new Date().toISOString();
     const removeStation = db.prepare("DELETE FROM stations WHERE id = ? AND version = ?");
     for (const station of stations) {
-      recordChange(
+      await recordChange(
         db,
         station.id,
         station.name,
@@ -1199,16 +882,14 @@ export function deleteStations(
         },
         now,
       );
-      recordPriceHistory(db, station, null, now);
-      const result = removeStation.run(station.id, station.version);
-      if (result.changes !== 1) throw new VersionConflictError();
+      await recordPriceHistory(db, station, null, now);
+      checkChanges(await removeStation.run(station.id, station.version));
     }
 
     if (stations.some((station) => station.publicationStatus === "published")) {
-      db.prepare("UPDATE site_settings SET updated_at = ? WHERE id = 1").run(now);
+      await touchSettings(db);
     }
   });
-  removeStations.immediate();
 }
 
 function normalizeUrl(value: unknown, field: string): string {
@@ -1223,9 +904,9 @@ function normalizeUrl(value: unknown, field: string): string {
   }
 }
 
-export function saveSiteSettings(input: SiteSettings, actor: string): SiteSettings {
-  const current = getSiteSettings();
-  const next = {
+export async function saveSiteSettings(input: SiteSettings, actor: string): Promise<SiteSettings> {
+  const expected = input.updatedAt;
+  const fields = {
     siteName: cleanString(input.siteName, "站点名称", 40),
     introduction: cleanString(input.introduction, "站点介绍", 300),
     announcement: cleanString(input.announcement, "公告", 300),
@@ -1233,17 +914,17 @@ export function saveSiteSettings(input: SiteSettings, actor: string): SiteSettin
     channelUrl: normalizeUrl(input.channelUrl, "频道链接"),
     contactUrl: normalizeUrl(input.contactUrl, "联系链接"),
     siteUrl: normalizeUrl(input.siteUrl, "站点链接"),
-    updatedAt: new Date().toISOString(),
   };
-  const changes = diffValues(current, next);
-  delete changes.updatedAt;
-  if (Object.keys(changes).length === 0) return current;
-
   const db = getDatabase();
-  db.transaction(() => {
-    db.prepare(`
+  return db.transaction(async () => {
+    const current = await readSettings(db, true);
+    if (current.updatedAt !== expected) throw new VersionConflictError();
+    const changes = diffValues(current, fields);
+    if (Object.keys(changes).length === 0) return current;
+    const next = { ...fields, updatedAt: nextSettingsTime(current.updatedAt) };
+    checkChanges(await db.prepare(`
       UPDATE site_settings SET site_name=?, introduction=?, announcement=?, cooperation_text=?,
-        channel_url=?, contact_url=?, site_url=?, updated_at=? WHERE id=1
+        channel_url=?, contact_url=?, site_url=?, updated_at=? WHERE id=1 AND updated_at=?
     `).run(
       next.siteName,
       next.introduction,
@@ -1253,16 +934,18 @@ export function saveSiteSettings(input: SiteSettings, actor: string): SiteSettin
       next.contactUrl,
       next.siteUrl,
       next.updatedAt,
-    );
-    recordChange(db, null, "站点设置", "更新站点设置", actor, changes, next.updatedAt);
-  })();
-  return next;
+      expected,
+    ));
+    await recordChange(db, null, "站点设置", "更新站点设置", actor, changes, next.updatedAt);
+    return next;
+  });
 }
 
-export function getRecentChanges(limit = 100): ChangeLogEntry[] {
-  const rows = getDatabase().prepare(`
+export async function getRecentChanges(limit = 100): Promise<ChangeLogEntry[]> {
+  const count = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.trunc(limit))) : 100;
+  const rows = await getDatabase().prepare(`
     SELECT * FROM change_logs ORDER BY created_at DESC, id DESC LIMIT ?
-  `).all(Math.max(1, Math.min(500, Math.trunc(limit)))) as Array<Record<string, unknown>>;
+  `).all(String(count));
   return rows.map((row) => {
     let changes: ChangeLogEntry["changes"] = {};
     try {
@@ -1295,23 +978,24 @@ function getChinaDateKey(now = new Date()): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-export function recordPublicVisitor(visitorId: string): void {
+export async function recordPublicVisitor(visitorId: string): Promise<void> {
   const visitorHash = createHash("sha256").update(visitorId).digest("hex");
   const db = getDatabase();
   const now = new Date();
   const cleanupBefore = getChinaDateKey(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
-  const saveVisitor = db.transaction(() => {
-    db.prepare(`
-      INSERT OR IGNORE INTO public_daily_visitors (visit_date, visitor_hash, first_seen_at)
-      VALUES (?, ?, ?)
+  await db.transaction(async () => {
+    const result = await db.prepare(`
+      INSERT INTO public_daily_visitors (visit_date, visitor_hash, first_seen_at)
+      VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE first_seen_at = first_seen_at
     `).run(getChinaDateKey(now), visitorHash, now.toISOString());
-    db.prepare("DELETE FROM public_daily_visitors WHERE visit_date < ?").run(cleanupBefore);
+    if (result.changes !== 0 && result.changes !== 1) throw new VersionConflictError();
+    await db.prepare("DELETE FROM public_daily_visitors WHERE visit_date < ?").run(cleanupBefore);
   });
-  saveVisitor.immediate();
 }
 
-export function getTodayPublicVisitorCount(): number {
-  return (getDatabase().prepare(`
+export async function getTodayPublicVisitorCount(): Promise<number> {
+  const row = await getDatabase().prepare(`
     SELECT COUNT(*) AS total FROM public_daily_visitors WHERE visit_date = ?
-  `).get(getChinaDateKey()) as { total: number }).total;
+  `).get<{ total: number }>(getChinaDateKey());
+  return row?.total ?? 0;
 }

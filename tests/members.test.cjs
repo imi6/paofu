@@ -1,20 +1,21 @@
+const { db, resetDatabase } = require("./mysql-fixture.cjs");
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const { scryptSync } = require("node:crypto");
+const { createHash, scryptSync } = require("node:crypto");
 const nextHeaders = require("next/headers");
-const { getDatabase } = require("../lib/db.ts");
-const { currentMember, listMembers, memberDestination } = require("../lib/members.ts");
+const { fingerprint } = require("../lib/field-vault.cjs");
+const { currentMember, listMembers, localAccess, logoutMember, memberDestination, checkTelegram } = require("../lib/members.ts");
+const telegramOps = require("../lib/telegram-ops.ts");
 const { POST: auth } = require("../app/member-auth/route.ts");
 const { POST: webhook } = require("../app/api/telegram/webhook/route.ts");
 
-const db = getDatabase();
-assert.ok(db.memory);
 const origin = "https://members.test";
 const secret = "s".repeat(40);
 const id = 1234567890123;
 let jar;
 
-beforeEach((t) => {
+beforeEach(async (t) => {
+  await resetDatabase();
   process.env.MEMBER_REGISTRATION = "false";
   process.env.TELEGRAM_BOT_USERNAME = "@example_member_bot";
   process.env.TELEGRAM_WEBHOOK_SECRET = secret;
@@ -23,8 +24,6 @@ beforeEach((t) => {
     get: (name) => jar.get(name), has: (name) => jar.has(name),
     set: (name, value, options) => options.maxAge ? jar.set(name, { value, ...options }) : jar.delete(name),
   }));
-  listMembers();
-  db.exec("DELETE FROM members; DELETE FROM member_attempts; DELETE FROM member_telegram_challenges;");
 });
 
 function post(body, from = origin) {
@@ -59,7 +58,7 @@ test("member login is opt-in, same-origin, and limited to internal destinations"
   delete process.env.TELEGRAM_WEBHOOK_SECRET;
   assert.equal((await update({})).status, 503);
   assert.match((await call("start")).error, /未配置/);
-  const fields = { name: "demo", password: "only-this-site" };
+  const fields = { name: "demo", password: "only-this-site-password" };
   for (const action of ["register", "login"]) assert.match((await call(action, fields)).error, /未开放/);
   assert.equal((await post("action=logout", "https://other.test")).status, 403);
   assert.equal((await post({ action: "register", ...fields }, "null")).status, 403);
@@ -71,7 +70,7 @@ test("member login is opt-in, same-origin, and limited to internal destinations"
 
 test("local scrypt login uses a distinct revocable expiring member session", async () => {
   process.env.MEMBER_REGISTRATION = "true";
-  const fields = { name: "LocalDemo", password: "only-this-site" };
+  const fields = { name: "LocalDemo", password: "only-this-site-password" };
   jar.set("ccmax_admin_session", { value: "unrelated" });
   assert.equal(await currentMember(), null);
   assert.equal((await call("register", fields)).state, "done");
@@ -79,13 +78,14 @@ test("local scrypt login uses a distinct revocable expiring member session", asy
   assert.equal(member.name, fields.name);
   assert.equal(member.telegramId, null);
   assert.deepEqual(Object.keys(member).sort(), ["id", "lastActiveAt", "name", "telegramId"]);
-  assert.deepEqual(listMembers(), [member]);
-  const row = db.prepare("SELECT * FROM members").get();
-  assert.equal(row.password_hash, scryptSync(fields.password, row.password_salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 ** 2 }).toString("hex"));
+  assert.deepEqual(await listMembers(), [member]);
+  const row = await db.prepare("SELECT * FROM members").get();
+  const derived = scryptSync(fields.password, row.password_salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 ** 2 }).toString("hex");
+  assert.equal(row.password_hash, "p1:" + fingerprint("password", JSON.stringify([member.id, row.password_salt, derived])));
   const [key, cookie] = [...jar].find(([name]) => name.endsWith("ccmax_member"));
   assert.equal(cookie.httpOnly, true);
   assert.equal(cookie.sameSite, "lax");
-  assert.notEqual(db.prepare("SELECT session_hash FROM member_sessions").get().session_hash, cookie.value);
+  assert.notEqual((await db.prepare("SELECT session_hash FROM member_sessions").get()).session_hash, cookie.value);
   const logout = await post("action=logout");
   assert.equal(logout.status, 303);
   assert.equal(logout.headers.get("location"), "/me");
@@ -98,8 +98,29 @@ test("local scrypt login uses a distinct revocable expiring member session", asy
   assert.equal((await call("login", fields)).state, "done");
   assert.equal((await currentMember()).id, member.id);
   assert.notEqual(jar.get(key).value, cookie.value);
-  db.exec("UPDATE member_sessions SET expires_at = 0");
+  await db.exec("UPDATE member_sessions SET expires_at = 0");
   assert.equal(await currentMember(), null);
+});
+
+test("registration requires 15–128 characters, migrated shorter passwords work only with p1 protection", async () => {
+  process.env.MEMBER_REGISTRATION = "true";
+  const name = "LegacyUser";
+  for (const password of ["only-this-site", "x".repeat(129), "🙂".repeat(14), " ".repeat(15)]) {
+    assert.match((await call("register", { name, password })).error, /15–128/);
+  }
+  assert.equal((await call("register", { name, password: "a".repeat(15) })).state, "done");
+  await logoutMember();
+  const { id, password_salt: salt } = await db.prepare("SELECT * FROM members").get();
+  const password = "only-this-site";
+  const derived = scryptSync(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 ** 2 }).toString("hex");
+  const save = db.prepare("UPDATE members SET password_hash = ? WHERE id = ?");
+  await save.run(derived, id);
+  assert.match((await call("login", { name, password })).error, /不正确/);
+  assert.equal(await currentMember(), null);
+  await save.run("p1:" + fingerprint("password", JSON.stringify([id, salt, derived])), id);
+  assert.deepEqual(await call("login", { name, password }), { state: "done" });
+  assert.equal((await currentMember()).id, id);
+  assert.equal((await call("register", { name: "MaxPass", password: "x".repeat(128) })).state, "done");
 });
 
 test("login attempts are limited per normalized member name", async () => {
@@ -143,12 +164,12 @@ test("Telegram requires private /start, original browser, chat code and same-use
   assert.equal(await currentMember(), null);
   assert.equal((await call("status", { ref: second.ref, code: chat.code })).state, "done");
   assert.equal((await currentMember()).id, member.id);
-  assert.equal(listMembers().length, 1);
+  assert.equal((await listMembers()).length, 1);
 });
 
 test("Telegram challenges expire, can be cancelled and fail closed after five invalid codes", async () => {
   const first = await call("start");
-  db.exec("UPDATE member_telegram_challenges SET expires_at = 0");
+  await db.exec("UPDATE member_telegram_challenges SET expires_at = 0");
   assert.match((await call("status", { ref: first.ref })).error, /失效/);
   const second = await call("start");
   assert.equal((await call("cancel", { ref: second.ref })).state, "cancelled");
@@ -160,5 +181,85 @@ test("Telegram challenges expire, can be cancelled and fail closed after five in
   assert.match((await call("status", wrong)).error, /次数过多/);
   assert.match((await callback(button)).text, /失效/);
   assert.equal(await currentMember(), null);
-  assert.deepEqual(listMembers(), []);
+  assert.deepEqual(await listMembers(), []);
+});
+
+test("parallel requests reserve the final name and IP slots only once and windows expire", async () => {
+  process.env.MEMBER_REGISTRATION = "true";
+  const bucket = (key) => createHash("sha256").update(key).digest("hex");
+  const now = Date.now();
+  const ip = "127.0.0.1";
+  const password = "only-this-site-password";
+  await db.prepare("INSERT INTO member_attempts (bucket, attempts, expires_at) VALUES (?, 7, ?), (?, 4, ?)")
+    .run(bucket("login:name:alice"), now + 900_000, bucket(`register:ip:${ip}`), now + 900_000);
+  const logins = await Promise.all(["ALICE", "Alice", "alice"].map((name, i) =>
+    localAccess("login", name, password, `127.0.0.${i + 1}`)));
+  assert.equal(logins.filter((error) => /频繁/.test(error)).length, 2);
+  assert.equal(logins.filter((error) => /不正确/.test(error)).length, 1);
+  const registrations = await Promise.all(["Bob", "Carol", "Dave"].map((name) =>
+    localAccess("register", name, password, ip)));
+  assert.equal(registrations.filter((error) => /频繁/.test(error)).length, 2);
+  assert.equal(registrations.filter((error) => error === null).length, 1);
+  await db.exec("UPDATE member_attempts SET expires_at = 0");
+  assert.match(await localAccess("login", "Alice", password, ip), /不正确/);
+});
+
+test("concurrent normalized registrations issue one session and a fresh login replaces it", async () => {
+  process.env.MEMBER_REGISTRATION = "true";
+  const password = "only-this-site-password";
+  const results = await Promise.all(["Alice", "ALICE"].map((name) => localAccess("register", name, password, "127.0.0.1")));
+  assert.equal(results.filter((error) => error === null).length, 1);
+  assert.equal(results.filter((error) => /已被使用/.test(error)).length, 1);
+  assert.equal((await listMembers()).length, 1);
+  const previous = new Map(jar);
+  const member = await currentMember();
+  assert.equal(await localAccess("login", "alice", password, "127.0.0.1"), null);
+  assert.equal((await currentMember()).id, member.id);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM member_sessions").get()).n, 1);
+  jar = previous;
+  assert.equal(await currentMember(), null);
+});
+
+test("logout while a password is being checked prevents an in-flight session rotation", async (t) => {
+  process.env.MEMBER_REGISTRATION = "true";
+  const credentials = ["Alice", "only-this-site-password", "127.0.0.1"];
+  assert.equal(await localAccess("register", ...credentials), null);
+  await call("start");
+  const crypto = require("node:crypto");
+  const derive = crypto.scrypt;
+  // Keep real scrypt, but commit the competing logout before its callback can issue a new session.
+  t.mock.method(crypto, "scrypt", (password, salt, length, options, done) => {
+    derive(password, salt, length, options, (err, key) => {
+      if (err) return done(err);
+      logoutMember().then(() => done(null, key), done);
+    });
+  });
+  assert.match(await localAccess("login", ...credentials), /失效/);
+  assert.equal(await currentMember(), null);
+  assert.equal(jar.size, 0);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM member_sessions").get()).n, 0);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM member_telegram_challenges").get()).n, 0);
+});
+
+test("Telegram completion rolls back with the login receipt and concurrent polls can only issue once", async (t) => {
+  const { ref, url } = await call("start");
+  const { code, button } = await pair(url);
+  assert.match((await callback(button)).text, /^已确认/);
+  const original = new Map(jar);
+  const record = telegramOps.recordTelegramLogin;
+  const fail = t.mock.method(telegramOps, "recordTelegramLogin", async (username) => {
+    await record(username);
+    throw new Error("receipt rollback");
+  });
+  await assert.rejects(checkTelegram(ref, code, false), /receipt rollback/);
+  fail.mock.restore();
+  assert.deepEqual(jar, original);
+  assert.deepEqual(await listMembers(), []);
+  assert.equal((await telegramOps.getTelegramStatus()).logins, 0);
+  const results = await Promise.all([1, 2, 3].map(() => checkTelegram(ref, code, false)));
+  assert.equal(results.filter((result) => result.state === "done").length, 1);
+  assert.equal(results.filter((result) => /失效/.test(result.error)).length, 2);
+  assert.equal((await currentMember()).telegramId, String(id));
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM member_sessions").get()).n, 1);
+  assert.equal((await telegramOps.getTelegramStatus()).logins, 1);
 });

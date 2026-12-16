@@ -2,26 +2,34 @@
   "name": "ccmax-station-catalog",
   "version": "0.1.0",
   "private": true,
+  "engines": { "node": ">=24.7.0" },
   "scripts": {
     "dev": "next dev",
-    "demo": "node --conditions=react-server scripts/demo.cjs",
+    "demo": "node --conditions=react-server --env-file-if-exists=.env.test scripts/demo.cjs",
+    "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate.cjs",
+    "db:import": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-sqlite.cjs",
+    "db:protect": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/protect-data.cjs",
+    "db:rekey": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/rekey.cjs",
+    "security:keys": "node scripts/security-keys.cjs",
     "bot": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/telegram.cjs",
     "build": "next build",
     "start": "next start",
-    "test": "node --conditions=react-server --require ./tests/register.cjs --test tests/*.test.cjs",
+    "test": "node --env-file-if-exists=.env.test --conditions=react-server --require ./tests/register.cjs --test --test-concurrency=4 tests/*.test.cjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "better-sqlite3": "^12.2.0",
+    "mysql2": "3.27.0",
     "next": "^15.5.6",
+    "otpauth": "9.6.0",
+    "qrcode": "1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "server-only": "^0.0.1",
     "sharp": "0.35.6"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.15.30",
+    "@types/qrcode": "1.5.6",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.7",
     "typescript": "^5.8.3"

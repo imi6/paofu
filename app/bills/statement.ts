@@ -7,8 +7,8 @@ export interface BillFilters {
   month?: string;
 }
 
-export function getStatement(memberId: string, filters: BillFilters) {
-  const all = getMemberBills(memberId);
+export async function getStatement(memberId: string, filters: BillFilters) {
+  const all = (await getMemberBills(memberId)).filter(bill => bill.memberId === memberId);
   const stations = new Map(all.map((bill) => [bill.stationId, bill.stationName]));
   const station = typeof filters.station === "string" ? filters.station : "";
   const status = typeof filters.status === "string" ? filters.status : "";
@@ -36,8 +36,8 @@ export function statementTotals(bills: Bill[], status: "verified" | "paid") {
 }
 
 function csvField(value: string | number | null) {
-  const text = String(value ?? "");
-  const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text;
+  const text = String(value ?? "").replace(/[\x00-\x1f\x7f]/g, " ");
+  const safe = /^[\s\p{Cf}]*[=+@\-＝＋＠－]/u.test(text) ? "'" + text : text;
   return `"${safe.replaceAll('"', '""')}"`;
 }
 

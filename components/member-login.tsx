@@ -1,6 +1,7 @@
 import { LoginForm } from "@/app/member-auth/login-form";
 import { getI18n } from "@/lib/i18n-server";
 import { localMembersEnabled, memberDestination, telegramConfig } from "@/lib/members";
+import { turnstileSiteKey } from "@/lib/turnstile";
 import styles from "./member-login.module.css";
 
 export async function MemberLogin({ next }: { next: string }) {
@@ -12,14 +13,14 @@ export async function MemberLogin({ next }: { next: string }) {
       <h2>{t("会员登录", "Member sign-in")}</h2>
       {telegram ? (
         <p className={styles.note}>{t(
-          `只填写 @${telegram.username} 私聊发来的本站专用码。请勿输入 Telegram 账号登录码、密码或其他平台凭据。`,
-          `Enter only the code for this site sent by @${telegram.username} in a private chat. Never enter your Telegram login code, password, or credentials for any other service.`,
+          `使用 Telegram 登录时，「本站验证码」一栏只填 @${telegram.username} 私聊发来的 8 位本站码。请勿输入 Telegram 登录码、密码或其他平台凭据。`,
+          `For Telegram sign-in, enter only the 8-digit code sent privately by @${telegram.username} in the site verification code field. Never enter a Telegram login code, password, or credentials for another service.`,
         )}</p>
       ) : (
         <p className={styles.note}>{t("本站尚未配置 Telegram，暂时无法使用 Telegram 登录。", "Telegram sign-in is unavailable because this site has not set it up yet.")}</p>
       )}
       {telegram || local ? (
-        <LoginForm next={memberDestination(next)} bot={telegram?.username} local={local} />
+        <LoginForm next={memberDestination(next)} bot={telegram?.username} local={local} siteKey={turnstileSiteKey()} />
       ) : (
         <p className={styles.help}>{t("本地会员注册与登录也未开放，请联系站点管理员。", "Local registration and sign-in are also unavailable. Please contact the site administrator.")}</p>
       )}

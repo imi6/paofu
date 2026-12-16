@@ -1,7 +1,9 @@
+const { db, resetDatabase } = require("./mysql-fixture.cjs");
 const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const sharp = require("sharp");
-const { getDatabase, DataValidationError } = require("../lib/db.ts");
+const { DataValidationError } = require("../lib/db.ts");
+const { open } = require("../lib/field-vault.cjs");
 const members = require("../lib/members.ts");
 const auth = require("../lib/auth.ts");
 const {
@@ -12,19 +14,16 @@ const { GET: image } = require("../app/member-profile/image/route.ts");
 const { GET: exportCsv } = require("../app/admin/members/export/route.ts");
 const { memberFilters, memberList, membersCsv } = require("../app/admin/members/member-list.ts");
 
-const db = getDatabase();
-assert.ok(db.memory);
 const tronAddress = "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj";
 const bscAddress = "0x" + "a1".repeat(20);
 const binanceUid = "12345678901234567890";
 const telegram = "3847518397";
 
-beforeEach(() => {
-  members.listMembers();
-  db.exec("DELETE FROM members");
-  db.prepare("INSERT INTO members (id, name, telegram_id, last_active_at) VALUES (?, ?, ?, ?)")
+beforeEach(async () => {
+  await resetDatabase();
+  await db.prepare("INSERT INTO members (id, name, telegram_id, last_active_at) VALUES (?, ?, ?, ?)")
     .run("a", `Telegram ${telegram}`, telegram, "2026-03-12T08:30:00Z");
-  db.prepare(`INSERT INTO members (id, name, local_login, password_salt, password_hash, last_active_at)
+  await db.prepare(`INSERT INTO members (id, name, local_login, password_salt, password_hash, last_active_at)
     VALUES ('b', 'Example', 'example', 'test', 'test', '2026-02-01T08:30:00Z')`).run();
 });
 
@@ -44,12 +43,89 @@ async function sample(format) {
 test("收款地址校验、版本冲突、按会员隔离和清空", async () => {
   const saved = await saveSettlementProfile("a", form({ binanceUid, bscAddress, tronAddress }));
   assert.deepEqual(saved, { revision: saved.revision, binanceUid, bscAddress, tronAddress, wechat: false, alipay: false });
-  assert.equal(getSettlementProfile("b").binanceUid, "");
-  assert.deepEqual([...membersWithSettlementProfile()], ["a"]);
+  assert.equal((await getSettlementProfile("b")).binanceUid, "");
+  assert.deepEqual([...(await membersWithSettlementProfile())], ["a"]);
   await assert.rejects(saveSettlementProfile("a", form()), /已在其他页面更新/);
-  assert.deepEqual(getSettlementProfile("a"), saved);
+  assert.deepEqual(await getSettlementProfile("a"), saved);
   await saveSettlementProfile("a", form({ revision: saved.revision }));
-  assert.equal(membersWithSettlementProfile().size, 0);
+  assert.equal((await membersWithSettlementProfile()).size, 0);
+  await assert.rejects(saveSettlementProfile("a", form({ revision: saved.revision, binanceUid })), /已在其他页面更新/);
+});
+
+function vaultRow(memberId) {
+  return db.prepare("SELECT revision, details_box, alipay_box, wechat_box FROM settlement_vault WHERE member_id = ?").get(memberId);
+}
+
+test("MySQL 只保存收款密文，按约定的会员与字段上下文解密，更新不重写未替换的码", async () => {
+  const details = { binanceUid, bscAddress, tronAddress };
+  const saved = await saveSettlementProfile("a", form({ ...details, alipay: await sample("png"), wechat: await sample("jpeg") }));
+  const row = await vaultRow("a");
+  assert.equal(row.revision, saved.revision);
+  const context = (field) => JSON.stringify(["settlement", "a", field]);
+  const alipay = await getSettlementImage("a", "alipay", saved.revision);
+  const wechat = await getSettlementImage("a", "wechat", saved.revision);
+  for (const box of [row.details_box, row.alipay_box, row.wechat_box]) {
+    assert.ok(Buffer.isBuffer(box));
+    for (const secret of [binanceUid, bscAddress, tronAddress, alipay.bytes, wechat.bytes, "private-metadata"]) {
+      assert.equal(box.includes(secret), false);
+    }
+  }
+  assert.equal(open(row.details_box, context("details")).toString("utf8"), JSON.stringify(details));
+  assert.ok(open(row.alipay_box, context("alipay")).equals(alipay.bytes));
+  assert.ok(open(row.wechat_box, context("wechat")).equals(wechat.bytes));
+  assert.equal(wechat.bytes.includes("private-metadata"), false);
+
+  const updated = await saveSettlementProfile("a", form({ revision: saved.revision, ...details, "remove-alipay": "1" }));
+  const next = await vaultRow("a");
+  assert.equal(next.revision, updated.revision);
+  assert.equal(next.alipay_box, null);
+  assert.ok(next.wechat_box.equals(row.wechat_box));
+  assert.ok(!next.details_box.equals(row.details_box));
+  assert.equal(open(next.details_box, context("details")).toString("utf8"), JSON.stringify(details));
+  assert.equal(await db.prepare("SELECT 1 FROM settlement_profiles LIMIT 1").get(), undefined);
+});
+
+test("跨会员或渠道复制密文、篡改收款数据均拒绝解密，不回落或覆盖损坏的资料", async () => {
+  const a = await saveSettlementProfile("a", form({ binanceUid, alipay: await sample("png"), wechat: await sample("jpeg") }));
+  const b = await saveSettlementProfile("b", form({ bscAddress }));
+  const row = await vaultRow("a");
+  await db.prepare("UPDATE settlement_vault SET details_box = ?, alipay_box = ? WHERE member_id = 'b'")
+    .run(row.details_box, row.alipay_box);
+  await assert.rejects(getSettlementProfile("b"));
+  await assert.rejects(getSettlementImage("b", "alipay", b.revision));
+
+  await db.prepare("UPDATE settlement_vault SET alipay_box = wechat_box WHERE member_id = 'a'").run();
+  await assert.rejects(getSettlementImage("a", "alipay", a.revision));
+  assert.equal((await getSettlementImage("a", "wechat", a.revision)).type, "image/jpeg");
+
+  row.details_box[row.details_box.length - 1] ^= 1;
+  row.wechat_box[row.wechat_box.length - 1] ^= 1;
+  await db.prepare("UPDATE settlement_vault SET details_box = ?, wechat_box = ? WHERE member_id = 'a'")
+    .run(row.details_box, row.wechat_box);
+  await assert.rejects(getSettlementProfile("a"));
+  await assert.rejects(getSettlementImage("a", "wechat", a.revision));
+  await assert.rejects(saveSettlementProfile("a", form({ revision: a.revision, tronAddress })));
+  assert.equal((await vaultRow("a")).revision, a.revision);
+});
+
+test("同一版本的并发新增、修改、清空只接受一次，删除会员级联清空", async () => {
+  let revision = "";
+  for (const alternatives of [[{ binanceUid }, { bscAddress }], [{ tronAddress }, { binanceUid }], [{}, { bscAddress }]]) {
+    const results = await Promise.allSettled(alternatives.map((values) => saveSettlementProfile("a", form({ revision, ...values }))));
+    const winners = results.filter((result) => result.status === "fulfilled");
+    assert.equal(winners.length, 1);
+    const { reason } = results.find((result) => result.status === "rejected");
+    assert.ok(reason instanceof DataValidationError);
+    assert.match(reason.message, /已在其他页面更新/);
+    const saved = winners[0].value;
+    assert.notEqual(saved.revision, revision);
+    assert.deepEqual(await getSettlementProfile("a"), saved);
+    revision = saved.revision;
+  }
+  await saveSettlementProfile("a", form({ revision, binanceUid }));
+  await db.exec("DELETE FROM members WHERE id = 'a'");
+  assert.equal((await membersWithSettlementProfile()).size, 0);
+  await assert.rejects(saveSettlementProfile("a", form({ binanceUid })), DataValidationError);
 });
 
 test("拒绝格式错误、重复及多余字段", async () => {
@@ -60,7 +136,7 @@ test("拒绝格式错误、重复及多余字段", async () => {
   const duplicate = form();
   duplicate.append("binanceUid", binanceUid);
   await assert.rejects(saveSettlementProfile("a", duplicate), DataValidationError);
-  assert.equal(membersWithSettlementProfile().size, 0);
+  assert.equal((await membersWithSettlementProfile()).size, 0);
 });
 
 test("PNG、JPEG 重新编码，不存附加数据；单独替换、保留、删除及旧 URL 失效", async () => {
@@ -68,19 +144,22 @@ test("PNG、JPEG 重新编码，不存附加数据；单独替换、保留、删
   const jpeg = await sample("jpeg");
   let saved = await saveSettlementProfile("a", form({ alipay: png, wechat: jpeg }));
   const old = saved.revision;
-  const stored = getSettlementImage("a", "alipay", old);
+  const stored = await getSettlementImage("a", "alipay", old);
+  assert.ok(Buffer.isBuffer(stored.bytes));
   assert.equal(stored.type, "image/png");
   assert.equal(stored.bytes.includes("private-metadata"), false);
-  assert.equal(getSettlementImage("b", "alipay", old), null);
+  assert.equal(await getSettlementImage("b", "alipay", old), null);
+  assert.equal(await getSettlementImage("A", "alipay", old), null);
+  assert.equal(await getSettlementImage("a", "other", old), null);
   const empty = new File([], "undefined", { type: "application/octet-stream" });
   saved = await saveSettlementProfile("a", form({ revision: old, alipay: jpeg, wechat: empty }));
-  assert.equal(getSettlementImage("a", "alipay", old), null);
-  for (const channel of ["alipay", "wechat"]) assert.equal(getSettlementImage("a", channel, saved.revision).type, "image/jpeg");
+  assert.equal(await getSettlementImage("a", "alipay", old), null);
+  for (const channel of ["alipay", "wechat"]) assert.equal((await getSettlementImage("a", channel, saved.revision)).type, "image/jpeg");
   saved = await saveSettlementProfile("a", form({ revision: saved.revision, "remove-alipay": "1" }));
   assert.equal(saved.alipay, false);
   assert.equal(saved.wechat, true);
   await saveSettlementProfile("a", form({ revision: saved.revision, "remove-wechat": "1" }));
-  assert.equal(membersWithSettlementProfile().size, 0);
+  assert.equal((await membersWithSettlementProfile()).size, 0);
 });
 
 test("超限、冒充格式、损坏文件及删除冲突不应造成部分更新", async () => {
@@ -94,7 +173,7 @@ test("超限、冒充格式、损坏文件及删除冲突不应造成部分更�
     new File(["<svg/>"], "qr.png", { type: "image/png" }), "https://invalid.test/qr",
   ]) await assert.rejects(saveSettlementProfile("a", form({ revision: previous.revision, wechat })), DataValidationError);
   await assert.rejects(saveSettlementProfile("a", form({ revision: previous.revision, wechat: png, "remove-wechat": "1" })), /同时删除和替换/);
-  assert.deepEqual(getSettlementProfile("a"), previous);
+  assert.deepEqual(await getSettlementProfile("a"), previous);
 });
 
 test("保存及图片读取均重新鉴权，切号不覆盖，图片私有且无缓存", async (t) => {
@@ -106,10 +185,10 @@ test("保存及图片读取均重新鉴权，切号不覆盖，图片私有且�
   assert.equal((await save()).ok, false);
   owner = { id: "b" };
   assert.equal((await save()).ok, false);
-  assert.equal(membersWithSettlementProfile().size, 0);
+  assert.equal((await membersWithSettlementProfile()).size, 0);
   owner = { id: "a" };
   assert.equal((await save()).ok, true);
-  const url = `https://example.test/member-profile/image?channel=alipay&v=${getSettlementProfile("a").revision}&memberId=a`;
+  const url = `https://example.test/member-profile/image?channel=alipay&v=${(await getSettlementProfile("a")).revision}&memberId=a`;
   for (const [member, status] of [[null, 401], [{ id: "b" }, 404], [{ id: "a" }, 200]]) {
     owner = member;
     const response = await image(new Request(url));
@@ -121,8 +200,8 @@ test("保存及图片读取均重新鉴权，切号不覆盖，图片私有且�
 
 test("会员筛选与 CSV 共用条件，鉴权、防公式且不包含完整 Telegram 或收款信息", async (t) => {
   await saveSettlementProfile("a", form({ binanceUid, bscAddress, tronAddress }));
-  assert.deepEqual(memberList(memberFilters("EXAMPLE", "unbound", "empty")).rows.map((r) => r.id), ["b"]);
-  const rows = memberList(memberFilters(telegram, "bound", "filled")).rows;
+  assert.deepEqual((await memberList(memberFilters("EXAMPLE", "unbound", "empty"))).rows.map((r) => r.id), ["b"]);
+  const rows = (await memberList(memberFilters(telegram, "bound", "filled"))).rows;
   assert.equal(rows.length, 1);
   assert.equal(rows[0].name.includes(telegram), false);
   for (const symbol of ["=", "+", "-", "@", "＝"]) {

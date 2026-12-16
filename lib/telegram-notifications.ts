@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { getDatabase } from "@/lib/db";
+import { getDatabase } from "./mysql";
 import { readTelegramConfig } from "./telegram-config.cjs";
 
 const messages = {
@@ -12,6 +12,7 @@ const messages = {
 };
 type Kind = keyof typeof messages;
 type Job = { event_key: string; member_id: string; kind: Kind; attempts: number };
+type Binding = { telegram_id: string | null; recipient_hash: string | null };
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
 function configuration() {
@@ -25,70 +26,64 @@ export function notificationsConfigured(): boolean {
   return configuration() !== null;
 }
 
-function notificationDb() {
-  const db = getDatabase();
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS telegram_subscriptions (
-      member_id TEXT PRIMARY KEY, recipient_hash TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS telegram_notification_outbox (
-      event_key TEXT PRIMARY KEY, member_id TEXT, kind TEXT, due_at INTEGER, attempts INTEGER NOT NULL DEFAULT 0
-    );
-    CREATE INDEX IF NOT EXISTS telegram_notification_due ON telegram_notification_outbox(due_at) WHERE due_at IS NOT NULL;
-    CREATE INDEX IF NOT EXISTS telegram_notification_member ON telegram_notification_outbox(member_id) WHERE member_id IS NOT NULL;
-  `);
-  return db;
-}
+// Resolve native and linked accounts together. Lock the member even on first opt-in,
+// when there is no subscription row to lock at READ COMMITTED.
+const binding = `SELECT COALESCE(m.telegram_id, l.telegram_id) AS telegram_id, s.recipient_hash
+  FROM members m LEFT JOIN member_telegram_links l ON l.member_id = m.id
+  LEFT JOIN telegram_subscriptions s ON s.member_id = m.id WHERE m.id = ?`;
 
-// Consent belongs to the current private chat, not to any future binding of this member.
-function privateChat(memberId: string) {
-  const { memberById } = require("@/lib/members") as typeof import("@/lib/members");
-  const id = memberById(memberId)?.telegramId;
+function privateChat(row: Binding | undefined) {
+  const id = row?.telegram_id;
   return id && /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null;
 }
 
-function recipient(db: ReturnType<typeof getDatabase>, memberId: string) {
-  const subscription = db.prepare("SELECT recipient_hash FROM telegram_subscriptions WHERE member_id = ?")
-    .get(memberId) as { recipient_hash: string } | undefined;
-  if (!subscription) return null;
-  const id = privateChat(memberId);
-  return id && digest(id) === subscription.recipient_hash ? id : null;
+// Consent belongs to the current private chat, not to any future binding of this member.
+function recipient(row: Binding | undefined) {
+  const id = privateChat(row);
+  return id && digest(id) === row?.recipient_hash ? id : null;
 }
 
-export function notificationsEnabled(memberId: string): boolean {
-  return recipient(notificationDb(), memberId) !== null;
+export async function notificationsEnabled(memberId: string): Promise<boolean> {
+  return recipient(await getDatabase().prepare(binding).get<Binding>(memberId)) !== null;
 }
 
-export function setNotifications(memberId: string, enabled: boolean): void {
+export async function setNotifications(memberId: string, enabled: boolean): Promise<void> {
   if (enabled && !notificationsConfigured()) return;
-  const db = notificationDb();
-  db.transaction(() => {
-    const id = enabled === true ? privateChat(memberId) : null;
+  const db = getDatabase();
+  await db.transaction(async () => {
+    const row = await db.prepare(`${binding} FOR UPDATE`).get<Binding>(memberId);
+    const id = enabled === true ? privateChat(row) : null;
     if (id) {
-      const result = db.prepare(`INSERT INTO telegram_subscriptions (member_id, recipient_hash) VALUES (?, ?)
-        ON CONFLICT(member_id) DO UPDATE SET recipient_hash = excluded.recipient_hash
-        WHERE recipient_hash != excluded.recipient_hash`).run(memberId, digest(id));
-      if (!result.changes) return;
+      const hash = digest(id);
+      if (row?.recipient_hash === hash) return;
+      await db.prepare(`INSERT INTO telegram_subscriptions (member_id, recipient_hash) VALUES (?, ?) AS incoming
+        ON DUPLICATE KEY UPDATE recipient_hash = incoming.recipient_hash`).run(memberId, hash);
     } else {
-      db.prepare("DELETE FROM telegram_subscriptions WHERE member_id = ?").run(memberId);
+      await db.prepare("DELETE FROM telegram_subscriptions WHERE member_id = ?").run(memberId);
     }
     // Keep only a deduplication receipt. Re-enabling must not resurrect pending retries.
-    db.prepare(`UPDATE telegram_notification_outbox SET member_id = NULL, kind = NULL, due_at = NULL
+    await db.prepare(`UPDATE telegram_notification_outbox SET member_id = NULL, kind = NULL, due_at = NULL
       WHERE member_id = ?`).run(memberId);
-  }).immediate();
+  });
 }
 
-export function queueTelegramNotification(memberId: string, kind: Kind, eventId: string): void {
+export async function queueTelegramNotification(memberId: string, kind: Kind, eventId: string): Promise<void> {
   if (!notificationsConfigured() || !Object.hasOwn(messages, kind) || !eventId) return;
-  // A single write joins the caller's business transaction, even before members has been initialized.
-  notificationDb().prepare(`INSERT INTO telegram_notification_outbox (event_key, member_id, kind, due_at)
-    SELECT ?, member_id, ?, ? FROM telegram_subscriptions WHERE member_id = ?
-    ON CONFLICT(event_key) DO NOTHING`).run(digest(JSON.stringify([memberId, kind, eventId])), kind, Date.now(), memberId);
+  const db = getDatabase();
+  // Serialize with cancellation in the caller's business transaction. A duplicate
+  // must never change the lease, retry schedule or a completed receipt.
+  await db.transaction(async () => {
+    const subscribed = await db.prepare("SELECT 1 FROM telegram_subscriptions WHERE member_id = ? FOR UPDATE").get(memberId);
+    if (!subscribed) return;
+    await db.prepare(`INSERT INTO telegram_notification_outbox (event_key, member_id, kind, due_at)
+      VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE event_key = event_key`)
+      .run(digest(JSON.stringify([memberId, kind, eventId])), memberId, kind, Date.now());
+  });
 }
 
-function message(id: string, kind: Kind, origin: string) {
+async function message(id: string, kind: Kind, origin: string) {
   const { getBotLocale } = require("@/lib/telegram-workbench") as typeof import("@/lib/telegram-workbench");
-  const locale = getBotLocale(id, "zh-CN");
+  const locale = await getBotLocale(id, "zh-CN");
   const bill = kind.startsWith("bill-");
   const text = bill ? (locale === "en" ? "My bills" : "我的账单") : (locale === "en" ? "My account" : "个人中心");
   const url = new URL(bill ? "/bills" : "/me", origin).href;
@@ -101,31 +96,40 @@ function message(id: string, kind: Kind, origin: string) {
 export async function flushTelegramNotifications(limit = 10, fetchImpl: typeof fetch = fetch): Promise<void> {
   const config = configuration();
   if (!config || !Number.isFinite(limit) || limit < 1 || getDatabase().inTransaction) return;
-  const db = notificationDb();
-  // Claim one row at a time, never holding a transaction over HTTP. A crashed worker's lease expires.
+  const db = getDatabase();
+  const next = db.prepare(`SELECT event_key, member_id, kind, attempts FROM telegram_notification_outbox
+    WHERE due_at <= ? ORDER BY due_at, seq LIMIT 1 FOR UPDATE SKIP LOCKED`);
   const claim = db.prepare(`UPDATE telegram_notification_outbox SET attempts = attempts + 1, due_at = ?
-    WHERE event_key = (SELECT event_key FROM telegram_notification_outbox
-      WHERE due_at <= ? ORDER BY due_at, rowid LIMIT 1)
-    RETURNING event_key, member_id, kind, attempts`);
+    WHERE event_key = ?`);
   const stillClaimed = db.prepare(`SELECT 1 FROM telegram_notification_outbox
-    WHERE event_key = ? AND attempts = ? AND due_at > ?`);
+    WHERE event_key = ? AND attempts = ? AND due_at = ? FOR UPDATE`);
   const finish = db.prepare(`UPDATE telegram_notification_outbox SET member_id = NULL, kind = NULL, due_at = NULL
-    WHERE event_key = ? AND attempts = ? AND due_at IS NOT NULL`);
+    WHERE event_key = ? AND attempts = ? AND due_at = ?`);
   const retry = db.prepare(`UPDATE telegram_notification_outbox SET due_at = ?
-    WHERE event_key = ? AND attempts = ? AND due_at IS NOT NULL`);
+    WHERE event_key = ? AND attempts = ? AND due_at = ?`);
 
   for (let i = 0; i < Math.min(25, Math.floor(limit)); i++) {
-    const now = Date.now();
-    const job = claim.get(now + 60_000, now) as Job | undefined;
+    // Commit the outbox-only claim before acquiring any member/subscription locks.
+    const job = await db.transaction(async () => {
+      const row = await next.get<Job>(Date.now());
+      if (!row) return;
+      const lease = Date.now() + 60_000;
+      await claim.run(lease, row.event_key);
+      return { ...row, attempts: row.attempts + 1, lease };
+    });
     if (!job) break;
-    const id = recipient(db, job.member_id);
-    if (!id) {
-      finish.run(job.event_key, job.attempts);
-      continue;
-    }
-    const body = JSON.stringify(message(id, job.kind, config.origin));
-    // Another worker may have canceled the job while we looked up the binding and locale.
-    if (!stillClaimed.get(job.event_key, job.attempts, Date.now())) continue;
+    const owner = [job.event_key, job.attempts, job.lease] as const;
+    // Use the same lock order as setNotifications. No transaction spans HTTP.
+    const body = await db.transaction(async () => {
+      const id = recipient(await db.prepare(`${binding} FOR UPDATE`).get<Binding>(job.member_id));
+      if (!id || !Object.hasOwn(messages, job.kind)) {
+        await finish.run(...owner);
+        return;
+      }
+      const payload = await message(id, job.kind, config.origin);
+      if (await stillClaimed.get(...owner)) return JSON.stringify(payload);
+    });
+    if (!body || Date.now() >= job.lease) continue;
     let delivered = false;
     let delay = Math.min(3_600_000, 30_000 * 2 ** (job.attempts - 1));
     try {
@@ -140,7 +144,8 @@ export async function flushTelegramNotifications(limit = 10, fetchImpl: typeof f
     } catch {
       // Network errors can include the token-bearing URL. Never log or persist them.
     }
-    if (delivered || job.attempts >= 8) finish.run(job.event_key, job.attempts);
-    else retry.run(Date.now() + delay, job.event_key, job.attempts);
+    // Both writes are conditional: a canceled or superseded lease cannot be revived.
+    if (delivered || job.attempts >= 8) await finish.run(...owner);
+    else await retry.run(Date.now() + delay, ...owner);
   }
 }

@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS billing_receipt_vault (
+  bill_id VARCHAR(128) NOT NULL PRIMARY KEY,
+  receipt_box MEDIUMBLOB NOT NULL,
+  FOREIGN KEY (bill_id) REFERENCES billing_records(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;

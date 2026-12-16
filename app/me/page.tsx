@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/portal-shell";
 import { MemberLogin, MemberLogout } from "@/components/member-login";
 import { LoginForm } from "../member-auth/login-form";
+import { mfaAction } from "./mfa-actions";
+import { MfaPanel } from "./mfa-panel";
 import { telegramAction } from "./telegram-actions";
 import { TelegramPanel } from "./telegram-panel";
 import styles from "./telegram.module.css";
@@ -12,6 +14,7 @@ import { currentMember, localMembersEnabled, memberDestination, telegramConfig }
 import { beijing } from "@/lib/catalog";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
+import { turnstileSiteKey } from "@/lib/turnstile";
 import { CopySeat } from "../claim/controls";
 import css from "../claim/seats.module.css";
 
@@ -25,7 +28,8 @@ const bindDestination = "/me?bind=1#telegram";
 
 export default async function MemberPage({searchParams}: {searchParams: Promise<{next?:string; bind?:string}>}) {
   const [member, query, {locale, t}] = await Promise.all([currentMember(), searchParams, getI18n()]);
-  const seats = member ? getAssignments(member.id) : [];
+  const seats = member ? await getAssignments(member.id) : [];
+  const mfa = member ? await mfaAction(member.id, { action: "status" }) : null;
   const next = memberDestination(typeof query.next === "string" ? query.next : "/me");
   // LoginForm uses location.replace(next). A fragment-only navigation would not reload the session.
   if (!member && query.bind === "1") redirect(`/me?next=${encodeURIComponent(bindDestination)}#telegram`);
@@ -44,7 +48,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
         <h2>{t("绑定 Telegram", "Link Telegram")}</h2>
         <p>{t("请先用已有的本站会员账号登录，再回到这里绑定 Telegram。请勿向机器人发送密码或登录码。", "Sign in with your existing site account first. You'll return here to link Telegram. Never send passwords or sign-in codes to the bot.")}</p>
         {!telegramConfig() && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
-        {localMembersEnabled() ? <LoginForm local next={bindDestination}/> :
+        {localMembersEnabled() ? <LoginForm local next={bindDestination} siteKey={turnstileSiteKey()}/> :
           <p>{t("本站会员登录暂未开放，请联系管理员。", "Local sign-in is unavailable. Please contact the site administrator.")}</p>}
       </section> : <MemberLogin next={next}/>}
     </div> : <div className={css.grid}>
@@ -65,6 +69,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
       </div>
       <div className={css.side}>
         <TelegramPanel key={member.id} memberId={member.id} initial={await telegramAction(member.id, {action:"status"})}/>
+        {mfa && <MfaPanel key={mfa.kind === "ready" ? mfa.ref : mfa.kind} memberId={member.id} initial={mfa}/>}
         <section className={css.panel}>
           <h2>{t("常用入口", "Quick links")}</h2>
           <p>{t("关注列表保存在当前浏览器，换设备后不会同步。", "Your watchlist is saved in this browser and won't sync across devices.")}</p>

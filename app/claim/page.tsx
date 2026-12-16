@@ -18,10 +18,10 @@ export async function generateMetadata() {
 
 export default async function ClaimPage({searchParams}: {searchParams: Promise<{station?:string}>}) {
   const [user, query, {locale, t}] = await Promise.all([currentMember(), searchParams, getI18n()]);
-  const {stations} = getMarket();
+  const [{stations}, assignments] = await Promise.all([getMarket(), user ? getAssignments(user.id) : []]);
   const target = stations.find(s => s.id === query.station);
   const ordered = target ? [target,...stations.filter(s => s !== target)] : stations;
-  const own = new Map(user ? getAssignments(user.id).map(a => [a.stationId,a]) : []);
+  const own = new Map(assignments.map(a => [a.stationId, a]));
   const available = stations.filter(s => canClaim(s.stock) && !own.has(s.id)).length;
   return <PortalShell>
     <div className={css.heading}>
@@ -44,7 +44,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
               {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
             </div>
             {assigned ? <CopySeat code={assigned.code}/> : !canClaim(s.stock) ? <Link href={`/stations/${s.id}`} className="pf-textlink">{t("查看说明", "View details")}</Link>
-              : user ? <ClaimButton id={s.id} name={name} memberId={user.id} memberName={user.name}/>
+              : user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name}/>
               : <Link className="pf-btn pf-secondary" href={`${link}#login`}>{t("登录后领取", "Sign in to claim")}</Link>}
           </article>;
         })}

@@ -1,0 +1,2 @@
+mysql/*.sh text eol=lf
+mysql/schema/*.sql text eol=lf

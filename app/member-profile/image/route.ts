@@ -13,15 +13,19 @@ const headers = {
 };
 
 export async function GET(request: Request) {
-  const member = await currentMember();
-  if (!member) return new Response(null, { status: 401, headers });
-  const params = new URL(request.url).searchParams;
-  const channel = params.get("channel");
-  const revision = params.get("v");
-  if (!revision || (channel !== "alipay" && channel !== "wechat")) {
-    return new Response(null, { status: 404, headers });
+  try {
+    const member = await currentMember();
+    if (!member) return new Response(null, { status: 401, headers });
+    const params = new URL(request.url).searchParams;
+    const channel = params.get("channel");
+    const revision = params.get("v");
+    if (!revision || revision.length > 128 || (channel !== "alipay" && channel !== "wechat")) {
+      return new Response(null, { status: 404, headers });
+    }
+    const image = await getSettlementImage(member.id, channel, revision);
+    if (!image) return new Response(null, { status: 404, headers });
+    return new Response(new Uint8Array(image.bytes), { headers: { ...headers, "Content-Type": image.type } });
+  } catch {
+    return new Response(null, { status: 503, headers });
   }
-  const image = getSettlementImage(member.id, channel, revision);
-  if (!image) return new Response(null, { status: 404, headers });
-  return new Response(new Uint8Array(image.bytes), { headers: { ...headers, "Content-Type": image.type } });
 }

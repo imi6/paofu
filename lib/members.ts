@@ -2,8 +2,12 @@ import "server-only";
 
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import { DataValidationError, getDatabase } from "./db";
+import { DataValidationError } from "./db";
+import { fingerprint } from "./field-vault.cjs";
+import { isMfaEnabled, verifyMemberFactor } from "./member-mfa";
+import { getDatabase } from "./mysql";
 import type { Member } from "./portal-types";
+import { securityEvent } from "./security-events";
 import { readTelegramConfig } from "./telegram-config.cjs";
 import { recordTelegramLogin } from "./telegram-ops";
 
@@ -12,70 +16,16 @@ const secure = process.env.NODE_ENV === "production";
 const prefix = secure ? "__Host-" : "";
 const sessionCookie = `${prefix}ccmax_member`;
 const challengeCookie = `${prefix}ccmax_member_challenge`;
+const mfaCookie = `${prefix}ccmax_member_mfa`;
 const sessionSeconds = 7 * 24 * 60 * 60;
 const challengeSeconds = 5 * 60;
 const cookieOptions = { httpOnly: true, secure, path: "/", sameSite: "lax" } as const;
 const expired = "本次登录已失效，请重新发起。";
 const limited = "操作过于频繁，请在 15 分钟后重试。";
 const telegramOff = "本站尚未配置 Telegram，暂时无法使用 Telegram 登录。";
-let initialized: ReturnType<typeof getDatabase> | undefined;
-
-function memberDb() {
-  const db = getDatabase();
-  if (initialized === db) return db;
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS members (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      telegram_id TEXT UNIQUE,
-      local_login TEXT UNIQUE,
-      password_salt TEXT,
-      password_hash TEXT,
-      last_active_at TEXT NOT NULL,
-      CHECK ((telegram_id IS NOT NULL AND local_login IS NULL AND password_salt IS NULL AND password_hash IS NULL)
-          OR (telegram_id IS NULL AND local_login IS NOT NULL AND password_salt IS NOT NULL AND password_hash IS NOT NULL))
-    );
-    CREATE TABLE IF NOT EXISTS member_sessions (
-      session_hash TEXT PRIMARY KEY,
-      member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
-      expires_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS member_sessions_expiry ON member_sessions(expires_at);
-    CREATE TABLE IF NOT EXISTS member_attempts (
-      bucket TEXT PRIMARY KEY,
-      attempts INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS member_attempts_expiry ON member_attempts(expires_at);
-    CREATE TABLE IF NOT EXISTS member_telegram_challenges (
-      browser_hash TEXT PRIMARY KEY,
-      start_hash TEXT NOT NULL UNIQUE,
-      expires_at INTEGER NOT NULL,
-      telegram_id TEXT,
-      callback_hash TEXT UNIQUE,
-      code_hash TEXT,
-      failures INTEGER NOT NULL DEFAULT 0,
-      verified INTEGER NOT NULL DEFAULT 0,
-      confirmed INTEGER NOT NULL DEFAULT 0
-    );
-    CREATE INDEX IF NOT EXISTS member_challenges_expiry ON member_telegram_challenges(expires_at);
-    CREATE TABLE IF NOT EXISTS member_telegram_links (
-      member_id TEXT NOT NULL PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
-      telegram_id TEXT NOT NULL UNIQUE
-    );
-    CREATE TABLE IF NOT EXISTS member_telegram_link_requests (
-      member_id TEXT NOT NULL PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
-      start_hash TEXT NOT NULL UNIQUE,
-      expires_at INTEGER NOT NULL,
-      telegram_id TEXT,
-      callback_hash TEXT UNIQUE,
-      confirmed INTEGER NOT NULL DEFAULT 0
-    );
-    CREATE INDEX IF NOT EXISTS member_link_requests_expiry ON member_telegram_link_requests(expires_at);
-  `);
-  if (!db.inTransaction) initialized = db;
-  return db;
-}
+const invalidLogin = "会员名或密码不正确。";
+const taken = "这个会员名已被使用，请换一个或直接登录。";
+const exhausted = "验证码错误次数过多，请重新发起登录。";
 
 const token = () => randomBytes(32).toString("base64url");
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -84,57 +34,176 @@ const memberSelect = `
   SELECT m.id, m.name, COALESCE(m.telegram_id, l.telegram_id) AS telegramId, m.last_active_at AS lastActiveAt
   FROM members m LEFT JOIN member_telegram_links l ON l.member_id = m.id`;
 
-export function listMembers(): Member[] {
-  return memberDb().prepare(`${memberSelect} ORDER BY m.last_active_at DESC, m.id`).all() as Member[];
+export async function listMembers(): Promise<Member[]> {
+  return await getDatabase().prepare(`${memberSelect} ORDER BY m.last_active_at DESC, m.id`).all<Member>();
 }
 
-export function memberById(id: string): Member | null {
-  const row = memberDb().prepare(`${memberSelect} WHERE m.id = ?`).get(id) as Member | undefined;
+export async function memberById(id: string): Promise<Member | null> {
+  const row = await getDatabase().prepare(`${memberSelect} WHERE m.id = ?`).get<Member>(id);
   return row ?? null;
+}
+
+async function lockMember(id: string) {
+  return getDatabase().prepare("SELECT id FROM members WHERE id = ? FOR UPDATE").get<{ id: string }>(id);
+}
+
+async function lockSessionOwner(session: string) {
+  return getDatabase().prepare(`SELECT id FROM members WHERE id =
+    (SELECT member_id FROM member_sessions WHERE session_hash = ?) FOR UPDATE`).get<{ id: string }>(session);
 }
 
 export async function currentMember(): Promise<Member | null> {
   const jar = await cookies();
   if (!jar.has(sessionCookie)) return null;
-  const db = memberDb();
-  const now = Date.now();
-  const member = db.prepare(`
-    ${memberSelect} JOIN member_sessions s ON m.id = s.member_id
-    WHERE s.session_hash = ? AND s.expires_at > ?
-  `).get(cookieHash(jar, sessionCookie), now) as Member | undefined;
-  if (!member) return null;
-  if (now - Date.parse(member.lastActiveAt) >= 60_000) {
-    member.lastActiveAt = new Date(now).toISOString();
-    db.prepare("UPDATE members SET last_active_at = ? WHERE id = ?").run(member.lastActiveAt, member.id);
-  }
-  return member;
+  const db = getDatabase();
+  const session = cookieHash(jar, sessionCookie);
+  return db.transaction(async () => {
+    // Enabling/disabling MFA locks the member before revoking its sessions. Use the same order.
+    const owner = await lockSessionOwner(session);
+    if (!owner) return null;
+    const row = await db.prepare("SELECT member_id, expires_at FROM member_sessions WHERE session_hash = ? FOR UPDATE")
+      .get<{ member_id: string; expires_at: number }>(session);
+    const now = Date.now();
+    if (!row || row.member_id !== owner.id || row.expires_at <= now) return null;
+    const member = await memberById(row.member_id);
+    if (member && now - Date.parse(member.lastActiveAt) >= 60_000) {
+      const active = new Date(now).toISOString();
+      const result = await db.prepare("UPDATE members SET last_active_at = ? WHERE id = ? AND last_active_at = ?")
+        .run(active, member.id, member.lastActiveAt);
+      if (!result.changes) return memberById(member.id);
+      member.lastActiveAt = active;
+    }
+    return member;
+  });
 }
 
-function forgetChallenge(jar: CookieStore) {
-  memberDb().prepare("DELETE FROM member_telegram_challenges WHERE browser_hash = ?").run(cookieHash(jar, challengeCookie));
+async function forgetChallenge(browser: string) {
+  await getDatabase().prepare("DELETE FROM member_telegram_challenges WHERE browser_hash = ?").run(browser);
+}
+
+async function forgetMfa(challenge: string) {
+  await getDatabase().prepare("DELETE FROM member_mfa_challenges WHERE challenge_hash = ?").run(challenge);
+}
+
+async function revokeSession(session: string) {
+  const db = getDatabase();
+  const row = await db.prepare("SELECT member_id FROM member_sessions WHERE session_hash = ? FOR UPDATE")
+    .get<{ member_id: string }>(session);
+  if (row) await db.prepare("DELETE FROM member_sessions WHERE session_hash = ?").run(session);
+  return row?.member_id;
+}
+
+// Publish cookie changes only after the corresponding SQL transaction commits.
+function setSession(jar: CookieStore, secret: string, mfa = "") {
   jar.set(challengeCookie, "", { ...cookieOptions, maxAge: 0 });
-}
-
-function revoke(jar: CookieStore) {
-  memberDb().prepare("DELETE FROM member_sessions WHERE session_hash = ?").run(cookieHash(jar, sessionCookie));
-  forgetChallenge(jar);
+  jar.set(mfaCookie, mfa, { ...cookieOptions, maxAge: mfa ? challengeSeconds : 0 });
+  jar.set(sessionCookie, secret, { ...cookieOptions, maxAge: secret ? sessionSeconds : 0 });
 }
 
 export async function logoutMember() {
   const jar = await cookies();
-  memberDb().transaction(() => revoke(jar)).immediate();
-  jar.set(sessionCookie, "", { ...cookieOptions, maxAge: 0 });
+  const browser = cookieHash(jar, challengeCookie);
+  const session = cookieHash(jar, sessionCookie);
+  const challenge = cookieHash(jar, mfaCookie);
+  const memberId = await getDatabase().transaction(async () => {
+    if (jar.has(sessionCookie)) await lockSessionOwner(session);
+    await forgetChallenge(browser);
+    await forgetMfa(challenge);
+    return revokeSession(session);
+  });
+  setSession(jar, "");
+  await securityEvent("member.logout", memberId);
 }
 
-// Called in the same transaction as registration or consumption of the Telegram challenge.
-function issueSession(jar: CookieStore, id: string) {
-  const db = memberDb();
-  revoke(jar);
+export async function cancelMfa(store?: CookieStore) {
+  const jar = store ?? await cookies();
+  if (jar.has(mfaCookie)) {
+    await forgetMfa(cookieHash(jar, mfaCookie));
+    jar.set(mfaCookie, "", { ...cookieOptions, maxAge: 0 });
+  }
+  return { state: "cancelled" };
+}
+
+type LoginStep = { state: "mfa" | "done"; id: string; secret: string };
+
+async function publishLogin(jar: CookieStore, step: LoginStep) {
+  if (step.state === "mfa") return setSession(jar, "", step.secret);
+  setSession(jar, step.secret);
+  await securityEvent("member.ok", step.id);
+}
+
+// Only called under the member write lock, after all required factors have passed.
+async function issueSession(id: string, telegramUsername: string | null): Promise<LoginStep> {
+  const db = getDatabase();
   const secret = token();
-  db.prepare("INSERT INTO member_sessions (session_hash, member_id, expires_at) VALUES (?, ?, ?)")
-    .run(hash(secret), id, Date.now() + sessionSeconds * 1000);
-  db.prepare("UPDATE members SET last_active_at = ? WHERE id = ?").run(new Date().toISOString(), id);
-  jar.set(sessionCookie, secret, { ...cookieOptions, maxAge: sessionSeconds });
+  const now = Date.now();
+  await db.prepare("UPDATE members SET last_active_at = GREATEST(last_active_at, ?) WHERE id = ?")
+    .run(new Date(now).toISOString(), id);
+  await db.prepare("INSERT INTO member_sessions (session_hash, member_id, expires_at) VALUES (?, ?, ?)")
+    .run(hash(secret), id, now + sessionSeconds * 1000);
+  if (telegramUsername !== null) await recordTelegramLogin(telegramUsername);
+  return { state: "done", id, secret };
+}
+
+// A newly authenticated first factor replaces any earlier unfinished login for this member.
+async function firstFactor(id: string, telegramUsername: string | null = null): Promise<LoginStep> {
+  if (!await isMfaEnabled(id)) return issueSession(id, telegramUsername);
+  const db = getDatabase();
+  const secret = token();
+  await db.prepare("DELETE FROM member_mfa_challenges WHERE member_id = ?").run(id);
+  await db.prepare(`INSERT INTO member_mfa_challenges (challenge_hash, member_id, telegram_username, expires_at)
+    VALUES (?, ?, ?, ?)`).run(hash(secret), id, telegramUsername, Date.now() + challengeSeconds * 1000);
+  return { state: "mfa", id, secret };
+}
+
+interface MfaChallenge {
+  member_id: string;
+  telegram_username: string | null;
+  expires_at: number;
+  failures: number;
+}
+
+export async function checkMemberMfa(code: string) {
+  const jar = await cookies();
+  if (!jar.has(mfaCookie)) return { error: expired };
+  const challenge = cookieHash(jar, mfaCookie);
+  const db = getDatabase();
+  let step: LoginStep | undefined;
+  const result = await db.transaction(async () => {
+    // The first read only locates the member. Recheck the challenge after waiting for
+    // enrollment, revocation, another login, or a competing verification to commit.
+    const owner = await db.prepare("SELECT member_id FROM member_mfa_challenges WHERE challenge_hash = ?")
+      .get<{ member_id: string }>(challenge);
+    if (!owner || !await lockMember(owner.member_id)) return { error: expired };
+    const row = await db.prepare("SELECT * FROM member_mfa_challenges WHERE challenge_hash = ? FOR UPDATE")
+      .get<MfaChallenge>(challenge);
+    if (!row || row.member_id !== owner.member_id) return { error: expired };
+    const available = row.telegram_username === null ? localMembersEnabled() : telegramConfig()?.username === row.telegram_username;
+    if (!available || row.expires_at <= Date.now() || row.failures >= 5 || !await isMfaEnabled(row.member_id)) {
+      await forgetMfa(challenge);
+      return { error: expired };
+    }
+    // Return failed attempts, never throw: both the account and challenge counters must commit.
+    const valid = await verifyMemberFactor(row.member_id, code);
+    if (row.expires_at <= Date.now()) {
+      await forgetMfa(challenge);
+      return { error: expired };
+    }
+    if (!valid) {
+      if (row.failures >= 4) {
+        await forgetMfa(challenge);
+        return { error: exhausted };
+      }
+      await db.prepare("UPDATE member_mfa_challenges SET failures = failures + 1 WHERE challenge_hash = ?").run(challenge);
+      return { state: "mfa", hint: "动态验证码或恢复码不正确，请重试。" };
+    }
+    await forgetMfa(challenge);
+    step = await issueSession(row.member_id, row.telegram_username);
+    return { state: "done" };
+  });
+  if (step) await publishLogin(jar, step);
+  else if (result.error) jar.set(mfaCookie, "", { ...cookieOptions, maxAge: 0 });
+  return result;
 }
 
 export function memberDestination(next: string) {
@@ -151,20 +220,32 @@ export function telegramConfig() {
   return username && secret ? { username, secret, origin } : null;
 }
 
-// Reserve attempts before the asynchronous password calculation, including across workers.
-function admit(buckets: [string, number][]) {
-  const db = memberDb();
+// Reserve before scrypt. Always take IP before name, and commit the IP charge even if the name is full.
+async function admit(buckets: [string, number][]) {
+  const db = getDatabase();
   const now = Date.now();
-  return db.transaction(() => {
-    db.prepare("DELETE FROM member_sessions WHERE expires_at <= ?").run(now);
-    db.prepare("DELETE FROM member_telegram_challenges WHERE expires_at <= ?").run(now);
-    db.prepare("DELETE FROM member_attempts WHERE expires_at <= ?").run(now);
+  // Bounded housekeeping outside the reservation transaction; correctness never depends on a sweep.
+  await db.prepare("DELETE FROM member_sessions WHERE expires_at <= ? ORDER BY expires_at LIMIT 128").run(now);
+  await db.prepare("DELETE FROM member_telegram_challenges WHERE expires_at <= ? ORDER BY expires_at LIMIT 128").run(now);
+  await db.prepare("DELETE FROM member_mfa_challenges WHERE expires_at <= ? ORDER BY expires_at LIMIT 128").run(now);
+  await db.prepare("DELETE FROM member_attempts WHERE expires_at <= ? ORDER BY expires_at LIMIT 128").run(now);
+  return db.transaction(async () => {
     const take = db.prepare(`
-      INSERT INTO member_attempts (bucket, attempts, expires_at) VALUES (?, 1, ?)
-      ON CONFLICT(bucket) DO UPDATE SET attempts = attempts + 1 WHERE attempts < ?
+      INSERT INTO member_attempts (bucket, attempts, expires_at) VALUES (?, 1, ?) AS incoming
+      ON DUPLICATE KEY UPDATE
+        attempts = IF(member_attempts.expires_at <= ?, 1, LEAST(member_attempts.attempts + 1, ?)),
+        expires_at = IF(member_attempts.expires_at <= ?, incoming.expires_at, member_attempts.expires_at)
     `);
-    return buckets.every(([key, limit]) => take.run(hash(key), now + 900_000, limit).changes === 1);
-  }).immediate();
+    let bucket = "";
+    for (const [key, limit] of buckets) {
+      bucket = hash(key);
+      const result = await take.run(bucket, now + 900_000, now, limit, now);
+      // A no-op duplicate update changes zero rows with FOUND_ROWS disabled.
+      if (!result.changes) return null;
+    }
+    return await db.prepare("SELECT attempts, expires_at FROM member_attempts WHERE bucket = ? FOR UPDATE")
+      .get<{ attempts: number; expires_at: number }>(bucket);
+  });
 }
 
 function passwordKey(password: string, salt: string): Promise<Buffer> {
@@ -176,37 +257,78 @@ function passwordKey(password: string, salt: string): Promise<Buffer> {
   });
 }
 
-export async function localAccess(action: "register" | "login", name: string, password: string, ip: string): Promise<string | null> {
+export async function localAccess(action: "register" | "login", name: string, password: string, ip: string): Promise<string | null | { state: "mfa" }> {
+  const jar = await cookies();
+  await cancelMfa(jar);
+  if (jar.has(challengeCookie)) {
+    await forgetChallenge(cookieHash(jar, challengeCookie));
+    jar.set(challengeCookie, "", { ...cookieOptions, maxAge: 0 });
+  }
   if (!localMembersEnabled()) return "本站未开放本地会员注册和登录。";
   name = name.trim();
   if (!/^[\p{Script=Han}a-zA-Z0-9_-]{3,24}$/u.test(name)) return "会员名须为 3–24 个汉字、字母、数字、下划线或短横线。";
-  if (password.length < 10 || password.length > 128 || !password.trim()) return "请使用 10–128 位本站专用密码。";
+  // Older registrations used UTF-16 length with a 10-unit minimum. Never lock those users out.
+  const length = Array.from(password).length;
+  if (action === "register" && (length < 15 || length > 128 || !password.trim())) return "请使用 15–128 位本站专用密码。";
+  if (action === "login" && (password.length < 10 || length > 128 || !password.trim())) return invalidLogin;
   const login = name.toLowerCase();
   const account = `login:name:${login}`;
-  if (!admit(action === "register" ? [[`register:ip:${ip}`, 5]] : [[`login:ip:${ip}`, 30], [account, 8]])) return limited;
+  // Snapshot the incoming session before any potentially slow reservation or password work.
+  const db = getDatabase();
+  const session = cookieHash(jar, sessionCookie);
+  const rotating = jar.has(sessionCookie) && await db.prepare("SELECT 1 FROM member_sessions WHERE session_hash = ? AND expires_at > ?")
+    .get(session, Date.now());
+  const reservation = await admit(action === "register" ? [[`register:ip:${ip}`, 5]] : [[`login:ip:${ip}`, 30], [account, 8]]);
+  if (!reservation) return limited;
 
-  const db = memberDb();
-  const jar = await cookies();
-  const row = db.prepare("SELECT id, password_salt, password_hash FROM members WHERE local_login = ?")
-    .get(login) as { id: string; password_salt: string; password_hash: string } | undefined;
+  const row = await db.prepare("SELECT id, password_salt, password_hash FROM members WHERE local_login = ?")
+    .get<{ id: string; password_salt: string; password_hash: string }>(login);
   const salt = row?.password_salt ?? randomBytes(16).toString("hex");
   const key = await passwordKey(password, salt);
-  if (action === "login" && (!row || !timingSafeEqual(key, Buffer.from(row.password_hash, "hex")))) {
-    return "会员名或密码不正确。";
+  if (action === "register" && row) return taken;
+  const id = row?.id ?? randomUUID();
+  const protectedHash = "p1:" + fingerprint("password", JSON.stringify([id, salt, key.toString("hex")]));
+  if (action === "login") {
+    const saved = Buffer.from(row?.password_hash ?? "");
+    const expected = Buffer.from(protectedHash);
+    if (saved.length !== expected.length || !timingSafeEqual(expected, saved)) return invalidLogin;
   }
-  return db.transaction(() => {
-    const id = row?.id ?? randomUUID();
-    if (action === "register") {
-      const result = db.prepare(`
-        INSERT INTO members (id, name, local_login, password_salt, password_hash, last_active_at)
-        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(local_login) DO NOTHING
-      `).run(id, name, login, salt, key.toString("hex"), new Date().toISOString());
-      if (!result.changes) return "这个会员名已被使用，请换一个或直接登录。";
-    }
-    db.prepare("DELETE FROM member_attempts WHERE bucket = ?").run(hash(account));
-    issueSession(jar, id);
-    return null;
-  }).immediate();
+
+  try {
+    const step = await db.transaction(async () => {
+      if (action === "register") {
+        await db.prepare("DELETE FROM member_attempts WHERE bucket = ?").run(hash(account));
+      } else {
+        // Don't erase newer reservations that arrived while this password was being checked.
+        await db.prepare("DELETE FROM member_attempts WHERE bucket = ? AND attempts = ? AND expires_at = ?")
+          .run(hash(account), reservation.attempts, reservation.expires_at);
+      }
+      if (action === "register") {
+        try {
+          await db.prepare(`
+            INSERT INTO members (id, name, local_login, password_salt, password_hash, last_active_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+          `).run(id, name, login, salt, protectedHash, new Date().toISOString());
+        } catch (error) {
+          if ((error as { code?: string }).code === "ER_DUP_ENTRY") throw new DataValidationError(taken);
+          throw error;
+        }
+      } else {
+        const unchanged = await db.prepare(`SELECT id FROM members
+          WHERE id = ? AND local_login = ? AND password_salt = ? AND password_hash = ? FOR UPDATE`)
+          .get(id, login, salt, row?.password_hash ?? null);
+        if (!unchanged) throw new DataValidationError(invalidLogin);
+      }
+      const revoked = await revokeSession(session);
+      if (rotating && !revoked) throw new DataValidationError(expired);
+      return firstFactor(id);
+    });
+    await publishLogin(jar, step);
+    return step.state === "mfa" ? { state: "mfa" } : null;
+  } catch (error) {
+    if (error instanceof DataValidationError) return error.message;
+    throw error;
+  }
 }
 
 const reference = (startHash: string) => startHash.slice(0, 8).toUpperCase();
@@ -218,84 +340,117 @@ const validLinkToken = (value: string) => typeof value === "string" && /^[A-Za-z
 const linkExpired = "本次绑定已失效，请重新发起。";
 const linkConflict = "此 Telegram 已关联本站会员，不能重复绑定或合并账号。";
 
-export function memberByTelegram(telegramId: string): Member | null {
+export async function memberByTelegram(telegramId: string): Promise<Member | null> {
   if (!validTelegramId(telegramId)) return null;
-  const member = memberDb().prepare(`
+  const member = await getDatabase().prepare(`
     ${memberSelect} WHERE m.telegram_id = ? OR m.id = (SELECT member_id FROM member_telegram_links WHERE telegram_id = ?)
-  `).get(telegramId, telegramId) as Member | undefined;
+  `).get<Member>(telegramId, telegramId);
   return member ?? null;
 }
 
-// Native creation and link completion must check both tables under the same write lock.
-function resolveTelegramMember(telegramId: string): Member {
+// At READ COMMITTED there may be no row to lock in either identity table. This upsert
+// takes an exclusive PK lock until commit, including on first use after a data import.
+async function lockTelegramIdentity(telegramId: string) {
   if (!validTelegramId(telegramId)) throw new DataValidationError("Telegram 用户 ID 无效。");
-  const existing = memberByTelegram(telegramId);
-  if (existing) return existing;
+  await getDatabase().prepare(`INSERT INTO telegram_identity_locks (lock_hash) VALUES (?)
+    ON DUPLICATE KEY UPDATE lock_hash = lock_hash`).run(hash(`telegram:${telegramId}`));
+}
+
+// Lock identity and any existing member before the browser challenge. MFA changes
+// hold the member lock while revoking all Telegram and MFA challenges for that ID.
+async function lockTelegramMember(telegramId: string) {
+  await lockTelegramIdentity(telegramId);
+  const existing = await memberByTelegram(telegramId);
+  if (existing && !await lockMember(existing.id)) throw new DataValidationError(expired);
+  return existing;
+}
+
+async function createTelegramMember(telegramId: string): Promise<Member> {
   const member = { id: randomUUID(), name: `Telegram ${telegramId}`, telegramId, lastActiveAt: new Date().toISOString() };
-  memberDb().prepare("INSERT INTO members (id, name, telegram_id, last_active_at) VALUES (?, ?, ?, ?)")
+  await getDatabase().prepare("INSERT INTO members (id, name, telegram_id, last_active_at) VALUES (?, ?, ?, ?)")
     .run(member.id, member.name, telegramId, member.lastActiveAt);
   return member;
 }
 
 // Only after explicit application confirmation by the verified private-chat sender. No web session is issued.
-export function getOrCreateTelegramMember(telegramId: string): Member {
-  return memberDb().transaction(() => resolveTelegramMember(telegramId)).immediate();
+export async function getOrCreateTelegramMember(telegramId: string): Promise<Member> {
+  return getDatabase().transaction(async () => await lockTelegramMember(telegramId) ?? createTelegramMember(telegramId));
 }
 
-function requireUnlinkedLocal(memberId: string) {
-  const local = memberDb().prepare(`
+async function requireUnlinkedLocal(memberId: string) {
+  const local = await getDatabase().prepare(`
     SELECT 1 FROM members m LEFT JOIN member_telegram_links l ON l.member_id = m.id
-    WHERE m.id = ? AND m.local_login IS NOT NULL AND l.member_id IS NULL
+    WHERE m.id = ? AND m.local_login IS NOT NULL AND l.member_id IS NULL FOR UPDATE
   `).get(memberId);
   if (!local) throw new DataValidationError("仅未绑定 Telegram 的本站本地会员可发起绑定。");
 }
 
 // Web callers must take memberId from currentMember(), never from form data.
-export function startMemberLink(memberId: string): { url: string; ref: string; expiresAt: number } {
+export async function startMemberLink(memberId: string): Promise<{ url: string; ref: string; expiresAt: number }> {
   const config = telegramConfig();
   if (!config) throw new DataValidationError("本站尚未配置 Telegram，暂时无法绑定。");
-  const db = memberDb();
-  return db.transaction(() => {
-    requireUnlinkedLocal(memberId);
+  const db = getDatabase();
+  await db.prepare("DELETE FROM member_telegram_link_requests WHERE expires_at <= ? ORDER BY expires_at LIMIT 128").run(Date.now());
+  return db.transaction(async () => {
+    await requireUnlinkedLocal(memberId);
     const start = token();
     const startHash = hash(start);
-    const now = Date.now();
-    const expiresAt = now + challengeSeconds * 1000;
-    db.prepare("DELETE FROM member_telegram_link_requests WHERE expires_at <= ? OR member_id = ?").run(now, memberId);
-    db.prepare("INSERT INTO member_telegram_link_requests (member_id, start_hash, expires_at) VALUES (?, ?, ?)")
+    const expiresAt = Date.now() + challengeSeconds * 1000;
+    await db.prepare("DELETE FROM member_telegram_link_requests WHERE member_id = ?").run(memberId);
+    await db.prepare("INSERT INTO member_telegram_link_requests (member_id, start_hash, expires_at) VALUES (?, ?, ?)")
       .run(memberId, startHash, expiresAt);
     return { url: `https://t.me/${config.username}?start=link_${start}`, ref: reference(startHash), expiresAt };
-  }).immediate();
+  });
 }
 
-export function pairMemberLink(start: string, telegramId: string): { ref: string; callback: string } | null {
+interface TelegramRequest {
+  start_hash: string;
+  callback_hash: string | null;
+  expires_at: number;
+  telegram_id: string | null;
+  confirmed: number;
+}
+
+type TokenColumn = "start_hash" | "callback_hash";
+type LinkRequest = TelegramRequest & { member_id: string };
+
+// Resolve token lookups without locking a secondary index first. Lock by PK and
+// recheck both the token and expiry after waiting for any replacement/withdrawal.
+async function linkRequest(key: TokenColumn | "member_id", value: string, lock: boolean) {
+  const byId = key === "member_id" ? "?" : `(SELECT member_id FROM member_telegram_link_requests WHERE ${key} = ?)`;
+  const row = await getDatabase().prepare(`SELECT * FROM member_telegram_link_requests
+    WHERE member_id = ${byId}${lock ? " FOR UPDATE" : ""}`).get<LinkRequest>(value);
+  return row && row[key] === value && row.expires_at > Date.now() ? row : null;
+}
+
+export async function pairMemberLink(start: string, telegramId: string): Promise<{ ref: string; callback: string } | null> {
   if (!validLinkToken(start) || !validTelegramId(telegramId)) return null;
-  const startHash = hash(start);
-  const callback = token();
-  const result = memberDb().prepare(`
-    UPDATE member_telegram_link_requests SET telegram_id = ?, callback_hash = ?
-    WHERE start_hash = ? AND telegram_id IS NULL AND expires_at > ?
-  `).run(telegramId, hash(callback), startHash, Date.now());
-  return result.changes === 1 ? { ref: reference(startHash), callback } : null;
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const row = await linkRequest("start_hash", hash(start), true);
+    if (!row || row.telegram_id !== null) return null;
+    const callback = token();
+    await db.prepare("UPDATE member_telegram_link_requests SET telegram_id = ?, callback_hash = ? WHERE member_id = ?")
+      .run(telegramId, hash(callback), row.member_id);
+    return { ref: reference(row.start_hash), callback };
+  });
 }
 
-export function respondMemberLink(callback: string, telegramId: string, accept: boolean): "confirmed" | "denied" | "expired" | "conflict" {
+type LinkResult = "confirmed" | "denied" | "expired" | "conflict";
+export async function respondMemberLink(callback: string, telegramId: string, accept: boolean): Promise<LinkResult> {
   if (!validLinkToken(callback) || !validTelegramId(telegramId) || typeof accept !== "boolean") return "expired";
-  const db = memberDb();
-  return db.transaction(() => {
-    const row = db.prepare(`
-      SELECT member_id, confirmed FROM member_telegram_link_requests
-      WHERE callback_hash = ? AND telegram_id = ? AND expires_at > ?
-    `).get(hash(callback), telegramId, Date.now()) as { member_id: string; confirmed: number } | undefined;
-    if (!row || (accept && row.confirmed)) return "expired";
+  const db = getDatabase();
+  return db.transaction<LinkResult>(async () => {
+    const row = await linkRequest("callback_hash", hash(callback), true);
+    if (!row || row.telegram_id !== telegramId || (accept && row.confirmed)) return "expired";
     // The same sender may still withdraw before the web confirmation.
-    if (!accept || memberByTelegram(telegramId)) {
-      db.prepare("DELETE FROM member_telegram_link_requests WHERE member_id = ?").run(row.member_id);
+    if (!accept || await memberByTelegram(telegramId)) {
+      await db.prepare("DELETE FROM member_telegram_link_requests WHERE member_id = ?").run(row.member_id);
       return accept ? "conflict" : "denied";
     }
-    db.prepare("UPDATE member_telegram_link_requests SET confirmed = 1 WHERE member_id = ?").run(row.member_id);
+    await db.prepare("UPDATE member_telegram_link_requests SET confirmed = 1 WHERE member_id = ?").run(row.member_id);
     return "confirmed";
-  }).immediate();
+  });
 }
 
 interface MemberLinkStatus {
@@ -305,93 +460,115 @@ interface MemberLinkStatus {
   confirmed: boolean;
 }
 
-export function memberLinkStatus(memberId: string): MemberLinkStatus | null {
-  const row = memberDb().prepare(`
-    SELECT start_hash, expires_at, telegram_id, confirmed FROM member_telegram_link_requests
-    WHERE member_id = ? AND expires_at > ?
-  `).get(memberId, Date.now()) as { start_hash: string; expires_at: number; telegram_id: string | null; confirmed: number } | undefined;
+export async function memberLinkStatus(memberId: string): Promise<MemberLinkStatus | null> {
+  const row = await linkRequest("member_id", memberId, false);
   return row ? { ref: reference(row.start_hash), expiresAt: row.expires_at, telegramId: row.telegram_id, confirmed: !!row.confirmed } : null;
 }
 
-// Called under an immediate transaction. A failed validation rolls back consumption.
-function consumeMemberLink(memberId: string, ref: string) {
-  const link = memberLinkStatus(memberId);
-  if (!link || link.ref !== ref) throw new DataValidationError(linkExpired);
-  memberDb().prepare("DELETE FROM member_telegram_link_requests WHERE member_id = ?").run(memberId);
-  return link;
+async function consumeMemberLink(memberId: string, ref: string) {
+  const row = await linkRequest("member_id", memberId, true);
+  if (!row || reference(row.start_hash) !== ref) throw new DataValidationError(linkExpired);
+  await getDatabase().prepare("DELETE FROM member_telegram_link_requests WHERE member_id = ?").run(memberId);
+  return row;
 }
 
-export function finishMemberLink(memberId: string, ref: string): void {
-  const db = memberDb();
-  const linked = db.transaction(() => {
-    const link = consumeMemberLink(memberId, ref);
-    if (!link.confirmed || !link.telegramId) throw new DataValidationError("请先在 Telegram 私聊中确认绑定。");
-    requireUnlinkedLocal(memberId);
-    // A native login or another member's confirmation may have won since the chat response.
-    if (memberByTelegram(link.telegramId)) return false;
-    db.prepare("INSERT INTO member_telegram_links (member_id, telegram_id) VALUES (?, ?)").run(memberId, link.telegramId);
+export async function finishMemberLink(memberId: string, ref: string): Promise<void> {
+  const db = getDatabase();
+  const linked = await db.transaction(async () => {
+    // Read the candidate first so writers always lock identity -> member -> request.
+    const pending = await linkRequest("member_id", memberId, false);
+    if (!pending || reference(pending.start_hash) !== ref) throw new DataValidationError(linkExpired);
+    if (!pending.confirmed || !pending.telegram_id) throw new DataValidationError("请先在 Telegram 私聊中确认绑定。");
+    await lockTelegramIdentity(pending.telegram_id);
+    await requireUnlinkedLocal(memberId);
+    const row = await consumeMemberLink(memberId, ref);
+    if (row.start_hash !== pending.start_hash || !row.confirmed || row.telegram_id !== pending.telegram_id) {
+      throw new DataValidationError(linkExpired);
+    }
+    // Commit consumption on a genuine conflict; a retry must obtain fresh confirmations.
+    if (await memberByTelegram(row.telegram_id)) return false;
+    await db.prepare("INSERT INTO member_telegram_links (member_id, telegram_id) VALUES (?, ?)").run(memberId, row.telegram_id);
     return true;
-  }).immediate();
+  });
   if (!linked) throw new DataValidationError(linkConflict);
 }
 
-export function cancelMemberLink(memberId: string, ref: string): void {
-  memberDb().transaction(() => consumeMemberLink(memberId, ref)).immediate();
+export async function cancelMemberLink(memberId: string, ref: string): Promise<void> {
+  await getDatabase().transaction(async () => consumeMemberLink(memberId, ref));
 }
 
 export async function startTelegram(ip: string) {
+  const jar = await cookies();
+  await cancelMfa(jar);
   const config = telegramConfig();
   if (!config) return { error: telegramOff };
-  if (!admit([[`telegram:ip:${ip}`, 15]])) return { error: limited };
-  const db = memberDb();
-  const jar = await cookies();
+  if (!await admit([[`telegram:ip:${ip}`, 15]])) return { error: limited };
+  const db = getDatabase();
   // The /start payload cannot be used as a browser credential or to derive the chat-only code.
   const browser = token();
   const start = token();
   const startHash = hash(start);
   const expiresAt = Date.now() + challengeSeconds * 1000;
-  db.transaction(() => {
-    forgetChallenge(jar);
-    db.prepare(`INSERT INTO member_telegram_challenges (browser_hash, start_hash, expires_at) VALUES (?, ?, ?)`)
+  await db.transaction(async () => {
+    await forgetChallenge(cookieHash(jar, challengeCookie));
+    await db.prepare("INSERT INTO member_telegram_challenges (browser_hash, start_hash, expires_at) VALUES (?, ?, ?)")
       .run(hash(browser), startHash, expiresAt);
-  }).immediate();
+  });
   jar.set(challengeCookie, browser, { ...cookieOptions, maxAge: challengeSeconds });
   return { ref: reference(startHash), url: `https://t.me/${config.username}?start=${start}`, expiresAt };
 }
 
-export function pairTelegram(start: string, telegramId: string, secret: string) {
-  const startHash = hash(start);
-  const code = String(randomInt(100_000_000)).padStart(8, "0");
-  const callback = token();
-  const result = memberDb().prepare(`
-    UPDATE member_telegram_challenges SET telegram_id = ?, code_hash = ?, callback_hash = ?
-    WHERE start_hash = ? AND telegram_id IS NULL AND expires_at > ?
-  `).run(telegramId, codeHash(secret, startHash, code), hash(callback), startHash, Date.now());
-  return result.changes ? { ref: reference(startHash), code, callback } : null;
+interface Challenge extends TelegramRequest {
+  browser_hash: string;
+  code_hash: string | null;
+  failures: number;
+  verified: number;
 }
 
-export function confirmTelegram(callback: string, telegramId: string) {
-  const result = memberDb().prepare(`
-    UPDATE member_telegram_challenges SET confirmed = 1
-    WHERE callback_hash = ? AND telegram_id = ? AND expires_at > ? AND confirmed = 0
-  `).run(hash(callback), telegramId, Date.now());
-  return result.changes === 1;
+async function lockChallenge(key: TokenColumn | "browser_hash", value: string) {
+  const byId = key === "browser_hash" ? "?" : `(SELECT browser_hash FROM member_telegram_challenges WHERE ${key} = ?)`;
+  const row = await getDatabase().prepare(`SELECT * FROM member_telegram_challenges
+    WHERE browser_hash = ${byId} FOR UPDATE`).get<Challenge>(value);
+  if (!row || row[key] !== value) return null;
+  if (row.expires_at > Date.now()) return row;
+  await forgetChallenge(row.browser_hash);
+  return null;
+}
+
+export async function pairTelegram(start: string, telegramId: string, secret: string) {
+  if (!validLinkToken(start) || !validTelegramId(telegramId)) return null;
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const row = await lockChallenge("start_hash", hash(start));
+    if (!row || row.telegram_id !== null) return null;
+    const code = String(randomInt(100_000_000)).padStart(8, "0");
+    const callback = token();
+    await db.prepare(`UPDATE member_telegram_challenges SET telegram_id = ?, code_hash = ?, callback_hash = ?
+      WHERE browser_hash = ?`).run(telegramId, codeHash(secret, row.start_hash, code), hash(callback), row.browser_hash);
+    return { ref: reference(row.start_hash), code, callback };
+  });
+}
+
+export async function confirmTelegram(callback: string, telegramId: string) {
+  if (!validLinkToken(callback) || !validTelegramId(telegramId)) return false;
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const row = await lockChallenge("callback_hash", hash(callback));
+    if (!row || row.telegram_id !== telegramId || row.confirmed) return false;
+    await db.prepare("UPDATE member_telegram_challenges SET confirmed = 1 WHERE browser_hash = ?").run(row.browser_hash);
+    return true;
+  });
 }
 
 // A user may withdraw even an accidental confirmation until the browser consumes it.
-export function denyTelegram(callback: string, telegramId: string) {
-  return memberDb().prepare(`
-    DELETE FROM member_telegram_challenges WHERE callback_hash = ? AND telegram_id = ? AND expires_at > ?
-  `).run(hash(callback), telegramId, Date.now()).changes === 1;
-}
-
-interface Challenge {
-  start_hash: string;
-  telegram_id: string | null;
-  code_hash: string;
-  failures: number;
-  verified: number;
-  confirmed: number;
+export async function denyTelegram(callback: string, telegramId: string) {
+  if (!validLinkToken(callback) || !validTelegramId(telegramId)) return false;
+  return getDatabase().transaction(async () => {
+    const row = await lockChallenge("callback_hash", hash(callback));
+    if (!row || row.telegram_id !== telegramId) return false;
+    await forgetChallenge(row.browser_hash);
+    return true;
+  });
 }
 
 export async function checkTelegram(ref: string, code: string, cancel: boolean) {
@@ -399,33 +576,50 @@ export async function checkTelegram(ref: string, code: string, cancel: boolean) 
   if (!config) return { error: telegramOff };
   const jar = await cookies();
   const browser = cookieHash(jar, challengeCookie);
-  const db = memberDb();
-  return db.transaction(() => {
-    const row = db.prepare(`
-      SELECT * FROM member_telegram_challenges WHERE browser_hash = ? AND expires_at > ?
-    `).get(browser, Date.now()) as Challenge | undefined;
-    if (!row || reference(row.start_hash) !== ref) return { error: expired };
+  const session = cookieHash(jar, sessionCookie);
+  const db = getDatabase();
+  let clear = false;
+  let step: LoginStep | undefined;
+  const result = await db.transaction(async () => {
+    const pending = await db.prepare("SELECT * FROM member_telegram_challenges WHERE browser_hash = ?")
+      .get<Challenge>(browser);
+    if (!pending || reference(pending.start_hash) !== ref) return { error: expired };
+    const candidate = !cancel && pending.telegram_id && pending.expires_at > Date.now()
+      ? await lockTelegramMember(pending.telegram_id) : null;
+    const row = await lockChallenge("browser_hash", browser);
+    if (!row || row.start_hash !== pending.start_hash) {
+      clear = true;
+      return { error: expired };
+    }
     if (cancel) {
-      forgetChallenge(jar);
+      await forgetChallenge(browser);
+      clear = true;
       return { state: "cancelled" };
     }
-    if (!row.telegram_id) return { state: "waiting" };
+    if (!row.telegram_id || row.telegram_id !== pending.telegram_id) return { state: "waiting" };
     if (!row.verified) {
       if (!code) return { state: "code" };
-      if (!timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(codeHash(config.secret, row.start_hash, code)))) {
+      const expected = Buffer.from(codeHash(config.secret, row.start_hash, code));
+      const saved = Buffer.from(row.code_hash ?? "");
+      if (saved.length !== expected.length || !timingSafeEqual(saved, expected)) {
         if (row.failures >= 4) {
-          forgetChallenge(jar);
-          return { error: "验证码错误次数过多，请重新发起登录。" };
+          await forgetChallenge(browser);
+          clear = true;
+          return { error: exhausted };
         }
-        db.prepare("UPDATE member_telegram_challenges SET failures = failures + 1 WHERE browser_hash = ?").run(browser);
+        await db.prepare("UPDATE member_telegram_challenges SET failures = failures + 1 WHERE browser_hash = ?").run(browser);
         return { state: "code", hint: "验证码不正确，请核对私聊中的 8 位数字。" };
       }
-      db.prepare("UPDATE member_telegram_challenges SET verified = 1, code_hash = NULL WHERE browser_hash = ?").run(browser);
+      await db.prepare("UPDATE member_telegram_challenges SET verified = 1, code_hash = NULL WHERE browser_hash = ?").run(browser);
     }
     if (!row.confirmed) return { state: "confirm", telegramId: row.telegram_id };
-    const member = resolveTelegramMember(row.telegram_id);
-    recordTelegramLogin(config.username);
-    issueSession(jar, member.id);
-    return { state: "done" };
-  }).immediate();
+    await forgetChallenge(browser);
+    const member = candidate ?? await createTelegramMember(row.telegram_id);
+    await revokeSession(session);
+    step = await firstFactor(member.id, config.username);
+    return { state: step.state };
+  });
+  if (step) await publishLogin(jar, step);
+  else if (clear) jar.set(challengeCookie, "", { ...cookieOptions, maxAge: 0 });
+  return result;
 }

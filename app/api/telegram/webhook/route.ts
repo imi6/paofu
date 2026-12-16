@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { translate, type Locale } from "@/lib/i18n";
 import { confirmTelegram, denyTelegram, pairTelegram, telegramConfig } from "@/lib/members";
+import { readLimitedText } from "@/lib/request-body";
 import { telegramMenu } from "@/lib/telegram-menu";
 import { handleTelegramUpdate, type TelegramResult } from "@/lib/telegram-ops";
 import { deskCommand, deskReply, linkAnswer, linkReply } from "@/lib/telegram-desk";
@@ -25,26 +26,26 @@ function privateChat(chat?: Chat, from?: Sender): from is Sender {
     && from.id > 0 && chat.id === from.id;
 }
 
-function senderLocale({ id, language_code }: Sender): Locale {
+async function senderLocale({ id, language_code }: Sender): Promise<Locale> {
   return getBotLocale(String(id), typeof language_code === "string" && /^en(?:-[a-z0-9]+)*$/i.test(language_code) ? "en" : "zh-CN");
 }
 
-function dispatch(update: Update, config: Config): TelegramResult {
+async function dispatch(update: Update, config: Config): Promise<TelegramResult> {
   const cb = update.callback_query;
   if (cb) {
     if (!privateChat(cb.message?.chat, cb.from) || typeof cb.id !== "string" || !cb.id ||
-        typeof cb.data !== "string" || cb.data.length > 64) return ignored;
-    const locale = senderLocale(cb.from);
+        typeof cb.data !== "string" || Buffer.byteLength(cb.data) > 64) return ignored;
+    const locale = await senderLocale(cb.from);
     if (cb.data.startsWith("desk:")) {
-      return { outcome: "handled", body: deskReply(cb.data.slice(5), cb.from.id, config.origin, locale) };
+      return { outcome: "handled", body: await deskReply(cb.data.slice(5), cb.from.id, config.origin, locale) };
     }
-    const answer = linkAnswer(cb.data, cb.from.id, locale);
+    const answer = await linkAnswer(cb.data, cb.from.id, locale);
     if (answer) return { outcome: "handled", body: {
       method: "answerCallbackQuery", callback_query_id: cb.id, text: answer, show_alert: true,
     } };
     const match = /^(login|deny):([A-Za-z0-9_-]{43})$/.exec(cb.data);
     const deny = match?.[1] === "deny";
-    const valid = match && (deny ? denyTelegram : confirmTelegram)(match[2], String(cb.from.id));
+    const valid = match && await (deny ? denyTelegram : confirmTelegram)(match[2], String(cb.from.id));
     return {
       outcome: !valid ? "ignored" : deny ? "denied" : "confirmed",
       body: {
@@ -65,18 +66,18 @@ function dispatch(update: Update, config: Config): TelegramResult {
   const shortcut = command ? null : quickAction(message.text);
   if (!command && !shortcut) return ignored;
   const chatId = message.from.id;
-  const locale = senderLocale(message.from);
+  const locale = await senderLocale(message.from);
   const payload = parsed?.[3];
   if (command !== "start" || !payload) {
     const desk = shortcut ?? deskCommand(command!);
-    return { outcome: "handled", body: desk ? deskReply(desk, chatId, config.origin, locale)
-      : telegramMenu(command!, chatId, config.origin, locale) };
+    return { outcome: "handled", body: desk ? await deskReply(desk, chatId, config.origin, locale)
+      : await telegramMenu(command!, chatId, config.origin, locale) };
   }
   if (/^link_[A-Za-z0-9_-]{43}$/.test(payload)) {
-    return { outcome: "handled", body: linkReply(payload.slice(5), chatId, locale) };
+    return { outcome: "handled", body: await linkReply(payload.slice(5), chatId, locale) };
   }
 
-  const pair = /^[A-Za-z0-9_-]{43}$/.test(payload) && pairTelegram(payload, String(chatId), config.secret);
+  const pair = /^[A-Za-z0-9_-]{43}$/.test(payload) && await pairTelegram(payload, String(chatId), config.secret);
   const send = { method: "sendMessage", chat_id: chatId, protect_content: true, link_preview_options: { is_disabled: true } };
   if (!pair) return {
     outcome: "handled",
@@ -118,12 +119,12 @@ async function extraUi(update: Update) {
   const callback = update.callback_query;
   const sender = callback?.from ?? update.message?.from;
   if (!sender) return;
-  const text = update.message?.text?.trim() ?? "";
+  const text = typeof update.message?.text === "string" ? update.message.text.trim() : "";
   const action = callback?.data?.slice(5) ?? quickAction(text);
   const tasks: Promise<void>[] = [];
   if (callback?.id) tasks.push(sendExtra("answerCallbackQuery", { callback_query_id: callback.id }));
   if (action === "en" || action === "zh" || /^\/(?:start|menu|language)(?:@\w+)?$/i.test(text)) {
-    const { method, ...keyboard } = quickKeyboard(sender.id, senderLocale(sender));
+    const { method, ...keyboard } = quickKeyboard(sender.id, await senderLocale(sender));
     tasks.push(sendExtra(method, keyboard));
   }
   await Promise.all(tasks);
@@ -137,10 +138,22 @@ export async function POST(request: Request) {
   const expected = Buffer.from(config.secret);
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return fail(403);
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return fail(415);
-  if (Number(request.headers.get("content-length")) > 1_048_576) return fail(413);
-  const update: Update | null = await request.json().catch(() => null);
+  let update: Update | null;
+  try {
+    update = JSON.parse(await readLimitedText(request, 1_048_576));
+  } catch (error) {
+    return fail(error instanceof RangeError ? 413 : 400);
+  }
   if (!update || !Number.isSafeInteger(update.update_id) || update.update_id < 0) return fail(400);
-  const result = handleTelegramUpdate(config.username, update.update_id, () => dispatch(update, config));
-  if ("method" in result && result.method === "sendMessage" && notificationsConfigured()) await extraUi(update);
+  let result: object;
+  try {
+    result = await handleTelegramUpdate(config.username, update.update_id, () => dispatch(update, config));
+  } catch {
+    // No update contents, callback data or database diagnostics in logs or responses.
+    return fail(503);
+  }
+  if ("method" in result && result.method === "sendMessage" && notificationsConfigured()) {
+    try { await extraUi(update); } catch { /* The update is already committed. Keep the main reply. */ }
+  }
   return Response.json(result, { headers });
 }

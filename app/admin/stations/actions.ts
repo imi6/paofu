@@ -8,6 +8,7 @@ import {
   DataValidationError,
   duplicateStation,
   deleteStations,
+  getAdminStations,
   getStation,
   saveStation,
   updatePublicationStatus,
@@ -46,7 +47,7 @@ export async function saveStationAction(
 ): Promise<{ error: string }> {
   const { actor, adminPath } = await requireActor();
   const id = readText(formData, "id");
-  const currentStation = id ? getStation(id) : null;
+  const currentStation = id ? await getStation(id) : null;
   const serviceTypes = formData.getAll("serviceTypes").map(String).filter(
     (value): value is ServiceType => value === "coding" || value === "distillation",
   );
@@ -86,7 +87,7 @@ export async function saveStationAction(
   };
 
   try {
-    saveStation(input, actor);
+    await saveStation(input, actor);
   } catch (error) {
     return { error: getSafeError(error) };
   }
@@ -99,7 +100,7 @@ export async function duplicateStationAction(formData: FormData): Promise<void> 
   const id = readText(formData, "id");
   let stationId: string;
   try {
-    stationId = duplicateStation(id, actor).id;
+    stationId = (await duplicateStation(id, actor)).id;
   } catch (error) {
     redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
@@ -110,7 +111,7 @@ export async function archiveStationAction(formData: FormData): Promise<void> {
   const { actor, adminPath } = await requireActor();
   const id = readText(formData, "id");
   try {
-    archiveStation(id, Number(readText(formData, "version")), actor);
+    await archiveStation(id, Number(readText(formData, "version")), actor);
   } catch (error) {
     redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
@@ -128,7 +129,7 @@ export async function deleteStationAction(formData: FormData): Promise<void> {
   }
 
   try {
-    deleteStations([id], { [id]: version }, actor);
+    await deleteStations([id], { [id]: version }, actor);
   } catch (error) {
     redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
@@ -141,15 +142,22 @@ export async function restoreStationAction(formData: FormData): Promise<void> {
   const id = readText(formData, "id");
   const stationVersion = Number(readText(formData, "version"));
   try {
-    const station = getStation(id);
+    const station = await getStation(id);
     if (!station || station.publicationStatus !== "archived") {
       throw new DataValidationError("该号台当前无法恢复。");
     }
-    saveStation({ ...station, version: stationVersion, publicationStatus: "draft" }, actor);
+    await saveStation({ ...station, version: stationVersion, publicationStatus: "draft" }, actor);
   } catch (error) {
     redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }
   redirect(stationsPath(adminPath, "?restored=1"));
+}
+
+async function matchingSelections(selections: { id: string; version: number }[], status: PublicationStatus) {
+  if (!selections.length) return [];
+  const stations = await getAdminStations();
+  const ids = new Set(stations.filter((station) => station.publicationStatus === status).map((station) => station.id));
+  return selections.filter(({ id }) => ids.has(id));
 }
 
 export async function batchStatusAction(formData: FormData): Promise<void> {
@@ -159,14 +167,12 @@ export async function batchStatusAction(formData: FormData): Promise<void> {
     return { id, version: Number(versionText) };
   }).filter(({ id, version }) => id && Number.isSafeInteger(version));
   const status = readText(formData, "status") as Exclude<CollectionStatus, "unknown">;
-  const publishedSelections = selections.filter(
-    ({ id }) => getStation(id)?.publicationStatus === "published",
-  );
+  const publishedSelections = await matchingSelections(selections, "published");
   if (!publishedSelections.length) {
     redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("批量收量状态操作只适用于已发布号台。")));
   }
   try {
-    updateCollectionStatus(
+    await updateCollectionStatus(
       publishedSelections.map(({ id }) => id),
       status,
       actor,
@@ -194,9 +200,7 @@ async function runBatchPublication(publicationStatus: string, formData: FormData
   }
 
   const sourceStatus = publicationStatus === "published" ? "draft" : "published";
-  const eligibleSelections = selections.filter(
-    ({ id }) => getStation(id)?.publicationStatus === sourceStatus,
-  );
+  const eligibleSelections = await matchingSelections(selections, sourceStatus);
   if (!eligibleSelections.length) {
     redirect(stationsPath(
       adminPath,
@@ -209,7 +213,7 @@ async function runBatchPublication(publicationStatus: string, formData: FormData
   }
 
   try {
-    updatePublicationStatus(
+    await updatePublicationStatus(
       eligibleSelections.map(({ id }) => id),
       publicationStatus,
       actor,
@@ -251,7 +255,7 @@ export async function batchDeleteAction(formData: FormData): Promise<void> {
   }
 
   try {
-    deleteStations(
+    await deleteStations(
       selections.map(({ id }) => id),
       Object.fromEntries(selections.map(({ id, version }) => [id, version])),
       actor,
@@ -278,7 +282,7 @@ export async function updateStationPublicationAction(formData: FormData): Promis
   }
 
   try {
-    updatePublicationStatus([id], publicationStatus, actor, { [id]: version });
+    await updatePublicationStatus([id], publicationStatus, actor, { [id]: version });
   } catch (error) {
     redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
   }

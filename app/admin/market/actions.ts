@@ -12,7 +12,7 @@ function text(value: FormDataEntryValue | null): string {
   return value;
 }
 
-function saveModels(stationId: string, data: FormData) {
+async function saveModels(stationId: string, data: FormData) {
   const names = data.getAll("name");
   const formats = data.getAll("formats");
   const revision = text(data.get("revision"));
@@ -23,7 +23,7 @@ function saveModels(stationId: string, data: FormData) {
     name: text(name),
     formats: text(formats[index]).split(/[,，、;；]/).map((item) => item.trim()).filter(Boolean),
   }));
-  saveModelDirectory(stationId, models, Number(revision));
+  await saveModelDirectory(stationId, models, Number(revision));
 }
 
 export async function saveMarketAction(_state: { error: string }, data: FormData): Promise<{ error: string }> {
@@ -37,19 +37,19 @@ export async function saveMarketAction(_state: { error: string }, data: FormData
     let section: string;
     switch (action) {
       case "publish":
-        publishNotice(stationId, text(data.get("title")), text(data.get("body")), text(data.get("publishedAt")));
+        await publishNotice(stationId, text(data.get("title")), text(data.get("body")), text(data.get("publishedAt")));
         section = "notices";
         break;
       case "withdraw":
-        withdrawNotice(stationId, text(data.get("noticeId")));
+        await withdrawNotice(stationId, text(data.get("noticeId")));
         section = "notices";
         break;
       case "models":
-        saveModels(stationId, data);
+        await saveModels(stationId, data);
         section = "models";
         break;
       case "rate":
-        saveRate(text(data.get("rate")));
+        await saveRate(text(data.get("rate")));
         section = "rate";
         break;
       default:

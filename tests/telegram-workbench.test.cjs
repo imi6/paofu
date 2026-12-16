@@ -1,7 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-process.env.DATABASE_PATH = ':memory:';
-const { getDatabase } = require('../lib/db.ts');
+const { db } = require('./mysql-fixture.cjs');
 const {
   getBotLocale, setBotLocale, workbench, quickKeyboard, quickAction, tutorial,
 } = require('../lib/telegram-workbench.ts');
@@ -10,17 +9,17 @@ const chat = 123456789;
 const origin = 'https://portal.example:8080';
 const inline = reply => reply.reply_markup.inline_keyboard;
 
-test('仅保存明确选择的语言，按 Telegram ID 隔离，允许切回中文', () => {
-  assert.equal(getBotLocale('42', 'en'), 'en');
-  assert.equal(getBotLocale('42', 'zh-CN'), 'zh-CN');
-  const rows = getDatabase().prepare('SELECT telegram_id, locale FROM telegram_bot_locales');
-  assert.deepEqual(rows.all(), []);
-  setBotLocale('42', 'en');
-  assert.equal(getBotLocale('42', 'zh-CN'), 'en');
-  assert.equal(getBotLocale('43', 'zh-CN'), 'zh-CN');
-  setBotLocale('42', 'zh-CN');
-  assert.equal(getBotLocale('42', 'en'), 'zh-CN');
-  assert.deepEqual(rows.all(), [{ telegram_id: '42', locale: 'zh-CN' }]);
+test('仅保存明确选择的语言，按 Telegram ID 隔离，允许切回中文', async () => {
+  assert.equal(await getBotLocale('42', 'en'), 'en');
+  assert.equal(await getBotLocale('42', 'zh-CN'), 'zh-CN');
+  const rows = db.prepare('SELECT telegram_id, locale FROM telegram_bot_locales');
+  assert.deepEqual(await rows.all(), []);
+  await setBotLocale('42', 'en');
+  assert.equal(await getBotLocale('42', 'zh-CN'), 'en');
+  assert.equal(await getBotLocale('43', 'zh-CN'), 'zh-CN');
+  await setBotLocale('42', 'zh-CN');
+  assert.equal(await getBotLocale('42', 'en'), 'zh-CN');
+  assert.deepEqual(await rows.all(), [{ telegram_id: '42', locale: 'zh-CN' }]);
 });
 
 test('未绑定工作台为两行两列；绑定后增加申请进度和通知管理', () => {

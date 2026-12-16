@@ -1,0 +1,39 @@
+.panel { scroll-margin-top: 90px; overflow-wrap: anywhere; }
+.panel :is(button, a) { white-space: normal; max-width: 100%; }
+.panel :disabled { opacity: 0.56; cursor: wait; }
+.panel .error { color: var(--sp-outage-ink); }
+.qr { display: block; max-width: 100%; height: auto; margin: 8px auto; }
+.key, .codes, .field { font-size: 13.5px; color: var(--sp-slate-900); }
+.key summary { cursor: pointer; }
+.key code, .codes {
+  display: grid;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--sp-slate-50);
+}
+.codes {
+  list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 8px 12px;
+  text-align: center;
+}
+.panel code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+  user-select: all;
+}
+.field { display: grid; gap: 6px; margin-top: 14px; }
+.field input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  font-size: 16px;
+  color: inherit;
+}
+@media (max-width: 480px) {
+  .panel button { width: 100%; min-height: 42px; }
+}

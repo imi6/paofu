@@ -11,6 +11,7 @@ const sections = [
   ["openings", "开户审核", "Applications"],
   ["billing", "账单核算", "Billing"], ["telegram", "机器人", "Bot"],
   ["settings", "站点设置", "Settings"], ["changes", "修改记录", "Activity log"],
+  ["security", "安全事件", "Security events"],
 ] as const;
 
 export async function AdminNavigation() {

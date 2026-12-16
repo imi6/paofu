@@ -2,41 +2,10 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { DataValidationError, getDatabase, VersionConflictError } from "./db";
+import type { Database } from "./mysql";
 import type { MarketEvent, ModelItem } from "./portal-types";
 
 const day = 24 * 60 * 60 * 1000;
-let initialized: ReturnType<typeof getDatabase> | undefined;
-
-function marketDatabase() {
-  const db = getDatabase();
-  if (initialized === db) return db;
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS market_notices (
-      id TEXT PRIMARY KEY,
-      station_id TEXT NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
-      title TEXT NOT NULL,
-      body TEXT NOT NULL,
-      published_at TEXT NOT NULL,
-      withdrawn_at TEXT
-    );
-    CREATE INDEX IF NOT EXISTS idx_market_notices_public
-      ON market_notices(published_at DESC) WHERE withdrawn_at IS NULL;
-    CREATE INDEX IF NOT EXISTS idx_market_notices_station
-      ON market_notices(station_id, published_at DESC);
-
-    CREATE TABLE IF NOT EXISTS market_model_directories (
-      station_id TEXT PRIMARY KEY REFERENCES stations(id) ON DELETE CASCADE,
-      models_json TEXT NOT NULL,
-      revision INTEGER NOT NULL DEFAULT 1
-    );
-    CREATE TABLE IF NOT EXISTS market_settings (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      reference_rate TEXT NOT NULL
-    );
-  `);
-  initialized = db;
-  return db;
-}
 
 function requiredText(value: unknown, field: string, limit: number): string {
   if (typeof value !== "string" || !value.trim()) throw new DataValidationError(`请填写${field}。`);
@@ -45,12 +14,14 @@ function requiredText(value: unknown, field: string, limit: number): string {
   return text;
 }
 
-function requireStation(id: string) {
-  const db = marketDatabase();
-  if (!db.prepare("SELECT 1 FROM stations WHERE id = ?").get(id)) {
-    throw new DataValidationError("号台不存在，请刷新页面后重新选择。");
-  }
-  return db;
+// Lock the parent before touching its children, including on first directory creation.
+async function withStation(id: string, write: (db: Database) => Promise<void>): Promise<void> {
+  const db = getDatabase();
+  await db.transaction(async () => {
+    const station = await db.prepare("SELECT id FROM stations WHERE id = ? FOR UPDATE").get(id);
+    if (!station) throw new DataValidationError("号台不存在，请刷新页面后重新选择。");
+    await write(db);
+  });
 }
 
 // datetime-local has no offset. Check the calendar date before converting Beijing time to UTC.
@@ -64,39 +35,42 @@ function publicationTime(value: string): string {
   return new Date(`${value}:00+08:00`).toISOString();
 }
 
-export function publishNotice(stationId: string, title: string, body: string, beijingTime = ""): string {
+export async function publishNotice(stationId: string, title: string, body: string, beijingTime = ""): Promise<string> {
   const id = `notice-${randomUUID()}`;
-  requireStation(stationId).prepare(`
-    INSERT INTO market_notices (id, station_id, title, body, published_at) VALUES (?, ?, ?, ?, ?)
-  `).run(id, stationId, requiredText(title, "公告标题", 80), requiredText(body, "公告内容", 1000), publicationTime(beijingTime));
+  await withStation(stationId, async (db) => {
+    await db.prepare(`
+      INSERT INTO market_notices (id, station_id, title, body, published_at) VALUES (?, ?, ?, ?, ?)
+    `).run(id, stationId, requiredText(title, "公告标题", 80), requiredText(body, "公告内容", 1000), publicationTime(beijingTime));
+  });
   return id;
 }
 
-export function withdrawNotice(stationId: string, id: string): void {
-  const result = marketDatabase().prepare(`
+export async function withdrawNotice(stationId: string, id: string): Promise<void> {
+  const result = await getDatabase().prepare(`
     UPDATE market_notices SET withdrawn_at = ? WHERE station_id = ? AND id = ? AND withdrawn_at IS NULL
   `).run(new Date().toISOString(), stationId, id);
   if (!result.changes) throw new DataValidationError("公告不存在或已经撤回，请刷新页面。");
 }
 
-export function getNotices(): MarketEvent[] {
-  const db = marketDatabase();
+export async function getNotices(): Promise<MarketEvent[]> {
   const now = Date.now();
-  return db.prepare(`
+  return await getDatabase().prepare(`
     SELECT n.id, 'notice' AS kind, s.id AS stationId, s.name AS stationName, n.title, n.body,
       n.published_at AS publishedAt
     FROM market_notices n JOIN stations s ON s.id = n.station_id
     WHERE s.publication_status = 'published' AND n.withdrawn_at IS NULL
       AND n.published_at BETWEEN ? AND ?
     ORDER BY n.published_at DESC, n.id DESC
-  `).all(new Date(now - day).toISOString(), new Date(now).toISOString()) as MarketEvent[];
+  `).all<MarketEvent>(new Date(now - day).toISOString(), new Date(now).toISOString());
 }
 
-export function getAdminNotices(stationId: string) {
-  const rows = marketDatabase().prepare(`
+type AdminNotice = Pick<MarketEvent, "id" | "title" | "body" | "publishedAt"> & { withdrawnAt: string | null };
+
+export async function getAdminNotices(stationId: string) {
+  const rows = await getDatabase().prepare(`
     SELECT id, title, body, published_at AS publishedAt, withdrawn_at AS withdrawnAt
     FROM market_notices WHERE station_id = ? ORDER BY published_at DESC, id DESC
-  `).all(stationId) as Array<Pick<MarketEvent, "id" | "title" | "body" | "publishedAt"> & { withdrawnAt: string | null }>;
+  `).all<AdminNotice>(stationId);
   const now = Date.now();
   return rows.map((row) => {
     const time = Date.parse(row.publishedAt);
@@ -104,23 +78,23 @@ export function getAdminNotices(stationId: string) {
   });
 }
 
-export function getModelDirectory(): Record<string, ModelItem[]> {
-  const rows = marketDatabase().prepare(`
+export async function getModelDirectory(): Promise<Record<string, ModelItem[]>> {
+  const rows = await getDatabase().prepare(`
     SELECT d.station_id, d.models_json FROM market_model_directories d
     JOIN stations s ON s.id = d.station_id
     WHERE s.publication_status = 'published' AND d.models_json <> '[]'
-  `).all() as Array<{ station_id: string; models_json: string }>;
+  `).all<{ station_id: string; models_json: string }>();
   return Object.fromEntries(rows.map((row) => [row.station_id, JSON.parse(row.models_json) as ModelItem[]]));
 }
 
-export function getAdminDirectory(stationId: string): { models: ModelItem[]; revision: number } {
-  const row = marketDatabase().prepare(`
+export async function getAdminDirectory(stationId: string): Promise<{ models: ModelItem[]; revision: number }> {
+  const row = await getDatabase().prepare(`
     SELECT models_json, revision FROM market_model_directories WHERE station_id = ?
-  `).get(stationId) as { models_json: string; revision: number } | undefined;
+  `).get<{ models_json: string; revision: number }>(stationId);
   return row ? { models: JSON.parse(row.models_json), revision: row.revision } : { models: [], revision: 0 };
 }
 
-export function saveModelDirectory(stationId: string, models: ModelItem[], revision: number): void {
+export async function saveModelDirectory(stationId: string, models: ModelItem[], revision: number): Promise<void> {
   if (!Number.isSafeInteger(revision) || revision < 0) throw new DataValidationError("目录版本无效，请刷新页面。");
   if (!Array.isArray(models) || models.length > 100) throw new DataValidationError("每个号台最多填写100个模型。");
   const seen = new Set<string>();
@@ -134,31 +108,44 @@ export function saveModelDirectory(stationId: string, models: ModelItem[], revis
     const formats = model.formats.map((value) => requiredText(value, "接口格式", 80));
     return { name, formats: [...new Set(formats)] };
   });
-  const db = requireStation(stationId);
   const json = JSON.stringify(items);
-  const result = revision === 0
-    ? db.prepare(`INSERT INTO market_model_directories (station_id, models_json) VALUES (?, ?)
-        ON CONFLICT(station_id) DO NOTHING`).run(stationId, json)
-    : db.prepare(`UPDATE market_model_directories SET models_json = ?, revision = revision + 1
-        WHERE station_id = ? AND revision = ?`).run(json, stationId, revision);
-  if (!result.changes) throw new VersionConflictError();
+  await withStation(stationId, async (db) => {
+    // FOUND_ROWS is disabled: a duplicate first save is a no-op, not a successful edit.
+    const result = revision === 0
+      ? await db.prepare(`INSERT INTO market_model_directories (station_id, models_json) VALUES (?, ?)
+          ON DUPLICATE KEY UPDATE revision = revision`).run(stationId, json)
+      : await db.prepare(`UPDATE market_model_directories SET models_json = ?, revision = revision + 1
+          WHERE station_id = ? AND revision = ?`).run(json, stationId, revision);
+    if (!result.changes) throw new VersionConflictError();
+  });
 }
 
 function validRate(value: string): boolean {
-  return /^\d+(?:\.\d{1,6})?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0;
+  return /^\d+(?:\.\d{1,6})?$/.test(value) && /[1-9]/.test(value);
 }
 
-export function readRate(): string {
-  const row = marketDatabase().prepare("SELECT reference_rate FROM market_settings WHERE id = 1").get() as
-    { reference_rate: string } | undefined;
-  return row && validRate(row.reference_rate) ? row.reference_rate : "6.7";
+async function storedRate(): Promise<string | null> {
+  const row = await getDatabase().prepare("SELECT reference_rate FROM market_settings WHERE id = 1")
+    .get<{ reference_rate: string }>();
+  return row?.reference_rate ?? null;
 }
 
-export function saveRate(value: string): void {
+export async function readRate(): Promise<string> {
+  const rate = await storedRate();
+  return rate && validRate(rate) ? rate : "6.7";
+}
+
+export async function saveRate(value: string): Promise<void> {
   const rate = requiredText(value, "参考汇率", 32);
   if (!validRate(rate)) throw new DataValidationError("参考汇率必须是正数，最多保留6位小数。");
-  marketDatabase().prepare(`
-    INSERT INTO market_settings (id, reference_rate) VALUES (1, ?)
-    ON CONFLICT(id) DO UPDATE SET reference_rate = excluded.reference_rate
-  `).run(rate);
+  // The existing form has no revision field. Compare the exact rate observed at save time.
+  const current = await storedRate();
+  if (current === rate) return;
+  const result = await getDatabase().prepare(`
+    INSERT INTO market_settings (id, reference_rate) VALUES (1, ?) AS incoming
+    ON DUPLICATE KEY UPDATE reference_rate = IF(
+      market_settings.reference_rate = ?, incoming.reference_rate, market_settings.reference_rate
+    )
+  `).run(rate, current);
+  if (!result.changes && await storedRate() !== rate) throw new VersionConflictError();
 }

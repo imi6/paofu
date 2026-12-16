@@ -1,10 +1,11 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { canClaim } from "./catalog";
-import { DataValidationError, getDatabase, getPublicStations } from "./db";
+import { DataValidationError, getPublicStation, getPublicStations } from "./db";
 import { i18n, type Locale } from "./i18n";
 import { getAssignments, getStocks } from "./inventory";
 import { getOrCreateTelegramMember, memberByTelegram, pairMemberLink, respondMemberLink } from "./members";
+import { getDatabase } from "./mysql";
 import { getOpenings, submitOpening } from "./opening";
 import { formatStationPackage } from "./station-package";
 import { quickKeyboard, setBotLocale, tutorial, workbench } from "./telegram-workbench";
@@ -20,22 +21,26 @@ const commands = new Map([
 
 export function deskCommand(name: string) { return commands.get(name); }
 
-function choiceStore() {
+type Choice = { station_id: string; station_name: string; member_id: string | null };
+
+// Lock and consume only the current button. A stale callback must not clear a newer selection.
+async function consumeChoice(owner: string, nonce: string) {
   const db = getDatabase();
-  db.exec(`CREATE TABLE IF NOT EXISTS telegram_opening_choices (
-    owner_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, station_id TEXT NOT NULL,
-    station_name TEXT NOT NULL, member_id TEXT, expires_at INTEGER NOT NULL
-  ); CREATE INDEX IF NOT EXISTS telegram_choice_expiry ON telegram_opening_choices(expires_at)`);
-  return db;
+  const choice = await db.prepare(`SELECT station_id, station_name, member_id FROM telegram_opening_choices
+    WHERE owner_hash = ? AND nonce = ? FOR UPDATE`).get<Choice>(owner, nonce);
+  if (!choice) return null;
+  const result = await db.prepare(`DELETE FROM telegram_opening_choices
+    WHERE owner_hash = ? AND nonce = ? AND expires_at > ?`).run(owner, nonce, Date.now());
+  return result.changes === 1 ? choice : null;
 }
 
 /** Called only for an authenticated Telegram private chat, inside the update transaction. */
-export function deskReply(name: string, chatId: number, origin: string | null, locale: Locale): object {
+export async function deskReply(name: string, chatId: number, origin: string | null, locale: Locale): Promise<object> {
   const id = String(chatId);
   if (name === "language") name = locale === "en" ? "zh" : "en";
   if (name === "en" || name === "zh") {
     locale = name === "en" ? "en" : "zh-CN";
-    setBotLocale(id, locale);
+    await setBotLocale(id, locale);
     name = "home";
   }
   const { t } = i18n(locale);
@@ -47,13 +52,15 @@ export function deskReply(name: string, chatId: number, origin: string | null, l
   const site = (text: string, path: string): Button[][] => origin ? [[{ text, url: new URL(path, origin).href }]] : [];
   if (name === "guide") return tutorial(chatId, origin, locale);
   if (name === "keyboard") return quickKeyboard(chatId, locale);
-  const member = memberByTelegram(id);
-  const db = choiceStore();
+  const db = getDatabase();
   const owner = createHash("sha256").update(`opening:${id}`).digest("hex");
   const clear = () => db.prepare("DELETE FROM telegram_opening_choices WHERE owner_hash = ?").run(owner);
-  db.prepare("DELETE FROM telegram_opening_choices WHERE expires_at <= ?").run(Date.now());
+  await db.prepare("DELETE FROM telegram_opening_choices WHERE expires_at <= ?").run(Date.now());
+  const apply = /^apply:([\w-]{22})$/.exec(name);
+  const choice = apply ? await consumeChoice(owner, apply[1]) : null;
+  const member = await memberByTelegram(id);
   if (name === "home") {
-    clear();
+    await clear();
     return workbench(chatId, origin, locale, !!member);
   }
   if (name === "bind") {
@@ -62,7 +69,7 @@ export function deskReply(name: string, chatId: number, origin: string | null, l
     return reply(message, site(t("打开个人中心", "My Account"), "/me?bind=1#telegram"));
   }
   if (name === "status") {
-    const entries = member ? getOpenings(member.id) : [];
+    const entries = member ? await getOpenings(member.id) : [];
     const states = {pending:t("待审核", "Pending"), approved:t("已通过", "Approved"), rejected:t("已拒绝", "Declined")};
     const lines = entries.slice(0,10).map(row => `${clean(row.stationName)} · ${states[row.status]}`);
     return reply([t("最近的开户申请", "Recent applications"), lines.join("\n") || t("暂无申请。", "No applications yet.")].join("\n\n"),
@@ -71,19 +78,24 @@ export function deskReply(name: string, chatId: number, origin: string | null, l
   const progress = [action(t("查看申请进度", "Application status"),"status")];
   const retry = [action(t("重新选择线路", "Choose another route"),"open")];
   const expired = () => reply(t("本次选择已失效，请重新选择线路。", "Your selection has expired. Please choose again."), [retry, progress]);
-  const apply = /^apply:([\w-]{22})$/.exec(name);
   if (apply) {
-    const choice = db.prepare(`DELETE FROM telegram_opening_choices WHERE owner_hash = ? AND nonce = ? AND expires_at > ?
-      RETURNING station_id, station_name, member_id`).get(owner, apply[1], Date.now()) as
-      {station_id:string;station_name:string;member_id:string|null} | undefined;
     if (!choice || choice.member_id !== (member?.id ?? null)) return expired();
-    const station = getPublicStations().find(s => s.id === choice.station_id && s.name === choice.station_name);
-    if (!station) return expired();
+    const station = await getPublicStation(choice.station_id);
+    if (!station || station.name !== choice.station_name) return expired();
     try {
-      const result = db.transaction(() => {
-        const applicant = member ?? getOrCreateTelegramMember(id);
-        return submitOpening(applicant.id, station.id);
-      })();
+      // A validation failure consumes the button but rolls back any newly created member.
+      const result = await db.transaction(async () => {
+        const applicant = member ?? await getOrCreateTelegramMember(id);
+        // A browser may have finished linking while getOrCreate waited for the identity lock.
+        // A selection for a new TG membership cannot authorize a linked site's account.
+        if (!member && await db.prepare("SELECT 1 FROM member_telegram_links WHERE member_id = ?").get(applicant.id)) {
+          return null;
+        }
+        const opening = await submitOpening(applicant.id, station.id);
+        if (opening.stationName !== choice.station_name) throw new DataValidationError("线路已变更。");
+        return opening;
+      });
+      if (!result) return expired();
       return reply(t(`申请已提交 · ${clean(result.stationName)}\n审核通过后，可在个人中心查看席位。`,
         `Application submitted · ${clean(result.stationName)}\nCheck My Account after approval.`), [progress, ...site(t("管理通知", "Manage alerts"), "/me#telegram")]);
     } catch (error) {
@@ -94,17 +106,23 @@ export function deskReply(name: string, chatId: number, origin: string | null, l
   const page = /^open(?::(\d{1,6}))?$/.exec(name);
   const pick = /^route:([A-Za-z0-9_-]{1,48})$/.exec(name);
   if (!page && !pick) return expired();
-  clear();
-  const assigned = new Set(member ? getAssignments(member.id).map(a => a.stationId) : []);
-  const pending = new Set(member ? getOpenings(member.id).filter(a => a.status === "pending").map(a => a.stationId) : []);
-  const stocks = getStocks();
-  const routes = getPublicStations().filter(s => stocks[s.id] && canClaim(stocks[s.id]) && !assigned.has(s.id) && !pending.has(s.id));
+  if (page) await clear();
+  const assigned = new Set(member ? (await getAssignments(member.id)).map(a => a.stationId) : []);
+  const pending = new Set(member ? (await getOpenings(member.id)).filter(a => a.status === "pending").map(a => a.stationId) : []);
+  const stocks = await getStocks();
+  const routes = (await getPublicStations()).filter(s => stocks[s.id] && canClaim(stocks[s.id]) && !assigned.has(s.id) && !pending.has(s.id));
   if (pick) {
     const station = routes.find(s => s.id === pick[1]);
-    if (!station) return expired();
+    if (!station) {
+      await clear();
+      return expired();
+    }
     const nonce = randomBytes(16).toString("base64url");
-    db.prepare(`INSERT INTO telegram_opening_choices (owner_hash,nonce,station_id,station_name,member_id,expires_at)
-      VALUES (?, ?, ?, ?, ?, ?)`).run(owner, nonce, station.id, station.name, member?.id ?? null, Date.now() + 300000);
+    await db.prepare(`INSERT INTO telegram_opening_choices (owner_hash, nonce, station_id, station_name, member_id, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?) AS incoming
+      ON DUPLICATE KEY UPDATE nonce = incoming.nonce, station_id = incoming.station_id,
+        station_name = incoming.station_name, member_id = incoming.member_id, expires_at = incoming.expires_at`)
+      .run(owner, nonce, station.id, station.name, member?.id ?? null, Date.now() + 300000);
     const intro = member ? t("使用当前已绑定会员提交申请。", "Apply with your linked membership.")
       : t("确认后将创建本站 TG 会员并提交申请。已有网页账号？请先绑定，避免重复开户。", "Confirm to create a site membership and apply. Already a member? Link your existing account first.");
     const plan = clean(formatStationPackage(station, locale));
@@ -127,9 +145,9 @@ export function deskReply(name: string, chatId: number, origin: string | null, l
   return reply(max === 1 ? title : `${title} · ${index+1}/${max}`, [...rows, progress]);
 }
 
-export function linkReply(start: string, chatId: number, locale: Locale) {
+export async function linkReply(start: string, chatId: number, locale: Locale) {
   const {t} = i18n(locale);
-  const pair = pairMemberLink(start, String(chatId));
+  const pair = await pairMemberLink(start, String(chatId));
   const send = {method:"sendMessage",chat_id:chatId,protect_content:true};
   if (!pair) return {...send, text:t("绑定链接已失效或账号已绑定。请回到原网页核实。", "This link has expired or the account is already linked. Check the original page.")};
   return {...send, text:t(`绑定已有会员 · 核对码 ${pair.ref}\nTelegram ID：${chatId}\n仅当本站显示相同核对码时确认，再回原网页完成绑定。无需发送密码。`,
@@ -138,11 +156,11 @@ export function linkReply(start: string, chatId: number, locale: Locale) {
       {text:t("拒绝绑定", "Decline"),callback_data:`unlink-request:${pair.callback}`}]]}};
 }
 
-export function linkAnswer(data:string, chatId:number, locale:Locale) {
+export async function linkAnswer(data:string, chatId:number, locale:Locale) {
   const {t} = i18n(locale);
   const parsed = /^(link|unlink-request):([\w-]{43})$/.exec(data);
   if (!parsed) return null;
-  const result = respondMemberLink(parsed[2],String(chatId),parsed[1] === "link");
+  const result = await respondMemberLink(parsed[2],String(chatId),parsed[1] === "link");
   return {
     confirmed:t("已确认，请回到原网页完成绑定。", "Confirmed. Finish linking on the original page."),
     denied:t("已拒绝绑定。", "Link request declined."),

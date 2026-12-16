@@ -21,12 +21,14 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
   if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const { locale, t } = await getI18n();
   const params = await searchParams;
-  const stations = getAdminStations();
+  const stations = await getAdminStations();
   const station = params.station ? stations.find((item) => item.id === params.station)
     : stations.find((item) => item.publicationStatus === "published") ?? stations[0];
-  const notices = station ? getAdminNotices(station.id) : [];
-  const directory = station ? getAdminDirectory(station.id) : null;
-  const rate = readRate();
+  const [notices, directory, rate] = await Promise.all([
+    station ? getAdminNotices(station.id) : [],
+    station ? getAdminDirectory(station.id) : null,
+    readRate(),
+  ]);
   const statusLabels = {
     draft: t("草稿", "Draft"),
     published: t("已上线", "Published"),

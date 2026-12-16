@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PortalShell } from "@/components/portal-shell";
 import { Icon } from "@/components/portal-icons";
 import { getMarket } from "@/lib/market";
-import { listMembers } from "@/lib/members";
+import { getDatabase } from "@/lib/db";
 import { getBillingStats } from "@/lib/billing";
 import { registeredSeatCount } from "@/lib/partner-stats";
 import { beijing } from "@/lib/catalog";
@@ -17,13 +17,15 @@ export async function generateMetadata() {
 }
 
 export default async function PartnerPage() {
-  const { locale, t } = await getI18n();
-  const { stations, settings } = getMarket();
-  const stats = getBillingStats();
+  const [{ locale, t }, { stations, settings }, stats, members, seats] = await Promise.all([
+    getI18n(), getMarket(), getBillingStats(),
+    getDatabase().prepare("SELECT COUNT(*) AS total FROM members").get<{ total: number }>(),
+    registeredSeatCount(),
+  ]);
   const metrics = [
     [t("累计核定用量", "Total verified usage"), stats.usage],
-    [t("社区成员", "Community members"), listMembers().length],
-    [t("在册席位", "Registered seats"), registeredSeatCount()],
+    [t("社区成员", "Community members"), members?.total ?? 0],
+    [t("在册席位", "Registered seats"), seats],
     [t("公开号台", "Public platforms"), stations.length],
   ] as const;
   const comparison = t("比价咨询\n平台/套餐：\n对方报价：", "Price comparison inquiry\nPlatform/plan:\nOther offer:");

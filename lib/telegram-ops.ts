@@ -1,76 +1,78 @@
 import "server-only";
-import { getDatabase } from "./db";
+import { getDatabase } from "./mysql";
 import { commands, readTelegramConfig } from "./telegram-config.cjs";
 
 const day = 86_400_000;
 type Outcome = "handled" | "ignored" | "confirmed" | "denied";
 export type TelegramResult = { outcome: Outcome; body: object };
+type StatusRow = Record<"processed" | "ignored" | "duplicates" | "confirmed" | "denied" | "logins", number> & {
+  last_update: number | null;
+  last_login: number | null;
+};
 
-// No chat IDs, message content, authentication material or full updates in the operational log.
-function operations() {
+/** Reserve the update ID and commit it only with the handler's state changes. */
+export async function handleTelegramUpdate(
+  username: string, updateId: number, handle: () => Promise<TelegramResult> | TelegramResult,
+): Promise<object> {
   const db = getDatabase();
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS telegram_receipts (
-      bot TEXT NOT NULL, update_id INTEGER, outcome TEXT NOT NULL, at INTEGER NOT NULL,
-      UNIQUE(bot, update_id)
-    );
-    CREATE INDEX IF NOT EXISTS telegram_receipts_by_time ON telegram_receipts(bot, at);
-    CREATE TABLE IF NOT EXISTS telegram_activity (
-      bot TEXT PRIMARY KEY, last_update INTEGER, last_login INTEGER
-    );
-  `);
-  return db;
-}
-
-/** Serialize retries and the actual state transition. A failed handler consumes no update ID. */
-export function handleTelegramUpdate(username: string, updateId: number, handle: () => TelegramResult): object {
-  const db = operations();
   const bot = username.toLowerCase();
-  return db.transaction(() => {
+  return await db.transaction(async () => {
     const now = Date.now();
-    db.prepare("DELETE FROM telegram_receipts WHERE bot = ? AND at < ?").run(bot, now - 2 * day);
-    db.prepare(`INSERT INTO telegram_activity (bot, last_update) VALUES (?, ?)
-      ON CONFLICT(bot) DO UPDATE SET last_update = excluded.last_update`).run(bot, now);
-    const seen = db.prepare("SELECT 1 FROM telegram_receipts WHERE bot = ? AND update_id = ?").get(bot, updateId);
-    const insert = db.prepare("INSERT INTO telegram_receipts (bot, update_id, outcome, at) VALUES (?, ?, ?, ?)");
-    if (seen) {
-      insert.run(bot, null, "duplicate", now);
-      return { ok: true };
+    await db.prepare("DELETE FROM telegram_receipts WHERE bot = ? AND `at` < ?").run(bot, now - 2 * day);
+    // A concurrent retry waits on the unique key. A no-op update changes zero rows (FOUND_ROWS off).
+    const claim = await db.prepare(`INSERT INTO telegram_receipts (bot, update_id, outcome, \`at\`)
+      VALUES (?, ?, 'ignored', ?) ON DUPLICATE KEY UPDATE update_id = telegram_receipts.update_id`).run(bot, updateId, now);
+    let reply: object = { ok: true };
+    if (claim.changes === 0) {
+      await db.prepare("INSERT INTO telegram_receipts (bot, outcome, `at`) VALUES (?, 'duplicate', ?)").run(bot, now);
+    } else {
+      const { outcome, body } = await handle();
+      // Only the outcome goes into the log, never the message, sender, callback or authentication data.
+      await db.prepare("UPDATE telegram_receipts SET outcome = ? WHERE bot = ? AND update_id = ?")
+        .run(outcome, bot, updateId);
+      reply = body;
     }
-    const { outcome, body } = handle();
-    insert.run(bot, updateId, outcome, now);
-    return body;
-  }).immediate();
+    // Take the shared activity lock last, after any member/challenge locks used by sign-in.
+    await db.prepare(`INSERT INTO telegram_activity (bot, last_update) VALUES (?, ?) AS incoming
+      ON DUPLICATE KEY UPDATE last_update = GREATEST(COALESCE(telegram_activity.last_update, 0), incoming.last_update)`)
+      .run(bot, now);
+    return reply;
+  });
 }
 
 /** Called in the same transaction as the successful browser sign-in, not the bot click. */
-export function recordTelegramLogin(username: string) {
-  const db = operations();
+export async function recordTelegramLogin(username: string): Promise<void> {
+  const db = getDatabase();
   const bot = username.toLowerCase();
-  const now = Date.now();
-  db.prepare("INSERT INTO telegram_receipts (bot, outcome, at) VALUES (?, 'login', ?)").run(bot, now);
-  db.prepare(`INSERT INTO telegram_activity (bot, last_login) VALUES (?, ?)
-    ON CONFLICT(bot) DO UPDATE SET last_login = excluded.last_login`).run(bot, now);
+  await db.transaction(async () => {
+    const now = Date.now();
+    await db.prepare("INSERT INTO telegram_receipts (bot, outcome, `at`) VALUES (?, 'login', ?)").run(bot, now);
+    await db.prepare(`INSERT INTO telegram_activity (bot, last_login) VALUES (?, ?) AS incoming
+      ON DUPLICATE KEY UPDATE last_login = GREATEST(COALESCE(telegram_activity.last_login, 0), incoming.last_login)`)
+      .run(bot, now);
+  });
 }
 
-export function getTelegramStatus() {
+export async function getTelegramStatus() {
   const { username, secret, webhookUrl } = readTelegramConfig(process.env);
   const bot = username?.toLowerCase() ?? "";
-  const db = operations();
-  const activity = db.prepare("SELECT last_update, last_login FROM telegram_activity WHERE bot = ?").get(bot) as
-    { last_update: number | null; last_login: number | null } | undefined;
-  const counts = db.prepare(`
-    SELECT COUNT(update_id) AS processed,
-      COUNT(*) FILTER (WHERE outcome = 'ignored') AS ignored,
-      COUNT(*) FILTER (WHERE outcome = 'duplicate') AS duplicates,
-      COUNT(*) FILTER (WHERE outcome = 'confirmed') AS confirmed,
-      COUNT(*) FILTER (WHERE outcome = 'denied') AS denied,
-      COUNT(*) FILTER (WHERE outcome = 'login') AS logins
-    FROM telegram_receipts WHERE bot = ? AND at >= ?
-  `).get(bot, Date.now() - day) as Record<"processed" | "ignored" | "duplicates" | "confirmed" | "denied" | "logins", number>;
+  const row = await getDatabase().prepare(`
+    SELECT counts.*, a.last_update, a.last_login
+    FROM (
+      SELECT COUNT(update_id) AS processed,
+        COUNT(CASE WHEN outcome = 'ignored' THEN 1 END) AS ignored,
+        COUNT(CASE WHEN outcome = 'duplicate' THEN 1 END) AS duplicates,
+        COUNT(CASE WHEN outcome = 'confirmed' THEN 1 END) AS confirmed,
+        COUNT(CASE WHEN outcome = 'denied' THEN 1 END) AS denied,
+        COUNT(CASE WHEN outcome = 'login' THEN 1 END) AS logins
+      FROM telegram_receipts WHERE bot = ? AND \`at\` >= ?
+    ) AS counts LEFT JOIN telegram_activity a ON a.bot = ?
+  `).get<StatusRow>(bot, Date.now() - day, bot);
+  if (!row) throw new Error("Telegram status unavailable");
+  const { last_update, last_login, ...counts } = row;
   return {
     username, secretReady: Boolean(secret), webhookUrl, commands, ...counts,
-    lastUpdateAt: activity?.last_update == null ? null : new Date(activity.last_update).toISOString(),
-    lastLoginAt: activity?.last_login == null ? null : new Date(activity.last_login).toISOString(),
+    lastUpdateAt: last_update == null ? null : new Date(last_update).toISOString(),
+    lastLoginAt: last_login == null ? null : new Date(last_login).toISOString(),
   };
 }

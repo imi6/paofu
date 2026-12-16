@@ -18,9 +18,9 @@ export default async function TelegramPage() {
   if (!authorized) redirect(adminPath + "/login");
 
   const { locale, t } = await getI18n();
-  const status = getTelegramStatus();
+  const status = await getTelegramStatus();
   const { username, secretReady, webhookUrl, lastUpdateAt, lastLoginAt } = status;
-  const commands = locale === "en" ? commandsEn : status.commands;
+  const commands: typeof commandsEn = locale === "en" ? commandsEn : status.commands;
   const missing = [
     !username && t("机器人用户名", "bot username"),
     !secretReady && t("回调验证配置", "webhook verification settings"),

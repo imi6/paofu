@@ -29,9 +29,8 @@ function displayMember(member: Member, filled: boolean) {
   };
 }
 
-export function memberList(filters: ReturnType<typeof memberFilters>) {
-  const all = listMembers();
-  const profiles = membersWithSettlementProfile();
+export async function memberList(filters: ReturnType<typeof memberFilters>) {
+  const [all, profiles] = await Promise.all([listMembers(), membersWithSettlementProfile()]);
   const term = filters.q.toLowerCase();
   const rows = all.filter((member) => {
     if (filters.binding !== "all" && (filters.binding === "bound") !== !!member.telegramId) return false;
@@ -73,7 +72,7 @@ function csvCell(value: string) {
   return `"${prefix}${text.replaceAll('"', '""')}"`;
 }
 
-export function membersCsv(rows: ReturnType<typeof memberList>["rows"], locale: Locale = "zh-CN") {
+export function membersCsv(rows: Awaited<ReturnType<typeof memberList>>["rows"], locale: Locale = "zh-CN") {
   const labels = memberLabels(locale);
   const lines = [[
     translate(locale, "会员编号", "Member ID"), translate(locale, "会员名称", "Member name"),

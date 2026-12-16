@@ -25,14 +25,14 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const path = adminPath + "/members";
   const params = await searchParams;
   const filters = memberFilters(first(params.q), first(params.binding), first(params.profile));
-  const { rows, total } = memberList(filters);
+  const { rows, total } = await memberList(filters);
   const pages = Math.max(1, Math.ceil(rows.length / perPage));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(first(params.page))) || 1));
   const visible = rows.slice((page - 1) * perPage, page * perPage);
   const query = new URLSearchParams(filters).toString();
   const pageUrl = (n: number) => `${path}?${query}&page=${n}`;
   const selected = visible.find((member) => member.id === first(params.seats));
-  const seats = selected ? getAssignments(selected.id) : [];
+  const seats = selected ? await getAssignments(selected.id) : [];
 
   return (
     <main className={styles.page}>

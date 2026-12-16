@@ -1,131 +1,197 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-
-process.env.DATABASE_PATH = ":memory:";
-const { DataValidationError, getDatabase, deleteStations } = require("../lib/db.ts");
+const { db, resetDatabase } = require("./mysql-fixture.cjs");
+const { DataValidationError, deleteStations } = require("../lib/db.ts");
 const {
   claimSeat, getAdminInventory, getAllocationHistory, getAssignments,
   getStocks, inventoryCount, saveInventory,
 } = require("../lib/inventory.ts");
+const { registeredSeatCount } = require("../lib/partner-stats.ts");
 
-const db = getDatabase();
-assert.equal(db.name, ":memory:");
-test.after(() => db.close());
+test.beforeEach(async () => { await resetDatabase(); });
 
-function station(id, publication = "published", collection = "paused") {
+async function station(id, publication = "published", collection = "paused") {
   const now = new Date().toISOString();
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO stations (id, name, publication_status, collection_status, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(id, `号台-${id}`, publication, collection, now, now);
   return { stationId: id, revision: 0, mode: "open", message: "", codes: "" };
 }
 
-test("published stock defaults to paused; drafts and archives stay private even with stock", () => {
-  const published = station("live");
-  const draft = station("draft", "draft");
-  const archived = station("archive", "archived");
-  assert.deepEqual(getStocks().live, { mode: "paused", available: 0, message: "", updatedAt: null });
-  assert.throws(() => claimSeat("alice", "live"), DataValidationError);
-  const before = inventoryCount();
-  saveInventory({ ...published, mode: "paused", codes: "L-1", message: " 下期开放 " });
-  saveInventory({ ...draft, codes: "D-1" });
-  saveInventory({ ...archived, codes: "A-1" });
-  const stocks = getStocks();
+async function oneWinner(attempts) {
+  const results = await Promise.allSettled(attempts);
+  const winners = results.filter(r => r.status === "fulfilled");
+  assert.equal(winners.length, 1);
+  for (const result of results) {
+    if (result.status === "rejected") assert.ok(result.reason instanceof DataValidationError, result.reason);
+  }
+  return results.indexOf(winners[0]);
+}
+
+test("published stock defaults to paused; drafts and archives stay private even with stock", async () => {
+  const published = await station("live");
+  const draft = await station("draft", "draft");
+  const archived = await station("archive", "archived");
+  assert.deepEqual((await getStocks()).live, { mode: "paused", available: 0, message: "", updatedAt: null });
+  await assert.rejects(claimSeat("alice", "live"), DataValidationError);
+  const before = await inventoryCount();
+  await saveInventory({ ...published, mode: "paused", codes: "L-1", message: " 下期开放 " });
+  await saveInventory({ ...draft, codes: "D-1" });
+  await saveInventory({ ...archived, codes: "A-1" });
+  const stocks = await getStocks();
   assert.equal(stocks.live.message, "下期开放");
   assert.equal(stocks.live.available, 1);
   assert.equal(stocks.draft, undefined);
   assert.equal(stocks.archive, undefined);
-  assert.equal(inventoryCount(), before + 1);
-  assert.equal(getAdminInventory().find((row) => row.id === "draft").available, 1);
+  assert.equal(await inventoryCount(), before + 1);
+  assert.equal((await getAdminInventory()).find(row => row.id === "draft").available, 1);
   for (const id of ["live", "draft", "archive", "missing"]) {
-    assert.throws(() => claimSeat("alice", id), DataValidationError);
+    await assert.rejects(claimSeat("alice", id), DataValidationError);
   }
-  saveInventory({ ...published, revision: 1, mode: "legacy" });
-  assert.throws(() => claimSeat("alice", "live"), DataValidationError);
-  assert.equal(getStocks().live.available, 1);
+  await saveInventory({ ...published, revision: 1, mode: "legacy" });
+  await assert.rejects(claimSeat("alice", "live"), DataValidationError);
+  assert.equal((await getStocks()).live.available, 1);
 });
 
-test("batch, duplicate, revision and validation failures cannot partially change stock", () => {
-  const input = station("batch");
+test("batch, duplicate, revision and validation failures cannot partially change stock", async () => {
+  const input = await station("batch");
   for (const codes of ["name@example.test", "a:b", "sk-test", "password123", "TOKEN-A", "A 1", "中文", "__", "x".repeat(33), "ok\nOK"]) {
-    assert.throws(() => saveInventory({ ...input, codes }), DataValidationError);
+    await assert.rejects(saveInventory({ ...input, codes }), DataValidationError);
   }
   const tooMany = Array.from({ length: 501 }, (_, i) => `NUM-${i}`).join("\n");
-  assert.throws(() => saveInventory({ ...input, codes: tooMany }), DataValidationError);
-  assert.throws(() => saveInventory({ ...input, mode: "unknown" }), DataValidationError);
-  assert.throws(() => saveInventory({ ...input, message: "密码：示例" }), DataValidationError);
-  assert.throws(() => saveInventory({ ...input, stationId: "absent" }), DataValidationError);
-  assert.equal(getStocks().batch.updatedAt, null);
-  assert.equal(saveInventory({ ...input, codes: " Batch-A\r\n\nBatch_B " }), 2);
-  const saved = getStocks().batch;
-  assert.throws(() => saveInventory({ ...input, mode: "paused" }), DataValidationError);
-  assert.throws(() => saveInventory({ ...input, revision: 1, mode: "paused", codes: "Batch-C\nbatch-a" }), DataValidationError);
-  assert.throws(() => saveInventory({ ...station("another"), codes: "batch_b" }), DataValidationError);
-  assert.deepEqual(getStocks().batch, saved);
-  assert.equal(saveInventory({ ...input, revision: 1, codes: "Batch-C" }), 1);
+  await assert.rejects(saveInventory({ ...input, codes: tooMany }), DataValidationError);
+  await assert.rejects(saveInventory({ ...input, mode: "unknown" }), DataValidationError);
+  await assert.rejects(saveInventory({ ...input, message: "密码：示例" }), DataValidationError);
+  await assert.rejects(saveInventory({ ...input, stationId: "absent" }), DataValidationError);
+  assert.equal((await getStocks()).batch.updatedAt, null);
+  assert.equal(await saveInventory({ ...input, codes: " Batch-A\r\n\nBatch_B " }), 2);
+  const saved = (await getStocks()).batch;
+  await assert.rejects(saveInventory({ ...input, mode: "paused" }), DataValidationError);
+  await assert.rejects(saveInventory({ ...input, revision: 1, mode: "paused", codes: "Batch-C\nbatch-a" }), /第 2 个编号重复/);
+  await assert.rejects(saveInventory({ ...await station("another"), codes: "batch_b" }), DataValidationError);
+  assert.deepEqual((await getStocks()).batch, saved);
+  assert.equal(await saveInventory({ ...input, revision: 1, codes: "Batch-C" }), 1);
 });
 
-test("FIFO claims are per member and station, idempotent and independent of collection", () => {
-  saveInventory({ ...station("one", "published", "full"), codes: "X_2\nX_1" });
-  saveInventory({ ...station("two"), codes: "Y-1" });
-  const before = inventoryCount();
-  assert.throws(() => claimSeat(" ", "one"), DataValidationError);
-  const first = claimSeat("m1", "one");
+test("FIFO claims are per member and station, idempotent and independent of collection", async () => {
+  await saveInventory({ ...await station("one", "published", "full"), codes: "X_2\nX_1" });
+  await saveInventory({ ...await station("two"), codes: "Y-1" });
+  const before = await inventoryCount();
+  await assert.rejects(claimSeat(" ", "one"), DataValidationError);
+  const first = await claimSeat("m1", "one");
   assert.equal(first.code, "X_2");
   assert.equal(typeof first.id, "string");
   assert.equal(first.stationName, "号台-one");
-  assert.deepEqual(claimSeat("m1", "one"), first);
-  assert.equal(getStocks().one.available, 1);
-  assert.equal(claimSeat("m2", "one").code, "X_1");
-  assert.deepEqual(claimSeat("m1", "one"), first);
-  assert.throws(() => claimSeat("m3", "one"), DataValidationError);
-  const second = claimSeat("m1", "two");
-  assert.deepEqual(getAssignments("m1"), [second, first]);
-  assert.deepEqual(getAssignments("m3"), []);
-  assert.equal(inventoryCount(), before - 3);
+  assert.deepEqual(await claimSeat("m1", "one"), first);
+  assert.equal((await getStocks()).one.available, 1);
+  assert.equal((await claimSeat("m2", "one")).code, "X_1");
+  assert.deepEqual(await claimSeat("m1", "one"), first);
+  await assert.rejects(claimSeat("m3", "one"), DataValidationError);
+  const second = await claimSeat("m1", "two");
+  assert.deepEqual(await getAssignments("m1"), [second, first]);
+  assert.deepEqual(await getAssignments("m3"), []);
+  assert.equal(await inventoryCount(), before - 3);
 });
 
-test("deleting or renaming a station preserves issued snapshots and removes its free stock", () => {
-  const input = station("removed");
-  const before = inventoryCount();
-  saveInventory({ ...input, codes: "REM-1\nREM-2" });
-  const receipt = claimSeat("owner", "removed");
-  db.prepare("UPDATE stations SET name = ?, publication_status = 'draft' WHERE id = ?").run("新名称", "removed");
-  assert.equal(inventoryCount(), before);
-  assert.throws(() => claimSeat("other", "removed"), DataValidationError);
-  assert.deepEqual(getAssignments("owner"), [receipt]);
-  deleteStations(["removed"], { removed: 1 }, "test");
-  assert.deepEqual(getAssignments("owner"), [receipt]);
-  assert.deepEqual(getAllocationHistory(1).records.find((row) => row.memberId === "owner"), { ...receipt, memberId: "owner" });
-  assert.equal(db.prepare("SELECT id FROM inventory_seats WHERE code = 'REM-2'").get(), undefined);
-  assert.throws(() => saveInventory({ ...station("replacement"), codes: "REM-1" }), DataValidationError);
-  assert.deepEqual(db.pragma("foreign_key_check"), []);
+test("deleting or renaming a station preserves issued snapshots and removes its free stock", async () => {
+  const input = await station("removed");
+  const before = await inventoryCount();
+  await saveInventory({ ...input, codes: "REM-1\nREM-2" });
+  const receipt = await claimSeat("owner", "removed");
+  assert.equal(await registeredSeatCount(), 2);
+  await db.prepare("UPDATE stations SET name = ?, publication_status = 'draft' WHERE id = ?").run("新名称", "removed");
+  assert.equal(await inventoryCount(), before);
+  assert.equal(await registeredSeatCount(), 0);
+  await assert.rejects(claimSeat("other", "removed"), DataValidationError);
+  assert.deepEqual(await getAssignments("owner"), [receipt]);
+  await deleteStations(["removed"], { removed: 1 }, "test");
+  assert.deepEqual(await getAssignments("owner"), [receipt]);
+  assert.deepEqual(await claimSeat("owner", "removed"), receipt);
+  assert.deepEqual((await getAllocationHistory(1)).records, [{ ...receipt, memberId: "owner" }]);
+  assert.equal(await db.prepare("SELECT id FROM inventory_seats WHERE code = 'REM-2'").get(), undefined);
+  assert.equal(await db.prepare("SELECT 1 FROM station_inventory WHERE station_id = 'removed'").get(), undefined);
+  await assert.rejects(saveInventory({ ...await station("replacement"), codes: "REM-1" }), DataValidationError);
 });
 
-test("SQLite rejects duplicate ownership, duplicate codes and invalid states without app checks", () => {
-  saveInventory({ ...station("sql"), codes: "DB-1\nDB-2" });
-  claimSeat("db-member", "sql");
+test("MySQL rejects duplicate ownership, duplicate codes and invalid states without app checks", async () => {
+  await saveInventory({ ...await station("sql"), codes: "DB-1\nDB-2" });
+  await claimSeat("db-member", "sql");
   const insert = db.prepare("INSERT INTO inventory_seats (code, added_at, available_station_id) VALUES (?, 'now', 'sql')");
-  assert.throws(() => insert.run("db-1"), { code: "SQLITE_CONSTRAINT_UNIQUE" });
-  assert.throws(() => insert.run("bad!"), { code: "SQLITE_CONSTRAINT_CHECK" });
-  assert.throws(() => db.exec("UPDATE inventory_seats SET member_id = 'half' WHERE code = 'DB-2'"), { code: "SQLITE_CONSTRAINT_CHECK" });
-  assert.throws(() => db.exec(`
+  await assert.rejects(insert.run("db-1"), { code: "ER_DUP_ENTRY" });
+  for (const code of ["bad!", "__", "bad\0", "bad\n", "汉字"]) {
+    await assert.rejects(insert.run(code), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
+  }
+  await assert.rejects(db.exec("UPDATE inventory_seats SET member_id = 'half' WHERE code = 'DB-2'"), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
+  await assert.rejects(db.exec("UPDATE inventory_seats SET available_station_id = 'absent' WHERE code = 'DB-2'"), { code: "ER_NO_REFERENCED_ROW_2" });
+  await assert.rejects(db.exec(`
     UPDATE inventory_seats SET available_station_id = NULL, member_id = 'db-member',
       claimed_station_id = 'sql', claimed_station_name = 'name', claimed_at = 'now' WHERE code = 'DB-2'
-  `), { code: "SQLITE_CONSTRAINT_UNIQUE" });
-  assert.equal(getStocks().sql.available, 1);
+  `), { code: "ER_DUP_ENTRY" });
+  assert.equal((await getStocks()).sql.available, 1);
 });
 
-test("admin history pages have a stable tie-breaker and expose no extra rows", () => {
+test("admin history pages have a stable tie-breaker and expose no extra rows", async () => {
   const codes = Array.from({ length: 51 }, (_, index) => `PAGE-${index}`);
-  saveInventory({ ...station("pages"), codes: codes.join("\n") });
-  for (const code of codes) claimSeat(`member-${code}`, "pages");
-  const first = getAllocationHistory(1);
-  const second = getAllocationHistory(2);
+  await saveInventory({ ...await station("pages"), codes: codes.join("\n") });
+  for (const code of codes) await claimSeat(`member-${code}`, "pages");
+  await db.exec("UPDATE inventory_seats SET claimed_at = '2026-01-01T00:00:00.000Z' WHERE claimed_station_id = 'pages'");
+  const first = await getAllocationHistory(1);
+  const second = await getAllocationHistory(2);
   assert.equal(first.hasMore, true);
   assert.equal(first.records.length, 50);
   assert.equal(first.records[0].code, "PAGE-50");
   assert.equal(second.records[0].code, "PAGE-0");
-  assert.throws(() => getAllocationHistory(0), DataValidationError);
+  assert.equal(second.hasMore, false);
+  assert.deepEqual([...first.records, ...second.records].map(row => row.code), codes.reverse());
+  await assert.rejects(getAllocationHistory(0), DataValidationError);
+});
+
+test("concurrent first saves and subsequent saves accept only one writer per revision", async () => {
+  const input = await station("settings");
+  const expected = [];
+  for (const revision of [0, 1]) {
+    const writes = ["left", "right"].map(message => ({ ...input, message, revision, codes: `${message}-${revision}` }));
+    const winner = await oneWinner(writes.map(saveInventory));
+    expected.push(writes[winner].codes);
+    const [row] = await getAdminInventory();
+    assert.equal(row.message, writes[winner].message);
+    assert.equal(row.revision, revision + 1);
+    assert.equal(row.available, revision + 1);
+  }
+  const rows = await db.prepare("SELECT code FROM inventory_seats ORDER BY id").all();
+  assert.deepEqual(rows.map(row => row.code), expected);
+});
+
+test("two stations importing overlapping batches keep only the winning batch and its settings", async () => {
+  const inputs = [
+    { ...await station("left"), codes: "L-0\nAB-1\nAB-2" },
+    { ...await station("right"), codes: "R-0\nab-2\nab-1" },
+  ];
+  const winner = await oneWinner(inputs.map(saveInventory));
+  const stocks = await getStocks();
+  assert.equal(stocks[inputs[winner].stationId].available, 3);
+  assert.equal(stocks[inputs[1 - winner].stationId].updatedAt, null);
+  const rows = await db.prepare("SELECT code FROM inventory_seats ORDER BY id").all();
+  assert.deepEqual(rows.map(row => row.code), inputs[winner].codes.split("\n"));
+});
+
+test("competing MySQL claims allocate the last seat to exactly one member", async () => {
+  await saveInventory({ ...await station("last"), codes: "FINAL" });
+  const members = Array.from({ length: 8 }, (_, n) => `m-${n}`);
+  const winner = await oneWinner(members.map(id => claimSeat(id, "last")));
+  const [receipt] = await getAssignments(members[winner]);
+  assert.equal(receipt.code, "FINAL");
+  assert.deepEqual((await getAllocationHistory(1)).records, [{ ...receipt, memberId: members[winner] }]);
+  assert.equal(await inventoryCount(), 0);
+  assert.equal(await registeredSeatCount(), 1);
+});
+
+test("concurrent retries return the same receipt without consuming another seat", async () => {
+  await saveInventory({ ...await station("retry"), codes: "FIRST\nSECOND" });
+  const receipts = await Promise.all(Array.from({ length: 8 }, () => claimSeat("same", "retry")));
+  for (const receipt of receipts) assert.deepEqual(receipt, receipts[0]);
+  assert.equal(receipts[0].code, "FIRST");
+  assert.equal(await inventoryCount(), 1);
+  assert.equal((await claimSeat("other", "retry")).code, "SECOND");
 });

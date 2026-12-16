@@ -81,11 +81,13 @@ export default async function BillingPage({ searchParams }: BillingProps) {
   const i18n = await getI18n();
   const { locale, t } = i18n;
   const params = await searchParams;
-  const members = listMembers();
+  const members = await listMembers();
   const names = new Map(members.map((item) => [item.id, `${item.name} · ${item.id.slice(0, 8)}`]));
   const memberId = names.has(params.memberId ?? "") ? params.memberId : undefined;
-  const quotes = memberId ? getBillingQuotes(memberId) : [];
-  const bills = memberId ? getMemberBills(memberId) : getAdminBills();
+  const [quotes, bills] = await Promise.all([
+    memberId ? getBillingQuotes(memberId) : [],
+    memberId ? getMemberBills(memberId) : getAdminBills(),
+  ]);
   const saved = params.saved === "pay" ? t("已登记付款回执。", "Payment receipt recorded.")
     : params.saved === "verify" ? t("用量已核定。", "Usage verified.") : t("账单已录入。", "Bill added.");
 
