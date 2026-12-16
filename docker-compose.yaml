@@ -1,7 +1,7 @@
-# 新库：填好 .env 后执行 docker compose build paofu 和 docker compose up -d。
-# 旧库：先停旧站写入并做一致性备份；先启动 mysql 和 migrate，导入只读快照并核对数据后再启动 paofu。
+# 使用已有 MySQL 8.4：填好 .env 后执行 docker compose up -d --build。
+# migrate 是一次性建表/升级任务，完成后只保留 paofu 应用长期运行。
 x-app: &application
-  image: ${PAOFU_IMAGE:-paofu:mysql-local}
+  image: ${PAOFU_IMAGE:-paofu:external-mysql}
   user: "1000:1000"
   read_only: true
   cap_drop: [ALL]
@@ -11,46 +11,30 @@ x-app: &application
     - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     - /app/.next/cache:rw,noexec,nosuid,nodev,size=64m,uid=1000,gid=1000
   volumes:
-    - mysql_socket:/run/mysqld:ro
+    - type: bind
+      source: ${MYSQL_CERTS_DIR:-./mysql-certs}
+      target: /run/mysql-certs
+      read_only: true
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
 
 x-db: &database
-  MYSQL_DATABASE: paofu
-  MYSQL_SOCKET: /run/mysqld/mysqld.sock
-  MYSQL_TLS: local
+  MYSQL_HOST: ${MYSQL_HOST:?Set MYSQL_HOST to an address reachable from Docker}
+  MYSQL_PORT: ${MYSQL_PORT:-3306}
+  MYSQL_DATABASE: ${MYSQL_DATABASE:-paofu}
+  MYSQL_TLS: ${MYSQL_TLS:-verify}
+  MYSQL_CA_FILE: ${MYSQL_CA_FILE:-}
+  MYSQL_PUBLIC_KEY_FILE: ${MYSQL_PUBLIC_KEY_FILE:-}
 
 services:
-  mysql:
-    image: mysql:8.4
-    restart: unless-stopped
-    network_mode: none
-    command: ["--skip-networking", "--mysqlx=0", "--local-infile=0", "--socket=/var/run/mysqld/mysqld.sock", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_bin"]
-    environment:
-      MYSQL_DATABASE: paofu
-      MYSQL_ROOT_HOST: localhost
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
-      PAOFU_APP_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
-      PAOFU_MIGRATION_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?Set MYSQL_MIGRATION_PASSWORD}
-    volumes:
-      - mysql_data:/var/lib/mysql
-      - mysql_socket:/var/run/mysqld
-      - ./mysql/init.sh:/docker-entrypoint-initdb.d/01-paofu.sh:ro
-    healthcheck:
-      test: ["CMD-SHELL", "test \"$$(cat /proc/1/comm)\" = mysqld && MYSQL_PWD=\"$$PAOFU_APP_PASSWORD\" mysql --protocol=socket --socket=/var/run/mysqld/mysqld.sock -u paofu_app -D paofu -e 'SELECT 1' >/dev/null"]
-      interval: 5s
-      timeout: 4s
-      retries: 20
-      start_period: 20s
-
   migrate:
     <<: *application
-    network_mode: none
     restart: "no"
-    depends_on:
-      mysql: { condition: service_healthy }
     command: ["node", "scripts/migrate.cjs"]
     environment:
       <<: *database
-      MYSQL_MIGRATION_USER: paofu_migrate
+      MYSQL_USER: ${MYSQL_USER:-paofu_app}
+      MYSQL_MIGRATION_USER: ${MYSQL_MIGRATION_USER:-paofu_migrate}
       MYSQL_MIGRATION_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?Set MYSQL_MIGRATION_PASSWORD}
 
   paofu:
@@ -58,13 +42,12 @@ services:
     build: .
     restart: unless-stopped
     depends_on:
-      mysql: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
     secrets:
       - field_keyring
     environment:
       <<: *database
-      MYSQL_USER: paofu_app
+      MYSQL_USER: ${MYSQL_USER:-paofu_app}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
       MYSQL_POOL_SIZE: ${MYSQL_POOL_SIZE:-8}
       ADMIN_USERNAME: ${ADMIN_USERNAME:?Set ADMIN_USERNAME}
@@ -93,10 +76,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-
-volumes:
-  mysql_data:
-  mysql_socket:
 
 secrets:
   field_keyring:
