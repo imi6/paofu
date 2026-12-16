@@ -1,0 +1,40 @@
+.panel {
+  scroll-margin-top: 90px;
+  overflow-wrap: anywhere;
+}
+.panel :is(button, a) {
+  white-space: normal;
+  max-width: 100%;
+}
+.panel :disabled { opacity: 0.56; cursor: wait; }
+.panel .error { color: var(--sp-outage-ink); }
+
+.reference, .toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-line);
+  background: var(--sp-slate-50);
+}
+.reference {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: var(--sp-operational-soft);
+  border-color: var(--sp-operational);
+}
+.reference code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 600;
+  user-select: all;
+}
+.reference small { color: var(--sp-slate-600); }
+.toggle { cursor: pointer; font-size: 13.5px; color: var(--sp-slate-900); }
+.toggle input { flex: none; width: 18px; height: 18px; accent-color: var(--sp-slate-900); }
+
+@media (max-width: 480px) {
+  .panel :is(button, a) { width: 100%; min-height: 42px; }
+}

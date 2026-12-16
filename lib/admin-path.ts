@@ -1,5 +1,8 @@
 const fallbackAdminPath = "/manage";
-const reservedPaths = ["/admin", "/api", "/_next", "/stations", "/robots.txt", "/favicon.ico"];
+const reservedPaths = [
+  "/admin", "/api", "/_next", "/stations", "/robots.txt", "/favicon.ico", "/platforms",
+  "/updates", "/partner", "/claim", "/me", "/bills", "/member-auth", "/member-profile",
+];
 
 export function isValidAdminPath(configuredPath: string): boolean {
   const trimmedPath = configuredPath.trim();

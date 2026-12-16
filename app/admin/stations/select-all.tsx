@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n";
 import styles from "../admin.module.css";
 
 function selectableStations() {
@@ -16,6 +17,7 @@ function syncSelectAll(selectAllInput: HTMLInputElement) {
 }
 
 export function SelectAllStations({ className }: { className: string }) {
+  const { t } = useI18n();
   useEffect(() => {
     const input = document.querySelector<HTMLInputElement>("[data-select-all-stations]");
     if (!input) return;
@@ -30,7 +32,7 @@ export function SelectAllStations({ className }: { className: string }) {
     <label className={className}>
       <input
         data-select-all-stations
-        aria-label="选择所有号台"
+        aria-label={t("选择所有号台", "Select all platforms")}
         type="checkbox"
         onChange={(event) => {
           const checked = event.currentTarget.checked;
@@ -40,12 +42,13 @@ export function SelectAllStations({ className }: { className: string }) {
           });
         }}
       />
-      <span>全选</span>
+      <span>{t("全选", "Select all")}</span>
     </label>
   );
 }
 
 export function SelectionTools() {
+  const { t } = useI18n();
   const [selectedCount, setSelectedCount] = useState(0);
 
   useEffect(() => {
@@ -64,10 +67,10 @@ export function SelectionTools() {
 
   return (
     <div className={styles.selectionTools}>
-      <span className={styles.selectionCount} aria-live="polite">已选 {selectedCount} 个</span>
-      <button type="button" onClick={() => selectPublicationStatus("draft")}>选草稿</button>
-      <button type="button" onClick={() => selectPublicationStatus("published")}>选已发布</button>
-      <button type="button" onClick={() => selectPublicationStatus(null)}>清空</button>
+      <span className={styles.selectionCount} aria-live="polite">{t(`已选 ${selectedCount} 个`, `${selectedCount} selected`)}</span>
+      <button type="button" onClick={() => selectPublicationStatus("draft")}>{t("选草稿", "Select drafts")}</button>
+      <button type="button" onClick={() => selectPublicationStatus("published")}>{t("选已发布", "Select published")}</button>
+      <button type="button" onClick={() => selectPublicationStatus(null)}>{t("清空", "Clear selection")}</button>
     </div>
   );
 }

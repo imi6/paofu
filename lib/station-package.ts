@@ -1,4 +1,5 @@
 import type { PublicStation } from "./types";
+import { displayContent, type Locale } from "./i18n";
 
 type PackageSource = Pick<PublicStation, "platformTags" | "requirementText" | "accountTags">;
 
@@ -10,15 +11,15 @@ export function stripPackagePlatformName(station: PackageSource): string {
   return description;
 }
 
-export function getStationPackageInfo(station: PackageSource) {
+export function getStationPackageInfo(station: PackageSource, locale: Locale = "zh-CN") {
   const description = stripPackagePlatformName(station);
   return {
-    description: description || (station.accountTags.length === 0 ? "全模型" : ""),
+    description: displayContent(description || (station.accountTags.length === 0 ? "全模型" : ""), locale),
     tags: station.accountTags,
   };
 }
 
-export function formatStationPackage(station: PackageSource): string {
-  const packageInfo = getStationPackageInfo(station);
-  return [packageInfo.description, ...packageInfo.tags].filter(Boolean).join("、") || "全模型";
+export function formatStationPackage(station: PackageSource, locale: Locale = "zh-CN"): string {
+  const packageInfo = getStationPackageInfo(station, locale);
+  return [packageInfo.description, ...packageInfo.tags].filter(Boolean).join(locale === "en" ? ", " : "、") || displayContent("全模型", locale);
 }

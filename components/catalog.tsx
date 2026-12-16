@@ -1,855 +1,520 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { announcement, beijing, canClaim, defaults, filterStations, price, readFilters, service, serviceLabel, status, statusLabel, stockLabel, type Filters } from "@/lib/catalog";
+import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
+import { useI18n } from "@/components/i18n";
+import type { MarketStation } from "@/lib/portal-types";
+import { formatStationPackage } from "@/lib/station-package";
+import { useMarket } from "./portal-frame";
+import { Icon, StatusGlyph, type StatusTone } from "./portal-icons";
 import { PlatformIcon } from "./platform-icon";
-import { formatStationPackage, getStationPackageInfo } from "../lib/station-package";
-import type {
-  CollectionStatus,
-  PlatformGroup,
-  PublicStation,
-  ServiceType,
-  SiteSettings,
-} from "../lib/types";
+import { FollowButton, useFollows } from "./follows";
+import { TrendChart } from "./market-tools";
+import { CatalogAside, Questions } from "./catalog-aside";
+import { SelectDropdown } from "./select-dropdown";
 
-interface CatalogProps {
-  stations: PublicStation[];
-  settings: SiteSettings;
-  todayVisitorCount: number;
+function countLabel(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-interface Filters {
-  search: string;
-  platform: PlatformGroup | "";
+function localizedChoices<K extends string>(choices: Record<K, string>, label: (key: K) => string) {
+  return Object.fromEntries((Object.keys(choices) as K[]).map(key => [key, label(key)]));
 }
 
-const statusLabels: Record<CollectionStatus, string> = {
-  unknown: "状态待确认",
-  collecting: "收量中",
-  paused: "暂停收量",
-  full: "暂时已满",
-};
-
-const serviceLabels: Record<ServiceType, string> = {
-  coding: "Coding",
-  distillation: "蒸馏",
-};
-
-const statusOrder: Record<CollectionStatus, number> = {
-  collecting: 0,
-  unknown: 1,
-  full: 2,
-  paused: 3,
-};
-
-const emptyFilters: Filters = {
-  search: "",
-  platform: "",
-};
-
-const platformGroups: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
-
-function readFilters(search: string): Filters {
-  const params = new URLSearchParams(search);
-  const allowedPlatforms = new Set(platformGroups);
-  const platform = params.getAll("platform").find(
-    (value): value is PlatformGroup => allowedPlatforms.has(value as PlatformGroup),
-  );
-
-  return {
-    search: params.get("q")?.trim() ?? "",
-    platform: platform ?? "",
-  };
+function collectionTone(value: MarketStation["collectionStatus"]): StatusTone {
+  if (value === "collecting") return "operational";
+  if (value === "full") return "degraded";
+  if (value === "paused") return "paused";
+  return "unknown";
 }
 
-function writeFilters(filters: Filters) {
-  const params = new URLSearchParams();
-  if (filters.search) params.set("q", filters.search);
-  if (filters.platform) params.set("platform", filters.platform);
-
-  const query = params.toString();
-  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
-  window.history.replaceState(null, "", nextUrl);
-}
-
-function getStatusLabel(status: CollectionStatus) {
-  return statusLabels[status];
-}
-
-function getUpdatedAt(value: string | null) {
-  if (!value) return "更新时间待核对";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "更新时间待核对";
-
-  return `${new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date)} 北京时间`;
-}
-
-function InstantSettlementBadge() {
-  return (
-    <span className="instant-settlement-badge">
-      <span className="instant-settlement-icon" aria-hidden="true" />
-      随时结算
-    </span>
-  );
-}
-
-function formatStation(station: PublicStation, siteUrl: string) {
-  const quoteLines = [...station.quotes]
-    .sort((left, right) => left.sortOrder - right.sortOrder)
-    .map((quote) => {
-      const name = quote.label ? `${quote.label}：` : "";
-      const unit = quote.unitText ? ` / ${quote.unitText}` : "";
-      const note = quote.note ? `（${quote.note}）` : "";
-      return `${name}${quote.amount}${unit}${note}`;
-    });
-
-  const lines = [
-    `😃${station.name}｜${getStatusLabel(station.collectionStatus)}`,
-    `💲价格：${quoteLines.join("；") || "待补充"}`,
-    `💰类型：${station.serviceTypes.map((type) => serviceLabels[type]).join(" + ") || "待补充"}`,
-    ...(station.platformTags.length > 0 ? [`平台分组：${station.platformTags.join(" + ")}`] : []),
-    `🤖模型：${station.modelTags.join("、") || station.modelDescription || "待补充"}`,
-    `套餐：${formatStationPackage(station)}`,
-    `查看详情：${siteUrl.replace(/\/$/, "")}/stations/${encodeURIComponent(station.id)}`,
+function FilterSelect({ label, value, choices, format, onChange }: {
+  label: string; value: string; choices: string[] | Record<string, string>; format?: (value: string) => string; onChange: (value: string) => void;
+}) {
+  const { locale, t } = useI18n();
+  const display = format ?? ((name: string) => displayContent(name, locale));
+  const rawOptions = Array.isArray(choices) ? Array.from(new Set(choices)).map(x => [x, x]) : Object.entries(choices);
+  if (!rawOptions.length && !value) return null;
+  const options = [
+    { value: "", label: t(`全部${label}`, `All ${label.toLowerCase()}`) },
+    ...(value && !rawOptions.some(([id]) => value === id)
+      ? [{ value, label: `${display(value)}${t("（无匹配）", " (no match)")}` }]
+      : []),
+    ...rawOptions.map(([id, name]) => ({ value: id, label: display(name) })),
   ];
-
-  if (station.websiteUrl) lines.push(`访问网址：${station.websiteUrl}`);
-  if (station.publicNote) lines.push(`备注：${station.publicNote}`);
-  return lines.join("\n");
-}
-
-function buildAnnouncement(
-  stations: PublicStation[],
-  settings: SiteSettings,
-  siteUrl: string,
-) {
-  const lines = [
-    `🔥 ${settings.siteName || "跑付平台"}`,
-    settings.introduction,
-    ...stations.map((station) => formatStation(station, siteUrl)),
-  ].filter(Boolean);
-
-  if (settings.cooperationText) lines.push(settings.cooperationText);
-  if (siteUrl) lines.push(`查看详情：${siteUrl}`);
-  if (settings.channelUrl) lines.push(`关注频道：${settings.channelUrl}`);
-  if (settings.contactUrl) lines.push(`联系咨询：${settings.contactUrl}`);
-  return lines.join("\n\n");
-}
-
-export default function Catalog({ stations, settings, todayVisitorCount }: CatalogProps) {
-  const router = useRouter();
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
-  const [copyMessage, setCopyMessage] = useState("");
-  const [copyFallback, setCopyFallback] = useState("");
-  const [hasLoadedFilters, setHasLoadedFilters] = useState(false);
-  const announcementItems = settings.announcement
-    .split(/\r?\n/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-  const [isAnnouncementOpen, setIsAnnouncementOpen] = useState(announcementItems.length > 0);
-  const [announcementIndex, setAnnouncementIndex] = useState(0);
-  const announcementButtonRef = useRef<HTMLButtonElement>(null);
-
-  const closeAnnouncement = useCallback(() => {
-    setIsAnnouncementOpen(false);
-    window.requestAnimationFrame(() => announcementButtonRef.current?.focus());
-  }, []);
-
-  useEffect(() => {
-    setAnnouncementIndex(0);
-    setIsAnnouncementOpen(announcementItems.length > 0);
-  }, [settings.announcement, announcementItems.length]);
-
-  useEffect(() => {
-    if (!isAnnouncementOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeAnnouncement();
-      if (event.key === "ArrowLeft") {
-        setAnnouncementIndex((index) => Math.max(0, index - 1));
-      }
-      if (event.key === "ArrowRight") {
-        setAnnouncementIndex((index) => Math.min(announcementItems.length - 1, index + 1));
-      }
-      if (event.key === "Tab") {
-        const buttons = document.querySelectorAll<HTMLElement>(
-          ".announcement-dialog button:not(:disabled)",
-        );
-        const firstButton = buttons[0];
-        const lastButton = buttons[buttons.length - 1];
-        if (event.shiftKey && document.activeElement === firstButton) {
-          event.preventDefault();
-          lastButton?.focus();
-        } else if (!event.shiftKey && document.activeElement === lastButton) {
-          event.preventDefault();
-          firstButton?.focus();
-        }
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isAnnouncementOpen, announcementItems.length, closeAnnouncement]);
-
-  useEffect(() => {
-    const syncFromUrl = () => setFilters(readFilters(window.location.search));
-    syncFromUrl();
-    setHasLoadedFilters(true);
-    window.addEventListener("popstate", syncFromUrl);
-    return () => window.removeEventListener("popstate", syncFromUrl);
-  }, []);
-
-  useEffect(() => {
-    if (!hasLoadedFilters) return;
-    writeFilters(filters);
-  }, [filters, hasLoadedFilters]);
-
-  useEffect(() => {
-    const refreshVisiblePage = () => {
-      if (document.visibilityState === "visible") router.refresh();
-    };
-    const refreshWhenVisible = () => router.refresh();
-    const interval = window.setInterval(refreshVisiblePage, 30_000);
-
-    document.addEventListener("visibilitychange", refreshVisiblePage);
-    window.addEventListener("focus", refreshWhenVisible);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", refreshVisiblePage);
-      window.removeEventListener("focus", refreshWhenVisible);
-    };
-  }, [router]);
-
-  const publicStations = stations;
-
-  const sortedStations = useMemo(
-    () =>
-      [...publicStations].sort((left, right) => {
-        const statusDifference =
-          statusOrder[left.collectionStatus] - statusOrder[right.collectionStatus];
-        if (statusDifference !== 0) return statusDifference;
-        if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1;
-        return (
-          left.sortOrder - right.sortOrder || left.id.localeCompare(right.id)
-        );
-      }),
-    [publicStations],
+  return (
+    <SelectDropdown
+      ariaLabel={label}
+      value={value}
+      options={options}
+      onChange={onChange}
+      compact
+    />
   );
+}
 
-  const visibleStations = useMemo(() => {
-    const search = filters.search.trim().toLocaleLowerCase("zh-CN");
-
-    return sortedStations.filter((station) => {
-      if (search && !station.name.toLocaleLowerCase("zh-CN").includes(search)) {
-        return false;
-      }
-      if (
-        filters.platform &&
-        !station.platformTags.includes(filters.platform)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [filters, sortedStations]);
-
-  const collectingCount = publicStations.filter(
-    (station) => station.collectionStatus === "collecting",
-  ).length;
-  const lastPublicUpdate = [
-    settings.updatedAt,
-    ...publicStations.map((station) => station.publicUpdatedAt ?? ""),
-  ]
-    .filter(Boolean)
-    .sort()
-    .at(-1) ?? "";
-  const hasFilters =
-    Boolean(filters.search) ||
-    Boolean(filters.platform);
-
-  function updateFilters(update: Partial<Filters>) {
-    setFilters((current) => ({ ...current, ...update }));
-  }
-
-  function clearFilters() {
-    setFilters(emptyFilters);
-  }
-
-  async function copyAnnouncement(targetStations: PublicStation[]) {
-    if (targetStations.length === 0) {
-      setCopyFallback("");
-      setCopyMessage("当前没有可复制的号台信息");
-      return;
-    }
-
-    const siteUrl = settings.siteUrl || window.location.origin;
-    const announcement = buildAnnouncement(targetStations, settings, siteUrl);
-    setCopyFallback("");
-
-    try {
-      await navigator.clipboard.writeText(announcement);
-      setCopyMessage(`已复制 ${targetStations.length} 个号台的信息`);
-    } catch {
-      setCopyFallback(announcement);
-      setCopyMessage("浏览器未允许访问剪贴板，可手动复制下方内容");
-    }
-  }
+function StationRow({ station: s, filters, directory, comparing, checked, disabled, expanded, onExpand, toggle, copy }: {
+  station: MarketStation; filters: Filters; directory: boolean; comparing: boolean;
+  checked: boolean; disabled: boolean; expanded: boolean; onExpand: () => void; toggle: () => void; copy: () => void;
+}) {
+  const { calculate } = useMarket();
+  const { locale, t } = useI18n();
+  const primary = s.quotes.find(q => (!filters.tier || (q.label || "统一价") === filters.tier) && (!filters.unit || q.unitText === filters.unit)) ?? s.quotes[0];
+  const path = `/stations/${encodeURIComponent(s.id)}`;
+  const platform = s.platformTags[0];
+  const updatedAt = s.publicUpdatedAt && beijing(s.publicUpdatedAt, locale);
+  const tone = collectionTone(s.collectionStatus);
+  const pkg = formatStationPackage(s, locale);
+  const showDrawer = expanded || directory;
 
   return (
-    <main className="catalog-page">
-      <div className="catalog-shell">
-        <header className="site-header">
-          <a className="brand-lockup" href="#top" aria-label="回到首页顶部">
-            <span className="brand-mark" aria-hidden="true">
-              C
-            </span>
-            <span className="brand-name">{settings.siteName || "跑付平台"}</span>
-          </a>
-          <nav className="header-links" aria-label="站点导航">
-            <a href="#how-it-works">合作流程</a>
-            <a href="#stations">号台目录</a>
-            <a href="#faq">常见问题</a>
-            {settings.channelUrl && (
-              <a href={settings.channelUrl} target="_blank" rel="noreferrer">
-                关注频道 <span aria-hidden="true">↗</span>
-              </a>
-            )}
-            {settings.contactUrl && (
-              <a href={settings.contactUrl} target="_blank" rel="noreferrer">
-                联系咨询 <span aria-hidden="true">↗</span>
-              </a>
-            )}
-          </nav>
-        </header>
-
-        <section className="hero" id="top">
-          <div className="hero-copy">
-            <div className="eyebrow">
-              <span className="eyebrow-mark" aria-hidden="true">01</span>
-              面向跑付合作伙伴
-            </div>
-            <h1>
-              让闲置额度
-              <br />
-              <span>找到合适的跑付台。</span>
-            </h1>
-            <p>
-              {settings.introduction ||
-                "从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。"}
-            </p>
-            <div className="settlement-highlight" aria-label="24小时随时结算，回款及时">
-              <span className="settlement-highlight-time">24H</span>
-              <span className="settlement-highlight-copy">
-                <strong>随时结算</strong>
-                <span>全天可结算，回款及时</span>
-              </span>
-            </div>
-            <div className="hero-contact-panel" aria-label="开号联系与频道">
-              <span className="hero-contact-heading">开号联系</span>
-              <div className="hero-contact-links">
-                <a href="https://t.me/zhizhishubot" target="_blank" rel="noreferrer">
-                  @zhizhishubot <span aria-hidden="true">↗</span>
-                </a>
-                <a href="https://t.me/zhizhishushu" target="_blank" rel="noreferrer">
-                  @zhizhishushu <span aria-hidden="true">↗</span>
-                </a>
-                <a href="https://t.me/ccpaofu" target="_blank" rel="noreferrer">
-                  关注频道 <span aria-hidden="true">↗</span>
-                </a>
-              </div>
-            </div>
-            <div className="price-compare-panel" aria-label="比价联系">
-              <div>
-                <strong>发现更高价？</strong>
-                <span>私聊发送对方价格，我帮你找高价渠道。</span>
-              </div>
-              <a
-                href={`https://t.me/zhizhishushu?text=${encodeURIComponent("比价咨询\n平台/套餐：\n对方报价：\n请帮我找高价渠道。")}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                发送高价报价 <span aria-hidden="true">↗</span>
-              </a>
-            </div>
-            <div className="hero-actions">
-              <a className="hero-primary-link" href="#stations">
-                浏览当前号台 <span aria-hidden="true">↗</span>
-              </a>
-            </div>
-          </div>
-          <div className="hero-visual" aria-label="跑付号台合作信息">
-            <svg className="hero-connections" viewBox="0 0 520 420" fill="none" aria-hidden="true">
-              <path d="M112 106 251 206M410 92 270 199M124 326 246 224M406 315 272 224" />
-              <circle cx="260" cy="210" r="128" />
-              <circle cx="260" cy="210" r="173" />
-            </svg>
-            <div className="visual-orbit-tag orbit-tag-one"><span className="orbit-tag-dot" />Coding</div>
-            <div className="visual-orbit-tag orbit-tag-two"><span className="orbit-tag-dot orbit-tag-teal" />蒸馏</div>
-            <div className="visual-orbit-tag orbit-tag-three"><span className="orbit-tag-dot orbit-tag-amber" />多台可选</div>
-            <div className="hero-hub">
-              <span className="hub-mark" aria-hidden="true">跑</span>
-              <span className="hub-label">跑付平台</span>
-              <strong>{String(publicStations.length).padStart(2, "0")}</strong>
-              <span className="hub-caption">当前公开号台</span>
-            </div>
-            <div className="hero-visual-note">
-              <span className="visual-note-mark" aria-hidden="true">↗</span>
-              <span><strong>{collectingCount}</strong> 个号台正在收量</span>
-            </div>
-          </div>
-        </section>
-
-        <section className="value-strip" aria-label="合作信息">
-          <div className="value-item">
-            <span className="value-index">01</span>
-            <div><strong>长期收量</strong><span>支持持续合作</span></div>
-          </div>
-          <div className="value-item">
-            <span className="value-index">02</span>
-            <div><strong>多台可选</strong><span>Coding / 蒸馏</span></div>
-          </div>
-          <div className="value-item">
-            <span className="value-index">03</span>
-            <div><strong>随时结算</strong><span>24H 随时结算，回款及时</span></div>
-          </div>
-        </section>
-
-        {announcementItems.length > 0 && (
-          <>
-            <aside className="announcement" aria-label="站点公告">
-              <span className="announcement-label">公告</span>
-              <p>共 {announcementItems.length} 条公告，点击逐条阅读。</p>
-              <button
-                className="announcement-open-button"
-                type="button"
-                ref={announcementButtonRef}
-                onClick={() => setIsAnnouncementOpen(true)}
-              >
-                阅读公告 <span aria-hidden="true">↗</span>
-              </button>
-            </aside>
-            {isAnnouncementOpen && (
-              <div
-                className="announcement-overlay"
-                onMouseDown={(event) => {
-                  if (event.target === event.currentTarget) closeAnnouncement();
-                }}
-              >
-                <section
-                  className="announcement-dialog"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="announcement-dialog-title"
-                >
-                  <header className="announcement-dialog-header">
-                    <div>
-                      <span className="announcement-dialog-kicker">跑付平台</span>
-                      <h2 id="announcement-dialog-title">平台公告</h2>
-                    </div>
-                    <button
-                      className="announcement-dialog-close"
-                      type="button"
-                      aria-label="关闭公告"
-                      autoFocus
-                      onClick={closeAnnouncement}
-                    >
-                      ×
-                    </button>
-                  </header>
-                  <p className="announcement-dialog-count">
-                    第 {announcementIndex + 1} 条 / 共 {announcementItems.length} 条
-                  </p>
-                  <div className="announcement-dialog-message" aria-live="polite">
-                    {announcementItems[announcementIndex]}
-                  </div>
-                  <footer className="announcement-dialog-footer">
-                    <button
-                      className="announcement-dialog-nav"
-                      type="button"
-                      disabled={announcementIndex === 0}
-                      onClick={() => setAnnouncementIndex((index) => Math.max(0, index - 1))}
-                    >
-                      上一条
-                    </button>
-                    <button
-                      className="announcement-dialog-nav announcement-dialog-next"
-                      type="button"
-                      disabled={announcementIndex === announcementItems.length - 1}
-                      onClick={() => setAnnouncementIndex((index) => Math.min(announcementItems.length - 1, index + 1))}
-                    >
-                      下一条 <span aria-hidden="true">→</span>
-                    </button>
-                  </footer>
-                </section>
-              </div>
-            )}
-          </>
+    <article className={`pf-row ${checked ? "pf-selected" : ""}`} data-expanded={showDrawer ? "true" : "false"}>
+      <div className="pf-station">
+        {comparing ? (
+          <label className="pf-check">
+            <input type="checkbox" disabled={disabled} checked={checked} onChange={toggle} aria-label={t(`对比${s.name}`, `Compare ${s.name}`)} />
+          </label>
+        ) : (
+          <FollowButton stationId={s.id} name={s.name} compact />
         )}
-
-        <section className="how-section" id="how-it-works">
-          <div className="how-heading">
-            <div>
-              <p className="section-kicker">合作流程</p>
-              <h2>看清信息，再开始合作</h2>
-            </div>
-            <p>把合作前需要核对的信息集中在一起，减少来回询问，选择更直接。</p>
-          </div>
-          <div className="step-grid">
-            <article className="step-card">
-              <span className="step-number">01</span>
-              <span className="step-icon" aria-hidden="true">⌕</span>
-              <h3>查看当前号台</h3>
-              <p>浏览公开报价、业务类型和当前收量状态。</p>
-            </article>
-            <article className="step-card">
-              <span className="step-number">02</span>
-              <span className="step-icon step-icon-blue" aria-hidden="true">✓</span>
-              <h3>核对模型与套餐</h3>
-              <p>逐项查看号台说明，确认模型、套餐和号型标签是否符合。</p>
-            </article>
-            <article className="step-card">
-              <span className="step-number">03</span>
-              <span className="step-icon step-icon-teal" aria-hidden="true">↗</span>
-              <h3>沟通合作安排</h3>
-              <p>提供号型、模型及数量，双方确认合适后安排合作。</p>
-            </article>
-          </div>
-        </section>
-
-        <section className="directory" id="stations">
-          <div className="directory-heading">
-            <div>
-              <p className="section-kicker">公开号台与当前报价</p>
-              <h2>找到适合自己的跑付台</h2>
-              <p className="directory-description">按平台分组或号台名称查找，报价与说明以号台详情为准。</p>
-            </div>
-            <p className="directory-count">
-              展示 <strong>{visibleStations.length}</strong> / {publicStations.length} 个号台
-            </p>
-          </div>
-          <p className="directory-updated">
-            {lastPublicUpdate
-              ? `信息更新于 ${getUpdatedAt(lastPublicUpdate)}`
-              : "尚无已发布的号台信息"}
-          </p>
-
-          <div className="catalog-toolbar">
-            <div className="filter-list" role="group" aria-label="按平台筛选">
-              <button
-                className="platform-filter-button"
-                type="button"
-                aria-pressed={!filters.platform}
-                onClick={() => updateFilters({ platform: "" })}
-              >
-                全部
-              </button>
-              {platformGroups.map((platform) => {
-                const selected = filters.platform === platform;
-                return (
-                  <button
-                    className="platform-filter-button"
-                    type="button"
-                    key={platform}
-                    data-platform={platform}
-                    aria-pressed={selected}
-                    onClick={() => updateFilters({ platform })}
-                  >
-                    <span className="platform-filter-icon">
-                      <PlatformIcon platform={platform} />
-                    </span>
-                    {platform}
-                  </button>
-                );
-              })}
-            </div>
-
-            <label className="search-field">
-              <span className="search-icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" fill="none">
-                  <circle cx="8.5" cy="8.5" r="5.5" />
-                  <path d="m12.7 12.7 4.1 4.1" />
-                </svg>
+        <div className="pf-station-main">
+          <div className="pf-station-top">
+            <StatusGlyph tone={tone} size={15} />
+            <Link href={path} className="pf-station-link">
+              <span className="pf-station-mark" data-platform={platform}>
+                {platform ? <PlatformIcon platform={platform} /> : Array.from(s.name)[0]}
               </span>
-              <span className="sr-only">搜索号台名称</span>
-              <input
-                type="search"
-                value={filters.search}
-                onChange={(event) => updateFilters({ search: event.target.value })}
-                placeholder="搜索号台名称…"
-              />
-            </label>
-          </div>
-
-          {(copyMessage || copyFallback) && (
-            <div className="copy-feedback" aria-live="polite">
-              <p>{copyMessage}</p>
-              {copyFallback && (
-                <textarea
-                  aria-label="可手动复制的号台信息"
-                  readOnly
-                  value={copyFallback}
-                  onFocus={(event) => event.currentTarget.select()}
-                />
-              )}
+              <strong>{s.name}</strong>
+            </Link>
+            {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
+            {!directory && (
               <button
                 type="button"
-                onClick={() => {
-                  setCopyMessage("");
-                  setCopyFallback("");
-                }}
-                aria-label="关闭复制提示"
+                className="pf-expand-toggle"
+                aria-expanded={expanded}
+                aria-label={t(`展开${s.name}详情`, `Toggle ${s.name} details`)}
+                onClick={onExpand}
               >
-                ×
+                <span>{s.models.length > 0 ? t(`${s.models.length} 个模型`, countLabel(s.models.length, "model")) : t("详情", "Details")}</span>
+                <Icon name="chevronDown" size={13} />
               </button>
-            </div>
-          )}
-
-          {visibleStations.length > 0 ? (
-            <div className="station-grid">
-              {visibleStations.map((station) => {
-                const status = station.collectionStatus;
-                const statusClass = `status-${status}`;
-                const packageInfo = getStationPackageInfo(station);
-
-                return (
-                  <article className="station-card" key={station.id}>
-                    <div className="station-card-topline">
-                      {station.platformTags.length > 0 && (
-                        <div className="station-platform-groups" aria-label="平台分组">
-                          {station.platformTags.map((platform) => (
-                            <span className="platform-tag" key={platform} data-platform={platform}>
-                              <span className="platform-filter-icon">
-                                <PlatformIcon platform={platform} />
-                              </span>
-                              {platform}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <span className={`status-badge ${statusClass}`}>
-                        <span className="status-dot" aria-hidden="true" />
-                        {getStatusLabel(status)}
-                      </span>
-                    </div>
-
-                    <div className="station-title-row">
-                      <h3>{station.name}</h3>
-                      {station.isPinned && <span className="pinned-label">推荐</span>}
-                    </div>
-
-                    <div className="quote-block" aria-label="号台报价">
-                      <div className="quote-list">
-                        {station.quotes.length > 0 ? (
-                          [...station.quotes]
-                            .sort((left, right) => left.sortOrder - right.sortOrder)
-                            .map((quote) => (
-                              <div className="quote-row" key={quote.id}>
-                                {quote.label && <span className="quote-label">{quote.label}</span>}
-                                <span className="quote-amount">{quote.amount}</span>
-                                {quote.priceIncreased && (
-                                  <span className="price-increase-arrow" aria-label="价格上涨" title="价格上涨">↑</span>
-                                )}
-                                {quote.unitText && <span className="quote-unit">/ {quote.unitText}</span>}
-                                {quote.note && <span className="quote-note">{quote.note}</span>}
-                              </div>
-                            ))
-                        ) : (
-                          <span className="quote-pending">报价待补充</span>
-                        )}
-                      </div>
-                      {station.instantSettlement && <InstantSettlementBadge />}
-                    </div>
-
-                    <div className="station-meta">
-                      <div className="station-meta-row">
-                        <span className="meta-label">类型</span>
-                        <div className="tag-list">
-                          {station.serviceTypes.length > 0 ? (
-                            station.serviceTypes.map((type) => (
-                              <span className="type-tag" key={type}>
-                                {serviceLabels[type]}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="meta-pending">待补充</span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="station-meta-row">
-                        <span className="meta-label">模型</span>
-                        <div>
-                          {station.modelTags.length > 0 ? (
-                            <div className="tag-list subtle-tags">
-                              {station.modelTags.map((tag) => (
-                                <span className="subtle-tag" key={tag}>
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-                          ) : <p className="meta-description">{station.modelDescription || "模型待补充"}</p>}
-                        </div>
-                      </div>
-                      <div className="station-meta-row">
-                        <span className="meta-label">套餐</span>
-                        <div>
-                          {packageInfo.description && (
-                            <p className="meta-description requirement-text">{packageInfo.description}</p>
-                          )}
-                          {packageInfo.tags.length > 0 && (
-                            <div className="tag-list subtle-tags">
-                              {packageInfo.tags.map((tag) => (
-                                <span className="subtle-tag" key={tag}>
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {station.publicNote && <p className="station-note">{station.publicNote}</p>}
-
-                    <div className="station-card-footer">
-                      <div className="station-actions">
-                        {station.websiteUrl && (
-                          <a className="station-action-button" href={station.websiteUrl} target="_blank" rel="noopener noreferrer">
-                            访问网址 <span aria-hidden="true">↗</span>
-                          </a>
-                        )}
-                        <a className="station-action-button" href={`/stations/${encodeURIComponent(station.id)}`}>
-                          查看详情 <span aria-hidden="true">↗</span>
-                        </a>
-                        <button
-                          className="station-action-button"
-                          type="button"
-                          onClick={() => copyAnnouncement([station])}
-                        >
-                          复制信息
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="empty-state">
-              <span className="empty-mark" aria-hidden="true">
-                ⌕
-              </span>
-              <h3>{publicStations.length === 0 ? "号台信息整理中" : "暂无符合条件的号台"}</h3>
-              <p>
-                {publicStations.length === 0
-                  ? "确认后的号台信息会在这里更新。"
-                  : "试试更换关键词，或清除筛选条件。"}
-              </p>
-              {hasFilters && (
-                <button type="button" onClick={clearFilters}>
-                  清空筛选
-                </button>
-              )}
-              {settings.channelUrl && publicStations.length === 0 && (
-                <a href={settings.channelUrl} target="_blank" rel="noreferrer">
-                  关注频道 <span aria-hidden="true">↗</span>
-                </a>
-              )}
-            </div>
-          )}
-        </section>
-
-        {settings.cooperationText && (
-          <section className="cooperation-note">
-            <div>
-              <p className="section-kicker">合作说明</p>
-              <h2>长期收量，持续合作</h2>
-            </div>
-            <p>{settings.cooperationText}</p>
-          </section>
-        )}
-
-        <section className="faq-section" id="faq">
-          <div className="faq-heading">
-            <p className="section-kicker">合作前了解</p>
-            <h2>常见问题</h2>
-            <p>先了解号台信息怎么读，再按自己的情况选择。</p>
-          </div>
-          <div className="faq-list">
-            <details className="faq-item">
-              <summary>报价应该怎么看？<span aria-hidden="true">+</span></summary>
-              <p>每张号台卡片会列出报价及单位。同一号台有多档报价时会分别展示，请结合对应说明查看。</p>
-            </details>
-            <details className="faq-item">
-              <summary>怎么判断号台是否适合？<span aria-hidden="true">+</span></summary>
-              <p>先核对业务类型、模型标签和套餐信息，再按页面分组筛选。具体信息以号台详情为准。</p>
-            </details>
-            <details className="faq-item">
-              <summary>联系时需要提供哪些信息？<span aria-hidden="true">+</span></summary>
-              <p>提供号型、模型及数量，方便双方核对对应号台的要求。</p>
-            </details>
-            <details className="faq-item">
-              <summary>结算安排如何查看？<span aria-hidden="true">+</span></summary>
-              <p>支持24H随时结算，回款及时。具体结算口径请在合作前沟通确认。</p>
-            </details>
-            <details className="faq-item">
-              <summary>怎么确认信息是否最新？<span aria-hidden="true">+</span></summary>
-              <p>号台详情会显示业务信息更新时间。报价和收量状态可能调整，联系前请以页面当前展示为准。</p>
-            </details>
-            <details className="faq-item">
-              <summary>发现别人报价更高怎么办？<span aria-hidden="true">+</span></summary>
-              <p>直接私聊发送对方的价格、平台和套餐信息，我会帮你寻找更高价渠道。</p>
-            </details>
-          </div>
-        </section>
-
-        <section className="closing-cta">
-          <div>
-            <p className="section-kicker">长期收量 · 持续合作</p>
-            <h2>手里有号？从查看要求开始。</h2>
-            <p>先选择合适的号台，联系时带上号型、模型和数量。</p>
-          </div>
-          <div className="closing-actions">
-            <a className="hero-primary-link" href="#stations">查看当前号台 <span aria-hidden="true">↗</span></a>
-            {settings.channelUrl && (
-              <a className="hero-secondary-link" href={settings.channelUrl} target="_blank" rel="noreferrer">
-                关注频道
-              </a>
             )}
           </div>
-        </section>
-
-        <footer className="site-footer">
-          <a className="footer-brand" href="#top">
-            {settings.siteName || "跑付平台"}
-          </a>
-          <span>号台信息以页面最新展示为准</span>
-          {settings.channelUrl && (
-            <a href={settings.channelUrl} target="_blank" rel="noreferrer">
-              Telegram 频道 <span aria-hidden="true">↗</span>
-            </a>
-          )}
-        </footer>
-
-        <section className="daily-visitor-count" aria-label="今日访客">
-          <span>今日访客</span>
-          <strong>{todayVisitorCount}</strong>
-          <span>人</span>
-        </section>
+          <small className="pf-station-sub">
+            <span data-tone={tone}>{statusLabel(s.collectionStatus, locale)}</span>
+            {s.instantSettlement && <> · {t("随时结算", "Settle anytime")}</>}
+            {s.serviceTypes.length > 0 && <> · {s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")}</>}
+          </small>
+        </div>
       </div>
-    </main>
+
+      <div className="pf-prices">
+        {s.quotes.map(q => {
+          const tier = displayTier(q.label || "统一价", locale);
+          const unit = displayUnit(q.unitText, locale);
+          const amount = price(q.amount, locale);
+          return (
+            <button
+              type="button"
+              key={q.id}
+              title={t("按此报价试算", "Estimate earnings at this rate")}
+              aria-label={t(`${s.name} ${tier} ${q.amount} 元每${unit}，收益试算`, `${s.name}, ${tier}, ${amount} CNY per ${unit}, Earnings calculator`)}
+              onClick={() => calculate(s.id, q.id)}
+            >
+              <span>{tier}{q.priceIncreased && <em className="pf-up" title={t("价格上涨", "Price increased")}> ↑</em>}</span>
+              <b><i>¥</i>{amount}<small>/{unit}</small></b>
+              {q.note && <small className="pf-price-note">{displayContent(q.note, locale)}</small>}
+            </button>
+          );
+        })}
+      </div>
+
+      {primary && (
+        <Link href={path} className="pf-trend" title={`${displayTier(primary.label || "统一价", locale)} · ${t("查看七日走势", "View 7-day trend")}`}>
+          <TrendChart compact points={s.trends[primary.id] ?? []} unit={displayUnit(primary.unitText, locale)} />
+        </Link>
+      )}
+
+      <div className="pf-stock">
+        {canClaim(s.stock) ? (
+          <Link className="pf-stock-open" href={`/claim?station=${encodeURIComponent(s.id)}`}>{stockLabel(s.stock, locale)}</Link>
+        ) : (
+          <span>{stockLabel(s.stock, locale)}</span>
+        )}
+      </div>
+
+      <div className="pf-row-actions">
+        <button type="button" className="pf-iconbtn" aria-label={t(`复制${s.name}信息`, `Copy details for ${s.name}`)} title={t("复制信息", "Copy details")} onClick={copy}>
+          <Icon name="copy" size={15} />
+        </button>
+        <Link className="pf-iconbtn" aria-label={t(`查看${s.name}详情`, `View details for ${s.name}`)} href={path}>
+          <Icon name="right" size={15} />
+        </Link>
+      </div>
+
+      {showDrawer && (
+        <div className="pf-metadata">
+          <div className="pf-meta-grid">
+            {s.serviceTypes.length > 0 && <span><em>{t("业务", "Services")}</em>{s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")}</span>}
+            {s.modelTags.length > 0 && <span><em>{t("模型", "Models")}</em>{s.modelTags.join(t("、", ", "))}</span>}
+            {pkg && <span><em>{t("要求", "Plan")}</em>{pkg}</span>}
+            {s.publicNote && <span><em>{t("备注", "Note")}</em>{displayContent(s.publicNote, locale)}</span>}
+          </div>
+          {expanded && !directory && s.models.length > 0 && (
+            <div className="pf-model-chips">
+              {s.models.slice(0, 8).map(model => (
+                <span key={model.name} className="pf-model-chip">
+                  {model.name}
+                  {model.formats.length > 0 && <small>{model.formats.join(" · ")}</small>}
+                </span>
+              ))}
+              {s.models.length > 8 && (
+                <Link href={path} className="pf-textlink pf-model-more">
+                  {t(`全部 ${s.models.length} 个模型`, `All ${s.models.length} models`)} →
+                </Link>
+              )}
+            </div>
+          )}
+          <div className="pf-meta-foot">
+            {s.websiteUrl && (
+              <a href={s.websiteUrl} target="_blank" rel="noopener noreferrer">
+                {t("访问网址", "Visit website")} <Icon name="upRight" size={13} />
+              </a>
+            )}
+            <Link href={path}>{t("查看完整详情与走势", "Full details & trend")} →</Link>
+            {s.publicUpdatedAt && <time dateTime={s.publicUpdatedAt}>{t(`${updatedAt} 更新`, `Updated ${updatedAt}`)}</time>}
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function CompareTable({ stations }: { stations: MarketStation[] }) {
+  const { locale, t } = useI18n();
+  const columns = [
+    [t("结算价", "Rates"), (s: MarketStation) => s.quotes.map(q => <div key={q.id}>{displayTier(q.label || "统一价", locale)} ¥{price(q.amount, locale)}/{displayUnit(q.unitText, locale)}</div>)],
+    [t("领号", "Seats"), (s: MarketStation) => stockLabel(s.stock, locale)],
+    [t("收量", "Intake"), (s: MarketStation) => statusLabel(s.collectionStatus, locale)],
+    [t("类型", "Services"), (s: MarketStation) => s.serviceTypes.map(type => serviceLabel(type, locale)).join(t("、", ", "))],
+    [t("模型", "Models"), (s: MarketStation) => s.models.map(model => model.name).join(t("、", ", "))],
+    [t("要求", "Requirements"), (s: MarketStation) => formatStationPackage(s, locale)],
+    [t("备注", "Notes"), (s: MarketStation) => [s.instantSettlement && t("随时结算", "Settle anytime"), s.publicNote && displayContent(s.publicNote, locale)].filter(Boolean).join(" · ") || "—"],
+  ] as const;
+  return (
+    <div className="pf-tablewrap" tabIndex={0} aria-label={t("号台对比表，窄屏可左右滑动", "Platform comparison. Scroll horizontally on narrow screens.")}>
+      <table>
+        <thead>
+          <tr>
+            <th>{t("号台", "Platform")}</th>
+            {stations.map(s => <th key={s.id}><Link href={`/stations/${s.id}`}>{s.name} ↗</Link></th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {columns.map(([title, render]) => (
+            <tr key={title}>
+              <th scope="row">{title}</th>
+              {stations.map(s => <td key={s.id}>{render(s)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function Catalog({ directory = false }: { directory?: boolean }) {
+  const { market, refresh, pending, failed } = useMarket();
+  const { locale, t } = useI18n();
+  const { stations, settings } = market;
+  const { ids } = useFollows();
+  const params = useSearchParams();
+  const [filters, setFilters] = useState(() => readFilters(new URLSearchParams(params.toString())));
+  useEffect(() => {
+    const sync = () => setFilters(readFilters(new URLSearchParams(window.location.search)));
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [params]);
+  const matchCount = Object.entries(filters).filter(([key, value]) => value && key !== "q" && key !== "view").length;
+  const [more, setMore] = useState(directory || matchCount > 0);
+  const [comparing, setComparing] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
+  const [toast, setToast] = useState("");
+  const [fallback, setFallback] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const chosen = stations.filter(s => selected.includes(s.id));
+  const visible = filterStations(stations, filters, ids);
+  const available = stations.filter(s => canClaim(s.stock));
+  const totalSeats = available.reduce((sum, s) => sum + s.stock.available, 0);
+  const collecting = stations.filter(s => s.collectionStatus === "collecting");
+  const followed = stations.filter(s => ids.includes(s.id));
+  const tiers = stations.flatMap(s => s.quotes);
+  const lastUpdate = [settings.updatedAt, ...stations.flatMap(s => [s.publicUpdatedAt, s.stock.updatedAt])].filter(Boolean).sort().at(-1);
+  const updatedAt = lastUpdate && beijing(lastUpdate, locale);
+  const bulletin = settings.announcement && displayContent(settings.announcement, locale);
+  const searchLabel = t("搜索号台或模型", "Search platforms or models");
+  const models = useMemo(() => stations.flatMap(s => [...s.modelTags, ...s.models.map(m => m.name)]), [stations]);
+  const active = Object.values(filters).some(Boolean);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  function update(changes: Partial<Filters>) {
+    setFilters(current => ({ ...current, ...changes }));
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries({ ...filters, ...changes })) if (value) query.set(name, value);
+    window.history.replaceState(null, "", window.location.pathname + (query.size ? `?${query}` : ""));
+  }
+
+  function toggleExpand(id: string) {
+    setExpandedIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  }
+
+  async function copy(rows: MarketStation[]) {
+    const latest = await refresh();
+    if (!latest) return;
+    const wanted = new Set(rows.map(s => s.id));
+    const current = latest.stations.filter(s => wanted.has(s.id));
+    if (current.length !== wanted.size) return setToast(t("号台已下线，请重新选择后复制", "A platform is no longer listed. Select again before copying."));
+    const text = announcement(current, latest.settings, window.location.origin, locale);
+    try {
+      await navigator.clipboard.writeText(text);
+      setToast(t(`已复制 ${current.length} 个号台的信息`, `Copied details for ${countLabel(current.length, "platform")}`));
+    } catch {
+      setFallback(text);
+      dialog.current?.showModal();
+    }
+  }
+
+  // Compute authentic status.openai.com Heads-Up hero banner state purely from live data.
+  const heroTone: "operational" | "warning" | "neutral" = failed
+    ? "warning"
+    : !stations.length
+      ? "neutral"
+      : collecting.length > 0
+        ? "operational"
+        : "warning";
+
+  const heroGlyph: StatusTone = failed
+    ? "degraded"
+    : !stations.length
+      ? "unknown"
+      : collecting.length > 0
+        ? "operational"
+        : "degraded";
+
+  const heroTitle = directory
+    ? t("号台大厅", "Platform directory")
+    : failed
+      ? t("行情同步暂不可用", "Unable to refresh latest rates")
+      : !stations.length
+        ? t("号台目录整理中", "Platform directory coming soon")
+        : collecting.length === stations.length
+          ? t("全部号台正常收量", "All platforms operational")
+          : collecting.length > 0
+            ? t(`${collecting.length} / ${stations.length} 个号台正常收量`, `${collecting.length} of ${stations.length} platforms accepting usage`)
+            : t("当前暂无收量中的号台", "No platforms currently accepting usage");
+
+  const heroSummary = directory
+    ? t("按模型、号型和套餐筛选公开号台，支持勾选 2–3 个号台横向对比。", "Filter published platforms by model, account type, or plan, and compare 2–3 side by side.")
+    : failed
+      ? t("当前显示上次成功获取的报价与库存，请检查网络后重试。", "Showing the last cached rates and seat availability. Check your connection and retry.")
+      : !stations.length
+        ? t("管理员发布号台后，这里会实时展示结算报价、七日走势和可领席位。", "Published rates, 7-day price bars, and available seats will appear here.")
+        : t(
+          `当前公开 ${stations.length} 个号台、${tiers.length} 档报价；${available.length} 个号台开放领号（可领 ${totalSeats} 席）。`,
+          `${countLabel(stations.length, "published platform")} · ${countLabel(tiers.length, "rate tier")} · ${totalSeats.toLocaleString(locale)} claimable ${totalSeats === 1 ? "seat" : "seats"} across ${countLabel(available.length, "platform")}.`,
+        );
+
+  const tabs = [["", t("全部", "All"), stations.length], ["open", t("有号可领", "Available"), available.length], ["followed", t("已关注", "Following"), followed.length]] as const;
+
+  return (
+    <div className="pf-catalog" lang={locale}>
+      {/* status.openai.com signature Heads-Up Operational Status Banner */}
+      <section className="pf-status-card pf-hero-status" data-tone={heroTone} aria-label={t("系统行情概览", "Platform status overview")}>
+        <div className="pf-status-head">
+          <h1 className="pf-status-title">
+            <StatusGlyph tone={heroGlyph} size={17} />
+            <span>{heroTitle}</span>
+          </h1>
+          <div className="pf-heading-actions">
+            <button
+              className="pf-btn pf-secondary"
+              disabled={pending}
+              onClick={async () => { if (await refresh()) setToast(t("已获取最新行情", "Rates updated")); }}
+              aria-label={t("刷新行情", "Refresh rates")}
+            >
+              <Icon name="refresh" size={14} />
+              <span>{pending ? t("刷新中", "Refreshing") : t("刷新行情", "Refresh")}</span>
+            </button>
+            <Link href="/claim" className="pf-btn">
+              <Icon name="ticket" size={14} />
+              {t("自助领号", "Claim a seat")}
+            </Link>
+          </div>
+        </div>
+        <div className="pf-status-body">
+          <p className="pf-hero-summary">
+            {heroSummary}
+            {failed && <button type="button" className="pf-inline-retry" onClick={() => void refresh()}>{t("立即重试", "Retry now")}</button>}
+          </p>
+          <span className="pf-hero-time">
+            <span className={`pf-dot ${failed ? "pf-stale" : ""}`} aria-hidden="true" />
+            {lastUpdate ? t(`${updatedAt} 更新 · 北京时间`, `Updated ${updatedAt} · Beijing time`) : t("等待首次发布 · 北京时间", "Awaiting first publish · Beijing time")}
+          </span>
+        </div>
+      </section>
+
+      {bulletin && (
+        <details className="pf-bulletin">
+          <summary>
+            <span className="pf-bulletin-bar" aria-hidden="true" />
+            <strong>{t("平台公告", "Site notice")}</strong>
+            <span className="pf-bulletin-preview">{bulletin.split("\n")[0]}</span>
+            <Icon name="chevronDown" size={15} />
+          </summary>
+          <p>{bulletin}</p>
+        </details>
+      )}
+
+      <div className={`pf-dashboard ${directory ? "pf-wide" : ""}`}>
+        <div className="pf-column">
+          <section className="pf-box pf-book" aria-labelledby="quote-title">
+            <div className="pf-book-head">
+              <div>
+                <h2 id="quote-title">{t("号台行情与状态", "Platform status & rates")}</h2>
+                <span>{t(`${stations.length} 个号台 · ${tiers.length} 档报价`, `${countLabel(stations.length, "platform")} · ${countLabel(tiers.length, "rate")}`)}</span>
+              </div>
+              <button className="pf-textlink" onClick={() => { setSelected([]); setComparing(!comparing); }} disabled={stations.length < 2}>
+                <Icon name="compare" size={15} />
+                {comparing ? t("取消对比", "Cancel comparison") : t("号台对比", "Compare")}
+              </button>
+            </div>
+
+            <div className="pf-toolbar">
+              <div className="pf-tabs" role="group" aria-label={t("显示范围", "Show platforms")}>
+                {tabs.map(([value, text, count]) => (
+                  <button key={value} aria-pressed={filters.view === value} onClick={() => update({ view: value })}>
+                    {text} <span>{count}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="pf-searchwrap">
+                <label className="pf-search">
+                  <Icon name="search" size={15} />
+                  <input type="search" value={filters.q} onChange={e => update({ q: e.target.value })} placeholder={searchLabel} aria-label={searchLabel} />
+                </label>
+                <button className="pf-filterbtn" aria-expanded={more} aria-label={t("更多筛选", "More filters")} onClick={() => setMore(!more)}>
+                  <Icon name="filter" size={15} />
+                  {matchCount ? t(`筛选 (${matchCount})`, `Filters (${matchCount})`) : t("筛选", "Filters")}
+                </button>
+              </div>
+            </div>
+
+            {more && (
+              <div className="pf-filters">
+                <FilterSelect label={t("套餐", "Plans")} choices={tiers.map(q => q.label || "统一价")} format={label => displayTier(label, locale)} value={filters.tier} onChange={tier => update({ tier })} />
+                <FilterSelect label={t("平台", "Providers")} choices={stations.flatMap(s => s.platformTags)} value={filters.platform} onChange={platform => update({ platform })} />
+                <FilterSelect label={t("业务", "Services")} choices={localizedChoices(service, type => serviceLabel(type, locale))} value={filters.type} onChange={type => update({ type })} />
+                <FilterSelect label={t("收量状态", "Intake statuses")} choices={localizedChoices(status, state => statusLabel(state, locale))} value={filters.status} onChange={state => update({ status: state })} />
+                <FilterSelect label={t("模型", "Models")} choices={models} value={filters.model} onChange={model => update({ model })} />
+                <FilterSelect label={t("号型", "Account types")} choices={stations.flatMap(s => s.accountTags)} value={filters.account} onChange={account => update({ account })} />
+                <FilterSelect label={t("单位", "Units")} choices={tiers.map(q => q.unitText)} format={unit => displayUnit(unit, locale)} value={filters.unit} onChange={unit => update({ unit })} />
+                <button className="pf-textlink" disabled={!active} onClick={() => update(defaults)}>{t("清空筛选", "Clear filters")}</button>
+              </div>
+            )}
+
+            {comparing && (
+              <div className="pf-comparebar">
+                <span>{t(`选择 2–3 个号台 · 已选 ${chosen.length}`, `Select 2–3 platforms · ${chosen.length} selected`)}</span>
+                <button className="pf-textlink" disabled={!chosen.length || pending} onClick={() => void copy(chosen)}>{t("复制所选", "Copy selection")}</button>
+                <button className="pf-btn" disabled={chosen.length < 2} onClick={() => dialog.current?.showModal()}>{t("查看对比", "View comparison")}</button>
+              </div>
+            )}
+
+            {visible.length > 0 ? (
+              <>
+                <div className="pf-row pf-row-head" aria-hidden="true">
+                  <span>{t("号台与状态", "Platform & status")}</span>
+                  <span>{t("结算单价（元）", "Unit rate (CNY)")}</span>
+                  <span>{t("近 7 日走势", "7-day activity")}</span>
+                  <span>{t("领号状态", "Seats")}</span>
+                  <span>{t("操作", "Actions")}</span>
+                </div>
+                {visible.map(s => (
+                  <StationRow
+                    key={s.id}
+                    station={s}
+                    filters={filters}
+                    directory={directory}
+                    comparing={comparing}
+                    checked={comparing && selected.includes(s.id)}
+                    disabled={chosen.length >= 3 && !selected.includes(s.id)}
+                    expanded={expandedIds.includes(s.id)}
+                    onExpand={() => toggleExpand(s.id)}
+                    toggle={() => setSelected(selected.includes(s.id) ? selected.filter(id => id !== s.id) : [...selected, s.id])}
+                    copy={() => void copy([s])}
+                  />
+                ))}
+              </>
+            ) : (
+              <div className="pf-empty">
+                <span><Icon name={filters.view === "followed" ? "star" : active ? "search" : "home"} size={24} /></span>
+                <h3>{!stations.length ? t("号台信息整理中", "Platform listings are coming soon") : filters.view === "followed" && !followed.length ? t("还没有关注的号台", "You’re not following any platforms yet") : t("没有符合条件的号台", "No matching platforms")}</h3>
+                <p>{!stations.length ? t("报价发布后，这里会显示可领数量和七日价格走势。", "Once rates are published, you’ll see available seats and 7-day price trends here.") : filters.view === "followed" && !followed.length ? t("点击号台名称旁的星标，把常看的报价放到这里。", "Click the star next to a platform’s name to see its rates here.") : t("试试其他关键词，或清除筛选条件。", "Try a different search or clear your filters.")}</p>
+                {active ? (
+                  <button className="pf-btn pf-secondary" onClick={() => update(defaults)}>{t("重置全部条件", "Reset all filters")}</button>
+                ) : (
+                  <Link className="pf-textlink" href="/partner">{t("了解合作方式", "Learn about partnerships")} <Icon name="arrow" size={15} /></Link>
+                )}
+              </div>
+            )}
+
+            <div className="pf-book-footer">
+              <span aria-live="polite">
+                {active ? t(`已匹配 ${visible.length} 个号台`, `${countLabel(visible.length, "platform")} found`) : t("每 30 秒自动刷新", "Auto-refreshes every 30s")} · {t("点击报价试算", "Click any rate to estimate")}
+              </span>
+              {visible.length > 0 && <button className="pf-textlink" onClick={() => void copy(visible)} disabled={pending}>{t("复制列表", "Copy list")}</button>}
+              <Link href={directory ? "/updates?kind=price" : "/platforms"} className="pf-textlink">
+                {directory ? t("调价记录", "Rate history") : t("号台大厅", "All platforms")} <Icon name="arrow" size={14} />
+              </Link>
+            </div>
+          </section>
+
+          <div className="pf-history-cta">
+            <Link href="/updates" className="pf-btn pf-secondary">
+              <Icon name="calendar" size={15} />
+              {t("查看历史动态与调价记录", "View history")}
+            </Link>
+          </div>
+
+          <Questions />
+        </div>
+        <CatalogAside />
+      </div>
+
+      {toast && <div role="status" className="pf-toast">{toast}</div>}
+      <dialog ref={dialog} className="pf-dialog" onClose={() => setFallback("")} aria-labelledby="pf-dialog-title">
+        <div className="pf-compare-panel">
+          <button className="pf-iconbtn pf-close" onClick={() => dialog.current?.close()} aria-label={t("关闭", "Close")}>
+            <Icon name="close" size={16} />
+          </button>
+          <h2 id="pf-dialog-title">{fallback ? t("手动复制信息", "Copy details manually") : t("号台对比", "Platform comparison")}</h2>
+          {fallback ? (
+            <textarea aria-label={t("复制内容", "Text to copy")} rows={12} value={fallback} onFocus={e => e.currentTarget.select()} readOnly />
+          ) : (
+            <CompareTable stations={chosen} />
+          )}
+        </div>
+      </dialog>
+    </div>
   );
 }

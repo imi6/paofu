@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { serviceLabel, statusLabel } from "@/lib/catalog";
+import { displayTier, displayUnit, localizeMessage } from "@/lib/i18n";
+import { getI18n } from "@/lib/i18n-server";
 import { hasAdminSession } from "../../../lib/auth";
 import { getAdminStations, getStationPublishIssues } from "../../../lib/db";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
+import { SelectDropdown } from "@/components/select-dropdown";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { StationForm } from "./station-form";
@@ -12,8 +16,9 @@ import { ConfirmSubmitButton } from "./confirm-submit-button";
 import {
   archiveStationAction,
   batchDeleteAction,
-  batchPublicationAction,
+  batchPublishAction,
   batchStatusAction,
+  batchUnpublishAction,
   deleteStationAction,
   duplicateStationAction,
   restoreStationAction,
@@ -26,27 +31,29 @@ interface StationsPageProps {
   searchParams: Promise<Record<string, string | undefined>>;
 }
 
-const publicationLabels: Record<PublicationStatus, string> = {
-  draft: "草稿",
-  published: "已发布",
-  archived: "已归档",
-};
-
-const collectionLabels: Record<CollectionStatus, string> = {
-  unknown: "待确认",
-  collecting: "收量中",
-  paused: "暂停",
-  full: "已满",
-};
-
-function quoteSummary(amount: string, unit: string, label: string): string {
-  const formatted = `${label ? `${label}：` : ""}${amount || "待补金额"}${unit ? ` / ${unit}` : "（待确认单位）"}`;
-  return formatted;
+function englishCount(count: number | string, noun: string): string {
+  return `${count} ${noun}${String(count) === "1" ? "" : "s"}`;
 }
 
 export default async function StationsPage({ searchParams }: StationsPageProps) {
   const adminPath = await getRequestAdminPath();
   if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  const { locale, t } = await getI18n();
+  const publicationLabels: Record<PublicationStatus, string> = {
+    draft: t("草稿", "Draft"),
+    published: t("已发布", "Published"),
+    archived: t("已归档", "Archived"),
+  };
+  const updatedTime = new Intl.DateTimeFormat(locale, {
+    timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
+
+  function quoteSummary(amount: string, unit: string, label: string): string {
+    const prefix = label ? displayTier(label, locale) + t("：", ": ") : "";
+    const suffix = unit ? ` / ${displayUnit(unit, locale)}` : t("（待确认单位）", " (unit pending)");
+    return `${prefix}${amount || t("待补金额", "Amount pending")}${suffix}`;
+  }
+
   const params = await searchParams;
   const stations = getAdminStations();
   const searchQuery = (params.q ?? "").trim().slice(0, 80);
@@ -92,89 +99,123 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
         <AdminNavigation />
         <div className={styles.heading}>
           <div>
-            <h1>号台管理</h1>
-            <p className={styles.muted}>维护报价、业务信息和收量状态。当前筛选结果中有 {publishReadyCount} 条草稿已满足上线要求。</p>
+            <h1>{t("号台管理", "Platform management")}</h1>
+            <p className={styles.muted}>{t(
+              `维护报价、业务信息和收量状态。当前筛选结果中有 ${publishReadyCount} 条草稿已满足上线要求。`,
+              `Manage quotes, service details and intake status. Drafts ready to publish in the current results: ${publishReadyCount}.`,
+            )}</p>
           </div>
-          <Link className={styles.button} href={adminPath + "/stations?new=1#station-editor"}>新增号台</Link>
+          <Link className={styles.button} href={adminPath + "/stations?new=1#station-editor"}>{t("新增号台", "Add platform")}</Link>
         </div>
 
-        {message && <p className={styles.error} role="alert">{message}</p>}
-        {params.saved && <p className={styles.notice}>号台已保存。</p>}
+        {message && <p className={styles.error} role="alert">{localizeMessage(message, locale)}</p>}
+        {params.saved && <p className={styles.notice}>{t("号台已保存。", "Platform saved.")}</p>}
         {params.updated && (
           <p className={styles.notice}>
-            已更新 {params.updated} 个已发布号台的收量状态。
-            {params.skipped ? `草稿未参与本次操作（${params.skipped} 个）。` : ""}
+            {t(`已更新 ${params.updated} 个已发布号台的收量状态。`, `Updated the intake status of ${englishCount(params.updated, "published platform")}.`)}
+            {params.skipped ? t(`草稿未参与本次操作（${params.skipped} 个）。`, ` Skipped ${englishCount(params.skipped, "draft")}.`) : ""}
           </p>
         )}
-        {params.published && <p className={styles.notice}>已上线 {params.published} 个号台。{params.skipped ? `已跳过 ${params.skipped} 个非草稿号台。` : ""}</p>}
-        {params.unpublished && <p className={styles.notice}>已下线 {params.unpublished} 个号台，记录仍保留为草稿。{params.skipped ? `已跳过 ${params.skipped} 个非已发布号台。` : ""}</p>}
-        {params.archived && <p className={styles.notice}>号台已归档。</p>}
-        {params.restored && <p className={styles.notice}>号台已恢复为草稿，请核对后重新发布。</p>}
-        {params.deleted && <p className={styles.notice}>已删除 {params.deleted} 个号台及其报价。</p>}
-        {params.copied && <p className={styles.notice}>已复制为草稿，请检查内容后保存。</p>}
+        {params.published && (
+          <p className={styles.notice}>
+            {t(`已上线 ${params.published} 个号台。`, `Published ${englishCount(params.published, "platform")}.`)}
+            {params.skipped ? t(`已跳过 ${params.skipped} 个非草稿号台。`, ` Skipped ${englishCount(params.skipped, "non-draft platform")}.`) : ""}
+          </p>
+        )}
+        {params.unpublished && (
+          <p className={styles.notice}>
+            {t(`已下线 ${params.unpublished} 个号台，记录仍保留为草稿。`, `Unpublished ${englishCount(params.unpublished, "platform")}. Records are retained as drafts.`)}
+            {params.skipped ? t(`已跳过 ${params.skipped} 个非已发布号台。`, ` Skipped ${englishCount(params.skipped, "unpublished platform")}.`) : ""}
+          </p>
+        )}
+        {params.archived && <p className={styles.notice}>{t("号台已归档。", "Platform archived.")}</p>}
+        {params.restored && <p className={styles.notice}>{t("号台已恢复为草稿，请核对后重新发布。", "Platform restored as a draft. Review it before publishing again.")}</p>}
+        {params.deleted && <p className={styles.notice}>{t(`已删除 ${params.deleted} 个号台及其报价。`, `Deleted ${englishCount(params.deleted, "platform")} and all associated quotes.`)}</p>}
+        {params.copied && <p className={styles.notice}>{t("已复制为草稿，请检查内容后保存。", "Copied to a draft. Review the content before saving.")}</p>}
 
         {(showNew || editing) && <StationForm station={editing} error={message} adminPath={adminPath} />}
 
         <section className={styles.card + " " + styles.stationCard}>
           <div className={styles.tableHeading}>
             <div>
-              <h2>号台记录</h2>
-              <p className={styles.muted}>共 {stations.length} 条。草稿不会出现在公开网站，归档记录需要单独恢复。</p>
+              <h2>{t("号台记录", "Platform records")}</h2>
+              <p className={styles.muted}>{t(
+                `共 ${stations.length} 条。草稿不会出现在公开网站，归档记录需要单独恢复。`,
+                `${englishCount(stations.length, "record")} in total. Drafts are hidden from the public site. Restore archived records individually.`,
+              )}</p>
             </div>
-            <span className={styles.countPill}>{stations.length} 条</span>
+            <span className={styles.countPill}>{t(`${stations.length} 条`, englishCount(stations.length, "record"))}</span>
           </div>
 
           <form action={adminPath + "/stations"} method="get" className={styles.stationFilters}>
             <label className={styles.filterSearch}>
-              <span>搜索号台</span>
+              <span>{t("搜索号台", "Search platforms")}</span>
               <input
                 className={styles.input}
                 type="search"
                 name="q"
                 maxLength={80}
                 defaultValue={searchQuery}
-                placeholder="名称、模型、要求或报价"
+                placeholder={t("名称、模型、要求或报价", "Name, model, requirements or quote")}
               />
             </label>
             <label className={styles.filterField}>
-              <span>发布状态</span>
-              <select className={styles.select} name="publication" defaultValue={publicationFilter}>
-                <option value="all">全部状态</option>
-                <option value="draft">草稿</option>
-                <option value="published">已发布</option>
-                <option value="archived">已归档</option>
-              </select>
+              <span>{t("发布状态", "Publication status")}</span>
+              <SelectDropdown
+                name="publication"
+                ariaLabel={t("发布状态", "Publication status")}
+                defaultValue={publicationFilter}
+                compact
+                options={[
+                  { value: "all", label: t("全部状态", "All statuses") },
+                  { value: "draft", label: publicationLabels.draft },
+                  { value: "published", label: publicationLabels.published },
+                  { value: "archived", label: publicationLabels.archived },
+                ]}
+              />
             </label>
             <label className={styles.filterField}>
-              <span>收量状态</span>
-              <select className={styles.select} name="collection" defaultValue={collectionFilter}>
-                <option value="all">全部状态</option>
-                <option value="unknown">待确认</option>
-                <option value="collecting">收量中</option>
-                <option value="paused">暂停</option>
-                <option value="full">已满</option>
-              </select>
+              <span>{t("收量状态", "Intake status")}</span>
+              <SelectDropdown
+                name="collection"
+                ariaLabel={t("收量状态", "Intake status")}
+                defaultValue={collectionFilter}
+                compact
+                options={[
+                  { value: "all", label: t("全部状态", "All statuses") },
+                  { value: "unknown", label: statusLabel("unknown", locale) },
+                  { value: "collecting", label: statusLabel("collecting", locale) },
+                  { value: "paused", label: statusLabel("paused", locale) },
+                  { value: "full", label: statusLabel("full", locale) },
+                ]}
+              />
             </label>
             <label className={styles.filterField}>
-              <span>业务类型</span>
-              <select className={styles.select} name="type" defaultValue={serviceFilter}>
-                <option value="all">全部类型</option>
-                <option value="coding">Coding</option>
-                <option value="distillation">蒸馏</option>
-              </select>
+              <span>{t("业务类型", "Service type")}</span>
+              <SelectDropdown
+                name="type"
+                ariaLabel={t("业务类型", "Service type")}
+                defaultValue={serviceFilter}
+                compact
+                options={[
+                  { value: "all", label: t("全部类型", "All types") },
+                  { value: "coding", label: serviceLabel("coding", locale) },
+                  { value: "distillation", label: serviceLabel("distillation", locale) },
+                ]}
+              />
             </label>
-            <button className={styles.button} type="submit">筛选</button>
-            <Link className={styles.buttonSecondary} href={adminPath + "/stations"}>清除</Link>
+            <button className={styles.button} type="submit">{t("筛选", "Filter")}</button>
+            <Link className={styles.buttonSecondary} href={adminPath + "/stations"}>{t("清除", "Clear")}</Link>
             <span className={styles.filterResult}>
-              显示 <strong>{visibleStations.length}</strong> / {stations.length}
+              {t("显示", "Showing")} <strong>{visibleStations.length}</strong> / {stations.length}
             </span>
           </form>
 
           <form id="bulk-form" action={batchStatusAction} className={styles.bulkToolbar}>
             <div className={styles.bulkCopy}>
-              <span className={styles.bulkEyebrow}>批量管理</span>
-              <strong>先选择号台，再执行操作</strong>
-              <span>上线草稿会检查必填项；下线后内容保留为草稿。</span>
+              <span className={styles.bulkEyebrow}>{t("批量管理", "Bulk actions")}</span>
+              <strong>{t("先选择号台，再执行操作", "Select platforms before choosing an action")}</strong>
+              <span>{t("上线草稿会检查必填项；下线后内容保留为草稿。", "Publishing checks required fields. Unpublishing keeps the content as a draft.")}</span>
               <SelectionTools />
             </div>
             <div className={styles.bulkActions}>
@@ -182,74 +223,87 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                 <button
                   className={styles.button}
                   type="submit"
-                  formAction={batchPublicationAction}
-                  name="publicationStatus"
-                  value="published"
-                >批量上线</button>
+                  formAction={batchPublishAction}
+                >{t("批量上线", "Publish selected")}</button>
                 <button
                   className={styles.buttonSecondary}
                   type="submit"
-                  formAction={batchPublicationAction}
-                  name="publicationStatus"
-                  value="draft"
-                >批量下线</button>
+                  formAction={batchUnpublishAction}
+                >{t("批量下线", "Unpublish selected")}</button>
               </div>
               <div className={styles.collectionActions}>
-                <label className={styles.bulkStatusLabel} htmlFor="batch-status">收量状态</label>
-                <select className={styles.select} id="batch-status" name="status" defaultValue="paused">
-                  <option value="collecting">收量中</option>
-                  <option value="paused">暂停</option>
-                  <option value="full">已满</option>
-                </select>
-                <button className={styles.buttonSecondary} type="submit">更新状态</button>
+                <label className={styles.bulkStatusLabel} htmlFor="batch-status">{t("收量状态", "Intake status")}</label>
+                <div className={styles.bulkSelectWrap}>
+                  <SelectDropdown
+                    id="batch-status"
+                    name="status"
+                    ariaLabel={t("收量状态", "Intake status")}
+                    defaultValue="paused"
+                    compact
+                    options={[
+                      { value: "collecting", label: statusLabel("collecting", locale) },
+                      { value: "paused", label: statusLabel("paused", locale) },
+                      { value: "full", label: statusLabel("full", locale) },
+                    ]}
+                  />
+                </div>
+                <button className={styles.buttonSecondary} type="submit">{t("更新状态", "Update status")}</button>
               </div>
               <ConfirmSubmitButton
                 className={styles.buttonDanger}
                 formAction={batchDeleteAction}
-                confirmMessage="确定永久删除所选号台吗？删除后无法恢复。"
+                confirmMessage={t("确定永久删除所选号台吗？删除后无法恢复。", "Permanently delete the selected platforms? This cannot be undone.")}
               >
-                批量删除
+                {t("批量删除", "Delete selected")}
               </ConfirmSubmitButton>
             </div>
           </form>
 
           {stations.length === 0 ? (
-            <p className={styles.muted}>还没有号台记录。可以先新增草稿，补齐信息后再发布。</p>
+            <p className={styles.muted}>{t("还没有号台记录。可以先新增草稿，补齐信息后再发布。", "No platforms yet. Create a draft, then complete the details before publishing.")}</p>
           ) : visibleStations.length === 0 ? (
-            <p className={styles.filterNoResults}>没有符合条件的号台。调整筛选条件后再试。</p>
+            <p className={styles.filterNoResults}>{t("没有符合条件的号台。调整筛选条件后再试。", "No matching platforms. Adjust the filters and try again.")}</p>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead>
-                  <tr><th className={styles.selectionColumn}><SelectAllStations className={styles.selectAllStations} /></th><th>号台</th><th>报价</th><th>发布状态</th><th>收量状态</th><th>更新时间</th><th>操作</th></tr>
+                  <tr>
+                    <th className={styles.selectionColumn}><SelectAllStations className={styles.selectAllStations} /></th>
+                    <th>{t("号台", "Platform")}</th>
+                    <th>{t("报价", "Quotes")}</th>
+                    <th>{t("发布状态", "Publication status")}</th>
+                    <th>{t("收量状态", "Intake status")}</th>
+                    <th>{t("更新时间", "Last updated")}</th>
+                    <th>{t("操作", "Actions")}</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {visibleStations.map((station) => (
                     <tr key={station.id}>
                       <td>
-                        <input form="bulk-form" aria-label={`选择${station.name}`} data-publication-status={station.publicationStatus} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />
+                        <input form="bulk-form" aria-label={t(`选择${station.name}`, `Select ${station.name}`)} data-publication-status={station.publicationStatus} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />
                       </td>
-                      <td><Link className={styles.stationName} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{station.name || "未命名号台"}</Link></td>
+                      <td><Link className={styles.stationName} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{station.name || t("未命名号台", "Unnamed platform")}</Link></td>
                       <td>{station.quotes.map((quote) => <div key={quote.id}>{quoteSummary(quote.amount, quote.unitText, quote.label)}</div>)}</td>
                       <td>
                         <span className={styles.status + " " + styles["publication" + station.publicationStatus]}>{publicationLabels[station.publicationStatus]}</span>
                         {station.publicationStatus === "draft" && (() => {
-                          const issues = publishIssuesByStation.get(station.id) ?? [];
+                          const issues = (publishIssuesByStation.get(station.id) ?? []).map((issue) => localizeMessage(issue, locale));
                           return (
                             <span
                               className={styles.readiness + " " + (issues.length ? styles.readinessPending : styles.readinessReady)}
-                              title={issues.join("\n") || "已满足上线必填项"}
+                              title={issues.join("\n") || t("已满足上线必填项", "All required fields are complete")}
                             >
-                              {issues[0] ?? "可以上线"}
+                              {issues[0] ?? t("可以上线", "Ready to publish")}
                             </span>
                           );
                         })()}
                       </td>
-                      <td><span className={styles.status + " " + styles["collection" + station.collectionStatus]}>{collectionLabels[station.collectionStatus]}</span></td>
-                      <td>{station.publicUpdatedAt ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(station.publicUpdatedAt)) : "—"}</td>
+                      <td><span className={styles.status + " " + styles["collection" + station.collectionStatus]}>{statusLabel(station.collectionStatus, locale)}</span></td>
+                      <td>{station.publicUpdatedAt ? updatedTime.format(new Date(station.publicUpdatedAt)) : "—"}</td>
                       <td>
                         <div className={styles.rowActions}>
-                          <Link className={styles.smallButton} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>编辑</Link>
+                          <Link className={styles.smallButton} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{t("编辑", "Edit")}</Link>
                           {station.publicationStatus !== "archived" && (
                             <form action={updateStationPublicationAction}>
                               <input type="hidden" name="id" value={station.id} />
@@ -260,7 +314,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                                 value={station.publicationStatus === "draft" ? "published" : "draft"}
                               />
                               <button className={styles.smallButton} type="submit">
-                                {station.publicationStatus === "draft" ? "上线" : "下线"}
+                                {station.publicationStatus === "draft" ? t("上线", "Publish") : t("下线", "Unpublish")}
                               </button>
                             </form>
                           )}
@@ -268,19 +322,19 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                             <form action={restoreStationAction}>
                               <input type="hidden" name="id" value={station.id} />
                               <input type="hidden" name="version" value={station.version} />
-                              <button className={styles.smallButton} type="submit">恢复草稿</button>
+                              <button className={styles.smallButton} type="submit">{t("恢复草稿", "Restore as draft")}</button>
                             </form>
                           ) : (
                             <form action={duplicateStationAction}>
                               <input type="hidden" name="id" value={station.id} />
-                              <button className={styles.smallButton} type="submit">复制</button>
+                              <button className={styles.smallButton} type="submit">{t("复制", "Duplicate")}</button>
                             </form>
                           )}
                           {station.publicationStatus !== "archived" && (
                             <form action={archiveStationAction}>
                               <input type="hidden" name="id" value={station.id} />
                               <input type="hidden" name="version" value={station.version} />
-                              <button className={styles.smallButton} type="submit">归档</button>
+                              <button className={styles.smallButton} type="submit">{t("归档", "Archive")}</button>
                             </form>
                           )}
                           <form action={deleteStationAction}>
@@ -288,9 +342,9 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                             <input type="hidden" name="version" value={station.version} />
                             <ConfirmSubmitButton
                               className={`${styles.smallButton} ${styles.smallButtonDanger}`}
-                              confirmMessage={`确定永久删除“${station.name}”吗？删除后无法恢复。`}
+                              confirmMessage={t(`确定永久删除“${station.name}”吗？删除后无法恢复。`, `Permanently delete “${station.name}”? This cannot be undone.`)}
                             >
-                              删除
+                              {t("删除", "Delete")}
                             </ConfirmSubmitButton>
                           </form>
                         </div>

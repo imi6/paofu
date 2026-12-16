@@ -1,0 +1,140 @@
+.trigger,
+.follow,
+.switcher button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: #fff;
+  color: var(--sp-slate-900);
+  font-weight: 500;
+  font-size: 13px;
+  white-space: nowrap;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.trigger,
+.follow { flex: none; min-width: 82px; }
+.trigger { color: var(--sp-slate-700); min-width: 44px; }
+
+.follow[data-compact="true"] {
+  min-width: 38px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--sp-slate-400);
+}
+
+.trigger:hover, .follow:enabled:hover {
+  background: var(--sp-slate-50);
+  border-color: var(--sp-slate-300);
+  color: var(--sp-slate-900);
+}
+
+.follow[aria-pressed="true"] {
+  background: var(--sp-operational-soft);
+  border-color: var(--sp-operational);
+  color: var(--sp-operational-ink);
+}
+
+.follow[data-compact="true"][aria-pressed="true"]:not(:hover) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--sp-operational);
+}
+.follow[aria-pressed="true"] svg { fill: currentColor; }
+
+.dialog:modal { width: min(460px, calc(100% - 24px)); border-radius: 12px; }
+.panel {
+  --pad: clamp(16px, 3vw, 22px);
+  display: flex;
+  flex-direction: column;
+  padding: 16px var(--pad) 8px;
+  max-height: 86dvh;
+}
+.heading, .station, .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.heading h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
+.heading button { margin-right: -8px; }
+.hint, .empty { margin: 4px 0 0; font-size: 12.5px; color: var(--sp-slate-500); line-height: 1.55; }
+
+/* status.openai.com/history bordered segmented control */
+.switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-top: 14px;
+  padding: 2px;
+  border: 1px solid var(--color-line);
+  border-radius: 7px;
+  background: #fff;
+}
+.switcher button {
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--sp-slate-600);
+  min-height: 32px;
+}
+.switcher button:hover { color: var(--sp-slate-900); }
+.switcher button[aria-pressed="true"] {
+  background: var(--sp-slate-100);
+  color: var(--sp-slate-900);
+  font-weight: 500;
+}
+
+.search { position: relative; margin-top: 12px; }
+.search svg { position: absolute; top: calc(50% - 7.5px); left: 11px; color: var(--sp-slate-400); pointer-events: none; }
+.search input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  font-size: 13.5px;
+}
+.search input:focus { border-color: var(--sp-slate-900); outline: none; }
+
+.content {
+  min-height: 96px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 10px -8px 4px;
+  padding: 0 8px;
+  scroll-padding-block: 8px;
+}
+.content .hint { margin-block: 8px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li + li, .footer { border-top: 1px solid var(--color-line-subtle); }
+.station { padding-block: 8px; }
+.station a, .update { padding-block: 10px; font-weight: 500; transition: color 120ms ease; }
+.station a:hover, .update:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.update { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.update span, .update time { font-size: 12px; font-weight: 500; }
+.update span { color: var(--sp-operational-ink); }
+.update span[data-kind="notice"] { color: var(--sp-degraded-ink); }
+.update time { color: var(--sp-slate-500); font-weight: 400; }
+.update strong { grid-column: 1 / -1; font-weight: 500; color: var(--sp-slate-900); }
+.list a:focus-visible { outline-offset: -1px; }
+.empty { display: grid; justify-items: center; gap: 6px; padding-block: 28px 14px; }
+.footer { padding-block: 6px; flex-wrap: wrap; }
+
+@media (max-width: 639px) {
+  .trigger { padding: 0; }
+  .trigger span { display: none; }
+  .search input { font-size: 16px; }
+  .update:lang(en) { grid-template-columns: minmax(0, 1fr); }
+  .footer:lang(en) a { white-space: normal; }
+}
+@media (min-width: 1024px) {
+  .trigger, .follow { min-height: 34px; }
+  .trigger { min-width: 34px; }
+  .follow[data-compact="true"] { min-height: 36px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] { animation: arrive 160ms ease-out; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+}

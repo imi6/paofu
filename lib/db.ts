@@ -4,6 +4,7 @@ import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { initPriceHistory, recordPriceHistory } from "./price-history";
 import type {
   CollectionStatus,
   PublicationStatus,
@@ -409,7 +410,7 @@ function backfillPriceIncreaseFlags(db: SqliteDatabase): void {
   }
 }
 
-function getDatabase(): SqliteDatabase {
+export function getDatabase(): SqliteDatabase {
   if (database) return database;
 
   const filename = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "ccmax.sqlite");
@@ -555,6 +556,7 @@ function getDatabase(): SqliteDatabase {
   fillDefaultQuoteUnits(database);
   shortenLegacySeedNotes(database);
   migrateGeminiSeedPlatformTag(database);
+  initPriceHistory(database);
 
   return database;
 }
@@ -900,10 +902,10 @@ export function saveStation(input: StationInput, actor: string): Station {
     const id = current?.id ?? randomUUID();
     const oldValues = current ? toComparable(current) : {};
     const quotesWithPriceTrend = (normalized.quotes ?? []).map((quote) => {
-      const normalizedLabel = (quote.label ?? "").trim().toLocaleLowerCase("zh-CN");
-      const previousQuote = current?.quotes.find(
-        (currentQuote) => currentQuote.label.trim().toLocaleLowerCase("zh-CN") === normalizedLabel,
-      ) ?? (current?.quotes.length === normalized.quotes.length ? current.quotes[(normalized.quotes ?? []).indexOf(quote)] : undefined);
+      // Only compare the same publicly visible tier and unit across consecutive edits.
+      const previousQuote = current?.publicationStatus === "published" && normalized.publicationStatus === "published"
+        ? current.quotes.find(item => item.label === quote.label && item.unitText === quote.unitText)
+        : undefined;
       const previousAmount = Number(previousQuote?.amount);
       const amount = Number(quote.amount);
       const hasComparableAmounts = Boolean(previousQuote?.amount.trim() && quote.amount.trim());
@@ -918,7 +920,8 @@ export function saveStation(input: StationInput, actor: string): Station {
     const changes = diffValues(oldValues, newValues);
     if (current && Object.keys(changes).length === 0) return current;
 
-    const quotesChanged = JSON.stringify(current?.quotes.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })) ?? []) !==
+    const quotesChanged = current?.publicationStatus !== normalized.publicationStatus ||
+      JSON.stringify(current?.quotes.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })) ?? []) !==
       JSON.stringify(quotesWithPriceTrend.map(({ label, amount, unitText, note, sortOrder }) => ({ label, amount, unitText, note, sortOrder })));
     const publicKeys = new Set([
       "name", "platformTags", "serviceTypes", "modelTags", "modelDescription", "accountTags", "requirementText",
@@ -999,7 +1002,9 @@ export function saveStation(input: StationInput, actor: string): Station {
       changes,
       now,
     );
-    return getStation(id) as Station;
+    const saved = getStation(id) as Station;
+    recordPriceHistory(db, current, saved, now);
+    return saved;
   });
 
   return save();
@@ -1123,6 +1128,8 @@ export function updatePublicationStatus(
     for (const station of stations) {
       if (station.publicationStatus === publicationStatus) continue;
       update.run(publicationStatus, now, now, station.id);
+      db.prepare("UPDATE station_quotes SET price_increased = 0 WHERE station_id = ?").run(station.id);
+      recordPriceHistory(db, station, { ...station, publicationStatus }, now);
       recordChange(
         db,
         station.id,
@@ -1192,6 +1199,7 @@ export function deleteStations(
         },
         now,
       );
+      recordPriceHistory(db, station, null, now);
       const result = removeStation.run(station.id, station.version);
       if (result.changes !== 1) throw new VersionConflictError();
     }

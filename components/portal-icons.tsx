@@ -1,0 +1,99 @@
+const paths = {
+  home: "M3 19h18M5 15v-4m7 4V5m7 10V8",
+  grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  pulse: "M2 12h5l3-8 4 16 3-8h5",
+  ticket: "M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM14 5v2m0 4v2m0 4v2",
+  user: "M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2",
+  bill: "M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h4",
+  refresh: "M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5",
+  search: "M3 10.5a7.5 7.5 0 1 0 15 0 7.5 7.5 0 0 0-15 0M16 16l5 5",
+  copy: "M9 9h12v12H9zM15 5V3H3v12h2",
+  compare: "M3 7h17l-4-4m5 14H4l4 4",
+  filter: "M3 7h8m4 0h6M3 17h3m4 0h11M11 5h4v4h-4zM6 15h4v4H6z",
+  upRight: "M6 18 18 6M6 6h12v12",
+  arrow: "M4 12h16m-6-6 6 6-6 6",
+  right: "m9 5 7 7-7 7",
+  chevronDown: "m6 9 6 6 6-6",
+  calendar: "M4 6h16v14H4zM8 3v4M16 3v4M4 10h16",
+  info: "M12 16v-4m0-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+  close: "M6 6l12 12M6 18 18 6",
+  plus: "M5 12h14M12 5v14",
+  clock: "M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M12 7v5l3 2",
+  calculator: "M5 2h14v20H5zM8 6h8M9 11h.2m2.8 0h.2m2.8 0h.2M9 14h.2m2.8 0h.2m2.8 0h.2M9 17h.2m2.8 0h.2m2.8 0h.2",
+  announce: "M4 9h4l11-5v16L8 15H4zM8 9v6l2 5H7l-2-5m17-5v4",
+  question: "M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3h.1",
+  star: "m12 3 3 6 6.5 1-4.8 4.7 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.5 10 9 9z",
+};
+
+export function Icon({ name, size = 16 }: { name: keyof typeof paths; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      className="pf-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+export type StatusTone = "operational" | "degraded" | "paused" | "danger" | "unknown";
+
+/** Filled circular status icon matching status.openai.com's 16x16 indicators. */
+export function StatusGlyph({ tone, size = 16 }: { tone: StatusTone; size?: number }) {
+  if (tone === "operational") {
+    return (
+      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="7.5" fill="var(--sp-operational)" />
+        <path d="M5 8.2 7.1 10.3 11.2 6" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (tone === "degraded") {
+    return (
+      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="7.5" fill="var(--sp-degraded)" />
+        <path d="M8 4.6v4.1M8 11.2h.01" stroke="#fff" strokeWidth="1.75" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (tone === "danger") {
+    return (
+      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="7.5" fill="var(--sp-outage)" />
+        <path d="M5.6 5.6 10.4 10.4M10.4 5.6 5.6 10.4" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (tone === "paused") {
+    return (
+      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="7.5" fill="var(--sp-slate-400)" />
+        <path d="M6.4 5.4v5.2M9.6 5.4v5.2" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="7.5" fill="var(--sp-slate-200)" />
+      <circle cx="8" cy="8" r="2" fill="#fff" />
+    </svg>
+  );
+}
+
+export function BrandMark() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect width="32" height="32" rx="7" fill="#161618" />
+      <path d="M7.5 19.5 14.5 9h5l-7 10.5z" fill="#24C19A" />
+      <path d="M12.5 23 20.5 11h4.8L17.3 23z" fill="#FFFFFF" />
+    </svg>
+  );
+}

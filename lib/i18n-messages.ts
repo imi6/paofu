@@ -1,0 +1,175 @@
+// Only complete server messages are translated. Field names and user data are not messages.
+const publishIssues = new Map([
+  ["请填写号台名称。", "Enter a platform name."],
+  ["请至少选择一种业务类型。", "Select at least one service type."],
+  ["请至少选择一个模型标签。", "Select at least one model tag."],
+  ["请确认当前收量状态。", "Confirm the current intake status."],
+  ["请至少添加一条有效报价。", "Add at least one valid quote."],
+  ["报价金额必须是大于0的数字，最多保留4位小数。", "The quote amount must be greater than 0 and have at most 4 decimal places."],
+  ["请补齐每条报价的金额和单位。", "Enter an amount and a unit for each quote."],
+  ["多条报价需要填写不重复的名称。", "Give each quote a unique name."],
+  ["业务类型无效。", "Invalid service type."],
+  ["收量状态无效。", "Invalid intake status."],
+  ["发布状态无效。", "Invalid publication status."],
+  ["报价数量无效。", "Invalid number of quotes."],
+  ["排序值必须为0至100000之间的整数。", "The sort order must be an integer from 0 to 100000."],
+  ["平台分组无效，请选择Claude、Gemini或OpenAI。", "Invalid platform group. Select Claude, Gemini, or OpenAI."],
+]);
+
+const messages = new Map([
+  // Forms, platforms and site settings
+  ["这条记录已在其他页面更新，请刷新后再保存。", "This record was updated on another page. Refresh before saving."],
+  ["表单不完整，请刷新后重试。", "The form is incomplete. Refresh the page and try again."],
+  ["表单内容不完整，请刷新后重试。", "Some form fields are missing. Refresh the page and try again."],
+  ["请刷新页面后重新提交完整表单。", "Refresh the page and resubmit the completed form."],
+  ["请刷新页面后重新提交。", "Refresh the page and submit again."],
+  ["操作无效，请刷新后重试。", "Invalid action. Refresh the page and try again."],
+  ["保存失败，请刷新后重试。", "Could not save. Refresh the page and try again."],
+  ["保存失败，请检查输入后重试。", "Could not save. Check your entries and try again."],
+  ["保存失败，请稍后重试。", "Could not save. Try again later."],
+  ["找不到这条号台记录。", "Platform record not found."],
+  ["请选择1至100条号台记录。", "Select 1 to 100 platforms."],
+  ["批量操作只能应用于已发布号台，请刷新列表后重试。", "Bulk actions apply only to published platforms. Refresh the list and try again."],
+  ["已归档号台无法上线或下线，请先恢复为草稿。", "Restore archived platforms to drafts before publishing or unpublishing them."],
+  ["上线只适用于草稿号台，请刷新列表后重试。", "Only draft platforms can be published. Refresh the list and try again."],
+  ["下线只适用于已发布号台，请刷新列表后重试。", "Only published platforms can be unpublished. Refresh the list and try again."],
+  ["请选择1至100条号台记录删除。", "Select 1 to 100 platforms to delete."],
+  ["有号台已不存在，请刷新列表后重试。", "One or more platforms no longer exist. Refresh the list and try again."],
+  ["号台信息已失效，请刷新列表后重试。", "Platform details are out of date. Refresh the list and try again."],
+  ["该号台当前无法恢复。", "This platform cannot be restored right now."],
+  ["批量收量状态操作只适用于已发布号台。", "Bulk intake status changes apply only to published platforms."],
+  ["请先勾选需要上线或下线的号台。", "Select the platforms to publish or unpublish first."],
+  ["请选择上线或下线操作。", "Select Publish or Unpublish."],
+  ["所选号台中没有可上线的草稿。", "None of the selected platforms are drafts that can be published."],
+  ["所选号台中没有已发布记录可下线。", "None of the selected platforms are published."],
+  ["请先勾选需要删除的号台。", "Select the platforms to delete first."],
+  ["上线状态无效，请刷新列表后重试。", "Invalid publication status. Refresh the list and try again."],
+
+  // Announcements, model catalog and exchange rates
+  ["号台不存在，请刷新页面后重新选择。", "Platform not found. Refresh the page and select a platform again."],
+  ["请填写有效的北京时间，或留空立即发布。", "Enter a valid Beijing time or leave it blank to publish immediately."],
+  ["请填写公告标题。", "Enter an announcement title."],
+  ["请填写公告内容。", "Enter the announcement text."],
+  ["公告不存在或已经撤回，请刷新页面。", "The announcement was not found or has already been withdrawn. Refresh the page."],
+  ["目录数据不完整，请刷新后重试。", "Catalog data is incomplete. Refresh the page and try again."],
+  ["目录版本无效，请刷新页面。", "Invalid catalog version. Refresh the page."],
+  ["每个号台最多填写100个模型。", "Each platform can have up to 100 models."],
+  ["请填写接口格式。", "Enter an API format."],
+  ["请填写参考汇率。", "Enter a reference exchange rate."],
+  ["参考汇率必须是正数，最多保留6位小数。", "The reference exchange rate must be positive and have at most 6 decimal places."],
+
+  // Seat inventory and claims
+  ["号台无效。", "Invalid platform."],
+  ["会员无效。", "Invalid member."],
+  ["页码无效。", "Invalid page number."],
+  ["编号列表过长，请分批录入。", "The list of seat codes is too long. Enter the codes in batches."],
+  ["每次最多录入 500 个编号。", "Enter up to 500 seat codes at a time."],
+  ["请选择有效的领取模式。", "Select a valid claim mode."],
+  ["公开说明中请勿填写外站账号、密码或密钥。", "Do not include third-party account details, passwords, or keys in the public description."],
+  ["号台不存在，请刷新后重试。", "Platform not found. Refresh the page and try again."],
+  ["库存设置已变更，请刷新后重新核对。", "Inventory settings have changed. Refresh the page and review them again."],
+  ["该号台不存在或尚未发布。", "This platform does not exist or has not been published yet."],
+  ["该号台暂不开放领取。", "This platform is not accepting seat claims right now."],
+  ["该号台暂无可领取的席位。", "No seats are available to claim on this platform right now."],
+  ["登录信息有变化，请刷新页面并确认当前会员。", "Your sign-in details have changed. Refresh the page and check which member is signed in."],
+
+  // Bills
+  ["未知对账操作。", "Unknown bill reconciliation action."],
+  ["用量须为非负数，整数最多 9 位，小数最多 4 位。", "Usage must be nonnegative, with up to 9 digits before the decimal point and 4 after it."],
+  ["无法计算金额，请检查用量、单价和汇率。", "Could not calculate the amount. Check the usage, unit price, and exchange rate."],
+  ["金额超出限额，请检查用量。", "The amount exceeds the limit. Check the usage."],
+  ["请选择有效账期，结束日不得早于开始日。", "Select a valid billing period. The end date cannot be earlier than the start date."],
+  ["成员不存在。", "Member not found."],
+  ["号台分配、报价或汇率已变更，请刷新后重新选择。", "The platform assignment, quote, or exchange rate has changed. Refresh the page and select again."],
+  ["该成员在此号台、报价下已有重叠账期，请核对原账单。", "This member already has an overlapping billing period for this platform and quote. Check the original bill."],
+  ["待核账单不存在或已核定，请刷新。", "The pending bill was not found or has already been verified. Refresh the page."],
+  ["账单已核定，请勿重复操作。", "This bill has already been verified. Do not verify it again."],
+  ["请填写真实付款回执号，限单行 160 字以内。", "Enter the actual payment receipt number on one line, up to 160 characters."],
+  ["账单不是已核待付状态，或该回执已登记。", "The bill is not verified and awaiting payment, or this receipt has already been recorded."],
+
+  // Member sign-in and verification
+  ["请从本站页面提交。", "Submit the request from a page on this site."],
+  ["请求无效，请刷新页面重试。", "Invalid request. Refresh the page and try again."],
+  ["本次登录已失效，请重新发起。", "This sign-in request has expired. Start again."],
+  ["操作过于频繁，请在 15 分钟后重试。", "Too many attempts. Try again in 15 minutes."],
+  ["本站尚未配置 Telegram，暂时无法使用 Telegram 登录。", "Telegram sign-in is unavailable because this site has not configured Telegram yet."],
+  ["本站未开放本地会员注册和登录。", "Local member registration and sign-in are disabled on this site."],
+  ["会员名须为 3–24 个汉字、字母、数字、下划线或短横线。", "Use 3–24 characters for your member name: Chinese characters, English letters, digits, underscores, or hyphens."],
+  ["请使用 10–128 位本站专用密码。", "Use a password unique to this site with 10–128 characters."],
+  ["会员名或密码不正确。", "Incorrect member name or password."],
+  ["这个会员名已被使用，请换一个或直接登录。", "This member name is taken. Choose another one or sign in."],
+  ["验证码错误次数过多，请重新发起登录。", "Too many incorrect verification codes. Start the sign-in process again."],
+  ["验证码不正确，请核对私聊中的 8 位数字。", "Incorrect verification code. Check the 8 digits in your private chat."],
+
+  // Payout details
+  ["登录已失效或账号已切换，请重新登录后刷新页面。", "Your session expired or you switched accounts. Sign in again and refresh the page."],
+  ["请仅提交表单中的收款信息。", "Submit only the payout details requested on the form."],
+  ["币安 UID 只能填写 1 至 20 位正整数。", "The Binance UID must be a positive integer with 1 to 20 digits."],
+  ["BSC 地址应为 0x 开头的 42 位非零地址。", "Enter a nonzero 42-character BSC address starting with 0x."],
+  ["Tron 地址校验失败，请核对以 T 开头的 34 位地址。", "Invalid Tron address. Check that it has 34 characters and starts with T."],
+  ["收款信息已在其他页面更新，请刷新后再修改。", "Your payout details were updated on another page. Refresh before editing."],
+  ["收款信息已保存。", "Payout details saved."],
+  ["收款信息已清空。", "Payout details cleared."],
+  ["暂时无法保存收款信息，请稍后重试。", "Could not save your payout details. Try again later."],
+]);
+
+const fields = new Map([
+  ["名称", "Name"], ["访问网址", "Website URL"], ["平台分组", "Platform group"],
+  ["业务类型", "Service type"], ["模型标签", "Model tag"], ["模型说明", "Model description"],
+  ["号型标签", "Account type tag"], ["套餐", "Plan"], ["公开备注", "Public note"],
+  ["内部备注", "Internal note"], ["原始材料", "Source material"],
+  ["报价金额", "Quote amount"], ["报价单位", "Quote unit"], ["报价名称", "Quote name"], ["报价说明", "Quote description"],
+  ["站点名称", "Site name"], ["站点介绍", "Site introduction"], ["公告", "Announcement"],
+  ["合作说明", "Cooperation details"], ["频道链接", "Channel URL"], ["联系链接", "Contact URL"], ["站点链接", "Site URL"],
+  ["公告标题", "Announcement title"], ["公告内容", "Announcement text"], ["接口格式", "API format"],
+  ["参考汇率", "Reference exchange rate"], ["公开说明", "Public description"],
+]);
+
+function fieldError(message: string): string | undefined {
+  const match = /^(.+?)(格式无效|不能超过 ?(\d+) ?个字符|必须是有效的HTTP或HTTPS链接)。$/.exec(message);
+  if (!match) return;
+  const field = fields.get(match[1]);
+  if (!field) return;
+  if (match[3]) return `${field} cannot exceed ${match[3]} characters.`;
+  if (match[2] === "格式无效") return `${field} has an invalid format.`;
+  return `${field} must be a valid HTTP or HTTPS URL.`;
+}
+
+function qrLabel(channel: string): string {
+  return channel === "支付宝" ? "Alipay" : "WeChat Pay";
+}
+
+const templates: [RegExp, (...values: string[]) => string][] = [
+  [/^第 (\d+) 行不是有效的本站席位编号，请勿填写账号、密码或密钥。$/,
+    (line) => `Line ${line}: Invalid seat code for this site. Do not enter account details, passwords, or keys.`],
+  [/^第 (\d+) 个编号重复或已录入，本次更改未保存。$/,
+    (index) => `Seat code ${index} is a duplicate or has already been entered. Changes were not saved.`],
+  [/^请填写第(\d+)行的模型名称。$/, (row) => `Row ${row}: Enter a model name.`],
+  [/^第(\d+)行的模型名称不能超过(\d+)个字符。$/, (row, limit) => `Row ${row}: The model name cannot exceed ${limit} characters.`],
+  [/^第(\d+)行的模型名称重复，请合并接口格式。$/, (row) => `Row ${row}: Duplicate model name. Combine the API formats.`],
+  [/^第(\d+)行最多填写(\d+)种接口格式。$/, (row, limit) => `Row ${row}: Enter up to ${limit} API formats.`],
+  [/^请勿同时删除和替换(支付宝|微信)收款码。$/, (channel) => `You cannot remove and replace the ${qrLabel(channel)} payment QR code at the same time.`],
+  [/^(支付宝|微信)收款码无效，请选用清晰、完整的 PNG 或 JPEG 图片。$/, (channel) => `Invalid ${qrLabel(channel)} payment QR code. Choose a clear, complete PNG or JPEG image.`],
+  [/^(支付宝|微信)收款码不能超过 (\d+) KB。$/, (channel, limit) => `The ${qrLabel(channel)} payment QR code cannot exceed ${limit} KB.`],
+  [/^请裁剪(支付宝|微信)收款码后再上传。$/, (channel) => `Crop the ${qrLabel(channel)} payment QR code before uploading it.`],
+];
+
+export function localizeMessage(message: string, locale: "zh-CN" | "en" = "zh-CN"): string {
+  if (locale !== "en") return message;
+  const translated = messages.get(message) ?? publishIssues.get(message) ?? fieldError(message);
+  if (translated) return translated;
+
+  // Bulk publishing prefixes a validation error with the original platform name, which may itself contain colons.
+  const separator = message.lastIndexOf("：");
+  if (separator !== -1) {
+    const issue = message.slice(separator + 1);
+    const detail = publishIssues.get(issue) ?? fieldError(issue);
+    if (detail) return separator ? `${message.slice(0, separator)}: ${detail}` : detail;
+  }
+
+  for (const [pattern, render] of templates) {
+    const match = pattern.exec(message);
+    if (match) return render(...match.slice(1));
+  }
+  return message;
+}

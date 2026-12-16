@@ -179,13 +179,12 @@ export async function batchStatusAction(formData: FormData): Promise<void> {
   redirect(stationsPath(adminPath, "?updated=" + publishedSelections.length + (skipped ? "&skipped=" + skipped : "")));
 }
 
-export async function batchPublicationAction(formData: FormData): Promise<void> {
+async function runBatchPublication(publicationStatus: string, formData: FormData): Promise<void> {
   const { actor, adminPath } = await requireActor();
   const selections = formData.getAll("ids").map(String).map((value) => {
     const [id, versionText] = value.split("|");
     return { id, version: Number(versionText) };
   }).filter(({ id, version }) => id && Number.isSafeInteger(version));
-  const publicationStatus = String(formData.get("publicationStatus") ?? "");
 
   if (!selections.length) {
     redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("请先勾选需要上线或下线的号台。")));
@@ -226,6 +225,18 @@ export async function batchPublicationAction(formData: FormData): Promise<void> 
     adminPath,
     "?" + result + "=" + eligibleSelections.length + (skipped ? "&skipped=" + skipped : ""),
   ));
+}
+
+export async function batchPublicationAction(formData: FormData): Promise<void> {
+  return runBatchPublication(String(formData.get("publicationStatus") ?? ""), formData);
+}
+
+export async function batchPublishAction(formData: FormData): Promise<void> {
+  return runBatchPublication("published", formData);
+}
+
+export async function batchUnpublishAction(formData: FormData): Promise<void> {
+  return runBatchPublication("draft", formData);
 }
 
 export async function batchDeleteAction(formData: FormData): Promise<void> {

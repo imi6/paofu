@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
+import { serviceLabel, statusLabel } from "@/lib/catalog";
+import { displayTier, displayUnit } from "@/lib/i18n";
+import { getI18n } from "@/lib/i18n-server";
 import { hasAdminSession } from "../../../lib/auth";
 import { getRecentChanges } from "../../../lib/db";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
@@ -7,47 +10,80 @@ import styles from "../admin.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
 
-const changeFieldLabels: Record<string, string> = {
-  name: "名称",
-  websiteUrl: "网址",
-  platformTags: "平台",
-  serviceTypes: "业务类型",
-  modelTags: "模型标签",
-  modelDescription: "模型说明",
-  accountTags: "套餐标签",
-  requirementText: "套餐",
-  collectionStatus: "收量状态",
-  publicationStatus: "发布状态",
-  publicNote: "公开备注",
-  internalNote: "内部备注",
-  sourceText: "原始材料",
-  isPinned: "置顶",
-  instantSettlement: "随时结算",
-  sortOrder: "排序",
-  quotes: "报价",
-  siteName: "站点名称",
-  introduction: "站点介绍",
-  announcement: "站点公告",
-  cooperationText: "合作说明",
-  channelUrl: "频道链接",
-  contactUrl: "联系链接",
-  siteUrl: "网站地址",
+type Change = ReturnType<typeof getRecentChanges>[number];
+type I18n = Awaited<ReturnType<typeof getI18n>>;
+
+const changeFieldLabels: Record<string, [string, string]> = {
+  name: ["名称", "Name"],
+  websiteUrl: ["网址", "Website URL"],
+  platformTags: ["平台", "Platforms"],
+  serviceTypes: ["业务类型", "Service types"],
+  modelTags: ["模型标签", "Model tags"],
+  modelDescription: ["模型说明", "Model description"],
+  accountTags: ["套餐标签", "Plan tags"],
+  requirementText: ["套餐", "Plan"],
+  collectionStatus: ["收量状态", "Collection status"],
+  publicationStatus: ["发布状态", "Publication status"],
+  publicNote: ["公开备注", "Public note"],
+  internalNote: ["内部备注", "Internal note"],
+  sourceText: ["原始材料", "Source material"],
+  isPinned: ["置顶", "Pinned"],
+  instantSettlement: ["随时结算", "Instant settlement"],
+  sortOrder: ["排序", "Sort order"],
+  quotes: ["报价", "Quotes"],
+  siteName: ["站点名称", "Site name"],
+  introduction: ["站点介绍", "Site introduction"],
+  announcement: ["站点公告", "Site announcements"],
+  cooperationText: ["合作说明", "Partnership details"],
+  channelUrl: ["频道链接", "Channel URL"],
+  contactUrl: ["联系链接", "Contact URL"],
+  siteUrl: ["网站地址", "Site URL"],
 };
 
-const changeValueLabels: Record<string, Record<string, string>> = {
-  serviceTypes: { coding: "Coding", distillation: "蒸馏" },
-  collectionStatus: {
-    unknown: "待确认",
-    collecting: "收量中",
-    paused: "暂停收量",
-    full: "已满",
-  },
-  publicationStatus: {
-    draft: "草稿",
-    published: "已上线",
-    archived: "已归档",
-  },
-};
+const actionLabels = new Map([
+  ["新增", "Added"],
+  ["创建", "Created"],
+  ["编辑", "Edited"],
+  ["修改", "Edited"],
+  ["更新", "Updated"],
+  ["发布", "Published"],
+  ["上线", "Published"],
+  ["下线", "Unpublished"],
+  ["归档", "Archived"],
+  ["恢复", "Restored"],
+  ["删除", "Deleted"],
+  ["置顶", "Pinned"],
+  ["新增号台", "Platform added"],
+  ["创建号台", "Platform created"],
+  ["新建号台", "Platform created"],
+  ["复制号台", "Platform duplicated"],
+  ["编辑号台", "Platform edited"],
+  ["修改号台", "Platform edited"],
+  ["更新号台", "Platform updated"],
+  ["保存号台", "Platform saved"],
+  ["修改号台信息", "Platform details edited"],
+  ["更新号台信息", "Platform details updated"],
+  ["保存草稿", "Draft saved"],
+  ["发布号台", "Platform published"],
+  ["上线号台", "Platform published"],
+  ["下线号台", "Platform unpublished"],
+  ["归档号台", "Platform archived"],
+  ["恢复号台", "Platform restored"],
+  ["删除号台", "Platform deleted"],
+  ["永久删除号台", "Platform permanently deleted"],
+  ["置顶号台", "Platform pinned"],
+  ["取消置顶", "Platform unpinned"],
+  ["调整排序", "Sort order changed"],
+  ["更新报价", "Quotes updated"],
+  ["修改收量状态", "Collection status changed"],
+  ["修改发布状态", "Publication status changed"],
+  ["批量更新收量状态", "Intake status updated in bulk"],
+  ["批量上线号台", "Platforms published in bulk"],
+  ["批量下线号台", "Platforms unpublished in bulk"],
+  ["保存站点设置", "Site settings saved"],
+  ["修改站点设置", "Site settings edited"],
+  ["更新站点设置", "Site settings updated"],
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -58,39 +94,52 @@ function shortenValue(value: string): string {
   return normalized.length > 48 ? `${normalized.slice(0, 48)}…` : normalized;
 }
 
-function formatQuoteValue(value: unknown): string {
-  if (!Array.isArray(value) || value.length === 0) return "无报价";
+function formatQuoteValue(value: unknown, { locale, t }: I18n): string {
+  if (!Array.isArray(value) || value.length === 0) return t("无报价", "No quotes");
 
   return value.map((quote) => {
-    if (!isRecord(quote)) return "报价已更新";
-    const label = typeof quote.label === "string" ? quote.label.trim() : "";
+    if (!isRecord(quote)) return t("报价已更新", "Quote updated");
+    const label = typeof quote.label === "string" ? displayTier(quote.label.trim(), locale) : "";
     const amount = typeof quote.amount === "string" || typeof quote.amount === "number"
       ? String(quote.amount)
-      : "待补充";
+      : t("待补充", "Pending");
     const unit = typeof quote.unitText === "string" && quote.unitText.trim()
-      ? quote.unitText.trim()
+      ? displayUnit(quote.unitText.trim(), locale)
       : "";
-    const note = typeof quote.note === "string" && quote.note.trim()
-      ? `（${shortenValue(quote.note)}）`
-      : "";
-    return `${label ? `${label} ` : ""}${amount}${unit ? ` ${unit}` : ""}${note}`;
-  }).join("、");
+    const note = typeof quote.note === "string" ? shortenValue(quote.note) : "";
+    return `${label ? `${label} ` : ""}${amount}${unit ? ` ${unit}` : ""}${note ? t(`（${note}）`, ` (${note})`) : ""}`;
+  }).join(t("、", ", "));
 }
 
-function formatChangeValue(field: string, value: unknown): string {
-  if (value === null || value === undefined || value === "") return "空";
-  if (field === "quotes") return formatQuoteValue(value);
-  if (typeof value === "boolean") return value ? "开启" : "关闭";
+function fieldValueLabel(field: string, value: string, { locale, t }: I18n): string {
+  if (field === "serviceTypes" && (value === "coding" || value === "distillation")) {
+    return serviceLabel(value, locale);
+  }
+  if (field === "collectionStatus" && (value === "unknown" || value === "collecting" || value === "paused" || value === "full")) {
+    return statusLabel(value, locale);
+  }
+  if (field === "publicationStatus") {
+    if (value === "draft") return t("草稿", "Draft");
+    if (value === "published") return t("已上线", "Published");
+    if (value === "archived") return t("已归档", "Archived");
+  }
+  if (field === "accountTags") return displayTier(value, locale);
+  return value;
+}
+
+function formatChangeValue(field: string, value: unknown, i18n: I18n): string {
+  const { t } = i18n;
+  if (value === null || value === undefined || value === "") return t("空", "Empty");
+  if (field === "quotes") return formatQuoteValue(value, i18n);
+  if (typeof value === "boolean") return value ? t("开启", "On") : t("关闭", "Off");
   if (Array.isArray(value)) {
     return value.length === 0
-      ? "无"
-      : value.map((item) => changeValueLabels[field]?.[String(item)] ?? String(item)).join("、");
+      ? t("无", "None")
+      : value.map((item) => fieldValueLabel(field, String(item), i18n)).join(t("、", ", "));
   }
-  if (typeof value === "string") {
-    return shortenValue(changeValueLabels[field]?.[value] ?? value);
-  }
+  if (typeof value === "string") return shortenValue(fieldValueLabel(field, value, i18n));
   if (typeof value === "number") return String(value);
-  return "已设置";
+  return t("已设置", "Set");
 }
 
 function isEmptyChangeValue(value: unknown): boolean {
@@ -99,8 +148,9 @@ function isEmptyChangeValue(value: unknown): boolean {
     (Array.isArray(value) && value.length === 0);
 }
 
-function formatChangeSummary(entry: ReturnType<typeof getRecentChanges>[number]): string {
-  if (entry.changes.station?.newValue === null) return "删除了该号台。";
+function formatChangeSummary(entry: Change, i18n: I18n): string {
+  const { t } = i18n;
+  if (entry.changes.station?.newValue === null) return t("删除了该号台。", "This platform was deleted.");
 
   const summaries = Object.entries(entry.changes)
     .filter(([field]) => field !== "station")
@@ -108,23 +158,32 @@ function formatChangeSummary(entry: ReturnType<typeof getRecentChanges>[number])
       if (isEmptyChangeValue(change.oldValue) && isEmptyChangeValue(change.newValue)) {
         return null;
       }
-      const label = changeFieldLabels[field] ?? field;
-      const oldValue = formatChangeValue(field, change.oldValue);
-      const newValue = formatChangeValue(field, change.newValue);
-      return `${label}从“${oldValue}”改为“${newValue}”`;
+      const labels = changeFieldLabels[field];
+      const label = Array.isArray(labels) ? t(...labels) : field;
+      const oldValue = formatChangeValue(field, change.oldValue, i18n);
+      const newValue = formatChangeValue(field, change.newValue, i18n);
+      return t(`${label}从“${oldValue}”改为“${newValue}”`, `${label} changed from “${oldValue}” to “${newValue}”`);
     })
     .filter((summary): summary is string => summary !== null);
 
-  if (summaries.length === 0) return "未记录具体变更。";
+  if (summaries.length === 0) return t("未记录具体变更。", "No change details recorded.");
   const visibleSummaries = summaries.slice(0, 4);
   const remainingCount = summaries.length - visibleSummaries.length;
-  const remaining = remainingCount > 0 ? `，另有${remainingCount}项变更` : "";
-  return `${visibleSummaries.join("，")}${remaining}。`;
+  const remaining = remainingCount > 0
+    ? t(`，另有${remainingCount}项变更`, `; ${remainingCount} more ${remainingCount === 1 ? "change" : "changes"}`)
+    : "";
+  return `${visibleSummaries.join(t("，", "; "))}${remaining}${t("。", ".")}`;
 }
 
 export default async function ChangesPage() {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
+  const i18n = await getI18n();
+  const { locale, t } = i18n;
   const changes = getRecentChanges(100);
+  const dateFormat = new Intl.DateTimeFormat(locale, {
+    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  });
 
   return (
     <main className={styles.page}>
@@ -132,21 +191,24 @@ export default async function ChangesPage() {
         <AdminNavigation />
         <div className={styles.heading}>
           <div>
-            <h1>修改记录</h1>
-            <p className={styles.muted}>显示最近100次业务信息变更，时间为中国标准时间。</p>
+            <h1>{t("修改记录", "Change log")}</h1>
+            <p className={styles.muted}>{t("显示最近100次业务信息变更，时间为中国标准时间。", "The 100 most recent changes are shown in China Standard Time (UTC+8).")}</p>
           </div>
         </div>
         <section className={styles.card}>
           {changes.length === 0 ? (
-            <p className={styles.muted}>尚无修改记录。</p>
+            <p className={styles.muted}>{t("尚无修改记录。", "No changes yet.")}</p>
           ) : changes.map((entry) => (
             <article className={styles.changeRow} key={entry.id}>
-              <time dateTime={entry.createdAt}>{new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(entry.createdAt))}</time>
+              <time dateTime={entry.createdAt}>{dateFormat.format(new Date(entry.createdAt))}</time>
               <div>
-                <strong>{entry.stationName}</strong> · {entry.action}
-                <p className={styles.changeSummary}>{formatChangeSummary(entry)}</p>
+                <strong>{entry.stationName === "站点设置" && entry.action.includes("站点设置")
+                  ? t("站点设置", "Site settings") : entry.stationName}</strong>
+                {" · "}{t(entry.action, actionLabels.get(entry.action) ?? entry.action)}
+                <p className={styles.changeSummary}>{formatChangeSummary(entry, i18n)}</p>
               </div>
-              <span className={styles.muted}>{entry.actor}</span>
+              <span className={styles.muted}>{entry.actor === "管理员" ? t("管理员", "Administrator")
+                : entry.actor === "系统" ? t("系统", "System") : entry.actor}</span>
             </article>
           ))}
         </section>

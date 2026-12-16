@@ -1,0 +1,79 @@
+.shell {
+  overflow-wrap: anywhere;
+}
+
+.shell input,
+.shell select,
+.shell textarea,
+.notices > * {
+  min-width: 0;
+}
+
+.inline,
+.model {
+  display: grid;
+  grid-template-columns: minmax(0, 32rem) auto;
+  align-items: end;
+  justify-content: start;
+  gap: 12px;
+}
+
+.model {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  margin: 16px 0;
+}
+
+.inline > div,
+.model > div {
+  margin-bottom: 0;
+}
+
+.notices {
+  margin-top: 20px;
+  gap: 24px;
+}
+
+.notices h3 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+
+.history {
+  max-height: 26rem;
+  overflow: auto;
+}
+
+.history article {
+  padding: 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--sp-slate-50);
+  font-size: 13.5px;
+}
+
+.body {
+  white-space: pre-wrap;
+  line-height: 1.65;
+  margin: 8px 0 12px;
+}
+
+@media (max-width: 720px) {
+  .inline,
+  .model,
+  .shell .notices {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .model {
+    border-top: 1px solid var(--color-line);
+    padding-top: 14px;
+  }
+
+  .shell input,
+  .shell select,
+  .shell textarea {
+    font-size: 16px;
+  }
+}

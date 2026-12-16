@@ -33,6 +33,8 @@ RUN groupadd --system --gid 1001 nodejs \
 
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/telegram.cjs ./scripts/telegram.cjs
+COPY --from=builder --chown=nextjs:nodejs /app/lib/telegram-config.cjs ./lib/telegram-config.cjs
 
 VOLUME ["/app/data"]
 EXPOSE 3000

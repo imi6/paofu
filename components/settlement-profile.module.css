@@ -1,0 +1,103 @@
+.card {
+  min-width: 0;
+  padding: clamp(16px, 2.5vw, 22px);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: #fff;
+  color: var(--sp-slate-900);
+  box-shadow: var(--shadow-card);
+  font-size: 14px;
+}
+
+.card h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-line-subtle);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.card h2 span {
+  padding: 2px 9px;
+  color: var(--sp-slate-600);
+  background: var(--sp-slate-50);
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.card p { margin: 4px 0; color: var(--sp-slate-600); font-size: 13px; line-height: 1.65; }
+
+.fields { display: grid; gap: 14px; min-width: 0; margin: 16px 0; padding: 0; border: 0; }
+.fields > label { display: grid; min-width: 0; gap: 6px; font-size: 13.5px; font-weight: 500; color: var(--sp-slate-700); }
+.fields > label > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+}
+.fields input:focus { border-color: var(--sp-slate-900); outline: none; }
+
+.uploads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 12px; }
+.upload {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 10px;
+  padding: 14px;
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--sp-slate-50);
+}
+.upload > label:first-child { font-weight: 500; font-size: 13.5px; color: var(--sp-slate-900); }
+.preview, .placeholder { width: 100%; height: 148px; object-fit: contain; border-radius: var(--radius-control); background: #fff; border: 1px solid var(--color-line); }
+.placeholder { display: grid; place-items: center; color: var(--sp-slate-500); font-size: 13px; }
+
+.picker { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--sp-slate-600); }
+.picker input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.picker:focus-within { outline: 2px solid var(--sp-slate-900); outline-offset: 2px; border-radius: var(--radius-control); }
+.picker span:last-child { overflow-wrap: anywhere; }
+.picker input + span, .cancel {
+  padding: 6px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: #fff;
+  color: var(--sp-slate-900);
+  font-weight: 500;
+  cursor: pointer;
+}
+.cancel { align-self: flex-start; font-size: 12.5px; }
+.remove { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; color: var(--sp-slate-700); }
+.remove input { flex-shrink: 0; width: 16px; height: 16px; margin: 0; accent-color: var(--sp-slate-900); }
+
+.footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.footer button {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--sp-slate-900);
+  border-radius: var(--radius-control);
+  color: #fff;
+  background: var(--color-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.footer button:hover { background: var(--color-primary-hover); }
+.card button:disabled, .picker input:disabled ~ span { opacity: 0.52; }
+.picker input:disabled { cursor: default; }
+.success { color: var(--sp-operational-ink); font-weight: 500; font-size: 13px; }
+.error { color: var(--sp-outage-ink); font-weight: 500; font-size: 13px; }
+
+@media (max-width: 600px) {
+  .fields > label > input { font-size: 16px; }
+  .footer button { width: 100%; }
+}

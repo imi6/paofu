@@ -1,0 +1,73 @@
+.heading, .row, .buttons, .code { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.heading, .row { justify-content: space-between; }
+.heading {
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--color-line);
+}
+.heading h1, .panel h2, .row h3, .dialog h2 { margin: 0; letter-spacing: -0.02em; }
+.heading h1 { font-size: 22px; font-weight: 600; color: var(--sp-slate-900); }
+.heading p, .panel p, .dialog p { margin: 5px 0 0; color: var(--sp-slate-600); font-size: 13.5px; line-height: 1.65; }
+
+.grid, .side { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.login { max-width: 460px; margin: clamp(16px, 5vw, 56px) auto; }
+
+.panel {
+  padding: clamp(16px, 2.2vw, 22px);
+  background: #fff;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.panel h2, .dialog h2 { font-size: 16px; font-weight: 600; color: var(--sp-slate-900); }
+.panel h2 {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.panel h2 span, .row small {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--sp-operational-ink);
+  background: var(--sp-operational-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.row { border-top: 1px solid var(--color-line-subtle); padding: 14px 0; }
+.row:first-of-type { border-top: 0; margin-top: 4px; }
+.row:last-child { padding-bottom: 0; }
+.row h3 { font-size: 15px; font-weight: 500; color: var(--sp-slate-900); }
+.row p { font-size: 13px; margin-top: 3px; }
+.row a:not([class]):hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.row[data-current=true] {
+  padding: 14px 16px;
+  margin: 10px 0 6px;
+  background: var(--sp-operational-soft);
+  border: 1px solid var(--sp-operational);
+  border-radius: var(--radius-card);
+}
+
+.buttons { margin-top: 16px; }
+.code { gap: 8px; }
+.code code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-line);
+  background: var(--sp-slate-50);
+  color: var(--sp-slate-900);
+  user-select: all;
+}
+
+.dialog[open] { padding: 22px; width: min(410px, 94vw); }
+.dialog .buttons { justify-content: flex-end; }
+.dialog .error { color: var(--sp-outage-ink); }
+
+@media (min-width: 900px) {
+  .grid { grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); }
+}

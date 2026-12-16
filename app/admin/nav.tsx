@@ -1,20 +1,29 @@
 import Link from "next/link";
-import { getRequestAdminPath } from "../../lib/request-admin-path";
+import { getRequestAdminPath } from "@/lib/request-admin-path";
+import { getI18n } from "@/lib/i18n-server";
+import { LanguageSwitch } from "@/components/i18n";
 import { logoutAction } from "./actions";
 import styles from "./admin.module.css";
 
+const sections = [
+  ["stations", "号台管理", "Platforms"], ["market", "行情配置", "Rates & news"],
+  ["inventory", "号池管理", "Inventory"], ["members", "会员总表", "Members"],
+  ["openings", "开户审核", "Applications"],
+  ["billing", "账单核算", "Billing"], ["telegram", "机器人", "Bot"],
+  ["settings", "站点设置", "Settings"], ["changes", "修改记录", "Activity log"],
+] as const;
+
 export async function AdminNavigation() {
-  const adminPath = await getRequestAdminPath();
+  const [adminPath, {t}] = await Promise.all([getRequestAdminPath(), getI18n()]);
   return (
     <header className={styles.topbar}>
-      <Link href="/" className={styles.brand}>跑付平台管理台</Link>
-      <nav className={styles.nav} aria-label="管理导航">
-        <Link href={adminPath + "/stations"} className={styles.navLink}>号台管理</Link>
-        <Link href={adminPath + "/settings"} className={styles.navLink}>站点设置</Link>
-        <Link href={adminPath + "/changes"} className={styles.navLink}>修改记录</Link>
+      <Link href="/" className={styles.brand}>{t("跑付平台管理台", "Paofu Admin")}</Link>
+      <nav className={styles.nav} aria-label={t("管理导航", "Admin navigation")}>
+        {sections.map(([page,zh,en]) => <Link key={page} href={`${adminPath}/${page}`} className={styles.navLink}>{t(zh,en)}</Link>)}
         <form action={logoutAction}>
-          <button className={styles.navButton} type="submit">退出登录</button>
+          <button className={styles.navButton} type="submit">{t("退出登录", "Sign out")}</button>
         </form>
+        <LanguageSwitch />
       </nav>
     </header>
   );

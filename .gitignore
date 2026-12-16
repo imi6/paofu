@@ -12,3 +12,4 @@ data/
 *.sqlite-shm
 *.sqlite-wal
 next-env.d.ts
+*.tsbuildinfo

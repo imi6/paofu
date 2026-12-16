@@ -13,6 +13,11 @@ services:
       # 可设置自定义后台路径，例如 /my-admin-path。
       ADMIN_PATH: "/replace-this-with-a-random-path"
       DATABASE_PATH: /app/data/ccmax.sqlite
+      MEMBER_REGISTRATION: "${MEMBER_REGISTRATION:-false}"
+      TELEGRAM_BOT_USERNAME: "${TELEGRAM_BOT_USERNAME:-}"
+      TELEGRAM_WEBHOOK_SECRET: "${TELEGRAM_WEBHOOK_SECRET:-}"
+      TELEGRAM_PUBLIC_URL: "${TELEGRAM_PUBLIC_URL:-}"
+      TELEGRAM_NOTIFY_TOKEN: "${TELEGRAM_NOTIFY_TOKEN:-}"
     ports:
       - "3000:3000"
     volumes:

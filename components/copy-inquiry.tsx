@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useI18n } from "@/components/i18n";
+import { serviceLabel } from "@/lib/catalog";
+import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import type { PublicStation } from "@/lib/types";
 import { formatStationPackage } from "@/lib/station-package";
 
@@ -10,13 +13,8 @@ interface CopyInquiryProps {
   pageUrl: string;
 }
 
-function formatQuote(label: string, amount: string, unitText: string) {
-  const prefix = label ? `${label}：` : "";
-  const unit = unitText ? ` / ${unitText}` : "（单位待确认）";
-  return `${prefix}${amount}${unit}`;
-}
-
 export default function CopyInquiry({ station, pageUrl }: CopyInquiryProps) {
+  const { locale, t } = useI18n();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [fallbackText, setFallbackText] = useState("");
@@ -36,16 +34,21 @@ export default function CopyInquiry({ station, pageUrl }: CopyInquiryProps) {
   }, [router]);
 
   const copyInquiry = async () => {
+    const quotes = station.quotes.map(({ label, amount, unitText }) => {
+      const prefix = label ? `${displayTier(label, locale)}${t("：", ": ")}` : "";
+      const unit = unitText ? ` / ${displayUnit(unitText, locale)}` : t("（单位待确认）", " (unit to be confirmed)");
+      return `${prefix}${amount}${unit}`;
+    });
     const lines = [
-      `咨询：${station.name}`,
-      `报价：${station.quotes.map((quote) => formatQuote(quote.label, quote.amount, quote.unitText)).join("；")}`,
-      `类型：${station.serviceTypes.map((type) => (type === "coding" ? "Coding" : "蒸馏")).join("＋")}`,
-      `模型：${station.modelTags.join("、") || station.modelDescription || "待补充"}`,
-      `套餐：${formatStationPackage(station)}`,
-      "我的号型：",
-      "模型：",
-      "数量：",
-      `详情：${pageUrl || window.location.href}`,
+      `${t("咨询：", "Inquiry: ")}${station.name}`,
+      `${t("报价：", "Quote: ")}${quotes.join(t("；", "; "))}`,
+      `${t("类型：", "Type: ")}${station.serviceTypes.map(type => serviceLabel(type, locale)).join(t("＋", " + "))}`,
+      `${t("模型：", "Models: ")}${station.modelTags.join(t("、", ", ")) || displayContent(station.modelDescription, locale) || t("待补充", "Not specified")}`,
+      `${t("套餐：", "Plan: ")}${formatStationPackage(station, locale)}`,
+      t("我的号型：", "My account type:"),
+      t("模型：", "Model:"),
+      t("数量：", "Quantity:"),
+      `${t("详情：", "Details: ")}${pageUrl || window.location.href}`,
     ];
 
     const text = lines.join("\n");
@@ -63,12 +66,12 @@ export default function CopyInquiry({ station, pageUrl }: CopyInquiryProps) {
   return (
     <div className="detail-copy-area">
       <button className="detail-primary-button" type="button" onClick={copyInquiry}>
-        {copied ? "已复制咨询信息" : "复制咨询信息"}
+        {copied ? t("已复制咨询信息", "Inquiry copied") : t("复制咨询信息", "Copy inquiry")}
       </button>
       {fallbackText ? (
         <textarea
           className="detail-copy-fallback"
-          aria-label="可手动复制的咨询信息"
+          aria-label={t("可手动复制的咨询信息", "Inquiry text to copy manually")}
           readOnly
           value={fallbackText}
           onFocus={(event) => event.currentTarget.select()}

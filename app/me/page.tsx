@@ -1,0 +1,76 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { PortalShell } from "@/components/portal-shell";
+import { MemberLogin, MemberLogout } from "@/components/member-login";
+import { LoginForm } from "../member-auth/login-form";
+import { telegramAction } from "./telegram-actions";
+import { TelegramPanel } from "./telegram-panel";
+import styles from "./telegram.module.css";
+import { SettlementProfile } from "@/components/settlement-profile";
+import { getAssignments } from "@/lib/inventory";
+import { currentMember, localMembersEnabled, memberDestination, telegramConfig } from "@/lib/members";
+import { beijing } from "@/lib/catalog";
+import { displayContent } from "@/lib/i18n";
+import { getI18n } from "@/lib/i18n-server";
+import { CopySeat } from "../claim/controls";
+import css from "../claim/seats.module.css";
+
+export const dynamic = "force-dynamic";
+export async function generateMetadata() {
+  const { t } = await getI18n();
+  return {title:t("我的账号 · 跑付平台", "My Account · Paofu Platform"), robots:{index:false,follow:false}};
+}
+
+const bindDestination = "/me?bind=1#telegram";
+
+export default async function MemberPage({searchParams}: {searchParams: Promise<{next?:string; bind?:string}>}) {
+  const [member, query, {locale, t}] = await Promise.all([currentMember(), searchParams, getI18n()]);
+  const seats = member ? getAssignments(member.id) : [];
+  const next = memberDestination(typeof query.next === "string" ? query.next : "/me");
+  // LoginForm uses location.replace(next). A fragment-only navigation would not reload the session.
+  if (!member && query.bind === "1") redirect(`/me?next=${encodeURIComponent(bindDestination)}#telegram`);
+  const binding = next === bindDestination;
+  return <PortalShell>
+    <div className={css.heading}>
+      <div>
+        <h1>{t("我的账号", "My Account")}</h1>
+        <p>{member ? `${member.name} · ${member.telegramId ? t("Telegram 会员", "Telegram member") : t("本站会员", "Site member")}`
+          : t("登录后查看已领取的号台、维护收款信息并核对账单。", "Sign in to see your seats, manage payout details and review your bills.")}</p>
+      </div>
+      {member && <MemberLogout/>}
+    </div>
+    {!member ? <div className={css.login}>
+      {binding ? <section id="telegram" className={`${css.panel} ${styles.panel}`}>
+        <h2>{t("绑定 Telegram", "Link Telegram")}</h2>
+        <p>{t("请先用已有的本站会员账号登录，再回到这里绑定 Telegram。请勿向机器人发送密码或登录码。", "Sign in with your existing site account first. You'll return here to link Telegram. Never send passwords or sign-in codes to the bot.")}</p>
+        {!telegramConfig() && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
+        {localMembersEnabled() ? <LoginForm local next={bindDestination}/> :
+          <p>{t("本站会员登录暂未开放，请联系管理员。", "Local sign-in is unavailable. Please contact the site administrator.")}</p>}
+      </section> : <MemberLogin next={next}/>}
+    </div> : <div className={css.grid}>
+      <div className={css.side}>
+        <section className={css.panel}>
+          <h2>{t("已领号台", "My Platforms")} <span>{t(`${seats.length} 个席位`, `${seats.length} ${seats.length === 1 ? "seat" : "seats"}`)}</span></h2>
+          {seats.length === 0 && <p>{t("还没有领取席位。先从大厅确认套餐要求，再前往自助领号。", "You haven't claimed a seat yet. Check the plan requirements under Platforms, then go to Claim a Seat.")}</p>}
+          {seats.map(a => {
+            const claimedAt = beijing(a.claimedAt, locale);
+            return <article key={a.id} className={css.row}>
+              <div><h3>{displayContent(a.stationName, locale)}</h3><p>{t(`${claimedAt} 领取 · 北京时间`, `Claimed ${claimedAt} · Beijing time`)}</p></div>
+              <CopySeat code={a.code}/>
+            </article>;
+          })}
+          <div className={css.buttons}><Link className="pf-btn" href="/claim">{t("自助领号", "Claim a Seat")}</Link><Link className="pf-btn pf-secondary" href="/bills">{t("查看账单", "View Bills")}</Link></div>
+        </section>
+        <SettlementProfile/>
+      </div>
+      <div className={css.side}>
+        <TelegramPanel key={member.id} memberId={member.id} initial={await telegramAction(member.id, {action:"status"})}/>
+        <section className={css.panel}>
+          <h2>{t("常用入口", "Quick links")}</h2>
+          <p>{t("关注列表保存在当前浏览器，换设备后不会同步。", "Your watchlist is saved in this browser and won't sync across devices.")}</p>
+          <div className={css.buttons}><Link href="/updates?followed=1" className="pf-textlink">{t("关注动态", "Updates from platforms you follow")} →</Link><Link href="/platforms" className="pf-textlink">{t("号台大厅", "Browse platforms")} →</Link></div>
+        </section>
+      </div>
+    </div>}
+  </PortalShell>;
+}

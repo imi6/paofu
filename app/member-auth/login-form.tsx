@@ -1,0 +1,283 @@
+"use client";
+
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useI18n } from "@/components/i18n";
+import { localizeMessage } from "@/lib/i18n";
+import styles from "@/components/member-login.module.css";
+
+const steps = [
+  { state: "waiting", zh: "打开机器人", en: "Open bot" },
+  { state: "code", zh: "填写本站码", en: "Enter site code" },
+  { state: "confirm", zh: "确认登录", en: "Confirm sign-in" },
+] as const;
+const expired = "本次登录已失效，请重新发起登录并使用新的核对码。";
+const pollError = "暂时无法获取登录状态，正在重试…";
+const networkError = "暂时无法连接，请重试。";
+const cancelError = "未能确认取消，请勿继续使用原链接。可重新发起登录。";
+const clientErrors = new Map([
+  [expired, "This sign-in request has expired. Start again and use the new reference code."],
+  [pollError, "Unable to check your sign-in status. Retrying…"],
+  [networkError, "Unable to connect. Please try again."],
+  [cancelError, "We couldn’t confirm cancellation. Do not use the original link. You can start a new sign-in request."],
+]);
+type Challenge = {
+  ref: string;
+  url: string;
+  expiresAt: number;
+  state: (typeof steps)[number]["state"];
+  telegramId?: string;
+};
+type Action = "login" | "register" | "start" | "status" | "cancel";
+type LoginProps = { next: string; bot?: string; local: boolean };
+
+function remaining(expiresAt: number) {
+  return Math.max(0, Math.min(300, Math.ceil((expiresAt - Date.now()) / 1000)));
+}
+
+export function LoginForm({ next, bot, local }: LoginProps) {
+  const { locale, t } = useI18n();
+  const [register, setRegister] = useState(false);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [opened, setOpened] = useState(false);
+  const [retry, setRetry] = useState(false);
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [error, setError] = useState("");
+  const pending = useRef<{ controller: AbortController; poll: boolean } | null>(null);
+  const codeHelp = useId();
+  const ref = challenge?.ref;
+  const state = challenge?.state;
+  const expiresAt = challenge?.expiresAt;
+
+  const stopRequest = useCallback(() => {
+    pending.current?.controller.abort();
+    pending.current = null;
+  }, []);
+  useEffect(() => stopRequest, [stopRequest]);
+
+  const finish = useCallback((message: string) => {
+    stopRequest();
+    setBusy(null);
+    setChallenge(null);
+    setRetry(Boolean(message));
+    setError(message);
+  }, [stopRequest]);
+
+  const submit = useCallback(async (action: Action, fields: Record<string, string> = {}) => {
+    const poll = action === "status" && !fields.code;
+    // A user action may replace a background check, never the other way around.
+    if (pending.current) {
+      if (poll || !pending.current.poll) return;
+      stopRequest();
+    }
+    if (expiresAt && !remaining(expiresAt)) return finish(expired);
+    const request = { controller: new AbortController(), poll };
+    pending.current = request;
+    if (!poll) {
+      setBusy(action);
+      if (action === "login" || action === "register") setRetry(false);
+      setError("");
+    }
+    const failed = () => {
+      if (pending.current !== request) return;
+      if (action === "cancel") return finish(cancelError);
+      stopRequest();
+      setBusy(null);
+      setError(poll && state !== "code" ? pollError : networkError);
+    };
+    const deadline = Date.now() + 12000;
+    const timeout = window.setTimeout(failed, 12000);
+    try {
+      const response = await fetch("/member-auth", {
+        method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...fields }),
+        signal: request.controller.signal,
+      });
+      const result = await response.json();
+      if (pending.current !== request) return;
+      if (Date.now() >= deadline) return failed();
+      if (expiresAt && !remaining(expiresAt)) return finish(expired);
+      if (result.error) {
+        if (fields.ref) return finish(result.error);
+        setError(result.error);
+      } else if (result.state === "cancelled") {
+        finish("");
+      } else if (result.state === "done") {
+        setChallenge(null);
+        window.location.replace(next);
+      } else if (action === "start") {
+        if (!result.ref || !result.url?.startsWith(`https://t.me/${bot}?start=`) || !Number.isFinite(result.expiresAt)) return failed();
+        const left = remaining(result.expiresAt);
+        if (!left) return finish(expired);
+        setSeconds(left);
+        setOpened(false);
+        setRetry(false);
+        setChallenge({ ref: result.ref, url: result.url, expiresAt: result.expiresAt, state: "waiting" });
+      } else if (result.state === "waiting" || result.state === "code" || result.state === "confirm") {
+        setError((old) => poll && state === "code" && result.state === "code" && old !== networkError ? old : result.hint ?? "");
+        setChallenge((old) => old && { ...old, state: result.state, telegramId: result.telegramId });
+      } else {
+        failed();
+      }
+    } catch {
+      failed();
+    } finally {
+      window.clearTimeout(timeout);
+      if (pending.current === request) {
+        pending.current = null;
+        if (!poll) setBusy(null);
+      }
+    }
+  }, [bot, expiresAt, finish, next, state, stopRequest]);
+
+  useEffect(() => {
+    if (!ref || !expiresAt) return;
+    const tick = () => {
+      const left = remaining(expiresAt);
+      if (left) setSeconds(left);
+      else finish(expired);
+      return left;
+    };
+    const refresh = () => {
+      if (!document.hidden && tick()) void submit("status", { ref });
+    };
+    const clock = window.setInterval(tick, 1000);
+    // A denial in chat must reach the original page even while the user is typing.
+    const timer = window.setInterval(refresh, state === "code" ? 5000 : 2500);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      window.clearInterval(clock);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
+  }, [expiresAt, finish, ref, state, submit]);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    if (challenge) {
+      void submit("status", { ref: challenge.ref, code: String(data.get("code")) });
+    } else {
+      void submit(register ? "register" : "login", { name: String(data.get("name")), password: String(data.get("password")) });
+    }
+    form.querySelector<HTMLInputElement>("input[type=password],input[name=code]")!.value = "";
+  }
+
+  // Keep the original message in state for polling and translate it on each locale change.
+  const clientError = clientErrors.get(error);
+  const message = clientError ? t(error, clientError) : localizeMessage(error, locale);
+  const current = steps.findIndex((step) => state === step.state);
+  const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  return (
+    <>
+      {bot && (
+        <ol className={styles.steps} aria-label={t("Telegram 登录步骤", "Telegram sign-in steps")}>
+          {steps.map((step, index) => (
+            <li key={step.state} aria-current={index === current ? "step" : undefined} data-complete={index < current}>
+              <span aria-hidden="true">{index < current ? "✓" : index + 1}</span>{t(step.zh, step.en)}
+            </li>
+          ))}
+        </ol>
+      )}
+      {challenge ? (
+        <div className={styles.stack}>
+          <div className={styles.reference}>
+            <div>{t("核对码", "Reference code")} <strong>{challenge.ref}</strong></div>
+            <span role="timer" aria-live="off" data-urgent={seconds <= 30}>{t(`剩余 ${time}`, `${time} remaining`)}</span>
+          </div>
+          <div className={styles.instructions} role="status" aria-atomic="true">
+            {state === "waiting" && (
+              <p>{t(
+                `用本人的 Telegram 账号打开 @${bot} 私聊，点击「开始」（/start），再切回此页。请勿分享登录链接。`,
+                `Use your own Telegram account to open a private chat with @${bot}. Tap “Start” (/start), then return here. Do not share the sign-in link.`,
+              )}</p>
+            )}
+            {state === "code" && (
+              <p id={codeHelp}>
+                {t(
+                  `核对私聊中的核对码与上方一致后，只填写 @${bot} 发来的 `,
+                  "Check that the reference code in your private chat matches the one above. Enter only the ",
+                )}
+                <strong>{t("8 位本站验证码", "8-digit site verification code")}</strong>
+                {t("。不要填写核对码或 Telegram 登录码。", ` sent by @${bot}. Do not enter the reference code or your Telegram login code.`)}
+              </p>
+            )}
+            {state === "confirm" && (
+              <>
+                <p>{t("Telegram ID：", "Telegram ID: ")}<strong>{challenge.telegramId}</strong></p>
+                <p>{t(
+                  "核对私聊中的账号 ID 和核对码。确认是本人后，回到机器人点击「确认本人登录」，再切回此页。若不一致，请取消登录。",
+                  "Check the account ID and reference code in the private chat. If both match and this is your account, tap “Confirm my sign-in” in the bot, then return here. If anything differs, cancel sign-in.",
+                )}</p>
+              </>
+            )}
+          </div>
+          {state === "code" && (
+            <form className={styles.stack} action="/member-auth" method="post" onSubmit={onSubmit} autoComplete="off">
+              <label>{t("本站验证码", "Site verification code")}
+                <input name="code" aria-describedby={codeHelp} autoComplete="off" inputMode="numeric" pattern="[0-9]{8}" maxLength={8} required disabled={!!busy} placeholder={t("8 位数字", "8 digits")} />
+              </label>
+              <button className={styles.primary} disabled={!!busy}>{busy === "status" ? t("正在验证…", "Verifying…") : t("验证并继续", "Verify and continue")}</button>
+            </form>
+          )}
+          {busy !== "cancel" && (
+            <a className={state === "code" ? styles.secondary : styles.primary}
+              href={state === "waiting" ? challenge.url : `https://t.me/${bot}`}
+              target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
+              {state === "waiting" && !opened ? t("打开 Telegram 机器人", "Open Telegram bot") : t("重新打开机器人", "Reopen bot")} ↗
+            </a>
+          )}
+          {state !== "code" && (
+            <p className={styles.help}>{state === "waiting"
+              ? t("等待机器人回复，返回此页将自动更新。", "Waiting for the bot to reply. This page updates automatically when you return.")
+              : t("等待本人确认，返回此页将自动更新。", "Waiting for your confirmation. This page updates automatically when you return.")}</p>
+          )}
+          {error && <p className={styles.error} role="alert">{message}</p>}
+          <button className={styles.link} disabled={!!busy} onClick={() => submit("cancel", { ref: challenge.ref })}>
+            {busy === "cancel" ? t("正在取消…", "Canceling…") : t("取消本次登录", "Cancel sign-in")}
+          </button>
+        </div>
+      ) : (
+        <>
+          {retry && error && <p className={styles.error} role="alert">{message}</p>}
+          {bot && (
+            <div>
+              <button className={styles.primary} disabled={!!busy} onClick={() => submit("start")}>
+                {busy === "start" ? t("正在发起登录…", "Starting sign-in…") : retry
+                  ? t("重新发起 Telegram 登录", "Restart Telegram sign-in") : t("使用 Telegram 登录", "Sign in with Telegram")}
+              </button>
+              <p className={styles.help}>{t(
+                `请在 5 分钟内完成 @${bot} 私聊验证，首次登录将创建本站会员。`,
+                `Complete verification in your private chat with @${bot} within 5 minutes. Your first sign-in creates a member account on this site.`,
+              )}</p>
+            </div>
+          )}
+          {local && (
+            <form className={styles.stack} action="/member-auth" method="post" onSubmit={onSubmit} autoComplete="off" key={String(register)}>
+              {bot && <div className={styles.separator}>{t("或使用本站会员名", "Or use your site username")}</div>}
+              <label>{t("本站会员名", "Site username")}
+                <input name="name" autoComplete="off" minLength={3} maxLength={24} required placeholder={t("3–24 个汉字、字母、数字、_ 或 -", "3–24: Chinese characters, letters, digits, _ or -")} />
+              </label>
+              <label>{t("本站密码", "Site password")}
+                <input type="password" name="password" autoComplete="off" minLength={10} maxLength={128} required placeholder={t("10–128 位，仅用于本站", "10–128 characters, for this site only")} />
+              </label>
+              <p className={styles.help}>{t("请勿使用管理员或其他网站的账号和密码。", "Do not use an administrator’s credentials or reuse an account or password from another site.")}</p>
+              <button className={styles.primary} disabled={!!busy}>{register ? t("注册并登录", "Register and sign in") : t("登录", "Sign in")}</button>
+              <button className={styles.link} type="button" disabled={!!busy} onClick={() => { setRegister(!register); setError(""); setRetry(false); }}>
+                {register ? t("已有会员名？返回登录", "Already a member? Sign in") : t("还没有会员名？注册本站会员", "New here? Register for an account")}
+              </button>
+            </form>
+          )}
+          {!retry && error && <p className={styles.error} role="alert">{message}</p>}
+        </>
+      )}
+      <noscript>{t("请开启 JavaScript 后再登录。", "Enable JavaScript to sign in.")}</noscript>
+    </>
+  );
+}
