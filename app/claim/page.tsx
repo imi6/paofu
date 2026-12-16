@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { PortalShell } from "@/components/portal-shell";
 import { MemberLogin } from "@/components/member-login";
 import { getMarket } from "@/lib/market";
 import { getAssignments } from "@/lib/inventory";
-import { currentMember } from "@/lib/members";
+import { currentMember, memberDestination } from "@/lib/members";
 import { canClaim, stockLabel, beijing } from "@/lib/catalog";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
@@ -18,6 +20,10 @@ export async function generateMetadata() {
 
 export default async function ClaimPage({searchParams}: {searchParams: Promise<{station?:string}>}) {
   const [user, query, {locale, t}] = await Promise.all([currentMember(), searchParams, getI18n()]);
+  if (user && !hasPayoutAddress(await getSettlementProfile(user.id))) {
+    const next = typeof query.station === "string" ? memberDestination(`/claim?station=${query.station}`) : "/claim";
+    redirect(`/me?next=${encodeURIComponent(next)}`);
+  }
   const [{stations}, assignments] = await Promise.all([getMarket(), user ? getAssignments(user.id) : []]);
   const target = stations.find(s => s.id === query.station);
   const ordered = target ? [target,...stations.filter(s => s !== target)] : stations;

@@ -76,6 +76,15 @@ function validTronAddress(value: string): boolean {
   return bytes[0] === 0x41 && sha256(sha256(bytes.subarray(0, 21))).subarray(0, 4).equals(bytes.subarray(21));
 }
 
+function validBscAddress(value: string) {
+  return /^0x[\da-fA-F]{40}$/.test(value) && !/^0x0{40}$/.test(value);
+}
+
+// Legacy profiles may have only a UID or QR codes. A vault row alone is not proof of binding.
+export function hasPayoutAddress({ bscAddress, tronAddress }: Pick<SettlementInfo, "bscAddress" | "tronAddress">) {
+  return validBscAddress(bscAddress) || validTronAddress(tronAddress);
+}
+
 function readText(form: FormData, key: string): string {
   const value = form.get(key);
   if (typeof value !== "string") throw new DataValidationError("表单不完整，请刷新后重试。");
@@ -135,7 +144,7 @@ export async function saveSettlementProfile(memberId: string, form: FormData): P
   const bscAddress = readText(form, "bscAddress");
   const tronAddress = readText(form, "tronAddress");
   if (binanceUid && !/^[1-9]\d{0,19}$/.test(binanceUid)) throw new DataValidationError("币安 UID 只能填写 1 至 20 位正整数。");
-  if (bscAddress && (!/^0x[\da-fA-F]{40}$/.test(bscAddress) || /^0x0{40}$/.test(bscAddress))) {
+  if (bscAddress && !validBscAddress(bscAddress)) {
     throw new DataValidationError("BSC 地址应为 0x 开头的 42 位非零地址。");
   }
   if (tronAddress && !validTronAddress(tronAddress)) throw new DataValidationError("Tron 地址校验失败，请核对以 T 开头的 34 位地址。");

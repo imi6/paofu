@@ -22,6 +22,7 @@ export async function checkSecurity() {
     let row = await read.get<{ probe: Buffer }>();
     if (!row) {
       const protectedRows = await db.prepare(`SELECT 1 WHERE EXISTS(SELECT 1 FROM settlement_vault) OR
+        EXISTS(SELECT 1 FROM usage_meters) OR
         EXISTS(SELECT 1 FROM member_mfa) OR EXISTS(SELECT 1 FROM billing_receipt_vault) OR
         EXISTS(SELECT 1 FROM members WHERE password_hash IS NOT NULL)`).get();
       if (protectedRows) throw new Error("Restore the missing keyring binding before starting the site.");

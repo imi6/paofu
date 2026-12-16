@@ -1,0 +1,81 @@
+"use client";
+
+import { useActionState, useState, type ReactNode } from "react";
+import { displayTier, displayUnit, i18n, localizeMessage, type Locale } from "@/lib/i18n";
+import type { MeterChoice } from "@/lib/usage-types";
+import styles from "../admin.module.css";
+import { usageAction } from "./actions";
+import css from "./usage.module.css";
+
+export function UsageForm({ locale, children }: { locale: Locale; children: ReactNode }) {
+  const [error, submit, pending] = useActionState(usageAction, "");
+  const { t } = i18n(locale);
+  return (
+    <form action={submit} aria-busy={pending} autoComplete="off" onSubmit={event => {
+      const button = (event.nativeEvent as SubmitEvent).submitter;
+      const message = button?.dataset.confirm;
+      if (pending || (message && !window.confirm(message))) event.preventDefault();
+    }}>
+      <fieldset className={css.controls} disabled={pending}>{children}</fieldset>
+      {pending ? <p className={styles.muted} role="status">{t("处理中…", "Processing…")}</p>
+        : error && <p className={styles.error} role="alert">{localizeMessage(error, locale)}</p>}
+    </form>
+  );
+}
+
+interface BindingProps {
+  locale: Locale;
+  choices: MeterChoice[];
+  autoUnit: string | null;
+}
+
+export function BindingForm({ locale, choices, autoUnit }: BindingProps) {
+  const { t } = i18n(locale);
+  const [source, setSource] = useState("manual");
+  const manual = source === "manual";
+  const available = manual ? choices : choices.filter(q => q.unitText === autoUnit);
+  return (
+    <UsageForm locale={locale}>
+      <input type="hidden" name="action" value="create" />
+      <div className={styles.grid}>
+        <label className={`${styles.field} ${styles.label}`}>
+          {t("读数来源", "Reading source")}
+          <select name="source" className={styles.select} value={source} onChange={event => setSource(event.target.value)}>
+            <option value="manual">{t("手工录入 · 北京时间", "Manual · Beijing time")}</option>
+            <option value="agentdata" disabled={!autoUnit}>{t("自动同步 · 每分钟", "Automatic · Every minute")}</option>
+          </select>
+        </label>
+        <label className={`${styles.field} ${styles.label}`}>
+          {t("会员 · 号台 · 报价", "Member · Platform · Quote")}
+          <select key={source} name="choice" className={styles.select} required defaultValue="">
+            <option value="" disabled>{available.length ? t("请选择已分配的报价", "Select an assigned quote") : t("暂无单位匹配的报价", "No quotes with matching units")}</option>
+            {available.map(q => {
+              const key = JSON.stringify([q.memberId, q.stationId, q.quoteId]);
+              return <option key={key} value={key}>{q.memberName} · {q.memberId.slice(0, 8)} · {q.stationName} · {displayTier(q.quoteLabel, locale)} · ¥{q.amount}/{displayUnit(q.unitText, locale)}</option>;
+            })}
+          </select>
+        </label>
+        <div>
+          <label className={`${styles.field} ${styles.label}`}>
+            {manual ? t("本地唯一标识", "Unique local ID") : t("上游账号标识", "Provider account ID")}
+            <input key={source} type="password" autoComplete="new-password" className={styles.input} name="accountId" required maxLength={128}
+              placeholder={t("仅字母、数字、下划线和短横线", "Letters, digits, _ and - only")} />
+          </label>
+          {manual ? (
+            <label className={`${styles.field} ${styles.label}`}>
+              {t("首次读数（当日累计量）", "Initial reading (daily total)")}
+              <input className={styles.input} name="initial" inputMode="decimal" maxLength={14} required
+                placeholder={t("含 0，最多 4 位小数", "0 or more, up to 4 decimals")} />
+            </label>
+          ) : <p className={styles.muted}>{t("绑定时自动获取首次读数。请勿填写密码或令牌。", "The first reading is fetched on binding. Do not enter a password or token.")}</p>}
+        </div>
+        <label className={`${styles.field} ${styles.label}`}>
+          {t("阶梯单价（可选，每行 阈值=单价）", "Tier prices (optional, threshold=price per line)")}
+          <textarea className={styles.textarea} name="tiers" rows={3} maxLength={1024} placeholder={"100=0.8\n200=0.6"} />
+          <span className={styles.muted}>{t("最多 20 行，阈值递增。按当日累计量分段，超过阈值的部分用固定单价，其余用号台报价。", "Up to 20 increasing daily thresholds. Only usage above each threshold uses its fixed price. The base portion uses the platform quote.")}</span>
+        </label>
+      </div>
+      <button className={styles.button} type="submit" disabled={!available.length}>{t("绑定并开始计量", "Bind and start metering")}</button>
+    </UsageForm>
+  );
+}

@@ -9,7 +9,13 @@ const auth = require("../lib/auth.ts");
 const {
   getSettlementProfile, getSettlementImage, saveSettlementProfile, membersWithSettlementProfile, maxQrBytes,
 } = require("../lib/settlement-profile.ts");
-const { saveProfileAction } = require("../app/member-profile/actions.ts");
+// The react-server test condition has no client router. Keep real redirect targets observable.
+const navigation = require.resolve("next/navigation");
+const originalNavigation = require.cache[navigation];
+require.cache[navigation] = { loaded: true, exports: { redirect(url) { throw new Error(url); } } };
+const { saveProfileAction, bindAddressAction } = require("../app/member-profile/actions.ts");
+if (originalNavigation) require.cache[navigation] = originalNavigation;
+else delete require.cache[navigation];
 const { GET: image } = require("../app/member-profile/image/route.ts");
 const { GET: exportCsv } = require("../app/admin/members/export/route.ts");
 const { memberFilters, memberList, membersCsv } = require("../app/admin/members/member-list.ts");
@@ -180,7 +186,7 @@ test("保存及图片读取均重新鉴权，切号不覆盖，图片私有且�
   let owner = null;
   t.mock.method(members, "currentMember", async () => owner);
   t.mock.method(require("next/cache"), "revalidatePath", () => {});
-  const data = form({ alipay: await sample("png") });
+  const data = form({ bscAddress, alipay: await sample("png") });
   const save = () => saveProfileAction("a", null, data);
   assert.equal((await save()).ok, false);
   owner = { id: "b" };
@@ -196,6 +202,42 @@ test("保存及图片读取均重新鉴权，切号不覆盖，图片私有且�
     assert.match(response.headers.get("cache-control"), /private, no-store/);
     if (status === 200) assert.equal(response.headers.get("content-type"), "image/png");
   }
+});
+
+test("首次绑定只接受有效地址，未完成不能领号，不能覆盖切换后的会员或旧收款码", async (t) => {
+  const { claimAction } = require("../app/claim/actions.ts");
+  const { hasPayoutAddress } = require("../lib/settlement-profile.ts");
+  const previous = await saveSettlementProfile("a", form({ binanceUid, wechat: await sample("png") }));
+  assert.equal(hasPayoutAddress(previous), false);
+  let owner = { id: "b" };
+  t.mock.method(members, "currentMember", async () => owner);
+  t.mock.method(require("next/cache"), "revalidatePath", () => {});
+  const bind = (values, next = "/claim?station=desk-A") => bindAddressAction("a", next, null, form({revision: previous.revision, ...values}));
+  assert.equal((await bind({ bscAddress })).ok, false);
+  owner = { id: "a" };
+  assert.match((await claimAction("desk-A", "a")).error, /收款地址/);
+  for (const value of [{}, { binanceUid }, { bscAddress: "0x" + "0".repeat(40) }, { tronAddress: "T" + "1".repeat(33) }]) {
+    assert.equal((await bind(value)).ok, false);
+  }
+  assert.deepEqual(await getSettlementProfile("a"), previous);
+  await assert.rejects(bind({ tronAddress }), { message: "/claim?station=desk-A" });
+  const saved = await getSettlementProfile("a");
+  assert.ok(hasPayoutAddress(saved));
+  assert.equal(saved.tronAddress, tronAddress);
+  assert.equal(saved.binanceUid, binanceUid);
+  assert.ok(await getSettlementImage("a", "wechat", saved.revision));
+  assert.equal((await bind({ bscAddress })).ok, false);
+  assert.equal((await saveProfileAction("a", null, form({revision: saved.revision, binanceUid}))).ok, false);
+  assert.deepEqual(await getSettlementProfile("a"), saved);
+  assert.equal((await saveProfileAction("a", null, form({revision: saved.revision, binanceUid, bscAddress}))).ok, true);
+  assert.equal((await getSettlementProfile("a")).bscAddress, bscAddress);
+});
+
+test("BSC 单地址可绑定，伪造回跳目标回到个人中心", async (t) => {
+  t.mock.method(members, "currentMember", async () => ({ id: "a" }));
+  t.mock.method(require("next/cache"), "revalidatePath", () => {});
+  await assert.rejects(bindAddressAction("a", "//other.test/", null, form({ bscAddress })), { message: "/me" });
+  assert.equal((await getSettlementProfile("a")).bscAddress, bscAddress);
 });
 
 test("会员筛选与 CSV 共用条件，鉴权、防公式且不包含完整 Telegram 或收款信息", async (t) => {

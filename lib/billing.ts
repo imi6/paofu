@@ -9,6 +9,7 @@ import { getRate } from "./market";
 import { estimate } from "./money";
 import type { Locale } from "./i18n";
 import { queueTelegramNotification } from "./telegram-notifications";
+import type { Segment } from "./usage-types";
 
 export const billStatusLabels = { pending: "待核", verified: "已核", paid: "已付" } as const;
 
@@ -35,6 +36,7 @@ export interface Bill extends BillingQuote {
   createdAt: string;
   verifiedAt: string | null;
   paidAt: string | null;
+  segments?: Segment[];
 }
 
 function billingQuote(quote: Omit<BillingQuote, "rate">, rate: string) {
@@ -76,14 +78,18 @@ async function currentQuote(memberId: string, quoteKey: string) {
     WHERE q.station_id = ? AND q.id = ? AND i.member_id = ? FOR SHARE
   `).get<Pick<BillingQuote, "quoteId" | "quoteLabel" | "unitText" | "amount">>(station.stationId, key.quoteId, memberId);
   if (!row) throw new DataValidationError(changed);
-  // A missing settings row uses the same default as the quote picker.
-  await db.prepare("SELECT id FROM market_settings WHERE id = 1 FOR SHARE").get();
-  const quote = billingQuote({ ...station, ...row }, await getRate());
+  const quote = billingQuote({ ...station, ...row }, await lockedBillingRate());
   if (!quote || quote.key !== quoteKey) throw new DataValidationError(changed);
   return quote;
 }
 
-function validDate(value: string) {
+// Both billing paths freeze the rate in the transaction that writes the bill.
+export async function lockedBillingRate() {
+  await getDatabase().prepare("SELECT id FROM market_settings WHERE id = 1 FOR SHARE").get();
+  return getRate();
+}
+
+export function validBillingDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
@@ -114,11 +120,42 @@ function duplicateError(error: unknown, message: string): never {
   throw error;
 }
 
+const overlap = "该成员在此号台、报价下已有重叠账期，请核对原账单。";
+
+// Caller holds the member lock. Metered bills are identified by the day link, not the quote label:
+// independent meters may legitimately share a quote and a billing day.
+export async function assertNoManualBill(memberId: string, quote: Pick<BillingQuote, "stationId" | "quoteId" | "quoteLabel">,
+  startDate: string, endDate: string) {
+  const duplicate = await getDatabase().prepare(`
+    SELECT 1 FROM billing_records b WHERE b.member_id = ? AND b.station_id = ?
+      AND (b.quote_id = ? OR b.quote_label COLLATE utf8mb4_0900_as_ci = ?)
+      AND b.start_date <= ? AND b.end_date >= ?
+      AND NOT EXISTS (SELECT 1 FROM usage_days d WHERE d.bill_id = b.id) LIMIT 1
+  `).get(memberId, quote.stationId, quote.quoteId, quote.quoteLabel, endDate, startDate);
+  if (duplicate) throw new DataValidationError(overlap);
+}
+
+// The caller links the snapshot (if metered) and enqueues its notification in the same transaction.
+export async function insertBillSnapshot(memberId: string, quote: BillingQuote, startDate: string, endDate: string,
+  totals: ReturnType<typeof calculate> | null) {
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  await getDatabase().prepare(`
+    INSERT INTO billing_records (id, member_id, station_id, station_name, quote_id, quote_label,
+      unit_text, amount, rate, start_date, end_date, usage_units, cny_fen, usdt, created_at, verified_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, memberId, quote.stationId, quote.stationName, quote.quoteId, quote.quoteLabel,
+    quote.unitText, quote.amount, quote.rate, startDate, endDate, totals?.usageUnits ?? null,
+    totals?.cnyFen ?? null, totals?.usdt ?? null, now, totals ? now : null)
+    .catch((error) => duplicateError(error, overlap));
+  return id;
+}
+
 export async function createBill(input: {
   memberId: string; quoteKey: string; startDate: string; endDate: string; usage: string | null;
 }): Promise<string> {
   const { memberId, quoteKey, startDate, endDate, usage } = input;
-  if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) {
+  if (!validBillingDate(startDate) || !validBillingDate(endDate) || endDate < startDate) {
     throw new DataValidationError("请选择有效账期，结束日不得早于开始日。");
   }
   const db = getDatabase();
@@ -127,27 +164,17 @@ export async function createBill(input: {
     const member = await db.prepare("SELECT id FROM members WHERE id = ? FOR UPDATE").get(memberId);
     if (!member) throw new DataValidationError("成员不存在。");
     const quote = await currentQuote(memberId, quoteKey);
-    const overlap = "该成员在此号台、报价下已有重叠账期，请核对原账单。";
-    // The station editor may regenerate quote IDs when prices change.
-    const duplicate = await db.prepare(`
-      SELECT 1 FROM billing_records WHERE member_id = ? AND station_id = ?
+    await assertNoManualBill(memberId, quote, startDate, endDate);
+    // Active and review meters reserve all future days, including gaps not yet materialized.
+    const metered = await db.prepare(`
+      SELECT 1 FROM usage_meters WHERE member_id = ? AND station_id = ?
         AND (quote_id = ? OR quote_label COLLATE utf8mb4_0900_as_ci = ?)
-        AND start_date <= ? AND end_date >= ? LIMIT 1
+        AND first_day <= ? AND (state <> 'closed' OR current_day >= ?) LIMIT 1
     `).get(memberId, quote.stationId, quote.quoteId, quote.quoteLabel, endDate, startDate);
-    if (duplicate) throw new DataValidationError(overlap);
+    if (metered) throw new DataValidationError("该账期与计量区间重叠，请核对计量记录。");
 
     const totals = usage === null ? null : calculate(quote.amount, usage, quote.rate);
-    const id = randomUUID();
-    const now = new Date().toISOString();
-    // The complete snapshot survives quote edits and station removal.
-    await db.prepare(`
-      INSERT INTO billing_records (id, member_id, station_id, station_name, quote_id, quote_label,
-        unit_text, amount, rate, start_date, end_date, usage_units, cny_fen, usdt, created_at, verified_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, memberId, quote.stationId, quote.stationName, quote.quoteId, quote.quoteLabel,
-      quote.unitText, quote.amount, quote.rate, startDate, endDate, totals?.usageUnits ?? null,
-      totals?.cnyFen ?? null, totals?.usdt ?? null, now, totals ? now : null)
-      .catch((error) => duplicateError(error, overlap));
+    const id = await insertBillSnapshot(memberId, quote, startDate, endDate, totals);
     await queueTelegramNotification(memberId, totals ? "bill-verified" : "bill-created", id);
     return id;
   });
@@ -229,15 +256,39 @@ function toBill({ usageUnits, receiptToken, receiptBox, ...row }: BillRow): Bill
   return { ...row, receipt, usage: usageUnits === null ? null : usageUnits / 10000 };
 }
 
+async function billsWithSegments(rows: BillRow[]): Promise<Bill[]> {
+  const bills = rows.map(toBill);
+  const byId = new Map(bills.map(bill => [bill.id, bill]));
+  // Only fetch details for the selected bills. Bound the number of SQL parameters for long histories.
+  for (let offset = 0; offset < bills.length; offset += 500) {
+    const ids = bills.slice(offset, offset + 500).map(bill => bill.id);
+    const parts = await getDatabase().prepare(`
+      SELECT d.bill_id AS billId, m.member_id AS memberId, m.quote_id AS quoteId,
+        d.day_key AS day, s.start_ms AS startMs, s.end_ms AS endMs,
+        s.from_units AS fromUnits, s.to_units AS toUnits, s.amount, s.reason
+      FROM usage_days d JOIN usage_meters m ON m.id = d.meter_id
+      JOIN usage_segments s ON s.meter_id = d.meter_id AND s.day_key = d.day_key
+      WHERE d.bill_id IN (${ids.map(() => "?").join(",")}) ORDER BY d.bill_id, s.id
+    `).all<Segment & { billId: string; memberId: string; quoteId: string }>(...ids);
+    for (const { billId, memberId, quoteId, ...segment } of parts) {
+      const bill = byId.get(billId);
+      if (!bill || bill.memberId !== memberId) throw new Error("Invalid metered bill owner");
+      bill.quoteId = quoteId;
+      (bill.segments ??= []).push(segment);
+    }
+  }
+  return bills;
+}
+
 export async function getMemberBills(memberId: string): Promise<Bill[]> {
   const rows = await getDatabase().prepare(`${selectBills} WHERE member_id = ? ORDER BY end_date DESC, created_at DESC, id DESC`)
     .all<BillRow>(memberId);
-  return rows.map(toBill);
+  return billsWithSegments(rows);
 }
 
 export async function getAdminBills(): Promise<Bill[]> {
   const rows = await getDatabase().prepare(`${selectBills} ORDER BY paid_at IS NOT NULL, created_at DESC, id DESC`).all<BillRow>();
-  return rows.map(toBill);
+  return billsWithSegments(rows);
 }
 
 export async function getBillingStats(): Promise<{ usage: number; updatedAt: string | null }> {

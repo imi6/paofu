@@ -4,6 +4,8 @@ export async function register() {
     await checkDatabase();
     const { checkSecurity } = await import("./lib/security-startup");
     await checkSecurity();
+    const { startUsageWorker } = await import("./lib/usage-worker");
+    startUsageWorker();
     if (process.env.TELEGRAM_NOTIFY_TOKEN) {
       const { notificationsConfigured, flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };

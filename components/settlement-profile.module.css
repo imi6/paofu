@@ -7,13 +7,21 @@
   color: var(--sp-slate-900);
   box-shadow: var(--shadow-card);
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
+.onboarding {
+  width: min(100%, 500px);
+  margin: clamp(16px, 5vw, 56px) auto;
+  padding: clamp(16px, 4vw, 28px);
+}
+.onboarding h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
 .card h2 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
   margin: 0 0 10px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--color-line-subtle);
@@ -21,19 +29,23 @@
   font-weight: 600;
   letter-spacing: -0.015em;
 }
-.card h2 span {
-  padding: 2px 9px;
-  color: var(--sp-slate-600);
-  background: var(--sp-slate-50);
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
+.optional {
+  margin: 4px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line);
+  font-size: 14px;
+  font-weight: 600;
 }
 .card p { margin: 4px 0; color: var(--sp-slate-600); font-size: 13px; line-height: 1.65; }
+.card .notice { margin: 16px 0 0; font-size: 12.5px; }
+.onboarding .notice { padding-top: 16px; border-top: 1px solid var(--color-line-subtle); }
+.or { display: flex; gap: 12px; align-items: center; color: var(--color-muted); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--color-line); }
 
-.fields { display: grid; gap: 14px; min-width: 0; margin: 16px 0; padding: 0; border: 0; }
-.fields > label { display: grid; min-width: 0; gap: 6px; font-size: 13.5px; font-weight: 500; color: var(--sp-slate-700); }
+.fields, .fields > label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.fields { gap: 14px; margin: 16px 0; padding: 0; border: 0; }
+.onboarding .fields { margin: 20px 0; gap: 12px; }
+.fields > label { gap: 6px; font-size: 13.5px; font-weight: 500; color: var(--sp-slate-700); }
 .fields > label > input {
   width: 100%;
   min-width: 0;
@@ -46,7 +58,9 @@
   font-size: 14px;
   font-weight: 400;
 }
-.fields input:focus { border-color: var(--sp-slate-900); outline: none; }
+.fields > label > input:focus { border-color: var(--color-ink); }
+.fields > label > input[aria-invalid="true"], .fields > label > input:user-invalid { border-color: var(--color-danger); }
+.fields:disabled { opacity: 0.7; }
 
 .uploads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 12px; }
 .upload {
@@ -91,7 +105,16 @@
   font-size: 13.5px;
   font-weight: 500;
 }
-.footer button:hover { background: var(--color-primary-hover); }
+.onboarding .footer button { width: 100%; min-height: 44px; font-size: 14px; }
+.footer button:enabled:hover { background: var(--color-primary-hover); }
+.footer button:enabled:active { background: var(--color-ink); }
+.picker input:enabled:hover + span, .cancel:enabled:hover { background: var(--color-line-subtle); border-color: var(--sp-slate-400); }
+.picker input:enabled:active + span, .cancel:enabled:active { background: var(--color-line); }
+@media (prefers-reduced-motion: no-preference) {
+  .card button, .picker input + span, .fields > label > input {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out;
+  }
+}
 .card button:disabled, .picker input:disabled ~ span { opacity: 0.52; }
 .picker input:disabled { cursor: default; }
 .success { color: var(--sp-operational-ink); font-weight: 500; font-size: 13px; }

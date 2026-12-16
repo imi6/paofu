@@ -1,0 +1,71 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { hasAdminSession } from "@/lib/auth";
+import { DataValidationError, VersionConflictError } from "@/lib/db";
+import { getRequestAdminPath } from "@/lib/request-admin-path";
+import { closeUsageBill } from "@/lib/usage-billing";
+import { createMeter, reviewMeter, stopMeter, syncMeter } from "@/lib/usage-meters";
+
+function invalid(): never {
+  throw new DataValidationError("表单不完整，请刷新后重试。");
+}
+
+function parseChoice(text: string) {
+  let ids: unknown;
+  try { ids = JSON.parse(text); } catch { invalid(); }
+  if (!Array.isArray(ids) || ids.length !== 3 || !ids.every(id => typeof id === "string" && id && id.length <= 128)) invalid();
+  const [memberId, stationId, quoteId] = ids;
+  return { memberId, stationId, quoteId };
+}
+
+export async function usageAction(_previous: string, form: FormData): Promise<string> {
+  const adminPath = await getRequestAdminPath();
+  if (!(await hasAdminSession())) redirect(`${adminPath}/login`);
+
+  const field = (name: string) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const action = field("action");
+  const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
+  const path = `${adminPath}/usage`;
+  try {
+    if (action === "create") {
+      const source = field("source");
+      if (source !== "manual" && source !== "agentdata") invalid();
+      await createMeter({
+        ...parseChoice(field("choice")), source, accountId: field("accountId"),
+        tiers: field("tiers"), initial: source === "manual" ? field("initial") : "",
+      }, actor);
+    } else {
+      const meterId = field("meterId");
+      if (!meterId || meterId.length > 36) invalid();
+      if (action === "bill") {
+        const day = field("day");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) invalid();
+        await closeUsageBill(meterId, day);
+      } else {
+        const revision = Number(field("revision"));
+        if (!Number.isSafeInteger(revision) || revision < 1) invalid();
+        const manualValue = field("manualValue") || undefined;
+        if (action === "sync") await syncMeter(meterId, manualValue, revision);
+        else if (action === "stop") await stopMeter(meterId, manualValue, revision);
+        else if (action === "review") await reviewMeter(meterId, revision, field("finalValue"), field("note"), actor);
+        else invalid();
+      }
+    }
+  } catch (error) {
+    // An unsuccessful capture may still commit a review flag and a new revision.
+    revalidatePath(path);
+    revalidatePath("/bills");
+    return error instanceof DataValidationError || error instanceof VersionConflictError
+      ? error.message : "保存失败，请刷新后重试。";
+  }
+  revalidatePath(path);
+  revalidatePath("/bills");
+  revalidatePath(`${adminPath}/billing`);
+  revalidatePath(`${adminPath}/stations`);
+  redirect(`${path}?saved=${action}`);
+}

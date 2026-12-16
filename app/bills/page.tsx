@@ -1,11 +1,17 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { PortalShell } from "@/components/portal-shell";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { billPeriod, billStatusLabels, billTime, formatCny, type Bill } from "@/lib/billing";
 import { billStatus, displayContent, displayTier, displayUnit, translate, type Locale } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { currentMember } from "@/lib/members";
-import { getStatement, statementTotals, type BillFilters } from "./statement";
+import { formatUnits } from "@/lib/usage-math";
+import { listMeters } from "@/lib/usage-meters";
+import type { MeterView } from "@/lib/usage-types";
+import { ReadingTime, SegmentDetails } from "./segments";
+import { billPrice, getStatement, meterDays, statementTotals, type BillFilters } from "./statement";
 import styles from "./bills.module.css";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +19,64 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata() {
   const { t } = await getI18n();
   return { title: t("我的账单", "My Bills"), robots: { index: false, follow: false } };
+}
+
+function reviewMessage(issue: MeterView["issue"], locale: Locale) {
+  const t = translate.bind(null, locale);
+  switch (issue) {
+    case "rollback": return t("累计读数回退，等待核对重置前的用量。", "The counter decreased. Usage before the reset needs review.");
+    case "rollover":
+    case "gap": return t("跨日读数不完整，等待核对当日最终累计。", "A daily closing reading is missing and needs review.");
+    case "fetch":
+    case "stale": return t("暂无最新读数，显示上次成功读取的用量。", "No new reading is available. Showing the last successful reading.");
+    default: return t("计量暂停，等待管理员核对。", "Metering is paused for review.");
+  }
+}
+
+function MeterRow({ meter, locale }: { meter: MeterView; locale: Locale }) {
+  const t = translate.bind(null, locale);
+  const unit = displayUnit(meter.unitText, locale);
+  const { current, unbilled } = meterDays(meter);
+  const review = meter.state === "review";
+  return (
+    <article className={styles.row}>
+      <div className={styles.station}>
+        <h3>{displayContent(meter.stationName, locale)}{meter.quoteLabel && ` · ${displayTier(meter.quoteLabel, locale)}`}</h3>
+        <span>{t("计量日", "Metering day")} {meter.day} ({meter.timeZone})</span>
+      </div>
+      <div>
+        <span>{t("当日累计", "Daily counter")}</span>
+        <strong>{formatUnits(meter.units)} {unit}</strong>
+      </div>
+      <div>
+        <span>{t("已计增量", "Metered increment")}</span>
+        <strong>{current ? `${formatUnits(current.usageUnits)} ${unit}` : "—"}</strong>
+      </div>
+      <div>
+        <span>{t("最近读取（北京时间）", "Last reading (Beijing time)")}</span>
+        <strong><ReadingTime at={meter.at} locale={locale} /></strong>
+      </div>
+      <span className={styles.badge} data-status={review ? "pending" : meter.state}>
+        {review ? t("待核", "Under review") : meter.state === "closed" ? t("已停用", "Stopped") : t("计量中", "Active")}
+      </span>
+      {review && (
+        <p className={styles.review}>
+          {reviewMessage(meter.issue, locale)}
+          {meter.reviewUnits !== null && (
+            <> {t("待核读数：", "Reading under review: ")}{meter.reviewDay} · {formatUnits(meter.reviewUnits)} {unit}
+              {meter.reviewAt !== null && <> · <ReadingTime at={meter.reviewAt} locale={locale} /> {t("北京时间", "Beijing time")}</>}
+            </>
+          )}
+        </p>
+      )}
+      {unbilled.map((day) => {
+        const state = day.closed ? t("已封账，未出账", "Closed, unbilled") : t("未出账", "Unbilled");
+        const usage = `${formatUnits(day.usageUnits)} ${unit}`;
+        const heading = `${day.day} · ${state} · ${usage} · ${t("预估", "Est.")} ¥${day.cny}`;
+        return <SegmentDetails key={day.day} heading={heading} segments={day.segments} unit={unit} locale={locale} />;
+      })}
+    </article>
+  );
 }
 
 function BillRow({ bill, locale }: { bill: Bill; locale: Locale }) {
@@ -30,7 +94,7 @@ function BillRow({ bill, locale }: { bill: Bill; locale: Locale }) {
       </div>
       <div>
         <span>{t("单价 / 汇率", "Unit price / Exchange rate")}</span>
-        <strong>¥{bill.amount}/{unit}</strong>
+        <strong>{billPrice(bill, locale, unit)}</strong>
         <span>¥{bill.rate}/U</span>
       </div>
       <div>
@@ -39,6 +103,7 @@ function BillRow({ bill, locale }: { bill: Bill; locale: Locale }) {
         {bill.usdt !== null && <span>{bill.usdt} U</span>}
       </div>
       <span className={styles.badge} data-status={bill.status}>{billStatus(bill.status, locale)}</span>
+      {!!bill.segments?.length && <SegmentDetails segments={bill.segments} unit={unit} locale={locale} />}
       <footer className={styles.history}>
         <span>{t("录入", "Entered")} {billTime(bill.createdAt, locale)}</span>
         {bill.verifiedAt && <span>{t("核定", "Verified")} {billTime(bill.verifiedAt, locale)}</span>}
@@ -62,8 +127,12 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
+  if (!hasPayoutAddress(await getSettlementProfile(member.id))) redirect("/me?next=/bills");
 
-  const { bills, stations, station, status, month, query } = await getStatement(member.id, await searchParams);
+  const [{ bills, stations, station, status, month, query }, meters] = await Promise.all([
+    getStatement(member.id, await searchParams),
+    listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
+  ]);
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
@@ -74,7 +143,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
         <header className={styles.head}>
           <div>
             <h1>{t("我的账单", "My Bills")}</h1>
-            <p>{member.name} · {t("只显示你的账单，金额按录入时的单价与汇率计算。", "Only your bills are shown. Amounts use the unit price and exchange rate recorded when each bill was entered.")}</p>
+            <p>{member.name} · {t("只显示你的账单。计量账单按各段单价结算，汇率在出账时锁定。", "Only your bills are shown. Metered usage uses each segment’s price and the exchange rate locked at billing.")}</p>
           </div>
           <div className={styles.tools}>
             <form method="get" action="/bills">
@@ -103,6 +172,17 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <span>{paid.count ? `${paid.usdt} U` : t("暂无付款记录", "No payments recorded")}</span>
           </div>
         </section>
+        {meters === null ? (
+          <p className={styles.unavailable} role="status">{t("暂时无法读取绑定账号用量，请稍后刷新。", "Linked account usage is unavailable. Please refresh later.")}</p>
+        ) : meters.length > 0 && (
+          <section className={styles.panel}>
+            <div className={styles.head}>
+              <h2>{t("绑定账号用量", "Linked account usage")}</h2>
+              <span>{t("未出账用量不计入已核金额，也不导出到 CSV。", "Unbilled usage is excluded from verified totals and CSV exports.")}</span>
+            </div>
+            {meters.map((meter) => <MeterRow key={meter.id} meter={meter} locale={locale} />)}
+          </section>
+        )}
         <section className={styles.panel}>
           <div className={styles.head}>
             <h2>{t("对账明细", "Bill details")} <span>{t(`共 ${bills.length} 笔`, `${billCount(bills.length)} total`)}</span></h2>
@@ -141,7 +221,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
           </form>
           {bills.length ? bills.map((bill) => <BillRow key={bill.id} bill={bill} locale={locale} />) : (
             <p className={styles.empty}>{stations.size ? t("当前条件下没有账单，请调整筛选条件。", "No bills match your filters. Try changing them.")
-              : t("暂无账单，管理员录入后可在这里核对。", "No bills yet. You can review them here once an administrator adds them.")}</p>
+              : t("暂无账单，出账后可在这里核对。", "No bills yet. You can review them here once issued.")}</p>
           )}
         </section>
       </div>

@@ -9,6 +9,7 @@ import { telegramAction } from "./telegram-actions";
 import { TelegramPanel } from "./telegram-panel";
 import styles from "./telegram.module.css";
 import { SettlementProfile } from "@/components/settlement-profile";
+import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { getAssignments } from "@/lib/inventory";
 import { currentMember, localMembersEnabled, memberDestination, telegramConfig } from "@/lib/members";
 import { beijing } from "@/lib/catalog";
@@ -28,12 +29,23 @@ const bindDestination = "/me?bind=1#telegram";
 
 export default async function MemberPage({searchParams}: {searchParams: Promise<{next?:string; bind?:string}>}) {
   const [member, query, {locale, t}] = await Promise.all([currentMember(), searchParams, getI18n()]);
-  const seats = member ? await getAssignments(member.id) : [];
-  const mfa = member ? await mfaAction(member.id, { action: "status" }) : null;
   const next = memberDestination(typeof query.next === "string" ? query.next : "/me");
   // LoginForm uses location.replace(next). A fragment-only navigation would not reload the session.
   if (!member && query.bind === "1") redirect(`/me?next=${encodeURIComponent(bindDestination)}#telegram`);
   const binding = next === bindDestination;
+  const profile = member ? await getSettlementProfile(member.id) : null;
+  if (member && profile && !hasPayoutAddress(profile)) {
+    return <PortalShell>
+      <div className={css.heading}>
+        <p>{t("当前会员", "Signed in as")} · {member.name}</p>
+        <MemberLogout/>
+      </div>
+      <SettlementProfile memberId={member.id} profile={profile} onboarding next={query.bind === "1" ? bindDestination : next}/>
+    </PortalShell>;
+  }
+  const [seats, mfa] = member ? await Promise.all([
+    getAssignments(member.id), mfaAction(member.id, { action: "status" }),
+  ]) : [[], null];
   return <PortalShell>
     <div className={css.heading}>
       <div>
@@ -65,7 +77,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
           })}
           <div className={css.buttons}><Link className="pf-btn" href="/claim">{t("自助领号", "Claim a Seat")}</Link><Link className="pf-btn pf-secondary" href="/bills">{t("查看账单", "View Bills")}</Link></div>
         </section>
-        <SettlementProfile/>
+        {profile && <SettlementProfile memberId={member.id} profile={profile} onboarding={false} next={next}/>}
       </div>
       <div className={css.side}>
         <TelegramPanel key={member.id} memberId={member.id} initial={await telegramAction(member.id, {action:"status"})}/>

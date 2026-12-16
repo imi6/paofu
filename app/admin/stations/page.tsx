@@ -5,6 +5,7 @@ import { displayTier, displayUnit, localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { hasAdminSession } from "../../../lib/auth";
 import { getAdminStations, getStationPublishIssues } from "../../../lib/db";
+import { getPriceMeters } from "@/lib/usage-meters";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
 import { SelectDropdown } from "@/components/select-dropdown";
@@ -90,6 +91,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
   );
   const publishReadyCount = [...publishIssuesByStation.values()].filter((issues) => issues.length === 0).length;
   const editing = params.edit ? stations.find((station) => station.id === params.edit) ?? null : null;
+  const meters = editing ? await getPriceMeters(editing.id) : [];
   const showNew = params.new === "1";
   const message = params.error;
 
@@ -133,7 +135,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
         {params.deleted && <p className={styles.notice}>{t(`已删除 ${params.deleted} 个号台及其报价。`, `Deleted ${englishCount(params.deleted, "platform")} and all associated quotes.`)}</p>}
         {params.copied && <p className={styles.notice}>{t("已复制为草稿，请检查内容后保存。", "Copied to a draft. Review the content before saving.")}</p>}
 
-        {(showNew || editing) && <StationForm station={editing} error={message} adminPath={adminPath} />}
+        {(showNew || editing) && <StationForm key={editing?.id ?? "new"} station={editing} meters={meters} error={message} adminPath={adminPath} />}
 
         <section className={styles.card + " " + styles.stationCard}>
           <div className={styles.tableHeading}>

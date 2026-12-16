@@ -54,9 +54,15 @@ export async function saveStationAction(
   const collectionStatus = readText(formData, "collectionStatus") as CollectionStatus;
   const publicationStatus = readText(formData, "publicationStatus") as PublicationStatus;
   const quoteAmounts = formData.getAll("quoteAmount");
+  const quoteIds = formData.getAll("quoteId");
   const quoteLabels = formData.getAll("quoteLabel");
   const quoteNotes = formData.getAll("quoteNote");
   const quoteCount = Math.max(quoteAmounts.length, quoteLabels.length, quoteNotes.length);
+  const existing = new Map(currentStation?.quotes.map(quote => [quote.id, quote]));
+  const knownIds = quoteIds.map(String).filter(Boolean);
+  if (new Set(knownIds).size !== knownIds.length || knownIds.some(key => !existing.has(key))) {
+    return { error: new VersionConflictError().message };
+  }
 
   const input: StationInput = {
     id: id || undefined,
@@ -78,16 +84,30 @@ export async function saveStationAction(
     instantSettlement: formData.get("instantSettlement") === "on",
     sortOrder: Number(readText(formData, "sortOrder")),
     quotes: Array.from({ length: quoteCount }, (_, index) => ({
+      id: existing.get(String(quoteIds[index]))?.id,
       amount: String(quoteAmounts[index] ?? ""),
       label: String(quoteLabels[index] ?? ""),
-      unitText: currentStation?.quotes[index]?.unitText || "刀",
+      unitText: existing.get(String(quoteIds[index]))?.unitText || "刀",
       note: String(quoteNotes[index] ?? ""),
       sortOrder: index,
     })),
   };
 
   try {
-    await saveStation(input, actor);
+    const readings = new Map<string, string>();
+    const revisions = new Map<string, number>();
+    for (const [name, value] of formData.entries()) {
+      if (name.startsWith("usage:") && typeof value === "string" && value.trim()) {
+        const key = `usage-revision:${name.slice(6)}`;
+        const revision = Number(formData.get(key));
+        if (formData.getAll(name).length !== 1 || formData.getAll(key).length !== 1 || !Number.isSafeInteger(revision) || revision < 1) {
+          throw new VersionConflictError();
+        }
+        revisions.set(name.slice(6), revision);
+        readings.set(name.slice(6), value.trim());
+      }
+    }
+    await saveStation(input, actor, readings, revisions);
   } catch (error) {
     return { error: getSafeError(error) };
   }

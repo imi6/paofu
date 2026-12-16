@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { getDatabase, type Database } from "./mysql";
 import { recordPriceHistory } from "./price-history";
+import { applyPriceBoundary, assertNoLiveMeters, preparePriceBoundary, type PriceBoundary } from "./usage-meters";
 import type {
   CollectionStatus,
   PublicationStatus,
@@ -636,6 +637,7 @@ const publicKeys = new Set([
 // Called inside a transaction, after taking the original station and quote locks for edits.
 async function saveLockedStation(
   db: Database, normalized: NormalizedStation, current: AdminStation | null, actor: string,
+  boundary: PriceBoundary = new Map(),
 ): Promise<AdminStation> {
   if (current && current.version !== normalized.version) throw new VersionConflictError();
   const id = current?.id ?? randomUUID();
@@ -651,6 +653,9 @@ async function saveLockedStation(
   const visibleBefore = current?.publicationStatus === "published";
   const visibleAfter = normalized.publicationStatus === "published";
   const publicChanged = (visibleBefore || visibleAfter) && Object.keys(changes).some(key => publicKeys.has(key));
+  if (current && (changes.quotes || changes.publicationStatus)) {
+    await applyPriceBoundary(current, normalized.quotes, normalized.publicationStatus, boundary, actor);
+  }
   const now = new Date().toISOString();
   const values = stationValues(normalized, now, publicChanged ? now : current?.publicUpdatedAt ?? null);
   if (current) {
@@ -690,12 +695,18 @@ async function saveLockedStation(
   return saved;
 }
 
-export async function saveStation(input: StationInput, actor: string): Promise<Station> {
+export async function saveStation(
+  input: StationInput, actor: string, readings: ReadonlyMap<string, string> = new Map(),
+  manualRevisions?: ReadonlyMap<string, number>,
+): Promise<Station> {
   const normalized = normalizeStation(input);
   const db = getDatabase();
+  // No network calls while holding the station / inventory locks. Recheck all versions on commit.
+  const boundary = normalized.id && normalized.publicationStatus === "published"
+    ? await preparePriceBoundary(normalized.id, normalized.version, normalized.quotes, readings, manualRevisions) : new Map();
   return db.transaction(async () => {
     const current = normalized.id ? await lockStation(normalized.id) : null;
-    return saveLockedStation(db, normalized, current, actor);
+    return saveLockedStation(db, normalized, current, actor, boundary);
   });
 }
 
@@ -798,6 +809,7 @@ export async function updatePublicationStatus(
       if (expectedVersions[id] !== undefined && station.version !== expectedVersions[id]) {
         throw new VersionConflictError();
       }
+      if (publicationStatus === "draft") await assertNoLiveMeters(id);
       if (publicationStatus === "published") {
         try {
           normalizeStation({ ...station, publicationStatus: "published" });
@@ -866,6 +878,7 @@ export async function deleteStations(
       if (!Number.isSafeInteger(expectedVersion) || station.version !== expectedVersion) {
         throw new VersionConflictError();
       }
+      await assertNoLiveMeters(station.id);
     }
 
     const now = new Date().toISOString();

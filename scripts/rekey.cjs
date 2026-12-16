@@ -6,6 +6,10 @@ const { open, seal, envelopeKeyId, activeKeyId, assertBinding, createBinding, fi
 
 const targets = [
   {
+    table: 'usage_meters', key: 'id', select: 'SELECT id, account_box FROM usage_meters',
+    fields: ['account_box'], context: r => ['usage-account', r.id],
+  },
+  {
     table: 'settlement_vault', key: 'member_id',
     select: 'SELECT member_id, details_box, alipay_box, wechat_box FROM settlement_vault',
     fields: ['details_box', 'alipay_box', 'wechat_box'],

@@ -8,7 +8,7 @@ import styles from "./admin.module.css";
 const sections = [
   ["stations", "号台管理", "Platforms"], ["market", "行情配置", "Rates & news"],
   ["inventory", "号池管理", "Inventory"], ["members", "会员总表", "Members"],
-  ["openings", "开户审核", "Applications"],
+  ["openings", "开户审核", "Applications"], ["usage", "用量计量", "Usage meters"],
   ["billing", "账单核算", "Billing"], ["telegram", "机器人", "Bot"],
   ["settings", "站点设置", "Settings"], ["changes", "修改记录", "Activity log"],
   ["security", "安全事件", "Security events"],

@@ -1,0 +1,82 @@
+CREATE TABLE IF NOT EXISTS usage_meters (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  member_id VARCHAR(128) NOT NULL,
+  station_id VARCHAR(128) NOT NULL,
+  station_name VARCHAR(128) NOT NULL,
+  quote_id VARCHAR(128) NOT NULL,
+  quote_label VARCHAR(40) NOT NULL,
+  unit_text VARCHAR(40) NOT NULL,
+  amount VARCHAR(24) NOT NULL,
+  source VARCHAR(16) NOT NULL,
+  account_hash CHAR(64) NOT NULL,
+  account_box VARBINARY(2048) NOT NULL,
+  field_path VARCHAR(255) NOT NULL,
+  time_zone VARCHAR(80) NOT NULL,
+  tiers_json TEXT NOT NULL,
+  first_day VARCHAR(10) NOT NULL,
+  current_day VARCHAR(10) NOT NULL,
+  current_units BIGINT NOT NULL,
+  offset_units BIGINT NOT NULL DEFAULT 0,
+  read_ms BIGINT NOT NULL,
+  attempt_ms BIGINT NOT NULL,
+  next_poll_ms BIGINT NOT NULL,
+  state VARCHAR(16) NOT NULL DEFAULT 'active',
+  issue VARCHAR(16),
+  review_day VARCHAR(10),
+  review_units BIGINT,
+  review_ms BIGINT,
+  revision BIGINT NOT NULL DEFAULT 1,
+  live TINYINT GENERATED ALWAYS AS (IF(state = 'closed', NULL, 1)) VIRTUAL,
+  UNIQUE KEY uq_usage_source (account_hash, live),
+  UNIQUE KEY uq_usage_slot (member_id, station_id, quote_label, live),
+  KEY idx_usage_poll (source, next_poll_ms, id),
+  KEY idx_usage_station (station_id, state, id),
+  CHECK (source IN ('manual', 'agentdata')),
+  CHECK (state IN ('active', 'review', 'closed')),
+  CHECK ((state = 'review') = (issue IS NOT NULL)),
+  CHECK (current_units BETWEEN 0 AND 9999999999999 AND offset_units >= 0),
+  CHECK (first_day <= current_day AND revision >= 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS usage_days (
+  meter_id VARCHAR(36) NOT NULL,
+  day_key VARCHAR(10) NOT NULL,
+  closed TINYINT NOT NULL DEFAULT 0,
+  bill_id VARCHAR(128) UNIQUE,
+  PRIMARY KEY (meter_id, day_key),
+  FOREIGN KEY (meter_id) REFERENCES usage_meters(id),
+  FOREIGN KEY (bill_id) REFERENCES billing_records(id),
+  CHECK (closed IN (0, 1) AND (bill_id IS NULL OR closed = 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS usage_readings (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  meter_id VARCHAR(36) NOT NULL,
+  revision BIGINT NOT NULL,
+  day_key VARCHAR(10) NOT NULL,
+  read_ms BIGINT NOT NULL,
+  counter_units BIGINT,
+  old_price VARCHAR(24) NOT NULL,
+  new_price VARCHAR(24) NOT NULL,
+  reason VARCHAR(16) NOT NULL,
+  actor VARCHAR(128) NOT NULL,
+  note VARCHAR(300) NOT NULL DEFAULT '',
+  UNIQUE KEY uq_meter_reading (meter_id, revision),
+  FOREIGN KEY (meter_id) REFERENCES usage_meters(id),
+  CHECK (counter_units IS NULL OR counter_units >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS usage_segments (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  meter_id VARCHAR(36) NOT NULL,
+  day_key VARCHAR(10) NOT NULL,
+  start_ms BIGINT NOT NULL,
+  end_ms BIGINT NOT NULL,
+  from_units BIGINT NOT NULL,
+  to_units BIGINT NOT NULL,
+  amount VARCHAR(24) NOT NULL,
+  reason VARCHAR(16) NOT NULL,
+  KEY idx_usage_day (meter_id, day_key, id),
+  FOREIGN KEY (meter_id,day_key) REFERENCES usage_days(meter_id,day_key),
+  CHECK (from_units >= 0 AND to_units >= from_units AND end_ms >= start_ms)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;

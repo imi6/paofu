@@ -5,17 +5,23 @@ import { useI18n } from "@/components/i18n";
 import { serviceLabel, statusLabel } from "@/lib/catalog";
 import { displayUnit, localizeMessage } from "@/lib/i18n";
 import type { AdminStation } from "../../../lib/db";
+import type { PriceMeter } from "@/lib/usage-meters";
 import { stripPackagePlatformName } from "../../../lib/station-package";
 import { saveStationAction } from "./actions";
 import styles from "../admin.module.css";
 
 interface StationFormProps {
   station: AdminStation | null;
+  meters: PriceMeter[];
   error?: string;
   adminPath: string;
 }
 
-const emptyQuote = () => ({ label: "", amount: "", unitText: "刀", note: "" });
+const emptyQuote = () => ({ id: "", label: "", amount: "", unitText: "刀", note: "" });
+function priceKey(value: string) {
+  const [whole, decimal = ""] = value.trim().split(".");
+  return `${whole.replace(/^0+(?=\d)/, "")}.${decimal.padEnd(4, "0")}`;
+}
 const accountTagOptions: Record<"Claude" | "Gemini" | "OpenAI", string[]> = {
   Claude: ["pro", "max", "team", "5x", "20x"],
   Gemini: ["pro", "ultra", "team", "5x", "20x"],
@@ -27,7 +33,7 @@ const parseAccountTags = (value: string) => value
   .map((tag) => tag.trim())
   .filter(Boolean);
 
-export function StationForm({ station, error, adminPath }: StationFormProps) {
+export function StationForm({ station, meters, error, adminPath }: StationFormProps) {
   const { locale, t } = useI18n();
   const [saveState, formAction, isSaving] = useActionState(saveStationAction, { error: "" });
   const message = saveState.error || error;
@@ -41,7 +47,7 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
   });
   const [quotes, setQuotes] = useState(
     station?.quotes.length
-      ? station.quotes.map(({ label, amount, unitText, note }) => ({ label, amount, unitText, note }))
+      ? station.quotes.map(({ id, label, amount, unitText, note }) => ({ id, label, amount, unitText, note }))
       : [emptyQuote()],
   );
   const availableAccountTags = Array.from(new Set(
@@ -165,20 +171,21 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
           <span className={styles.label}>{t("报价", "Quotes")}</span>
           {quotes.map((quote, index) => (
             <div className={styles.quoteEditor} key={`quote-${index}`}>
+              <input type="hidden" name="quoteId" value={quote.id}/>
               <div className={styles.field}>
                 <label htmlFor={`quote-label-${index}`}>{t("报价名称", "Quote name")}</label>
-                <input className={styles.input} id={`quote-label-${index}`} name="quoteLabel" maxLength={40} defaultValue={quote.label} placeholder={t("单价或F、O", "Unit price, F or O")} />
+                <input className={styles.input} id={`quote-label-${index}`} name="quoteLabel" maxLength={40} value={quote.label} onChange={e => setQuotes(items => items.map((q, i) => i === index ? { ...q, label: e.target.value } : q))} placeholder={t("单价或F、O", "Unit price, F or O")} />
               </div>
               <div className={styles.field}>
                 <label htmlFor={`quote-amount-${index}`}>{t("金额", "Amount")}</label>
                 <div className={styles.quoteAmountField}>
-                  <input className={styles.input} id={`quote-amount-${index}`} name="quoteAmount" inputMode="decimal" defaultValue={quote.amount} placeholder="1.9" />
+                  <input className={styles.input} id={`quote-amount-${index}`} name="quoteAmount" inputMode="decimal" value={quote.amount} onChange={e => setQuotes(items => items.map((q, i) => i === index ? { ...q, amount: e.target.value } : q))} placeholder="1.9" />
                   <span>/ {displayUnit(quote.unitText || "刀", locale)}</span>
                 </div>
               </div>
               <div className={styles.field}>
                 <label htmlFor={`quote-note-${index}`}>{t("报价说明", "Quote notes")}</label>
-                <input className={styles.input} id={`quote-note-${index}`} name="quoteNote" maxLength={200} defaultValue={quote.note} placeholder={t("可选", "Optional")} />
+                <input className={styles.input} id={`quote-note-${index}`} name="quoteNote" maxLength={200} value={quote.note} onChange={e => setQuotes(items => items.map((q, i) => i === index ? { ...q, note: e.target.value } : q))} placeholder={t("可选", "Optional")} />
               </div>
               <button
                 className={styles.buttonDanger}
@@ -189,6 +196,24 @@ export function StationForm({ station, error, adminPath }: StationFormProps) {
             </div>
           ))}
           <button className={styles.buttonSecondary} type="button" onClick={() => setQuotes((current) => current.length < 20 ? [...current, emptyQuote()] : current)}>{t("增加一条报价", "Add quote")}</button>
+          {meters.length > 0 && <fieldset className={styles.field}>
+            <legend className={styles.label}>{t("调价分界读数", "Price change readings")}</legend>
+            <p className={styles.muted}>{t("调价前自动读取累计量；手工表请填写调价时的实际累计量。分界前按原价，之后按新价。待核或缺少读数时不调价。", "Automatic meters refresh before repricing. Enter the actual cumulative reading for each affected manual meter. Unresolved readings block the price change.")}</p>
+            {meters.map(meter => {
+              const quote = quotes.find(q => q.label.trim() === meter.quoteLabel && q.unitText === meter.unitText);
+              if (!quote || priceKey(quote.amount) === priceKey(meter.amount)) return null;
+              return <label className={styles.field} key={meter.id}>
+                <span>{meter.memberName} · {meter.quoteLabel || t("默认报价", "Default quote")} · ¥{meter.amount} → ¥{quote.amount}</span>
+                <span className={styles.muted}>{t("上次累计", "Last total")} {meter.last} {displayUnit(meter.unitText, locale)} · {meter.day}</span>
+                {meter.source === "manual" ? <>
+                  <input type="hidden" name={`usage-revision:${meter.id}`} value={meter.revision}/>
+                  <input className={styles.input} name={`usage:${meter.id}`} required inputMode="decimal" maxLength={14} autoComplete="off" placeholder={t("此刻累计量，不是增量", "Current total, not the delta")} />
+                </> :
+                  <span>{t("保存时自动采样", "Read automatically on save")}</span>}
+              </label>;
+            })}
+            <a className={styles.buttonSecondary} href={`${adminPath}/usage`}>{t("管理跑量", "Manage usage")}</a>
+          </fieldset>}
           <label className={styles.check}>
             <input type="checkbox" name="instantSettlement" defaultChecked={station?.instantSettlement ?? false} />
             {t("在报价右侧显示“随时结算”", "Show “Instant settlement” next to quotes")}

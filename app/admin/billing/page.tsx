@@ -8,6 +8,8 @@ import { getI18n } from "@/lib/i18n-server";
 import { listMembers } from "@/lib/members";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { SegmentDetails } from "@/app/bills/segments";
+import { billPrice } from "@/app/bills/statement";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { billingAction } from "./actions";
@@ -33,7 +35,7 @@ function BillRow({ bill, memberName, i18n: { locale, t } }: BillRowProps) {
       <div>
         <strong>{memberName} · {bill.stationName} {bill.quoteLabel && displayTier(bill.quoteLabel, locale)}</strong>
         <p className={styles.muted}>{t("账期：", "Billing period: ")}{billPeriod(bill, locale)}</p>
-        <p className={styles.muted}>{t("单价", "Unit price")} ¥{bill.amount}/{unit} · {t("汇率", "Exchange rate")} ¥{bill.rate}/U</p>
+        <p className={styles.muted}>{t("单价", "Unit price")} {billPrice(bill, locale, unit)} · {t("汇率", "Exchange rate")} ¥{bill.rate}/U</p>
         <p className={styles.muted}>
           {t("录入", "Entered")} {billTime(bill.createdAt, locale)}
           {bill.verifiedAt && ` · ${t("核定", "Verified")} ${billTime(bill.verifiedAt, locale)}`}
@@ -71,6 +73,7 @@ function BillRow({ bill, memberName, i18n: { locale, t } }: BillRowProps) {
           </button>
         </form>
       )}
+      {!!bill.segments?.length && <SegmentDetails segments={bill.segments} unit={unit} locale={locale} />}
     </article>
   );
 }
@@ -158,7 +161,7 @@ export default async function BillingPage({ searchParams }: BillingProps) {
                   </label>
                 </div>
                 <button type="submit" className={styles.button}>{t("录入账单", "Add bill")}</button>
-                <p className={styles.muted}>{t("填写用量将直接核定，核定后不可修改。每张账单按录入时的单价和汇率结算。", "Entering usage verifies it immediately. Verified usage cannot be changed. Each bill uses the unit price and exchange rate in effect when it was added.")}</p>
+                <p className={styles.muted}>{t("填写用量将直接核定，核定后不可修改。手工账单按录入时的单价和汇率结算，计量账单按各段单价和出账时的汇率结算。", "Entering usage verifies it immediately. Verified usage cannot be changed. Manual bills use the price and exchange rate at entry. Metered bills use each segment’s price and the exchange rate at billing.")}</p>
               </form>
             )}
           </section>

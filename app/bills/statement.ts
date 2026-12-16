@@ -1,5 +1,35 @@
 import { formatCny, getMemberBills, type Bill } from "@/lib/billing";
-import { billStatus, displayContent, displayTier, displayUnit, type Locale } from "@/lib/i18n";
+import { billStatus, displayContent, displayTier, displayUnit, translate, type Locale } from "@/lib/i18n";
+import { formatUnits } from "@/lib/usage-math";
+import type { MeterView } from "@/lib/usage-types";
+
+export function meterDays(meter: MeterView) {
+  return {
+    current: meter.days.find((day) => day.day === meter.day),
+    unbilled: meter.days.filter((day) => day.billId === null),
+  };
+}
+
+// A metered bill's legacy amount column may only represent the first segment.
+export function billPrice(bill: Bill, locale: Locale, unit?: string) {
+  if (bill.segments && bill.segments.length > 1) return translate(locale, "分段", "Segmented");
+  const amount = bill.segments?.[0]?.amount ?? bill.amount;
+  return unit === undefined ? amount : `¥${amount}/${unit}`;
+}
+
+export function segmentReason(reason: string, locale: Locale) {
+  const t = translate.bind(null, locale);
+  switch (reason) {
+    case "baseline": return t("起始读数", "Baseline");
+    case "sync": return t("同步", "Sync");
+    case "price": return t("调价", "Price change");
+    case "close": return t("封账", "Close");
+    case "rollover": return t("跨日", "Day change");
+    case "rollback": return t("读数回退", "Counter reset");
+    case "manual": return t("手工录入", "Manual entry");
+    default: return t("其他", "Other");
+  }
+}
 
 export interface BillFilters {
   station?: string;
@@ -35,23 +65,41 @@ export function statementTotals(bills: Bill[], status: "verified" | "paid") {
   return { count: rows.length, cny: formatCny(fen), usdt: sumDecimals(rows.map((bill) => bill.usdt ?? "0")) };
 }
 
-function csvField(value: string | number | null) {
-  const text = String(value ?? "").replace(/[\x00-\x1f\x7f]/g, " ");
+type CsvValue = string | number | null;
+
+function csvField(value: CsvValue) {
+  const text = String(value ?? "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
   const safe = /^[\s\p{Cf}]*[=+@\-＝＋＠－]/u.test(text) ? "'" + text : text;
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
 export function statementCsv(bills: Bill[], locale: Locale = "zh-CN") {
-  const rows = [
-    locale === "en"
-      ? ["Bill ID", "Start date", "End date", "Platform", "Quote", "Unit", "Unit price (CNY)", "Exchange rate (CNY/U)", "Usage", "Amount (CNY)", "U", "Status", "Receipt ID", "Entered at (UTC)", "Verified at (UTC)", "Payment recorded at (UTC)"]
-      : ["账单号", "开始日", "结束日", "号台", "报价", "单位", "单价（元）", "汇率（元/U）", "用量", "人民币（元）", "U", "状态", "回执号", "录入时间（UTC）", "核定时间（UTC）", "登记付款时间（UTC）"],
-    ...bills.map((bill) => [
+  const header = locale === "en"
+    ? ["Bill ID", "Start date", "End date", "Platform", "Quote", "Unit", "Unit price (CNY)", "Exchange rate (CNY/U)", "Usage", "Amount (CNY)", "U", "Status", "Receipt ID", "Entered at (UTC)", "Verified at (UTC)", "Payment recorded at (UTC)"]
+    : ["账单号", "开始日", "结束日", "号台", "报价", "单位", "单价（元）", "汇率（元/U）", "用量", "人民币（元）", "U", "状态", "回执号", "录入时间（UTC）", "核定时间（UTC）", "登记付款时间（UTC）"];
+  const detail = !bills.some((bill) => bill.segments?.length) ? [] : locale === "en"
+    ? ["Segment #", "Metering day", "Segment start (UTC)", "Segment end (UTC)", "Start reading", "End reading", "Increment", "Segment unit price (CNY)", "Reason"]
+    : ["分段序号", "计量日", "分段开始（UTC）", "分段结束（UTC）", "起始累计", "结束累计", "增量", "分段单价（元）", "原因"];
+  const line = (values: CsvValue[]) => values.map(csvField).join(",");
+  const rows = [line([...header, ...detail])];
+  const emptyDetail = detail.map(() => null);
+  const emptySummary = header.slice(1).map(() => null);
+  for (const bill of bills) {
+    rows.push(line([
       bill.id, bill.startDate, bill.endDate, displayContent(bill.stationName, locale),
-      bill.quoteLabel && displayTier(bill.quoteLabel, locale), displayUnit(bill.unitText, locale), bill.amount, bill.rate,
+      bill.quoteLabel && displayTier(bill.quoteLabel, locale), displayUnit(bill.unitText, locale), billPrice(bill, locale), bill.rate,
       bill.usage, bill.cnyFen === null ? null : formatCny(bill.cnyFen), bill.usdt, billStatus(bill.status, locale),
-      bill.receipt, bill.createdAt, bill.verifiedAt, bill.paidAt,
-    ]),
-  ];
-  return "\ufeff" + rows.map((row) => row.map(csvField).join(",")).join("\r\n") + "\r\n";
+      bill.receipt, bill.createdAt, bill.verifiedAt, bill.paidAt, ...emptyDetail,
+    ]));
+    // Only repeat the ID: summing any legacy usage or amount column still counts each bill once.
+    bill.segments?.forEach((segment, index) => {
+      rows.push(line([
+        bill.id, ...emptySummary, index + 1, segment.day,
+        new Date(segment.startMs).toISOString(), new Date(segment.endMs).toISOString(),
+        formatUnits(segment.fromUnits), formatUnits(segment.toUnits), formatUnits(segment.toUnits - segment.fromUnits),
+        segment.amount, segmentReason(segment.reason, locale),
+      ]));
+    });
+  }
+  return "\ufeff" + rows.join("\r\n") + "\r\n";
 }

@@ -217,6 +217,10 @@ test("按账期、状态和号台筛选，导出仅使用登录身份，转义 C
   const session = t.mock.method(members, "currentMember", async () => null);
   assert.equal((await GET(request)).status, 401);
   session.mock.mockImplementation(async () => ({ id: "alice" }));
+  assert.equal((await GET(request)).status, 403);
+  const profile = new FormData();
+  for (const [key, value] of Object.entries({ revision: "", binanceUid: "", bscAddress: "0x" + "a1".repeat(20), tronAddress: "" })) profile.set(key, value);
+  await require("../lib/settlement-profile.ts").saveSettlementProfile("alice", profile);
   const response = await GET(request);
   assert.match(response.headers.get("cache-control"), /no-store/);
   const body = await response.text();

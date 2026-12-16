@@ -105,7 +105,28 @@ const messages = new Map([
   ["验证码错误次数过多，请重新发起登录。", "Too many incorrect verification codes. Start the sign-in process again."],
   ["验证码不正确，请核对私聊中的 8 位数字。", "Incorrect verification code. Check the 8 digits in your private chat."],
 
+  // Cumulative metering
+  ["该账期与计量区间重叠，请核对计量记录。", "This period overlaps a metered period. Check the meter history."],
+  ["计量日不存在或尚未封账。", "The metering day does not exist or is still open."],
+  ["该计量日已出账，请勿重复操作。", "A bill has already been issued for this metering day."],
+  ["该计量日没有计费分段，无法出账。", "There are no usage segments to bill for this day."],
+  ["当日累计用量或金额超出上限，请核对读数和单价。", "The daily usage or amount exceeds the limit. Check the reading and unit price."],
+  ["累计读数异常，原价未变。请先到跑量管理核对。", "The reading needs review. The price is unchanged. Check Usage before continuing."],
+  ["该号台正在计量，请先停表再下线、删除或更改报价名称和单位。", "Stop active meters before unpublishing, deleting or changing a quote name or unit."],
+  ["请填写有效的当日累计量，最多 4 位小数。", "Enter a valid daily total with up to 4 decimal places."],
+  ["该账号或报价已有计量记录，或与手工账期重叠。", "This account or quote is already metered or overlaps a manual billing period."],
+  ["请选择已分配席位的会员和已发布的有效报价。", "Select a member with a seat and a valid published quote."],
+  ["请核对上游字段、清零时区、令牌和报价单位。", "Check the provider field, reset time zone, token and quote unit."],
+  ["计量记录不存在或已停表。", "This meter no longer exists or has been stopped."],
+  ["账号标识仅允许字母、数字、下划线和短横线，最多 128 位。", "Use up to 128 letters, digits, underscores or hyphens for the account ID."],
+  ["阶梯须按阈值递增，每行填写“阈值=单价”，最多 20 行。", "Enter up to 20 tiers in ascending order, one threshold=price per line."],
+  ["未能获取初始累计量，未开始计量。", "Could not get a baseline reading. Metering has not started."],
+  ["请填写核对依据，最多 300 字。", "Describe how you verified the reading in up to 300 characters."],
+  ["核对终值不得低于最后可信读数。", "The confirmed final reading must not be lower than the last trusted reading."],
+
   // Payout details
+  ["请至少填写一个 BSC 或 Tron 收款地址。", "Enter at least one BSC or Tron payout address."],
+  ["请先在个人中心绑定收款地址。", "Add a payout address in My Account first."],
   ["登录已失效或账号已切换，请重新登录后刷新页面。", "Your session expired or you switched accounts. Sign in again and refresh the page."],
   ["请仅提交表单中的收款信息。", "Submit only the payout details requested on the form."],
   ["币安 UID 只能填写 1 至 20 位正整数。", "The Binance UID must be a positive integer with 1 to 20 digits."],

@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 // Database tests opt into a generated MySQL schema via mysql-fixture.cjs only.
 // Never inherit deployment credentials, connection settings or an outbound sender.
 for (const name of Object.keys(process.env)) {
-  if (/^(MYSQL_|TELEGRAM_|TURNSTILE_|ADMIN_|FIELD_KEYRING_|SESSION_SECRET$|DATABASE_URL$|DATABASE_PATH$|TRUST_PROXY$)/i.test(name)) delete process.env[name];
+  if (/^(MYSQL_|TELEGRAM_|TURNSTILE_|AGENTDATA_|ADMIN_|FIELD_KEYRING_|SESSION_SECRET$|DATABASE_URL$|DATABASE_PATH$|TRUST_PROXY$)/i.test(name)) delete process.env[name];
 }
 // One disposable, non-deployment keyring per isolated test process or demo.
 const keyDir = fs.mkdtempSync(path.join(process.env.PI_SCRATCH_DIR || require('node:os').tmpdir(), 'paofu-test-keys-'));

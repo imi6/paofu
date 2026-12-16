@@ -1,5 +1,6 @@
 import { localeFromRequest, translate } from "@/lib/i18n";
 import { currentMember } from "@/lib/members";
+import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { securityEvent } from "@/lib/security-events";
 import { getStatement, statementCsv } from "../statement";
 
@@ -17,6 +18,9 @@ export async function GET(request: Request) {
   try {
     const member = await currentMember();
     if (!member) return new Response(translate(locale, "请先登录。", "Please sign in first."), { status: 401, headers });
+    if (!hasPayoutAddress(await getSettlementProfile(member.id))) {
+      return new Response(translate(locale, "请先在个人中心绑定收款地址。", "Add a payout address in My Account first."), { status: 403, headers });
+    }
     const { searchParams } = new URL(request.url);
     const { bills } = await getStatement(member.id, {
       station: searchParams.get("station") ?? "",
