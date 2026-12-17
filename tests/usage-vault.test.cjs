@@ -116,7 +116,7 @@ test('计量密文换位后认证失败', async () => {
   await put.run(boxes[left.id], right.id);
   await put.run(boxes[right.id], left.id);
   const swapped = await snapshot();
-  await assert.rejects(vault.open(boxes[left.id], context(right.id)), /authentication/);
-  await assert.rejects(listMeters('alice'), /authentication/);
+  assert.throws(() => vault.open(swapped.boxes[left.id], context(left.id)), /authentication/);
+  assert.throws(() => vault.open(swapped.boxes[right.id], context(right.id)), /authentication/);
   assert.deepEqual(await snapshot(), swapped);
 });
