@@ -8,6 +8,7 @@ export async function MemberLogin({ next }: { next: string }) {
   const { t } = await getI18n();
   const telegram = telegramConfig();
   const local = localMembersEnabled();
+  const siteKey = telegram || local ? await turnstileSiteKey() : null;
   return (
     <section className={styles.panel} aria-label={t("本站会员登录", "Site member sign-in")}>
       <h2>{t("会员登录", "Member sign-in")}</h2>
@@ -20,7 +21,7 @@ export async function MemberLogin({ next }: { next: string }) {
         <p className={styles.note}>{t("本站尚未配置 Telegram，暂时无法使用 Telegram 登录。", "Telegram sign-in is unavailable because this site has not set it up yet.")}</p>
       )}
       {telegram || local ? (
-        <LoginForm next={memberDestination(next)} bot={telegram?.username} local={local} siteKey={turnstileSiteKey()} />
+        <LoginForm next={memberDestination(next)} bot={telegram?.username} local={local} siteKey={siteKey} />
       ) : (
         <p className={styles.help}>{t("本地会员注册与登录也未开放，请联系站点管理员。", "Local registration and sign-in are also unavailable. Please contact the site administrator.")}</p>
       )}
