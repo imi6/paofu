@@ -17,7 +17,6 @@ services:
       MYSQL_DATABASE: paofu
       MYSQL_USER: paofu_app
       MYSQL_PASSWORD: "填写应用数据库账号密码"
-      MYSQL_TLS: "local" # 本机宝塔 MySQL 不使用证书校验；远程 MySQL 请改为 verify 并配置有效证书
       # 执行 node -p "require('node:crypto').randomBytes(16).toString('hex')" 生成，之后固定保存。
       FIELD_ENCRYPTION_KEY: "请填写32位十六进制128位密钥"
       TELEGRAM_PUBLIC_URL: ""
