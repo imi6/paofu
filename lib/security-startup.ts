@@ -1,14 +1,8 @@
 import "server-only";
-import { adminLoginOptions } from "./auth";
 import { activeKeyId, assertBinding, createBinding } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
-import { turnstileSiteKey } from "./turnstile";
 
 export async function checkSecurity() {
-  if (process.env.NODE_ENV === "production") {
-    if (!turnstileSiteKey()) throw new Error("Configure Turnstile site key, secret and hostname before starting the site.");
-    if (!adminLoginOptions()?.requiresTotp) throw new Error("Configure strong admin credentials and ADMIN_TOTP_SECRET.");
-  }
   activeKeyId();
   const db = getDatabase();
   const legacy = await db.prepare(`SELECT 1 WHERE

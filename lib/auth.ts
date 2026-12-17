@@ -8,6 +8,7 @@ import { getDatabase } from "./mysql";
 import { securityEvent } from "./security-events";
 import { matchTotp } from "./totp";
 import { verifyTurnstile } from "./turnstile";
+import { getAdminSecurityConfig } from "./admin-security-settings";
 
 const scrypt = promisify(callbackScrypt);
 const cookieName = "ccmax_admin_session";
@@ -25,15 +26,14 @@ function strongValue(value: string, minimum: number): boolean {
     !/^(?:请替换|请修改|change[-_ ]?me|replace[-_ ]?(?:me|with))/i.test(text);
 }
 
-function configuration() {
+function configuration(totpSecret = "") {
   const username = process.env.ADMIN_USERNAME?.trim() ?? "";
   const password = process.env.ADMIN_PASSWORD ?? "";
   const secret = process.env.SESSION_SECRET ?? "";
-  const totpSecret = process.env.ADMIN_TOTP_SECRET ?? "";
   if (!username || username.length > 100 || /[\r\n]/.test(username)) return null;
   if (password.length > 1024 || !strongValue(password, 16) || !strongValue(secret, 32)) return null;
   if (username.toLowerCase() === password.trim().toLowerCase() || secret.trim() === password.trim()) return null;
-  if ((totpSecret || process.env.NODE_ENV === "production") && !/^[A-Z2-7]{32}$/.test(totpSecret)) return null;
+  if (totpSecret && !/^[A-Z2-7]{32}$/.test(totpSecret)) return null;
   return { username, password, secret, totpSecret };
 }
 
@@ -56,8 +56,9 @@ async function credentialsMatch(config: AdminConfig, username: string, password:
   return usernameMatches && passwordMatches;
 }
 
-export function adminLoginOptions() {
-  const config = configuration();
+export async function adminLoginOptions() {
+  const { adminTotpSecret } = await getAdminSecurityConfig();
+  const config = configuration(adminTotpSecret);
   return config ? { requiresTotp: !!config.totpSecret } : null;
 }
 
@@ -70,7 +71,8 @@ async function rejectLogin(reason?: "cf.reject" | "mfa.reject"): Promise<"invali
 export async function signInAdmin(
   username: string, password: string, address: string, totp = "", turnstileToken?: unknown,
 ): Promise<"ok" | "invalid" | "locked"> {
-  const config = configuration();
+  const { adminTotpSecret } = await getAdminSecurityConfig();
+  const config = configuration(adminTotpSecret);
   if (!config) return rejectLogin();
   const db = getDatabase();
   const bucket = createHmac("sha256", config.secret).update(`admin-login:${address}`).digest("hex");
@@ -151,7 +153,8 @@ export async function clearAdminSession(): Promise<void> {
 }
 
 export async function hasAdminSession(): Promise<boolean> {
-  const config = configuration();
+  const { adminTotpSecret } = await getAdminSecurityConfig();
+  const config = configuration(adminTotpSecret);
   if (!config) return false;
   const token = currentToken(await cookies());
   if (!token) return false;

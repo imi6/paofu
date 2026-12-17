@@ -27,16 +27,25 @@ function privateOutput(path, contents) {
   writeFileSync(join(dir, basename(path)), contents, { flag: 'wx', mode: 0o600 });
 }
 
+function environmentKeyring(existingPath) {
+  const contents = existingPath ? readFileSync(existingPath, 'utf8') : generateKeyring();
+  parseKeyring(contents);
+  return Buffer.from(contents.trim(), 'utf8').toString('base64url');
+}
+
 function main([action, first, second, ...extra]) {
-  if (!extra.length && first && !second && action === 'init') {
+  if (action === 'env' && !second && !extra.length) {
+    console.log(environmentKeyring(first));
+    return;
+  } else if (!extra.length && first && !second && action === 'init') {
     privateOutput(first, generateKeyring());
   } else if (!extra.length && first && second && action === 'rotate') {
     privateOutput(second, generateKeyring(readFileSync(first, 'utf8')));
   } else if (!extra.length && first && !second && action === 'admin') {
     const { Secret } = require('otpauth');
-    privateOutput(first, `ADMIN_TOTP_SECRET=${new Secret({ size: 20 }).base32}\n`);
+    privateOutput(first, `${new Secret({ size: 20 }).base32}\n`);
   } else {
-    console.log('npm run security:keys -- init <absolute-output> | rotate <existing> <absolute-output> | admin <absolute-output>');
+    console.log('npm run security:keys -- env [existing-keyring] | init <absolute-output> | rotate <existing> <absolute-output> | admin <absolute-output>');
     if (action !== '--help') process.exitCode = 1;
     return;
   }

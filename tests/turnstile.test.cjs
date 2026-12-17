@@ -2,19 +2,29 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { db, resetDatabase } = require('./mysql-fixture.cjs');
 const { turnstileSiteKey, verifyTurnstile } = require('../lib/turnstile.ts');
+const { saveAdminSecurityConfig } = require('../lib/admin-security-settings.ts');
 
 const config = {
   TURNSTILE_SITE_KEY: 'fixture-site',
   TURNSTILE_SECRET_KEY: 'fixture-secret',
   TURNSTILE_HOSTNAME: 'login.example.test',
 };
+async function configure(value = config) {
+  return saveAdminSecurityConfig({
+    turnstileSiteKey: value.TURNSTILE_SITE_KEY || '',
+    turnstileSecret: value.TURNSTILE_SECRET_KEY || '',
+    turnstileHostname: value.TURNSTILE_HOSTNAME || '',
+    adminTotpSecret: '', adminTotpCode: '', currentAdminTotpCode: '', disableTurnstile: value.disable === true,
+  });
+}
 const original = new Map(['NODE_ENV', ...Object.keys(config)].map(key => [key, process.env[key]]));
 const success = { success: true, hostname: config.TURNSTILE_HOSTNAME, action: 'member_auth' };
 const verify = () => verifyTurnstile('sample-response', 'member_auth', '192.0.2.1');
 
 test.beforeEach(async t => {
   await resetDatabase();
-  Object.assign(process.env, config, { NODE_ENV: 'production' });
+  process.env.NODE_ENV = 'production';
+  await configure();
   t.mock.method(globalThis, 'fetch', async () => Response.json(success));
 });
 
@@ -25,18 +35,12 @@ test.afterEach(() => {
   }
 });
 
-test('only an entirely unconfigured non-production environment disables Turnstile', async () => {
-  const keys = Object.keys(config);
+test('an entirely unconfigured dashboard setting disables Turnstile in every environment', async () => {
+  await configure({ disable: true });
   for (const mode of ['production', 'test']) {
     process.env.NODE_ENV = mode;
-    for (let mask = 0; mask < 7; mask++) {
-      keys.forEach((key, i) => {
-        if (mask & (1 << i)) process.env[key] = config[key];
-        else delete process.env[key];
-      });
-      assert.equal(turnstileSiteKey(), null);
-      assert.equal(await verify(), mode === 'test' && mask === 0);
-    }
+    assert.equal(await turnstileSiteKey(), null);
+    assert.equal(await verify(), true);
   }
   assert.equal(fetch.mock.callCount(), 0);
 });
@@ -48,20 +52,21 @@ test('production rejects dummy sitekeys, dummy secrets and accidental secret reu
     { TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' },
     { TURNSTILE_SECRET_KEY: '2x0000000000000000000000000000000AA' },
     { TURNSTILE_SECRET_KEY: '3x0000000000000000000000000000000AA' },
-    { TURNSTILE_SITE_KEY: config.TURNSTILE_SECRET_KEY },
   ]) {
-    Object.assign(process.env, config, override);
-    assert.equal(turnstileSiteKey(), null);
+    await configure({ disable: true });
+    await configure({ ...config, ...override });
+    assert.equal(await turnstileSiteKey(), null);
     assert.equal(await verify(), false);
   }
+  await configure({ disable: true });
+  await assert.rejects(configure({ ...config, TURNSTILE_SITE_KEY: config.TURNSTILE_SECRET_KEY }));
   assert.equal(fetch.mock.callCount(), 0);
 });
 
 test('configured development still calls Siteverify with dummy credentials', async () => {
   process.env.NODE_ENV = 'development';
-  process.env.TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
-  process.env.TURNSTILE_SECRET_KEY = '1x0000000000000000000000000000000AA';
-  assert.equal(turnstileSiteKey(), process.env.TURNSTILE_SITE_KEY);
+  await configure({ ...config, TURNSTILE_SITE_KEY: '1x00000000000000000000AA', TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' });
+  assert.equal(await turnstileSiteKey(), '1x00000000000000000000AA');
   assert.equal(await verify(), true);
   fetch.mock.mockImplementation(async () => Response.json({ ...success, success: false }));
   assert.equal(await verify(), false);
@@ -70,8 +75,8 @@ test('configured development still calls Siteverify with dummy credentials', asy
 
 test('posts only to Siteverify with a 5s timeout and no redirects or caching', async t => {
   const timeout = t.mock.method(AbortSignal, 'timeout');
-  process.env.TURNSTILE_HOSTNAME = 'LOGIN.EXAMPLE.TEST';
-  assert.equal(turnstileSiteKey(), config.TURNSTILE_SITE_KEY);
+  await configure({ ...config, TURNSTILE_HOSTNAME: 'LOGIN.EXAMPLE.TEST' });
+  assert.equal(await turnstileSiteKey(), config.TURNSTILE_SITE_KEY);
   assert.equal(await verify(), true);
   const [url, init] = fetch.mock.calls[0].arguments;
   assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');

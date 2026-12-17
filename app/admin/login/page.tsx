@@ -11,16 +11,15 @@ import { getI18n } from "@/lib/i18n-server";
 export const metadata = { robots: { index: false, follow: false } };
 
 interface LoginPageProps {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; securityUpdated?: string }>;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const adminPath = await getRequestAdminPath();
   if (await hasAdminSession()) redirect(adminPath + "/stations");
-  const { error } = await searchParams;
+  const { error, securityUpdated } = await searchParams;
   const { t } = await getI18n();
-  const options = adminLoginOptions();
-  const siteKey = turnstileSiteKey();
+  const [options, siteKey] = await Promise.all([adminLoginOptions(), turnstileSiteKey()]);
 
   return (
     <main className={styles.loginPage}>
@@ -28,10 +27,14 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <div className="pf-login-heading"><p className={styles.muted}>{t("跑付平台管理后台", "Paofu Admin")}</p><LanguageSwitch /></div>
         <h1>{t("管理员登录", "Admin sign-in")}</h1>
         <p className={styles.muted}>{t("使用部署时配置的管理员账号进入。", "Use the administrator account configured for this site.")}</p>
-        {!options || (!siteKey && process.env.NODE_ENV === "production") ? (
+        {securityUpdated && <p className={styles.notice} role="status">{t("验证器设置已更新，请使用新密钥生成的动态码重新登录。", "Authenticator settings were updated. Sign in with a code from the new key.")}</p>}
+        {!options ? (
           <p className={styles.error} role="alert">{t("管理员登录尚未配置完成。", "Admin sign-in is not configured.")}</p>
         ) : (
           <form action={loginAction}>
+            {!options.requiresTotp && <p className={styles.notice} role="status">
+              {t("首次登录后请前往站点设置配置管理员验证器。Turnstile 可按需启用。", "After your first sign-in, configure the admin authenticator in Site Settings. Turnstile is optional.")}
+            </p>}
             {error === "invalid" && <p className={styles.error} role="alert">{t("登录失败，请检查账号、密码并重新验证。", "Sign-in failed. Check your credentials and try verification again.")}</p>}
             {error === "locked" && <p className={styles.error} role="alert">{t("尝试次数过多，请稍后再登录。", "Too many attempts. Try again later.")}</p>}
             <div className={styles.field}>

@@ -1,27 +1,23 @@
+# 启动前请替换下面标注的示例值和空密码，真实密码不要提交到 GitHub。
 services:
   paofu:
-    image: ${PAOFU_IMAGE:-paofu:external-mysql}
-    build: .
+    image: ghcr.io/imi6/paofu:latest
+    pull_policy: always
     restart: unless-stopped
+    network_mode: host
     environment:
+      PORT: "13333"
       ADMIN_USERNAME: admin
-      ADMIN_PASSWORD: ""
-      SESSION_SECRET: ""
+      ADMIN_PASSWORD: "请替换成你自己的16位以上强密码"
+      SESSION_SECRET: "请替换成随机生成的32字节以上密钥"
       ADMIN_PATH: /manage
       TRUST_PROXY: "false"
       MEMBER_REGISTRATION: "false"
-      TURNSTILE_SITE_KEY: ""
-      TURNSTILE_SECRET_KEY: ""
-      TURNSTILE_HOSTNAME: ""
-      ADMIN_TOTP_SECRET: ""
-      FIELD_KEYRING_FILE: /run/secrets/field_keyring
-      MYSQL_HOST: "" # 填容器可访问的 MySQL IP 或域名
+      MYSQL_HOST: "127.0.0.1" # 示例地址，换成容器可访问的宝塔MySQL IP或域名
       MYSQL_DATABASE: paofu
       MYSQL_USER: paofu_app
-      MYSQL_PASSWORD: ""
-      # 启动时用于建表和升级，完成迁移后不会传给网站进程。
-      MYSQL_MIGRATION_USER: paofu_migrate
-      MYSQL_MIGRATION_PASSWORD: ""
+      MYSQL_PASSWORD: "填写应用数据库账号密码"
+      FIELD_KEYRING: "粘贴密钥生成命令输出的内容"
       TELEGRAM_PUBLIC_URL: ""
       TELEGRAM_BOT_USERNAME: ""
       TELEGRAM_WEBHOOK_SECRET: ""
@@ -30,12 +26,3 @@ services:
       AGENTDATA_USAGE_FIELD: ""
       AGENTDATA_USAGE_TIMEZONE: ""
       AGENTDATA_USAGE_UNIT: ""
-    secrets:
-      - field_keyring
-    ports:
-      - "127.0.0.1:3000:3000"
-
-secrets:
-  field_keyring:
-    # 将密钥环文件放到项目目录下的 secrets/field_keyring
-    file: ./secrets/field_keyring

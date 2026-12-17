@@ -4,11 +4,8 @@ const { spawn } = require('node:child_process');
 const { migrateFromEnvironment } = require('./migrate.cjs');
 
 async function start() {
+  if (!process.env.FIELD_KEYRING?.trim()) process.env.FIELD_KEYRING_FILE ||= '/run/secrets/field_keyring';
   await migrateFromEnvironment();
-
-  // 迁移完成后移除高权限凭据，避免传给长期运行的网站进程。
-  delete process.env.MYSQL_MIGRATION_USER;
-  delete process.env.MYSQL_MIGRATION_PASSWORD;
 
   const server = spawn(process.execPath, ['server.js'], {
     env: process.env,

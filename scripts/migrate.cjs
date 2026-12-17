@@ -66,9 +66,7 @@ async function migrate(conn) {
 }
 
 async function migrateFromEnvironment(env = process.env) {
-  const { MYSQL_MIGRATION_USER: user, MYSQL_MIGRATION_PASSWORD: password } = env;
-  if (!user || !password || user.trim() === env.MYSQL_USER?.trim()) throw new Error('Configure a separate MYSQL_MIGRATION_USER and MYSQL_MIGRATION_PASSWORD');
-  const options = connectionOptions({ ...env, MYSQL_USER: user, MYSQL_PASSWORD: password });
+  const options = connectionOptions(env);
   const conn = await mysql.createConnection(options);
   try { console.log(`MySQL schema v${schemaVersion}: ${await migrate(conn)} migration(s) applied.`); }
   finally { await conn.end(); }

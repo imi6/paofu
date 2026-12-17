@@ -10,7 +10,7 @@ const { generateKeyring } = require('../scripts/security-keys.cjs');
 const { rekey } = require('../scripts/rekey.cjs');
 const { checkSecurity } = require('../lib/security-startup.ts');
 const { requireRecentMember } = require('../lib/session-fresh.ts');
-const { totpCode, matchTotp, newTotpSecret } = require('../lib/totp.ts');
+const { totpCode, matchTotp } = require('../lib/totp.ts');
 const { getSettlementProfile } = require('../lib/settlement-profile.ts');
 const { getMemberBills } = require('../lib/billing.ts');
 const { beginEnrollment, confirmEnrollment } = require('../lib/member-mfa.ts');
@@ -97,17 +97,13 @@ test('failed authentication of a later receipt rolls back earlier rotation write
   assert.deepEqual(await read(), before);
 });
 
-test('production startup requires configured verification, strong administrator MFA and the right keyring', async t => {
+test('production startup allows dashboard-managed verification and still requires the matching keyring', async t => {
   const previous = process.env.NODE_ENV;
   t.after(() => {
     if(previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous;
     for(const k of ['ADMIN_USERNAME','ADMIN_PASSWORD','SESSION_SECRET','ADMIN_TOTP_SECRET','TURNSTILE_SITE_KEY','TURNSTILE_SECRET_KEY','TURNSTILE_HOSTNAME']) delete process.env[k];
   });
   process.env.NODE_ENV = 'production';
-  await assert.rejects(checkSecurity(), /Turnstile/);
-  Object.assign(process.env, { TURNSTILE_SITE_KEY: 'site-fixture', TURNSTILE_SECRET_KEY: 'server-fixture', TURNSTILE_HOSTNAME:'test.example' });
-  await assert.rejects(checkSecurity(), /ADMIN_TOTP_SECRET/);
-  Object.assign(process.env, {ADMIN_USERNAME:'fixture', ADMIN_PASSWORD:randomBytes(24).toString('hex'), SESSION_SECRET:randomBytes(32).toString('hex'), ADMIN_TOTP_SECRET:newTotpSecret()});
   await checkSecurity();
   switchKeys(t);
   await assert.rejects(checkSecurity(), /authentication/);

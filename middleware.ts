@@ -26,6 +26,7 @@ export function middleware(request: NextRequest) {
   const admin = matches(adminPath);
   const headers = new Headers(request.headers);
   headers.delete("x-internal-admin-path");
+  headers.delete("x-internal-admin-route");
   const csp = policy();
   // Next reads this request header when adding the nonce to its own bootstrap scripts.
   headers.set("Content-Security-Policy", csp);
@@ -34,6 +35,7 @@ export function middleware(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = internalAdminPath + path.slice(adminPath.length);
     headers.set("x-internal-admin-path", adminPath);
+    headers.set("x-internal-admin-route", path.slice(adminPath.length) || "/");
     response = NextResponse.rewrite(url, { request: { headers } });
   } else {
     response = NextResponse.next({ request: { headers } });

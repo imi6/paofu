@@ -2,6 +2,7 @@ import "server-only";
 import { isIP } from "node:net";
 import { createHash } from "node:crypto";
 import { getDatabase } from "./mysql";
+import { getAdminSecurityConfig } from "./admin-security-settings";
 
 export type TurnstileAction = "member_auth" | "admin_login";
 
@@ -9,26 +10,24 @@ const siteverify = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 // Cloudflare's dummy sitekeys and secrets share this all-zero prefix.
 const testKey = /^\dx0{10,}/i;
 
-function configuration() {
-  const siteKey = process.env.TURNSTILE_SITE_KEY?.trim();
-  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
-  const hostname = process.env.TURNSTILE_HOSTNAME?.trim().toLowerCase();
+async function configuration() {
+  const { turnstileSiteKey: siteKey, turnstileSecret: secret, turnstileHostname: hostname } = await getAdminSecurityConfig();
   const production = process.env.NODE_ENV === "production";
 
-  if (!production && !siteKey && !secret && !hostname) return "disabled";
+  if (!siteKey && !secret && !hostname) return "disabled";
   if (!siteKey || !secret || !hostname || siteKey === secret) return null;
   if (hostname.length > 253 || !hostname.split(".").every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))) return null;
   if (production && (testKey.test(siteKey) || testKey.test(secret))) return null;
   return { siteKey, secret, hostname };
 }
 
-export function turnstileSiteKey(): string | null {
-  const config = configuration();
+export async function turnstileSiteKey(): Promise<string | null> {
+  const config = await configuration();
   return config && config !== "disabled" ? config.siteKey : null;
 }
 
 export async function verifyTurnstile(token: unknown, action: TurnstileAction, ip: string): Promise<boolean> {
-  const config = configuration();
+  const config = await configuration();
   if (config === "disabled") return true;
   if (!config || (action !== "member_auth" && action !== "admin_login")) return false;
   if (typeof token !== "string" || !token || token.length > 2048 || /\s/.test(token)) return false;

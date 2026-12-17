@@ -6,6 +6,7 @@ const nextHeaders = require("next/headers");
 const auth = require("../lib/auth.ts");
 const { adminLoginOptions, clearAdminSession, hasAdminSession, signInAdmin } = auth;
 const { newTotpSecret, totpCode } = require("../lib/totp.ts");
+const { saveAdminSecurityConfig } = require("../lib/admin-security-settings.ts");
 const turnstile = require("../lib/turnstile.ts");
 const audit = require("../lib/security-events.ts");
 
@@ -16,6 +17,15 @@ const secret = randomBytes(16).toString("hex");
 const config = { ADMIN_USERNAME: username, ADMIN_PASSWORD: password, SESSION_SECRET: secret, ADMIN_PATH: adminPath };
 let jar;
 let events;
+
+async function configureTotp(adminTotpSecret, currentAdminTotpSecret = "") {
+  await saveAdminSecurityConfig({
+    turnstileSiteKey: "", turnstileSecret: "", turnstileHostname: "",
+    adminTotpSecret, adminTotpCode: totpCode(adminTotpSecret),
+    currentAdminTotpCode: currentAdminTotpSecret ? totpCode(currentAdminTotpSecret) : "",
+    disableTurnstile: true,
+  });
+}
 
 beforeEach(async (t) => {
   await resetDatabase();
@@ -52,12 +62,13 @@ test("admin sign-in and logout use the configured path and revoke the database s
   const { loginAction } = require("../app/admin/login/actions.ts");
   const { logoutAction } = require("../app/admin/actions.ts");
   process.env.NODE_ENV = "production";
-  process.env.ADMIN_TOTP_SECRET = newTotpSecret();
+  const factor = newTotpSecret();
+  await configureTotp(factor);
   const verify = t.mock.method(turnstile, "verifyTurnstile", async (token) => token === "test-response");
   const form = new FormData();
   form.set("username", username);
   form.set("password", password);
-  form.set("totp", totpCode(process.env.ADMIN_TOTP_SECRET));
+  form.set("totp", totpCode(factor));
   await assert.rejects(loginAction(form), { message: `${adminPath}/login?error=invalid` });
   assert.equal(jar.size, 0);
   assert.equal(await db.prepare("SELECT 1 FROM admin_totp_steps").get(), undefined);
@@ -100,7 +111,7 @@ test("admin sessions honor server-side expiry and configuration rotation", async
 });
 
 test("admin configuration accepts demo credentials and a 32-character key, rejects weak or incomplete values", async () => {
-  assert.deepEqual(adminLoginOptions(), { requiresTotp: false });
+  assert.deepEqual(await adminLoginOptions(), { requiresTotp: false });
   assert.equal(auth.createAdminSession, undefined);
   assert.equal(auth.verifyAdminCredentials, undefined);
   for (const overrides of [
@@ -114,24 +125,21 @@ test("admin configuration accepts demo credentials and a 32-character key, rejec
   ]) {
     const candidate = { ...config, ...overrides };
     Object.assign(process.env, candidate);
-    assert.equal(adminLoginOptions(), null);
+    assert.equal(await adminLoginOptions(), null);
     assert.equal(await signInAdmin(candidate.ADMIN_USERNAME.trim(), candidate.ADMIN_PASSWORD, "unknown"), "invalid");
   }
   assert.equal(jar.size, 0);
 });
 
-test("production requires a 32-character uppercase Base32 TOTP secret; malformed config never falls back to password", async (t) => {
+test("production permits first password sign-in and validates TOTP secrets when configured", async (t) => {
   t.mock.method(turnstile, "verifyTurnstile", async () => true);
   process.env.NODE_ENV = "production";
-  assert.equal(adminLoginOptions(), null);
-  assert.equal(await signInAdmin(username, password, "unknown"), "invalid");
-  for (const mode of ["production", "test"]) {
-    process.env.NODE_ENV = mode;
-    for (const value of [" ", "a".repeat(32), "A".repeat(31), "2".repeat(33), "0".repeat(32), ` ${newTotpSecret()}`]) {
-      process.env.ADMIN_TOTP_SECRET = value;
-      assert.equal(adminLoginOptions(), null);
-      assert.equal(await signInAdmin(username, password, "unknown"), "invalid");
-    }
+  assert.deepEqual(await adminLoginOptions(), { requiresTotp: false });
+  assert.equal(await signInAdmin(username, password, "unknown"), "ok");
+  await clearAdminSession();
+  for (const value of ["a".repeat(32), "A".repeat(31), "2".repeat(33), "0".repeat(32)]) {
+    await assert.rejects(configureTotp(value));
+    assert.deepEqual(await adminLoginOptions(), { requiresTotp: false });
   }
   assert.equal(jar.size, 0);
   assert.equal(await db.prepare("SELECT 1 FROM admin_sessions").get(), undefined);
@@ -140,8 +148,8 @@ test("production requires a 32-character uppercase Base32 TOTP secret; malformed
 test("production rejects a missing second factor, and TOTP rotation invalidates existing sessions", async (t) => {
   process.env.NODE_ENV = "production";
   const factor = newTotpSecret();
-  process.env.ADMIN_TOTP_SECRET = factor;
-  assert.deepEqual(adminLoginOptions(), { requiresTotp: true });
+  await configureTotp(factor);
+  assert.deepEqual(await adminLoginOptions(), { requiresTotp: true });
   t.mock.method(turnstile, "verifyTurnstile", async () => true);
   assert.equal(await signInAdmin(username, password, "unknown"), "invalid");
   assert.equal(await signInAdmin(username, password, "unknown", "12345"), "invalid");
@@ -151,17 +159,16 @@ test("production rejects a missing second factor, and TOTP rotation invalidates 
   assert.equal((await db.prepare("SELECT attempts FROM admin_login_attempts").get()).attempts, 3);
   assert.equal(await signInAdmin(username, password, "unknown", totpCode(factor)), "ok");
   assert.equal(await hasAdminSession(), true);
-  process.env.ADMIN_TOTP_SECRET = newTotpSecret();
+  const nextFactor = newTotpSecret();
+  await configureTotp(nextFactor, factor);
   assert.equal(await hasAdminSession(), false);
-  assert.equal(await signInAdmin(username, password, "unknown", totpCode(process.env.ADMIN_TOTP_SECRET)), "ok");
+  assert.equal(await signInAdmin(username, password, "unknown", totpCode(nextFactor)), "ok");
   assert.equal(await hasAdminSession(), true);
-  delete process.env.ADMIN_TOTP_SECRET;
-  assert.equal(await hasAdminSession(), false);
 });
 
 test("only one concurrent login consumes a step across addresses; later steps advance the same factor", async (t) => {
   const factor = newTotpSecret();
-  process.env.ADMIN_TOTP_SECRET = factor;
+  await configureTotp(factor);
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const code = totpCode(factor);
@@ -190,7 +197,7 @@ test("only one concurrent login consumes a step across addresses; later steps ad
 
 test("Turnstile and TOTP failures share the eight-attempt limit and expiry", async (t) => {
   const factor = newTotpSecret();
-  process.env.ADMIN_TOTP_SECRET = factor;
+  await configureTotp(factor);
   const verify = t.mock.method(turnstile, "verifyTurnstile", async (token) => token === "test-response");
   assert.equal(await signInAdmin(username, password, "unknown", "", "test-response"), "invalid");
   for (let i = 1; i < 8; i++) assert.equal(await signInAdmin(username, password, "unknown"), "invalid");
