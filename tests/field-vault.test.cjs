@@ -1,13 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync, writeFileSync, mkdtempSync, rmSync } = require('node:fs');
-const { join } = require('node:path');
 const { randomBytes, createHash } = require('node:crypto');
 const { db, resetDatabase } = require('./mysql-fixture.cjs');
 const vault = require('../lib/field-vault.cjs');
-const { generateKeyring } = require('../scripts/security-keys.cjs');
-const { rekey } = require('../scripts/rekey.cjs');
 const { checkSecurity } = require('../lib/security-startup.ts');
 const { requireRecentMember } = require('../lib/session-fresh.ts');
 const { totpCode, matchTotp } = require('../lib/totp.ts');
@@ -16,19 +12,9 @@ const { getMemberBills } = require('../lib/billing.ts');
 const { beginEnrollment, confirmEnrollment } = require('../lib/member-mfa.ts');
 const { protectData } = require('../scripts/protect-data.cjs');
 
-const original = process.env.FIELD_KEYRING_FILE;
+const originalKey = process.env.FIELD_ENCRYPTION_KEY;
 test.beforeEach(() => resetDatabase());
-function switchKeys(t, previous) {
-  const folder = mkdtempSync(join(process.env.PI_SCRATCH_DIR || require('node:os').tmpdir(), 'ring-check-'));
-  t.after(() => {
-    process.env.FIELD_KEYRING_FILE = original;
-    rmSync(folder, { recursive: true, force: true });
-  });
-  const file = join(folder, 'new.keyring');
-  writeFileSync(file, generateKeyring(previous ? readFileSync(previous, 'utf8') : undefined), { flag: 'wx', mode: 0o600 });
-  process.env.FIELD_KEYRING_FILE = file;
-  return file;
-}
+test.afterEach(() => { process.env.FIELD_ENCRYPTION_KEY = originalKey; });
 
 async function protectedFixture() {
   await db.prepare(`INSERT INTO members (id,name,local_login,password_salt,password_hash,last_active_at)
@@ -44,69 +30,67 @@ async function protectedFixture() {
   return beginEnrollment('member');
 }
 
-test('ML-KEM field envelopes are randomized, scoped to each owner and column, authenticated and fail closed', t => {
+test('AES-128-GCM envelopes are randomized, scoped to each owner and column, authenticated and fail closed', () => {
   const sample = Buffer.from('sample\0收款资料');
   const first = vault.seal(sample, 'one');
   assert.notDeepEqual(first, vault.seal(sample, 'one'));
   assert.deepEqual(vault.open(first, 'one'), sample);
   assert.equal(vault.envelopeKeyId(first), vault.activeKeyId());
   assert.throws(() => vault.open(first, 'two'), /authentication/);
-  for (const offset of [0, 8, 108, 1119, 1120, first.length - 1]) {
+  for (const offset of [0, 8, 20, 31, first.length - 1]) {
     const changed = Buffer.from(first); changed[offset] ^= 1;
     assert.throws(() => vault.open(changed, 'one'), /authentication/);
   }
-  assert.throws(() => vault.open(sample, 'one'));
+  assert.throws(() => vault.open(sample, 'one'), /authentication/);
   assert.notEqual(vault.fingerprint('receipt','test'), vault.fingerprint('password','test'));
-  switchKeys(t);
-  assert.throws(() => vault.open(first, 'one'));
-  delete process.env.FIELD_KEYRING_FILE;
-  assert.throws(() => vault.seal(sample, 'one'));
+  process.env.FIELD_ENCRYPTION_KEY = randomBytes(16).toString('hex');
+  assert.throws(() => vault.open(first, 'one'), /authentication/);
+  delete process.env.FIELD_ENCRYPTION_KEY;
+  assert.throws(() => vault.seal(sample, 'one'), /FIELD_ENCRYPTION_KEY/);
 });
 
-test('rotation keeps index fingerprints, authenticates all five fields and updates the database binding atomically', async t => {
+test('a different 128-bit key cannot rebind a database containing encrypted records', async () => {
   const enrollment = await protectedFixture();
-  const initial = vault.activeKeyId();
+  const bindingBefore = await db.prepare('SELECT probe FROM field_vault_binding WHERE id=1').get();
+  const boxesBefore = await db.prepare(`SELECT details_box FROM settlement_vault WHERE member_id='member'`).get();
+  const receiptBefore = await db.prepare(`SELECT receipt_box FROM billing_receipt_vault WHERE bill_id='bill'`).get();
   const tag = vault.fingerprint('receipt', 'sample receipt');
-  const file = switchKeys(t, original);
-  assert.notEqual(vault.activeKeyId(), initial);
-  await assert.rejects(checkSecurity(), /do not match/);
-  assert.deepEqual(await rekey(), {checked:5,rotate:5});
-  const read = () => db.prepare('SELECT details_box FROM settlement_vault').get();
-  assert.equal(vault.envelopeKeyId((await read()).details_box), initial);
-  assert.deepEqual(await rekey({apply:true}), {checked:5,rotate:5});
-  assert.deepEqual(await rekey(), {checked:5,rotate:0});
-  assert.equal(vault.envelopeKeyId((await read()).details_box), vault.activeKeyId());
+
+  process.env.FIELD_ENCRYPTION_KEY = randomBytes(16).toString('hex');
+  await assert.rejects(checkSecurity(), /different FIELD_ENCRYPTION_KEY/);
+  assert.deepEqual(await db.prepare('SELECT probe FROM field_vault_binding WHERE id=1').get(), bindingBefore);
+  assert.deepEqual(await db.prepare(`SELECT details_box FROM settlement_vault WHERE member_id='member'`).get(), boxesBefore);
+  assert.deepEqual(await db.prepare(`SELECT receipt_box FROM billing_receipt_vault WHERE bill_id='bill'`).get(), receiptBefore);
+
+  process.env.FIELD_ENCRYPTION_KEY = originalKey;
   await checkSecurity();
-  assert.equal(tag, vault.fingerprint('receipt', 'sample receipt'));
+  assert.equal(vault.fingerprint('receipt', 'sample receipt'), tag);
   assert.equal((await getSettlementProfile('member')).binanceUid, '1234');
   assert.equal((await getMemberBills('member'))[0].receipt, 'sample receipt');
-  assert.equal((await confirmEnrollment('member', totpCode(enrollment.secret))).length,10);
-  process.env.FIELD_KEYRING_FILE = original;
-  await assert.rejects(checkSecurity(), /authentication/);
-  process.env.FIELD_KEYRING_FILE = file;
-  await checkSecurity();
+  assert.equal((await confirmEnrollment('member', totpCode(enrollment.secret))).length, 10);
 });
 
-test('failed authentication of a later receipt rolls back earlier rotation writes', async t => {
+test('tampered encrypted receipt is rejected', async () => {
   await protectedFixture();
-  const read = () => db.prepare('SELECT details_box, secret_box, probe FROM settlement_vault, member_mfa, field_vault_binding').get();
-  const before = await read();
-  await db.prepare('UPDATE billing_receipt_vault SET receipt_box=?').run(Buffer.from('invalid'));
-  switchKeys(t, original);
-  await assert.rejects(rekey({apply:true}), /authentication/);
-  assert.deepEqual(await read(), before);
+  const row = await db.prepare(`SELECT receipt_box FROM billing_receipt_vault WHERE bill_id='bill'`).get();
+  const damaged = Buffer.from(row.receipt_box);
+  damaged[damaged.length - 1] ^= 1;
+  await db.prepare(`UPDATE billing_receipt_vault SET receipt_box=? WHERE bill_id='bill'`).run(damaged);
+  await assert.rejects(getMemberBills('member'), /Field authentication failed/);
 });
 
-test('production startup allows dashboard-managed verification and still requires the matching keyring', async t => {
+test('production startup requires the matching 128-bit field key', async t => {
   const previous = process.env.NODE_ENV;
   t.after(() => {
     if(previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous;
-    for(const k of ['ADMIN_USERNAME','ADMIN_PASSWORD','SESSION_SECRET','ADMIN_TOTP_SECRET','TURNSTILE_SITE_KEY','TURNSTILE_SECRET_KEY','TURNSTILE_HOSTNAME']) delete process.env[k];
   });
   process.env.NODE_ENV = 'production';
   await checkSecurity();
-  switchKeys(t);
-  await assert.rejects(checkSecurity(), /authentication/);
+  const box = vault.seal('production secret', 'production-test');
+  process.env.FIELD_ENCRYPTION_KEY = randomBytes(16).toString('hex');
+  assert.throws(() => vault.open(box, 'production-test'), /authentication/);
+  process.env.FIELD_ENCRYPTION_KEY = originalKey;
+  await checkSecurity();
 });
 
 test('recent login is tied to the current member and expires after ten minutes', async t => {

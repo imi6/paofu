@@ -116,8 +116,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                   ? t("已配置，留空表示不更换", "Configured. Leave blank to keep the current key")
                   : t("输入32位Base32密钥", "Enter the 32-character Base32 secret")} />
               <span className={styles.muted}>{t(
-                "用 node scripts/security-keys.cjs admin <库外绝对路径> 生成密钥。先导入验证器，再输入密钥和当前6位动态码。更换密钥后需要重新登录。",
-                "Generate a key with node scripts/security-keys.cjs admin <absolute-path-outside-the-project>. Add it to your authenticator, then enter the key and its current 6-digit code. Changing the key requires a new sign-in.",
+                "运行 node scripts/security-keys.cjs admin 生成密钥。先导入验证器，再输入密钥和当前6位动态码。更换密钥后需要重新登录。",
+                "Run node scripts/security-keys.cjs admin to generate a key. Add it to your authenticator, then enter the key and its current 6-digit code. Changing the key requires a new sign-in.",
               )}</span>
             </div>
             {security.adminTotpConfigured && <div className={styles.field}>

@@ -4,4 +4,4 @@ export function fingerprint(purpose: string, value: string): string;
 export function activeKeyId(): string;
 export function envelopeKeyId(envelope: Buffer): string;
 export function createBinding(): Buffer;
-export function assertBinding(probe: Buffer, allowPrevious?: boolean): void;
+export function assertBinding(probe: Buffer): void;

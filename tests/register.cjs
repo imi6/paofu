@@ -7,17 +7,10 @@ const root = path.resolve(__dirname, '..');
 // Database tests opt into a generated MySQL schema via mysql-fixture.cjs only.
 // Never inherit deployment credentials, connection settings or an outbound sender.
 for (const name of Object.keys(process.env)) {
-  if (/^(MYSQL_|TELEGRAM_|TURNSTILE_|AGENTDATA_|ADMIN_|FIELD_KEYRING_|SESSION_SECRET$|DATABASE_URL$|DATABASE_PATH$|TRUST_PROXY$)/i.test(name)) delete process.env[name];
+  if (/^(MYSQL_|TELEGRAM_|TURNSTILE_|AGENTDATA_|ADMIN_|FIELD_|SESSION_SECRET$|DATABASE_URL$|DATABASE_PATH$|TRUST_PROXY$)/i.test(name)) delete process.env[name];
 }
-// One disposable, non-deployment keyring per isolated test process or demo.
-const keyDir = fs.mkdtempSync(path.join(process.env.PI_SCRATCH_DIR || require('node:os').tmpdir(), 'paofu-test-keys-'));
-const keyPath = path.join(keyDir, 'fixture.keyring');
-fs.writeFileSync(keyPath, require('../scripts/security-keys.cjs').generateKeyring(), { flag: 'wx', mode: 0o600 });
-process.env.FIELD_KEYRING_FILE = keyPath;
-process.once('exit', () => {
-  fs.rmSync(keyPath, { force: true });
-  fs.rmdirSync(keyDir);
-});
+// One disposable, non-deployment 128-bit field key per isolated test process or demo.
+process.env.FIELD_ENCRYPTION_KEY = require('node:crypto').randomBytes(16).toString('hex');
 const resolve = Module._resolveFilename;
 Module._resolveFilename = function (request, ...args) {
   if (request.startsWith('@/')) request = path.join(root, request.slice(2));

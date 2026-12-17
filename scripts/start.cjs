@@ -4,7 +4,6 @@ const { spawn } = require('node:child_process');
 const { migrateFromEnvironment } = require('./migrate.cjs');
 
 async function start() {
-  if (!process.env.FIELD_KEYRING?.trim()) process.env.FIELD_KEYRING_FILE ||= '/run/secrets/field_keyring';
   await migrateFromEnvironment();
 
   const server = spawn(process.execPath, ['server.js'], {

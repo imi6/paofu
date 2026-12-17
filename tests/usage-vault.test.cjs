@@ -2,26 +2,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
-const { readFileSync, writeFileSync, unlinkSync } = require('node:fs');
-const { dirname, join } = require('node:path');
-require('./register.cjs'); // Only the disposable keyring created by the test bootstrap.
+require('./register.cjs'); // Only the disposable key created by the test bootstrap.
 const { db, resetDatabase } = require('./mysql-fixture.cjs');
 const vault = require('../lib/field-vault.cjs');
 const { checkSecurity } = require('../lib/security-startup.ts');
 const { createMeter, listMeters, stopMeter } = require('../lib/usage-meters.ts');
-const { generateKeyring } = require('../scripts/security-keys.cjs');
-const { rekey } = require('../scripts/rekey.cjs');
 
-const original = process.env.FIELD_KEYRING_FILE;
-const rotated = join(dirname(original), 'usage-next.keyring');
+const original = process.env.FIELD_ENCRYPTION_KEY;
 const account = 'Manual-Supplier_ID-7'.padEnd(128, 'x');
 const context = id => JSON.stringify(['usage-account', id]);
 
-test.before(() => {
-  writeFileSync(rotated, generateKeyring(readFileSync(original, 'utf8')), { flag: 'wx', mode: 0o600 });
-});
-test.after(() => unlinkSync(rotated));
-test.afterEach(() => { process.env.FIELD_KEYRING_FILE = original; });
+test.afterEach(() => { process.env.FIELD_ENCRYPTION_KEY = original; });
 
 test.beforeEach(async t => {
   await resetDatabase();
@@ -86,53 +77,37 @@ test('手工账号按表加密，跨报价按指纹去重，会员和管理视�
   await assert.rejects(db.prepare('UPDATE usage_meters SET account_box=NULL WHERE id=?').run(id), { code: 'ER_BAD_NULL_ERROR' });
 });
 
-test('只有计量账号受保护时，丢失绑定也不得在启动或轮换时自动重建', async () => {
+test('只有计量账号受保护时，丢失绑定也不得在启动时自动重建', async () => {
   await manual(1);
   await db.exec('DELETE FROM field_vault_binding WHERE id=1');
   const before = await snapshot();
-  await assert.rejects(checkSecurity(), /missing keyring binding/);
-  await assert.rejects(rekey({ apply: true }), /not bound/);
+  await assert.rejects(checkSecurity(), /original FIELD_ENCRYPTION_KEY/);
   assert.deepEqual(await snapshot(), before);
 });
 
-test('跨批次预检只读，轮换含停表账号，指纹、读数和分段不变，重跑幂等且旧密钥失效', async () => {
+test('更换密钥时拒绝重绑，原密钥仍可读取计量账号和历史读数', async () => {
   const closed = await manual(1, account);
   await stopMeter(closed, '15.7890', 1);
-  // One more than the rotation batch size, including a closed meter with real history.
   for (let i = 2; i <= 9; i++) await manual(i);
   const before = await snapshot();
   assert.equal(before.history.days.length, 9);
   assert.equal(before.history.readings.length, 10);
   assert.deepEqual(before.history.segments.map(s => [s.meter_id, s.from_units, s.to_units]), [[closed, 123456, 157890]]);
-  const oldKey = vault.activeKeyId();
-  process.env.FIELD_KEYRING_FILE = rotated;
-  assert.notEqual(vault.activeKeyId(), oldKey);
-  await assert.rejects(checkSecurity(), /do not match/);
-  assert.deepEqual(await rekey(), { checked: 9, rotate: 9 });
+  process.env.FIELD_ENCRYPTION_KEY = require('node:crypto').randomBytes(16).toString('hex');
+  await assert.rejects(checkSecurity(), /different FIELD_ENCRYPTION_KEY/);
   assert.deepEqual(await snapshot(), before);
-  assert.deepEqual(await rekey({ apply: true }), { checked: 9, rotate: 9 });
+  process.env.FIELD_ENCRYPTION_KEY = original;
   await checkSecurity();
   const after = await snapshot();
-  assert.deepEqual(after.history, before.history);
-  assert.equal(vault.envelopeKeyId(after.probe), vault.activeKeyId());
+  assert.deepEqual(after, before);
   for (const { id, account_hash } of before.history.meters) {
-    assert.equal(vault.envelopeKeyId(before.boxes[id]), oldKey);
     assert.equal(vault.envelopeKeyId(after.boxes[id]), vault.activeKeyId());
     const plain = vault.open(after.boxes[id], context(id));
-    assert.deepEqual(plain, vault.open(before.boxes[id], context(id)));
     assert.equal(vault.fingerprint('usage-account', plain.toString()), account_hash);
   }
-  assert.deepEqual(await rekey(), { checked: 9, rotate: 0 });
-  assert.deepEqual(await rekey({ apply: true }), { checked: 9, rotate: 0 });
-  assert.deepEqual(await snapshot(), after);
-  process.env.FIELD_KEYRING_FILE = original;
-  assert.throws(() => vault.open(after.boxes[closed], context(closed)), /authentication/);
-  await assert.rejects(checkSecurity(), /authentication/);
-  await assert.rejects(rekey({ apply: true }), /authentication/);
-  assert.deepEqual(await snapshot(), after);
 });
 
-test('后两块表的密文换位时预检拒绝，应用失败回滚首块表及绑定', async () => {
+test('计量密文换位后认证失败', async () => {
   for (let i = 1; i <= 3; i++) await manual(i);
   const { history, boxes } = await snapshot();
   // Rotation visits rows in ID order, not creation order. Leave the first row valid.
@@ -141,10 +116,7 @@ test('后两块表的密文换位时预检拒绝，应用失败回滚首块表�
   await put.run(boxes[left.id], right.id);
   await put.run(boxes[right.id], left.id);
   const swapped = await snapshot();
-  await assert.rejects(rekey(), /authentication/);
-  process.env.FIELD_KEYRING_FILE = rotated;
-  await assert.rejects(rekey(), /authentication/);
-  assert.deepEqual(await snapshot(), swapped);
-  await assert.rejects(rekey({ apply: true }), /authentication/);
+  await assert.rejects(vault.open(boxes[left.id], context(right.id)), /authentication/);
+  await assert.rejects(listMeters('alice'), /authentication/);
   assert.deepEqual(await snapshot(), swapped);
 });
