@@ -85,7 +85,9 @@ test('未绑定旧明文库直接保护为 PFV3；预检、重复保护和后续
   }
   assertBinding(saved.binding.probe);
   await checkSecurity();
-  assert.deepEqual(await getSettlementProfile('m'), { ...details, alipay: true, wechat: true, revision: 'rev-1' });
+  assert.deepEqual(await getSettlementProfile('m'), {
+    ...details, payoutMethod: 'binance', okxId: '', okxUsername: '', alipay: true, wechat: true, revision: 'rev-1',
+  });
   assert.deepEqual(await getSettlementImage('m', 'alipay', 'rev-1'), { bytes: alipay, type: 'image/png' });
   assert.deepEqual(await getSettlementImage('m', 'wechat', 'rev-1'), { bytes: wechat, type: 'image/jpeg' });
   const [bill] = await getMemberBills('m');

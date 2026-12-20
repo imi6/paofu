@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/portal-icons";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
+import { payoutPatterns, type PayoutMethod } from "@/lib/payout-method";
 import type { QrChannel, SettlementInfo } from "@/lib/settlement-profile";
 import type { ProfileResult } from "./actions";
 import styles from "@/components/settlement-profile.module.css";
@@ -15,48 +16,118 @@ type FormProps = {
   saveAction: (previous: ProfileResult, form: FormData) => Promise<ProfileResult>;
 };
 
-const payoutPatterns = {
-  binanceUid: /^[1-9][0-9]{0,19}$/,
-  bscAddress: /^0x(?!0{40}$)[0-9a-fA-F]{40}$/,
-  tronAddress: /^T[1-9A-HJ-NP-Za-km-z]{33}$/,
-};
-
 type PayoutFieldProps = {
   name: keyof typeof payoutPatterns;
-  initialValue: string;
+  value: string;
+  onChange: (value: string) => void;
+  missingAddress?: string;
   label: string;
   badge: string;
   placeholder: string;
   hint: (value: string) => string;
 };
 
-function PayoutField({ name, initialValue, label, badge, placeholder, hint }: PayoutFieldProps) {
+function PayoutField({ name, value, onChange, missingAddress, label, badge, placeholder, hint }: PayoutFieldProps) {
   const { t } = useI18n();
-  const [value, setValue] = useState(initialValue);
   const pattern = payoutPatterns[name];
-  const valid = pattern.test(value);
-  const invalid = !!value && !valid;
-  const required = name === "binanceUid";
+  const valid = !!value && pattern.test(value);
+  const error = value && !valid ? hint(value) : "";
+  const numeric = name === "binanceUid" || name === "okxId";
+  const address = name === "bscAddress" || name === "tronAddress";
 
   return (
     <label>
       <span className={styles.labelRow}>
         <span id={`${name}-label`}>{label}</span>
         <em id={`${name}-format`} aria-live="polite"
-          className={valid ? styles.validBadge : invalid ? styles.hintBadge : styles.chainBadge}>
-          {valid ? <><Icon name="check" size={14} />{t("格式有效", "Valid format")}</> : invalid ? hint(value) : badge}
+          className={valid ? styles.validBadge : error ? styles.hintBadge : styles.chainBadge}>
+          {valid ? <><Icon name="check" size={14} />{t("格式有效", "Valid format")}</> : error || badge}
         </em>
       </span>
       <input
-        name={name} type="text" required={required} inputMode={required ? "numeric" : "text"}
-        value={value} onChange={(event) => setValue(event.currentTarget.value.trim())}
-        maxLength={80} autoCapitalize="none" spellCheck={false}
-        pattern={pattern.source} title={invalid ? hint(value) : undefined} placeholder={placeholder}
-        aria-labelledby={`${name}-label`} aria-describedby={`payout-requirement ${name}-format`}
-        aria-invalid={invalid}
+        ref={input => { input?.setCustomValidity(error || missingAddress || ""); }}
+        name={name} type="text" required={numeric} inputMode={numeric ? "numeric" : "text"}
+        value={value} onChange={({ currentTarget }) => onChange(name === "okxUsername" ? currentTarget.value : currentTarget.value.trim())}
+        autoCapitalize="none" spellCheck={false}
+        pattern={pattern.source} title={error || undefined} placeholder={placeholder}
+        aria-labelledby={`${name}-label`} aria-describedby={address ? `payout-requirement ${name}-format` : `${name}-format`}
+        aria-invalid={!!error || undefined}
       />
     </label>
   );
+}
+
+function PayoutFields({ profile, onboarding }: Pick<FormProps, "profile" | "onboarding">) {
+  const { t } = useI18n();
+  const [method, setMethod] = useState<PayoutMethod>(profile.payoutMethod ||
+    (payoutPatterns.binanceUid.test(profile.binanceUid) ? "binance" : "wallet"));
+  // Keep drafts across switches, but mount only the fields that belong in FormData.
+  const [draft, setDraft] = useState({
+    bscAddress: profile.bscAddress,
+    tronAddress: profile.tronAddress,
+    binanceUid: profile.binanceUid,
+    okxId: profile.okxId,
+    okxUsername: profile.okxUsername,
+  });
+  function field(name: keyof typeof draft) {
+    return {
+      name, value: draft[name],
+      onChange: (value: string) => setDraft(current => ({ ...current, [name]: value })),
+    };
+  }
+
+  const walletHint = t("至少填写一个有效的 BSC 或 Tron 地址。", "Enter at least one valid BSC or Tron address.");
+  const idFormat = {
+    badge: t("1–20 位数字", "1–20 digits"),
+    hint: () => t("1–20 位正整数，不能以 0 开头", "1–20 digits, no leading zero"),
+  };
+
+  return <>
+    <fieldset className={styles.methodGroup} aria-label={t("收款方式", "Payout method")}
+      aria-describedby={onboarding ? undefined : "payout-replacement"}>
+      <div className={styles.methods}>
+        {([
+          ["wallet", t("冷钱包", "Cold wallet")],
+          ["binance", t("币安 ID", "Binance ID")],
+          ["okx", t("欧易 ID", "OKX ID")],
+        ] as const).map(([value, label]) => (
+          <label key={value}>
+            <input type="radio" name="payoutMethod" value={value} required
+              checked={method === value} onChange={() => setMethod(value)} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      {method === "wallet" && <p id="payout-requirement">{walletHint}</p>}
+    </fieldset>
+    {method === "wallet" && <>
+      <PayoutField {...field("bscAddress")}
+        missingAddress={!draft.bscAddress && !draft.tronAddress ? walletHint : undefined}
+        label={t("BSC 地址（BEP-20）", "BSC address (BEP-20)")} badge={t("42 位", "42 characters")}
+        placeholder={t("0x 开头的 42 位地址", "42 characters starting with 0x")}
+        hint={(value) => value.length === 42
+          ? t("请输入 0x 开头的非零十六进制地址", "Enter a nonzero hex address starting with 0x")
+          : t(`0x 开头（${value.length}/42）`, `Starts with 0x (${value.length}/42)`)} />
+      <PayoutField {...field("tronAddress")}
+        label={t("Tron 地址（TRC-20）", "Tron address (TRC-20)")} badge={t("34 位", "34 characters")}
+        placeholder={t("T 开头的 34 位地址", "34 characters starting with T")}
+        hint={(value) => value.length === 34
+          ? t("请核对 T 开头的 Tron 地址", "Check the Tron address starting with T")
+          : t(`T 开头（${value.length}/34）`, `Starts with T (${value.length}/34)`)} />
+    </>}
+    {method === "binance" && <PayoutField {...field("binanceUid")} {...idFormat}
+      label={t("币安 UID（必填）", "Binance UID (required)")}
+      placeholder={t("请输入币安 UID", "Enter your Binance UID")} />}
+    {method === "okx" && <>
+      <PayoutField {...field("okxId")} {...idFormat}
+        label={t("欧易 ID（必填）", "OKX ID (required)")}
+        placeholder={t("请输入欧易（OKX）ID", "Enter your OKX ID")} />
+      <PayoutField {...field("okxUsername")}
+        label={t("欧易用户名（选填）", "OKX username (optional)")} badge={t("1–64 个字符", "1–64 characters")}
+        placeholder={t("不含空白或控制符", "No whitespace or control characters")}
+        hint={() => t("1–64 个字符，不含空白或控制符", "1–64 characters, no whitespace or control characters")} />
+    </>}
+  </>;
 }
 
 const qrTypes = ["image/png", "image/jpeg", "image/webp"];
@@ -209,22 +280,7 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
       {/* Remount only after a successful write; failed submissions keep the draft and files. */}
       <fieldset key={profile.revision} className={styles.fields} disabled={pending}>
         <input type="hidden" name="revision" value={profile.revision} />
-        <PayoutField name="binanceUid" initialValue={profile.binanceUid}
-          label={t("币安 UID（必填）", "Binance UID (required)")} badge={t("1–20 位数字", "1–20 digits")}
-          placeholder={t("请输入币安 UID", "Enter your Binance UID")}
-          hint={() => t("1–20 位正整数，不能以 0 开头", "1–20 digits, no leading zero")} />
-        <PayoutField name="bscAddress" initialValue={profile.bscAddress}
-          label={t("BSC 收款地址（选填）", "BSC address (optional)")} badge="BEP-20"
-          placeholder={t("0x 开头的 42 位地址", "42 characters starting with 0x")}
-          hint={(value) => value.length === 42
-            ? t("请输入 0x 开头的非零十六进制地址", "Enter a nonzero hex address starting with 0x")
-            : t(`0x 开头（${value.length}/42）`, `Starts with 0x (${value.length}/42)`)} />
-        <PayoutField name="tronAddress" initialValue={profile.tronAddress}
-          label={t("Tron 收款地址（选填）", "Tron address (optional)")} badge="TRC-20"
-          placeholder={t("T 开头的 34 位地址", "34 characters starting with T")}
-          hint={(value) => value.length === 34
-            ? t("请核对 T 开头的 Tron 地址", "Check the Tron address starting with T")
-            : t(`T 开头（${value.length}/34）`, `Starts with T (${value.length}/34)`)} />
+        <PayoutFields profile={profile} onboarding={onboarding} />
         {!onboarding && <>
           <h3 className={styles.optional}>{t("收款码（选填）", "Payout QR codes (optional)")}</h3>
           <p>{t(

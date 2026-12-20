@@ -12,14 +12,24 @@ type SettlementProfileProps = {
   next: string;
 };
 
+function maskedId(id: string) {
+  return id.length > 4 ? `•••• ${id.slice(-4)}` : "••••";
+}
+
 export async function SettlementProfile({ memberId, profile, onboarding, next }: SettlementProfileProps) {
   const { t } = await getI18n();
   const saveAction = onboarding
     ? bindAddressAction.bind(null, memberId, next)
     : saveProfileAction.bind(null, memberId);
+  const { payoutMethod, bscAddress, tronAddress } = profile;
   const summary = [
-    profile.binanceUid && `${t("币安 UID", "Binance UID")} •••• ${profile.binanceUid.slice(-4)}`,
-    (profile.bscAddress || profile.tronAddress) && t("已设置链上地址", "On-chain address set"),
+    payoutMethod === "wallet" && t("冷钱包", "Cold wallet"),
+    payoutMethod === "wallet" && [bscAddress && "BSC", tronAddress && "Tron"].filter(Boolean).join(" / "),
+    payoutMethod === "binance" && `${t("币安 ID", "Binance ID")} ${maskedId(profile.binanceUid)}`,
+    payoutMethod === "okx" && `${t("欧易 ID", "OKX ID")} ${maskedId(profile.okxId)}`,
+    !payoutMethod && (bscAddress || tronAddress
+      ? t("原收款地址待确认", "Confirm your saved wallet address")
+      : t("待绑定", "Not linked yet")),
     (profile.alipay || profile.wechat) && t("已上传收款码", "QR code uploaded"),
   ].filter(Boolean).join(" · ");
 
@@ -32,7 +42,7 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
             {t("登录账号", "Sign in")}
           </li>
           <li data-state="active" aria-current="step">
-            <span className={styles.stepMarker}>2</span>{t("填写币安 UID", "Binance UID")}
+            <span className={styles.stepMarker}>2</span>{t("收款信息", "Payout details")}
           </li>
           <li data-state="pending">
             <span className={styles.stepMarker}>3</span>{t("领号与对账", "Claim & bills")}
@@ -40,20 +50,15 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
         </ol>
       )}
       {onboarding ? (
-        <h1 id="settlement-heading">{t("绑定币安 UID", "Add your Binance UID")}</h1>
+        <h1 id="settlement-heading">{t("绑定收款方式", "Link a payout method")}</h1>
       ) : (
         <h2 id="settlement-heading">{t("收款信息", "Payout details")}</h2>
       )}
-      <p className={styles.summary} role="status">{summary || t("待补充", "Not set up yet")}</p>
-      <p id="payout-requirement">
-        {onboarding ? t(
-          "领号、绑定号台账号和对账前，请先填写本人的币安 UID。BSC 和 Tron 收款地址选填。",
-          "Enter your Binance UID before claiming a seat, linking an account or reviewing bills. BSC and Tron addresses are optional.",
-        ) : t(
-          "币安 UID 必填。BSC 和 Tron 地址、收款码均为选填。",
-          "Your Binance UID is required. BSC and Tron addresses and payment QR codes are optional.",
-        )}
-      </p>
+      <p className={styles.summary} role="status">{summary}</p>
+      {!onboarding && <p id="payout-replacement">{t(
+        "切换并保存后，新收款方式将替换原方式。",
+        "Saving a different payout method replaces the current one.",
+      )}</p>}
       <ProfileForm
         key={`${memberId}:${onboarding}`}
         onboarding={onboarding}
@@ -65,8 +70,8 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
         <Icon name="shield" size={16} />
         <span>
           {onboarding ? t(
-            "仅填写本人的币安 UID 和公开收款信息，切勿提交私钥或助记词。",
-            "Use only your own Binance UID and public payout details. Never enter a private key or recovery phrase.",
+            "只填写本人的公开收款信息，切勿提交私钥或助记词。",
+            "Use only your own public payout details. Never enter a private key or recovery phrase.",
           ) : t(
             "本站只保存资料，不会发起付款。只填写本人的公开收款信息，切勿提交私钥、助记词、密码、验证码或登录二维码。",
             "This site only stores your details and does not send payments. Use only your own public payout details. Never submit private keys, recovery phrases, passwords, verification codes, or sign-in QR codes.",

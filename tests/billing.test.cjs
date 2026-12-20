@@ -2,7 +2,8 @@ const { db, resetDatabase } = require("./mysql-fixture.cjs");
 const assert = require("node:assert/strict");
 const { test, beforeEach } = require("node:test");
 const { DataValidationError } = require("../lib/db.ts");
-const { fingerprint, open } = require("../lib/field-vault.cjs");
+const { fingerprint, open, seal } = require("../lib/field-vault.cjs");
+const { saveSettlementProfile } = require("../lib/settlement-profile.ts");
 const members = require("../lib/members.ts");
 const notifications = require("../lib/telegram-notifications.ts");
 const {
@@ -200,7 +201,7 @@ test("异步通知入队失败回滚账单、核定与回执", async (t) => {
   assert.equal((await getMemberBills("bob"))[0].receipt, "r1");
 });
 
-test("按账期、状态和号台筛选，导出仅使用登录身份，转义 CSV", async (t) => {
+test("按账期、状态和号台筛选；绑定任一收款方式后仅导出本人账单，CSV 转义且不含收款信息", async (t) => {
   const draft = await input();
   const id = await createBill({ ...draft, usage: "12.5" });
   await markBillPaid("alice", id, '=123,"test"');
@@ -213,21 +214,44 @@ test("按账期、状态和号台筛选，导出仅使用登录身份，转义 C
   assert.equal((await getStatement("alice", { station: "other" })).bills.length, 0);
   const csv = statementCsv(statement.bills);
   assert.ok(csv.includes(`"'=123,""test"""`));
-  const request = new Request("https://example.test/bills/export?memberId=bob&status=paid");
+  const request = new Request("https://example.test/bills/export?memberId=bob&status=paid", { headers: { "Accept-Language": "zh-CN" } });
   const session = t.mock.method(members, "currentMember", async () => null);
   assert.equal((await GET(request)).status, 401);
   session.mock.mockImplementation(async () => ({ id: "alice" }));
-  assert.equal((await GET(request)).status, 403);
-  const profile = new FormData();
-  for (const [key, value] of Object.entries({ revision: "", binanceUid: "", bscAddress: "0x" + "a1".repeat(20), tronAddress: "" })) profile.set(key, value);
-  await assert.rejects(require("../lib/settlement-profile.ts").saveSettlementProfile("alice", profile), /币安 UID/);
-  assert.equal((await GET(request)).status, 403);
-  profile.set("binanceUid", "12345678");
-  await require("../lib/settlement-profile.ts").saveSettlementProfile("alice", profile);
-  const response = await GET(request);
-  assert.match(response.headers.get("cache-control"), /no-store/);
-  const body = await response.text();
-  assert.ok(body.includes(id));
-  assert.ok(!body.includes(other));
-  assert.equal(body, csv.slice(1)); // Response.text() consumes the UTF-8 BOM.
+  const blocked = async () => {
+    const response = await GET(request);
+    assert.equal(response.status, 403);
+    assert.equal(await response.text(), "请先在个人中心绑定收款方式。");
+  };
+  await blocked();
+
+  const bscAddress = "0x" + "a1".repeat(20);
+  const binanceUid = "1234567812345678";
+  const okxId = "98765432109876543210";
+  const okxUsername = "private-okx-user";
+  const legacy = { binanceUid: "", bscAddress, tronAddress: "" };
+  const save = (revision, values) => {
+    const profile = new FormData();
+    for (const [key, value] of Object.entries({ revision, ...values })) profile.set(key, value);
+    return saveSettlementProfile("alice", profile);
+  };
+  await assert.rejects(save("", legacy), DataValidationError);
+  const oldDetails = seal(JSON.stringify(legacy), JSON.stringify(["settlement", "alice", "details"]));
+  await db.prepare("INSERT INTO settlement_vault (member_id, revision, details_box) VALUES ('alice', 'legacy', ?)").run(oldDetails);
+  await blocked(); // An old address alone is not a confirmed wallet.
+
+  let revision = "legacy";
+  for (const values of [
+    { payoutMethod: "wallet", bscAddress }, { payoutMethod: "okx", okxId }, { payoutMethod: "okx", okxId, okxUsername },
+    { payoutMethod: "binance", binanceUid }, { ...legacy, binanceUid },
+  ]) {
+    revision = (await save(revision, values)).revision;
+    const response = await GET(request);
+    assert.equal(response.status, 200, values.payoutMethod ?? "legacy");
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    const body = await response.text();
+    assert.ok(body.includes(id));
+    for (const secret of [other, bscAddress, binanceUid, okxId, okxUsername]) assert.equal(body.includes(secret), false);
+    assert.equal(body, csv.slice(1)); // Response.text() consumes the UTF-8 BOM.
+  }
 });

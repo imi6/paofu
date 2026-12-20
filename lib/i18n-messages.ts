@@ -146,7 +146,12 @@ const messages = new Map([
 
   // Payout details
   ["请填写币安 UID。", "Enter your Binance UID."],
-  ["请先在个人中心填写币安 UID。", "Add your Binance UID in My Account first."],
+  ["请先在个人中心绑定收款方式。", "Add a payout method in My Account first."],
+  ["请选择收款方式。", "Choose a payout method."],
+  ["请仅填写所选收款方式的资料。", "Only enter details for the selected payout method."],
+  ["请填写欧易 ID。", "Enter your OKX ID."],
+  ["欧易 ID 只能填写 1 至 20 位正整数。", "The OKX ID must be a positive integer with 1 to 20 digits."],
+  ["欧易用户名最多 64 个字符，不能包含空白或控制字符。", "Use up to 64 characters for the OKX username, without whitespace or control characters."],
   ["请至少填写一个 BSC 或 Tron 收款地址。", "Enter at least one BSC or Tron payout address."],
   ["请先在个人中心绑定收款地址。", "Add a payout address in My Account first."],
   ["登录已失效或账号已切换，请重新登录后刷新页面。", "Your session expired or you switched accounts. Sign in again and refresh the page."],

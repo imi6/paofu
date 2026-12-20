@@ -131,7 +131,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         selected={target?.id}
         requests={requests?.map(({id, stationName, masked, status}) => ({id, stationName, masked, status})) ?? null}
       /> : <p>
-        {t("请先登录本站并填写币安 UID，再申请绑定。", "Sign in and add your Binance UID before applying.")} {" "}
+        {t("申请绑定 APIHub 账号前，请先登录本站，在个人中心绑定冷钱包、币安 ID 或欧易 ID。", "Before linking an APIHub account, sign in and add a cold wallet, Binance ID or OKX ID in My Account.")} {" "}
         <a href="#login" className="pf-textlink">{t("登录本站", "Sign in here")} <InlineIcon name="arrow" /></a>
       </p>}
     </section>

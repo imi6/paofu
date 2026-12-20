@@ -3,7 +3,7 @@ const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const sharp = require("sharp");
 const { DataValidationError } = require("../lib/db.ts");
-const { open } = require("../lib/field-vault.cjs");
+const { open, seal } = require("../lib/field-vault.cjs");
 const members = require("../lib/members.ts");
 const auth = require("../lib/auth.ts");
 const {
@@ -23,6 +23,9 @@ const { memberFilters, memberList, membersCsv } = require("../app/admin/members/
 const tronAddress = "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj";
 const bscAddress = "0x" + "a1".repeat(20);
 const binanceUid = "12345678901234567890";
+const okxId = "98765432109876543210";
+const okxUsername = "fixture_" + "x".repeat(56);
+const emptyDetails = { payoutMethod: "", binanceUid: "", bscAddress: "", tronAddress: "", okxId: "", okxUsername: "" };
 const telegram = "3847518397";
 
 beforeEach(async () => {
@@ -35,7 +38,9 @@ beforeEach(async () => {
 
 function form(values = {}) {
   const data = new FormData();
-  const fields = { revision: "", binanceUid: "", bscAddress: "", tronAddress: "", ...values };
+  // Only the old client always posted all three text inputs, even when blank.
+  const legacy = Object.hasOwn(values, "payoutMethod") ? {} : { binanceUid: "", bscAddress: "", tronAddress: "" };
+  const fields = { revision: "", ...legacy, ...values };
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
 }
@@ -46,15 +51,17 @@ async function sample(format) {
   return new File([bytes, "private-metadata"], `qr.${format}`, { type: `image/${format}` });
 }
 
-test("收款地址校验、版本冲突、按会员隔离和禁止清空币安 UID", async () => {
+test("旧表单仍需币安 ID，可同时保存地址；版本冲突和会员隔离", async () => {
   const saved = await saveSettlementProfile("a", form({ binanceUid, bscAddress, tronAddress }));
-  assert.deepEqual(saved, { revision: saved.revision, binanceUid, bscAddress, tronAddress, wechat: false, alipay: false });
-  assert.equal((await getSettlementProfile("b")).binanceUid, "");
+  assert.deepEqual(saved, {
+    ...emptyDetails, payoutMethod: "binance", binanceUid, bscAddress, tronAddress, revision: saved.revision, wechat: false, alipay: false,
+  });
+  assert.deepEqual(await getSettlementProfile("b"), { ...emptyDetails, revision: "", wechat: false, alipay: false });
   assert.deepEqual([...(await membersWithSettlementProfile())], ["a"]);
   await assert.rejects(saveSettlementProfile("a", form({ binanceUid })), /已在其他页面更新/);
   assert.deepEqual(await getSettlementProfile("a"), saved);
   for (const details of [{}, { bscAddress }, { tronAddress }, { bscAddress, tronAddress }]) {
-    await assert.rejects(saveSettlementProfile("a", form({ revision: saved.revision, ...details })), /币安 UID/);
+    await assert.rejects(saveSettlementProfile("a", form({ revision: saved.revision, ...details })), DataValidationError);
   }
   assert.deepEqual(await getSettlementProfile("a"), saved);
   await saveSettlementProfile("a", form({ revision: saved.revision, binanceUid }));
@@ -65,8 +72,32 @@ function vaultRow(memberId) {
   return db.prepare("SELECT revision, details_box, alipay_box, wechat_box FROM settlement_vault WHERE member_id = ?").get(memberId);
 }
 
+function decryptedDetails(row) {
+  const bytes = open(row.details_box, JSON.stringify(["settlement", "a", "details"]));
+  return JSON.parse(bytes.toString("utf8"));
+}
+
+function assertNoPayoutSecrets(value) {
+  for (const secret of [binanceUid, bscAddress, tronAddress, okxId, okxUsername]) assert.equal(value.includes(secret), false);
+}
+
+async function assertStored(details, { wechat = false } = {}) {
+  const row = await vaultRow("a");
+  assert.ok(row?.revision);
+  assert.ok(Buffer.isBuffer(row.details_box));
+  assertNoPayoutSecrets(row.details_box);
+  const expected = { ...emptyDetails, ...details };
+  assert.deepEqual(decryptedDetails(row), expected);
+  const profile = await getSettlementProfile("a");
+  assert.deepEqual(profile, { ...expected, revision: row.revision, alipay: false, wechat });
+  assert.equal(hasPayoutAddress(profile), true);
+  assert.equal(await db.prepare("SELECT 1 FROM settlement_profiles LIMIT 1").get(), undefined);
+  return profile;
+}
+
 test("MySQL 只保存收款密文，按约定的会员与字段上下文解密，更新不重写未替换的码", async () => {
   const details = { binanceUid, bscAddress, tronAddress };
+  const expected = { ...emptyDetails, payoutMethod: "binance", ...details };
   const saved = await saveSettlementProfile("a", form({ ...details, alipay: await sample("png"), wechat: await sample("jpeg") }));
   const row = await vaultRow("a");
   assert.equal(row.revision, saved.revision);
@@ -79,7 +110,7 @@ test("MySQL 只保存收款密文，按约定的会员与字段上下文解密�
       assert.equal(box.includes(secret), false);
     }
   }
-  assert.equal(open(row.details_box, context("details")).toString("utf8"), JSON.stringify(details));
+  assert.deepEqual(decryptedDetails(row), expected);
   assert.ok(open(row.alipay_box, context("alipay")).equals(alipay.bytes));
   assert.ok(open(row.wechat_box, context("wechat")).equals(wechat.bytes));
   assert.equal(wechat.bytes.includes("private-metadata"), false);
@@ -90,7 +121,7 @@ test("MySQL 只保存收款密文，按约定的会员与字段上下文解密�
   assert.equal(next.alipay_box, null);
   assert.ok(next.wechat_box.equals(row.wechat_box));
   assert.ok(!next.details_box.equals(row.details_box));
-  assert.equal(open(next.details_box, context("details")).toString("utf8"), JSON.stringify(details));
+  assert.deepEqual(decryptedDetails(next), expected);
   assert.equal(await db.prepare("SELECT 1 FROM settlement_profiles LIMIT 1").get(), undefined);
 });
 
@@ -137,7 +168,7 @@ test("同一版本的并发新增、修改、移除地址只接受一次，删�
   await assert.rejects(saveSettlementProfile("a", form({ binanceUid })), DataValidationError);
 });
 
-test("拒绝格式错误、重复及多余字段", async () => {
+test("旧表单拒绝格式错误、重复及多余字段", async () => {
   for (const invalid of [
     { binanceUid: "1.2" }, { binanceUid: "9".repeat(21) }, { bscAddress: "0x" + "a".repeat(64) },
     { tronAddress: tronAddress.slice(0, -1) + "k" }, { password: "unexpected" }, { memberId: "b" },
@@ -208,55 +239,130 @@ test("保存及图片读取均重新鉴权，切号不覆盖，图片私有且�
   }
 });
 
-const invalidPayouts = [
+const wallet = { payoutMethod: "wallet", bscAddress };
+const binance = { payoutMethod: "binance", binanceUid };
+const okx = { payoutMethod: "okx", okxId };
+const invalidIds = ["", " ", "0", "01", "-1", "+1", "1.2", "1e3", "12a", "１２３", "9".repeat(21)];
+const invalidLegacy = [
   {}, { bscAddress }, { tronAddress }, { bscAddress, tronAddress },
-  ...[" ", "0", "01", "-1", "+1", "1.2", "1e3", "12a", "１２３", "9".repeat(21)].map(binanceUid => ({ binanceUid })),
+  ...invalidIds.map(binanceUid => ({ binanceUid })),
   { bscAddress: "0x" + "0".repeat(40) }, { tronAddress: "T" + "1".repeat(33) },
 ];
+const invalidMethods = [
+  { ...emptyDetails, payoutMethod: "other", binanceUid }, { payoutMethod: "wallet" }, { payoutMethod: "binance" },
+  { payoutMethod: "okx" }, { payoutMethod: "okx", okxUsername },
+  { payoutMethod: "wallet", bscAddress: "0x" + "0".repeat(40) },
+  { payoutMethod: "wallet", tronAddress: "T" + "1".repeat(33) },
+  { ...wallet, tronAddress: tronAddress.slice(0, -1) + "k" }, { ...wallet, bscAddress: "0x", tronAddress },
+  ...invalidIds.flatMap(id => [{ ...binance, binanceUid: id }, { ...okx, okxId: id, okxUsername }]),
+];
 
-test("只有有效币安 UID 可通过，地址和收款码不能代替 UID", () => {
-  const empty = { binanceUid: "", bscAddress: "", tronAddress: "" };
-  for (const values of [{ binanceUid: "1" }, { binanceUid }, { binanceUid, bscAddress }, { binanceUid, tronAddress }]) {
-    assert.equal(hasPayoutAddress({ ...empty, ...values }), true, JSON.stringify(values));
-  }
-  for (const values of [...invalidPayouts, { wechat: true }, { alipay: true }]) {
-    assert.equal(hasPayoutAddress({ ...empty, ...values }), false, JSON.stringify(values));
-  }
+test("按当前收款方式放行；旧输入仅有效币安 ID 可用，地址、用户名或收款码不能代替确认", () => {
+  for (const values of [
+    { binanceUid: "1" }, { binanceUid }, { binanceUid, bscAddress }, { binanceUid, tronAddress },
+    wallet, { payoutMethod: "wallet", tronAddress }, { ...wallet, tronAddress }, binance, okx, { ...okx, okxUsername },
+  ]) assert.equal(hasPayoutAddress(values), true, JSON.stringify(values));
+  for (const values of [
+    ...invalidLegacy, ...invalidMethods, { wechat: true }, { alipay: true }, { okxId },
+    { payoutMethod: "wallet", binanceUid }, { payoutMethod: "okx", binanceUid }, { payoutMethod: "binance", okxId },
+  ]) assert.equal(hasPayoutAddress(values), false, JSON.stringify(values));
 });
 
-test("首次只绑定 20 位币安 UID 可回跳，密文可按原值读取且不写入明文表", async (t) => {
-  t.mock.method(members, "currentMember", async () => ({ id: "a" }));
-  t.mock.method(require("next/cache"), "revalidatePath", () => {});
-  const next = "/claim?station=desk-A";
-  await assert.rejects(bindAddressAction("a", next, null, form({ binanceUid })), { message: next });
-
-  const row = await vaultRow("a");
-  const details = { binanceUid, bscAddress: "", tronAddress: "" };
-  assert.ok(Buffer.isBuffer(row.details_box));
-  assert.equal(row.details_box.includes(binanceUid), false);
-  const decrypted = open(row.details_box, JSON.stringify(["settlement", "a", "details"]));
-  assert.deepEqual(JSON.parse(decrypted.toString("utf8")), details);
-  assert.deepEqual(await getSettlementProfile("a"), { ...details, revision: row.revision, wechat: false, alipay: false });
-  assert.equal(await db.prepare("SELECT 1 FROM settlement_profiles LIMIT 1").get(), undefined);
+test("新表单拒绝缺项、非法值、非空跨方式字段和重复字段，不创建记录", async () => {
+  for (const values of [
+    ...invalidMethods, { ...emptyDetails, binanceUid }, { okxId }, { binanceUid, okxId }, { ...okx, memberId: "b" },
+    { ...wallet, binanceUid }, { ...wallet, okxId }, { ...wallet, okxUsername },
+    { ...binance, bscAddress }, { ...binance, tronAddress }, { ...binance, okxId }, { ...binance, okxUsername },
+    { ...okx, binanceUid }, { ...okx, bscAddress }, { ...okx, tronAddress },
+    ...[okxUsername + "x", "a b", "a\tb", "a\u0000b", "a\u007fb"].map(okxUsername => ({ ...okx, okxUsername })),
+  ]) await assert.rejects(saveSettlementProfile("a", form(values)), DataValidationError, JSON.stringify(values));
+  const missing = form(okx);
+  missing.delete("revision");
+  await assert.rejects(saveSettlementProfile("a", missing), DataValidationError);
+  for (const values of [{ ...wallet, tronAddress }, binance, { revision: "", ...okx, okxUsername }]) {
+    for (const key of Object.keys(values)) {
+      const duplicate = form(values);
+      duplicate.append(key, duplicate.get(key));
+      await assert.rejects(saveSettlementProfile("a", duplicate), DataValidationError, key);
+    }
+  }
+  assert.equal((await membersWithSettlementProfile()).size, 0);
 });
 
-test("首次绑定拒绝非法 UID、无效地址和仅提交收款码，不创建收款记录", async (t) => {
+function mockOwner(t) {
   t.mock.method(members, "currentMember", async () => ({ id: "a" }));
   t.mock.method(require("next/cache"), "revalidatePath", () => {});
+}
+
+for (const [name, values, expected = values] of [
+  ["旧表单仅 20 位币安 ID", { binanceUid }, binance],
+  ["冷钱包仅 BSC", wallet],
+  ["冷钱包仅 Tron，其余字段显式留空", { ...emptyDetails, payoutMethod: "wallet", tronAddress }],
+  ["币安 ID", binance],
+  ["欧易只填 ID", okx],
+  ["欧易 ID 和去除首尾空白后 64 字符的用户名", { ...okx, okxUsername: `  ${okxUsername}  ` }, { ...okx, okxUsername }],
+]) {
+  test(`首次绑定${name}，回跳原目标并仅写入六项收款密文`, async (t) => {
+    mockOwner(t);
+    const next = values.payoutMethod === "okx" ? "/bills" : "/claim?station=desk-A";
+    await assert.rejects(bindAddressAction("a", next, null, form(values)), { message: next });
+    await assertStored(expected);
+  });
+}
+
+test("首次绑定拒绝无效、混填及包含收款码操作的表单，不创建收款记录", async (t) => {
+  mockOwner(t);
   const qr = await sample("png");
-  for (const values of [...invalidPayouts, { binanceUid: "01", bscAddress }, { binanceUid, bscAddress: "0x" }, { wechat: qr }, { alipay: qr }]) {
+  for (const values of [
+    ...invalidLegacy, { binanceUid: "01", bscAddress }, { binanceUid, bscAddress: "0x" }, { wechat: qr }, { alipay: qr },
+    { ...binance, bscAddress }, { payoutMethod: "okx", okxUsername }, { ...okx, okxUsername: "a b" },
+    { ...wallet, wechat: qr }, { ...okx, alipay: qr }, { ...binance, "remove-alipay": "1" },
+  ]) {
     const result = await bindAddressAction("a", "/me", null, form(values));
     assert.equal(result.ok, false, JSON.stringify(values));
+    assertNoPayoutSecrets(JSON.stringify(result));
     assert.equal(await vaultRow("a"), undefined);
   }
 });
 
-test("旧资料仅有 UID 和收款码也能领号，首次绑定不能覆盖已有 UID", async (t) => {
+test("编辑切换仅保留当前收款方式，保留收款码；混填不写入，操作结果不回显详情", async (t) => {
+  mockOwner(t);
+  let previous = await saveSettlementProfile("a", form({ binanceUid, bscAddress, tronAddress, wechat: await sample("png") }));
+  const originalQr = (await vaultRow("a")).wechat_box;
+  const edit = values => saveProfileAction("a", null, form({ revision: previous.revision, ...values }));
+  const rejected = await edit({ ...okx, okxUsername, binanceUid });
+  assert.equal(rejected.ok, false);
+  assertNoPayoutSecrets(JSON.stringify(rejected));
+  assert.deepEqual(await getSettlementProfile("a"), previous);
+  for (const values of [
+    { ...okx, okxUsername }, { ...wallet, tronAddress }, { ...emptyDetails, payoutMethod: "binance", binanceUid: "1" },
+    { ...okx, okxId: "1", okxUsername: "x" }, { ...okx, okxUsername: "" },
+  ]) {
+    const result = await edit(values);
+    assert.equal(result.ok, true, result.message);
+    assertNoPayoutSecrets(JSON.stringify(result));
+    const saved = await assertStored(values, { wechat: true });
+    assert.notEqual(saved.revision, previous.revision);
+    previous = saved;
+  }
+  assert.deepEqual((await vaultRow("a")).wechat_box, originalQr);
+});
+
+async function legacyProfile(values) {
+  const details = { binanceUid: "", bscAddress: "", tronAddress: "", ...values };
+  const oldDetails = seal(JSON.stringify(details), JSON.stringify(["settlement", "a", "details"]));
+  const oldQr = seal(Buffer.from(await (await sample("png")).arrayBuffer()), JSON.stringify(["settlement", "a", "wechat"]));
+  await db.prepare("INSERT INTO settlement_vault (member_id,revision,details_box,wechat_box) VALUES ('a','legacy',?,?)")
+    .run(oldDetails, oldQr);
+  return getSettlementProfile("a");
+}
+
+test("旧密文有有效币安 ID 时推断币安，可领号且首次绑定不能覆盖", async (t) => {
   const { claimAction } = require("../app/claim/actions.ts");
-  t.mock.method(members, "currentMember", async () => ({ id: "a" }));
-  t.mock.method(require("next/cache"), "revalidatePath", () => {});
+  mockOwner(t);
   t.mock.method(require("../lib/inventory.ts"), "claimSeat", async () => ({ code: "fixture-seat" }));
-  const previous = await saveSettlementProfile("a", form({ binanceUid, wechat: await sample("png") }));
+  const previous = await legacyProfile({ binanceUid });
+  assert.deepEqual(previous, { ...emptyDetails, ...binance, revision: "legacy", alipay: false, wechat: true });
   assert.equal(hasPayoutAddress(previous), true);
   assert.deepEqual(await claimAction("desk-A", "a"), { code: "fixture-seat" });
   const retry = form({ revision: previous.revision, binanceUid: "42", bscAddress });
@@ -264,14 +370,55 @@ test("旧资料仅有 UID 和收款码也能领号，首次绑定不能覆盖已
   assert.deepEqual(await getSettlementProfile("a"), previous);
 });
 
-test("旧地址和收款码不能代替 UID，补填时保留旧资料，后续不得清空 UID", async (t) => {
+test("编辑旧币安资料保留未提交的地址，只清空旧表单显式移除的地址", async () => {
+  const old = await legacyProfile({ binanceUid, bscAddress, tronAddress });
+  const updated = await saveSettlementProfile("a", form({ ...binance, revision: old.revision }));
+  assert.equal(updated.bscAddress, bscAddress);
+  assert.equal(updated.tronAddress, tronAddress);
+  const partial = form({ revision: updated.revision, binanceUid, tronAddress: "" });
+  partial.delete("bscAddress");
+  const saved = await saveSettlementProfile("a", partial);
+  assert.equal(saved.bscAddress, bscAddress);
+  assert.equal(saved.tronAddress, "");
+});
+
+test("旧地址不会自动绑定；主动确认冷钱包后可领号，保留原收款码", async (t) => {
   const { claimAction } = require("../app/claim/actions.ts");
-  const { seal } = require("../lib/field-vault.cjs");
-  const oldDetails = seal(JSON.stringify({ binanceUid: "", bscAddress, tronAddress: "" }), JSON.stringify(["settlement", "a", "details"]));
-  const oldQr = seal(Buffer.from(await (await sample("png")).arrayBuffer()), JSON.stringify(["settlement", "a", "wechat"]));
-  await db.prepare("INSERT INTO settlement_vault (member_id,revision,details_box,wechat_box) VALUES ('a',?,?,?)")
-    .run(require("node:crypto").randomUUID(), oldDetails, oldQr);
-  const previous = await getSettlementProfile("a");
+  mockOwner(t);
+  const claim = t.mock.method(require("../lib/inventory.ts"), "claimSeat", async () => ({ code: "fixture-seat" }));
+  const previous = await legacyProfile({ bscAddress });
+  assert.equal(previous.payoutMethod, "");
+  assert.equal(previous.bscAddress, bscAddress);
+  assert.deepEqual(await claimAction("desk-A", "a"), { error: "请先在个人中心绑定收款方式。" });
+  assert.equal(claim.mock.callCount(), 0);
+  const next = "/claim?station=desk-A";
+  await assert.rejects(bindAddressAction("a", next, null, form({ revision: previous.revision, ...wallet })), { message: next });
+  const saved = await assertStored(wallet, { wechat: true });
+  assert.ok(await getSettlementImage("a", "wechat", saved.revision));
+  assert.deepEqual(await claimAction("desk-A", "a"), { code: "fixture-seat" });
+  assert.equal((await bindAddressAction("a", next, null, form({ revision: saved.revision, ...okx }))).ok, false);
+  assert.deepEqual(await getSettlementProfile("a"), saved);
+});
+
+test("申请绑定已有账号时未选收款方式则拦截，仅填欧易 ID 后可提交", async (t) => {
+  const { bindingAction } = require("../app/claim/binding-actions.ts");
+  mockOwner(t);
+  t.mock.method(require("../lib/i18n-server.ts"), "getI18n", async () => require("../lib/i18n.ts").i18n("zh-CN"));
+  t.mock.method(require("../lib/request-admin-path.ts"), "getRequestAdminPath", async () => "/admin");
+  const submit = t.mock.method(require("../lib/station-bindings.ts"), "submitBinding", async () => {});
+  const data = new FormData();
+  data.set("action", "submit");
+  data.set("stationId", "desk-A");
+  data.set("accountId", "fixture-account");
+  assert.deepEqual(await bindingAction("a", data), { error: "请先在个人中心绑定收款方式。" });
+  assert.equal(submit.mock.callCount(), 0);
+  await saveSettlementProfile("a", form(okx));
+  assert.deepEqual(await bindingAction("a", data), { ok: true });
+  assert.deepEqual(submit.mock.calls[0].arguments, ["a", "desk-A", "fixture-account"]);
+});
+
+test("旧表单补填币安 ID 时保留旧地址和收款码，后续旧表单仍不得清空 ID", async (t) => {
+  const previous = await legacyProfile({ bscAddress });
   assert.equal(hasPayoutAddress(previous), false);
   let owner = { id: "b" };
   t.mock.method(members, "currentMember", async () => owner);
@@ -279,7 +426,6 @@ test("旧地址和收款码不能代替 UID，补填时保留旧资料，后续�
   const bind = (values) => bindAddressAction("a", "/claim?station=desk-A", null, form({ revision: previous.revision, ...values }));
   assert.equal((await bind({ binanceUid })).ok, false);
   owner = { id: "a" };
-  assert.match((await claimAction("desk-A", "a")).error, /币安 UID/);
   assert.equal((await bind({ binanceUid, "remove-wechat": "1" })).ok, false);
   assert.deepEqual(await getSettlementProfile("a"), previous);
   assert.equal((await bind({ tronAddress })).ok, false);
@@ -302,19 +448,19 @@ test("旧地址和收款码不能代替 UID，补填时保留旧资料，后续�
   assert.equal((await getSettlementProfile("a")).bscAddress, bscAddress);
 });
 
-test("UID 与 BSC 地址可同时绑定，伪造回跳目标回到个人中心", async (t) => {
-  t.mock.method(members, "currentMember", async () => ({ id: "a" }));
-  t.mock.method(require("next/cache"), "revalidatePath", () => {});
+test("旧表单允许币安 ID 与 BSC 地址同时绑定，伪造回跳目标回到个人中心", async (t) => {
+  mockOwner(t);
   await assert.rejects(bindAddressAction("a", "//other.test/", null, form({ binanceUid, bscAddress })), { message: "/me" });
   assert.equal((await getSettlementProfile("a")).bscAddress, bscAddress);
 });
 
 test("会员筛选与 CSV 共用条件，鉴权、防公式且不包含完整 Telegram 或收款信息", async (t) => {
-  await saveSettlementProfile("a", form({ binanceUid, bscAddress, tronAddress }));
+  const saved = await saveSettlementProfile("a", form({ binanceUid, bscAddress, tronAddress }));
   assert.deepEqual((await memberList(memberFilters("EXAMPLE", "unbound", "empty"))).rows.map((r) => r.id), ["b"]);
   const rows = (await memberList(memberFilters(telegram, "bound", "filled"))).rows;
   assert.equal(rows.length, 1);
   assert.equal(rows[0].name.includes(telegram), false);
+  assertNoPayoutSecrets(JSON.stringify(rows));
   for (const symbol of ["=", "+", "-", "@", "＝"]) {
     const csv = membersCsv([{ ...rows[0], name: `\t ${symbol}X,"Y"\n` }]);
     assert.ok(csv.includes(`"'  ${symbol}X,""Y"" "`));
@@ -328,5 +474,10 @@ test("会员筛选与 CSV 共用条件，鉴权、防公式且不包含完整 Te
   assert.match(response.headers.get("cache-control"), /private, no-store/);
   const csv = await response.text();
   assert.match(csv, /已绑定/);
-  for (const secret of [telegram, binanceUid, bscAddress, tronAddress, "Example"]) assert.equal(csv.includes(secret), false);
+  for (const secret of [telegram, "Example"]) assert.equal(csv.includes(secret), false);
+  assertNoPayoutSecrets(csv);
+  await saveSettlementProfile("a", form({ revision: saved.revision, ...okx, okxUsername }));
+  const updated = (await memberList(memberFilters(telegram, "bound", "filled"))).rows;
+  assert.deepEqual(updated, rows);
+  assert.equal(await (await download()).text(), csv);
 });

@@ -18,11 +18,8 @@ async function saveAddress(expectedOwner: string, form: FormData, first: boolean
     if (!member || member.id !== expectedOwner) {
       return { ok: false, message: "登录已失效或账号已切换，请重新登录后刷新页面。" };
     }
-    const uid = form.get("binanceUid");
-    if (typeof uid !== "string" || !uid.trim()) return { ok: false, message: "请填写币安 UID。" };
-
     if (first) {
-      // A legacy address-only profile may add a UID without replacing existing QR codes.
+      // First-time binding can confirm a legacy address but cannot replace existing QR codes.
       const previous = await getSettlementProfile(member.id);
       if (hasPayoutAddress(previous)) throw new DataValidationError("收款信息已在其他页面更新，请刷新后再修改。");
       for (const key of ["alipay", "wechat", "remove-alipay", "remove-wechat"]) {

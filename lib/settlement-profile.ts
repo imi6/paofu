@@ -4,16 +4,23 @@ import { createHash, randomUUID } from "node:crypto";
 import { DataValidationError } from "./db";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
+import { isPayoutMethod, payoutPatterns, type PayoutMethod } from "./payout-method";
 
 export const maxQrBytes = 5 * 1024 * 1024;
 // The vault limits each sealed plaintext independently of the upload limit.
 const maxStoredQrBytes = 2 * 1024 * 1024;
 export type QrChannel = "alipay" | "wechat";
 
-export interface SettlementInfo {
+interface PayoutDetails {
+  payoutMethod: PayoutMethod | "";
   binanceUid: string;
   bscAddress: string;
   tronAddress: string;
+  okxId: string;
+  okxUsername: string;
+}
+
+export interface SettlementInfo extends PayoutDetails {
   alipay: boolean;
   wechat: boolean;
   revision: string;
@@ -23,12 +30,17 @@ function context(memberId: string, field: "details" | QrChannel) {
   return JSON.stringify(["settlement", memberId, field]);
 }
 
-function openDetails(memberId: string, box: Buffer) {
+function openDetails(memberId: string, box: Buffer): PayoutDetails {
   const bytes = open(box, context(memberId, "details"));
   try {
-    const { binanceUid, bscAddress, tronAddress } = JSON.parse(bytes.toString("utf8"));
-    if (typeof binanceUid === "string" && typeof bscAddress === "string" && typeof tronAddress === "string") {
-      return { binanceUid, bscAddress, tronAddress };
+    const { payoutMethod, binanceUid, bscAddress, tronAddress, okxId = "", okxUsername = "" } = JSON.parse(bytes.toString("utf8"));
+    if ([binanceUid, bscAddress, tronAddress, okxId, okxUsername].every(value => typeof value === "string") &&
+        (payoutMethod === undefined || isPayoutMethod(payoutMethod))) {
+      // Before method selection, only a valid Binance UID was a confirmed payout destination.
+      return {
+        payoutMethod: payoutMethod ?? (payoutPatterns.binanceUid.test(binanceUid) ? "binance" : ""),
+        binanceUid, bscAddress, tronAddress, okxId, okxUsername,
+      };
     }
   } catch {
     // JSON parser errors can include fragments of the decrypted data.
@@ -42,7 +54,10 @@ export async function getSettlementProfile(memberId: string): Promise<Settlement
     SELECT details_box, alipay_box IS NOT NULL AS alipay, wechat_box IS NOT NULL AS wechat, revision
     FROM settlement_vault WHERE member_id = ?
   `).get<{ details_box: Buffer; alipay: number; wechat: number; revision: string }>(memberId);
-  if (!row) return { binanceUid: "", bscAddress: "", tronAddress: "", alipay: false, wechat: false, revision: "" };
+  if (!row) return {
+    payoutMethod: "", binanceUid: "", bscAddress: "", tronAddress: "", okxId: "", okxUsername: "",
+    alipay: false, wechat: false, revision: "",
+  };
   return {
     ...openDetails(memberId, row.details_box),
     alipay: Boolean(row.alipay), wechat: Boolean(row.wechat), revision: row.revision,
@@ -75,7 +90,7 @@ export async function getSettlementImage(memberId: string, channel: QrChannel, r
 }
 
 function validTronAddress(value: string): boolean {
-  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(value)) return false;
+  if (!payoutPatterns.tronAddress.test(value)) return false;
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   let number = 0n;
   for (const char of value) number = number * 58n + BigInt(alphabet.indexOf(char));
@@ -84,23 +99,60 @@ function validTronAddress(value: string): boolean {
   return bytes[0] === 0x41 && sha256(sha256(bytes.subarray(0, 21))).subarray(0, 4).equals(bytes.subarray(21));
 }
 
-function validBscAddress(value: string) {
-  return /^0x[\da-fA-F]{40}$/.test(value) && !/^0x0{40}$/.test(value);
+function addressError(bscAddress: string, tronAddress: string) {
+  if (bscAddress && !payoutPatterns.bscAddress.test(bscAddress)) return "BSC 地址应为 0x 开头的 42 位非零地址。";
+  if (tronAddress && !validTronAddress(tronAddress)) return "Tron 地址校验失败，请核对以 T 开头的 34 位地址。";
 }
 
-function validBinanceUid(value: string) {
-  return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value);
+function payoutError({
+  payoutMethod = "binance", binanceUid = "", bscAddress = "", tronAddress = "", okxId = "", okxUsername = "",
+}: Partial<PayoutDetails>) {
+  switch (payoutMethod) {
+    case "wallet":
+      if (!bscAddress && !tronAddress) return "请至少填写一个 BSC 或 Tron 收款地址。";
+      return addressError(bscAddress, tronAddress);
+    case "binance":
+      if (!binanceUid) return "请填写币安 UID。";
+      if (typeof binanceUid !== "string" || !payoutPatterns.binanceUid.test(binanceUid)) return "币安 UID 只能填写 1 至 20 位正整数。";
+      return;
+    case "okx":
+      if (!okxId) return "请填写欧易 ID。";
+      if (typeof okxId !== "string" || !payoutPatterns.okxId.test(okxId)) return "欧易 ID 只能填写 1 至 20 位正整数。";
+      if (okxUsername && !payoutPatterns.okxUsername.test(okxUsername)) return "欧易用户名最多 64 个字符，不能包含空白或控制字符。";
+      return;
+    default:
+      return "请选择收款方式。";
+  }
 }
 
-// Older address-only profiles stay readable but must supply a UID before continuing.
-export function hasPayoutAddress({ binanceUid = "" }: Partial<SettlementInfo>) {
-  return validBinanceUid(binanceUid);
+export function hasPayoutAddress(profile: Partial<SettlementInfo>) {
+  return !payoutError(profile);
 }
 
 function readText(form: FormData, key: string): string {
   const value = form.get(key);
   if (typeof value !== "string") throw new DataValidationError("表单不完整，请刷新后重试。");
   return value.trim();
+}
+
+function readDetails(form: FormData): PayoutDetails {
+  // Forms opened before the upgrade submit a UID plus two optional address fields.
+  const legacy = !form.has("payoutMethod");
+  const payoutMethod = legacy ? "binance" : readText(form, "payoutMethod");
+  if (!isPayoutMethod(payoutMethod)) throw new DataValidationError("请选择收款方式。");
+  const field = (key: keyof typeof payoutPatterns) => form.has(key) ? readText(form, key) : "";
+  const details = {
+    payoutMethod, binanceUid: field("binanceUid"), bscAddress: field("bscAddress"), tronAddress: field("tronAddress"),
+    okxId: field("okxId"), okxUsername: field("okxUsername"),
+  };
+  if ((payoutMethod !== "wallet" && !legacy && (details.bscAddress || details.tronAddress)) ||
+      (payoutMethod !== "binance" && details.binanceUid) ||
+      (payoutMethod !== "okx" && (details.okxId || details.okxUsername))) {
+    throw new DataValidationError("请仅填写所选收款方式的资料。");
+  }
+  const error = payoutError(details) ?? (legacy && addressError(details.bscAddress, details.tronAddress));
+  if (error) throw new DataValidationError(error);
+  return details;
 }
 
 export class QrValidationError extends DataValidationError {
@@ -154,7 +206,7 @@ async function imageBox(memberId: string, form: FormData, channel: QrChannel) {
   return bytes && seal(bytes, context(memberId, channel));
 }
 
-const fields = new Set(["binanceUid", "bscAddress", "tronAddress", "revision", "alipay", "wechat", "remove-alipay", "remove-wechat"]);
+const fields = new Set(["payoutMethod", ...Object.keys(payoutPatterns), "revision", "alipay", "wechat", "remove-alipay", "remove-wechat"]);
 
 export async function saveSettlementProfile(memberId: string, form: FormData): Promise<SettlementInfo> {
   for (const key of form.keys()) {
@@ -162,19 +214,10 @@ export async function saveSettlementProfile(memberId: string, form: FormData): P
     if (!fields.has(key) || form.getAll(key).length !== 1) throw new DataValidationError("请仅提交表单中的收款信息。");
   }
   const revision = readText(form, "revision");
-  const binanceUid = readText(form, "binanceUid");
-  const bscAddress = readText(form, "bscAddress");
-  const tronAddress = readText(form, "tronAddress");
-  if (!binanceUid) throw new DataValidationError("请填写币安 UID。");
-  if (!validBinanceUid(binanceUid)) throw new DataValidationError("币安 UID 只能填写 1 至 20 位正整数。");
-  if (bscAddress && !validBscAddress(bscAddress)) {
-    throw new DataValidationError("BSC 地址应为 0x 开头的 42 位非零地址。");
-  }
-  if (tronAddress && !validTronAddress(tronAddress)) throw new DataValidationError("Tron 地址校验失败，请核对以 T 开头的 34 位地址。");
+  const details = readDetails(form);
 
   const alipayBox = await imageBox(memberId, form, "alipay");
   const wechatBox = await imageBox(memberId, form, "wechat");
-  const detailsBox = seal(JSON.stringify({ binanceUid, bscAddress, tronAddress }), context(memberId, "details"));
   const db = getDatabase();
   return await db.transaction(async () => {
     // A profile may not exist yet. Lock its owner before comparing even the first revision.
@@ -183,6 +226,12 @@ export async function saveSettlementProfile(memberId: string, form: FormData): P
     const previous = await getSettlementProfile(memberId);
     const conflict = "收款信息已在其他页面更新，请刷新后再修改。";
     if (previous.revision !== revision) throw new DataValidationError(conflict);
+    // New Binance forms omit addresses. Legacy forms may explicitly clear either one.
+    if (details.payoutMethod === "binance" && previous.payoutMethod === "binance") {
+      if (form.has("payoutMethod") || !form.has("bscAddress")) details.bscAddress = previous.bscAddress;
+      if (form.has("payoutMethod") || !form.has("tronAddress")) details.tronAddress = previous.tronAddress;
+    }
+    const detailsBox = seal(JSON.stringify(details), context(memberId, "details"));
     if (!revision) {
       await db.prepare(`
         INSERT INTO settlement_vault (member_id, revision, details_box, alipay_box, wechat_box)

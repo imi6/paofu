@@ -28,7 +28,7 @@ export async function bindingAction(expectedMemberId: string, form: FormData): P
       const accountId = form.get("accountId");
       if (typeof stationId !== "string" || !stationId.trim() || typeof accountId !== "string" || !accountId.trim()) return invalid;
       if (!hasPayoutAddress(await getSettlementProfile(member.id))) {
-        return { error: t("请先在个人中心填写币安 UID。", "Add your Binance UID in My Account first.") };
+        return { error: t("请先在个人中心绑定收款方式。", "Add a payout method in My Account first.") };
       }
       await submitBinding(member.id, stationId.trim(), accountId.trim());
     } else {
