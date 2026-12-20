@@ -17,29 +17,36 @@ export async function handleTelegramUpdate(
 ): Promise<object> {
   const db = getDatabase();
   const bot = username.toLowerCase();
-  return await db.transaction(async () => {
-    const now = Date.now();
-    await db.prepare("DELETE FROM telegram_receipts WHERE bot = ? AND `at` < ?").run(bot, now - 2 * day);
-    // INSERT IGNORE waits for a concurrent unique-key insert and then reports it as a no-op.
-    // This avoids the duplicate-key update lock cycle that MySQL 5.7 can raise as a deadlock.
-    const claim = await db.prepare(`INSERT IGNORE INTO telegram_receipts (bot, update_id, outcome, \`at\`)
-      VALUES (?, ?, 'ignored', ?)`).run(bot, updateId, now);
-    let reply: object = { ok: true };
-    if (claim.changes === 0) {
-      await db.prepare("INSERT INTO telegram_receipts (bot, outcome, `at`) VALUES (?, 'duplicate', ?)").run(bot, now);
-    } else {
-      const { outcome, body } = await handle();
-      // Only the outcome goes into the log, never the message, sender, callback or authentication data.
-      await db.prepare("UPDATE telegram_receipts SET outcome = ? WHERE bot = ? AND update_id = ?")
-        .run(outcome, bot, updateId);
-      reply = body;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await db.transaction(async () => {
+        const now = Date.now();
+        await db.prepare("DELETE FROM telegram_receipts WHERE bot = ? AND `at` < ?").run(bot, now - 2 * day);
+        // INSERT IGNORE waits for a concurrent unique-key insert and then reports it as a no-op.
+        // This avoids the duplicate-key update lock cycle that MySQL 5.7 can raise as a deadlock.
+        const claim = await db.prepare(`INSERT IGNORE INTO telegram_receipts (bot, update_id, outcome, \`at\`)
+          VALUES (?, ?, 'ignored', ?)`).run(bot, updateId, now);
+        let reply: object = { ok: true };
+        if (claim.changes === 0) {
+          await db.prepare("INSERT INTO telegram_receipts (bot, outcome, `at`) VALUES (?, 'duplicate', ?)").run(bot, now);
+        } else {
+          const { outcome, body } = await handle();
+          // Only the outcome goes into the log, never the message, sender, callback or authentication data.
+          await db.prepare("UPDATE telegram_receipts SET outcome = ? WHERE bot = ? AND update_id = ?")
+            .run(outcome, bot, updateId);
+          reply = body;
+        }
+        // Take the shared activity lock last, after any member/challenge locks used by sign-in.
+        await db.prepare(`INSERT INTO telegram_activity (bot, last_update) VALUES (?, ?)
+          ON DUPLICATE KEY UPDATE last_update = GREATEST(COALESCE(telegram_activity.last_update, 0), VALUES(last_update))`)
+          .run(bot, now);
+        return reply;
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "ER_LOCK_DEADLOCK" || attempt >= 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 5 * (attempt + 1)));
     }
-    // Take the shared activity lock last, after any member/challenge locks used by sign-in.
-    await db.prepare(`INSERT INTO telegram_activity (bot, last_update) VALUES (?, ?)
-      ON DUPLICATE KEY UPDATE last_update = GREATEST(COALESCE(telegram_activity.last_update, 0), VALUES(last_update))`)
-      .run(bot, now);
-    return reply;
-  });
+  }
 }
 
 /** Called in the same transaction as the successful browser sign-in, not the bot click. */
