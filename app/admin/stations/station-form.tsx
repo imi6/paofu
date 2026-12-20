@@ -70,17 +70,13 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
             {(["Claude", "Gemini", "OpenAI"] as const).map((platform) => (
               <label className={styles.check} key={platform}>
                 <input
-                  type="checkbox"
+                  type="radio"
                   name="platformTags"
                   value={platform}
-                  checked={platformTags.includes(platform)}
+                  checked={platformTags[0] === platform}
                   onChange={(event) => {
-                    const checked = event.currentTarget.checked;
-                    setPlatformTags((current) => checked
-                      ? [...current, platform]
-                      : current.filter((item) => item !== platform));
-
-                    if (platform === "Gemini" && checked) {
+                    setPlatformTags([platform]);
+                    if (platform === "Gemini") {
                       setModelTagsText("Gemini全模型");
                     }
                   }}
@@ -89,7 +85,7 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
               </label>
             ))}
           </div>
-          <span className={styles.muted}>{t("可多选，访客可按平台分组筛选。", "Select one or more groups. Visitors can filter by platform group.")}</span>
+          <span className={styles.muted}>{t("每个号台选择一个分组，访客可按分组筛选。", "Choose one group per platform. Visitors can filter by group.")}</span>
         </fieldset>
 
         <div className={styles.grid}>

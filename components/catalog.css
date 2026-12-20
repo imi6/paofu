@@ -168,6 +168,48 @@
   color: var(--sp-slate-900);
   border-color: var(--sp-slate-300);
 }
+.pf-category-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 var(--pad) 12px;
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.pf-category-label {
+  margin-right: 2px;
+  color: var(--sp-slate-500);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pf-category-tabs button {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--sp-slate-600);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pf-category-tabs button:hover,
+.pf-category-tabs button[aria-pressed=true] {
+  border-color: var(--sp-slate-900);
+  background: var(--sp-slate-900);
+  color: #fff;
+}
+.pf-category-tabs button span {
+  opacity: .72;
+  font-size: 11px;
+}
+.pf-category-tabs .platform-glyph {
+  width: 14px;
+  height: 14px;
+}
 .pf-search { flex: 1; color: var(--sp-slate-400); }
 .pf-search:focus-within { border-color: var(--sp-slate-900); }
 .pf-search input {

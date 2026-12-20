@@ -7,6 +7,7 @@ import { announcement, beijing, canClaim, defaults, filterStations, price, readF
 import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
 import type { MarketStation } from "@/lib/portal-types";
+import type { PlatformGroup } from "@/lib/types";
 import { formatStationPackage } from "@/lib/station-package";
 import { useMarket } from "./portal-frame";
 import { Icon, StatusGlyph, type StatusTone } from "./portal-icons";
@@ -254,6 +255,13 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   const collecting = stations.filter(s => s.collectionStatus === "collecting");
   const followed = stations.filter(s => ids.includes(s.id));
   const tiers = stations.flatMap(s => s.quotes);
+  const platformOrder: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
+  const platformChoices = platformOrder
+    .filter(platform => stations.some(station => station.platformTags.includes(platform)))
+    .map(platform => ({
+      platform,
+      count: stations.filter(station => station.platformTags.includes(platform)).length,
+    }));
   const lastUpdate = [settings.updatedAt, ...stations.flatMap(s => [s.publicUpdatedAt, s.stock.updatedAt])].filter(Boolean).sort().at(-1);
   const updatedAt = lastUpdate && beijing(lastUpdate, locale);
   const bulletin = settings.announcement && displayContent(settings.announcement, locale);
@@ -419,10 +427,24 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
               </div>
             </div>
 
+            {platformChoices.length > 0 && (
+              <div className="pf-category-tabs" role="group" aria-label={t("号台分组", "Platform groups")}>
+                <span className="pf-category-label">{t("分组", "Groups")}</span>
+                <button type="button" aria-pressed={!filters.platform} onClick={() => update({ platform: "" })}>
+                  {t("全部", "All")} <span>{stations.length}</span>
+                </button>
+                {platformChoices.map(({ platform, count }) => (
+                  <button key={platform} type="button" aria-pressed={filters.platform === platform}
+                    onClick={() => update({ platform })}>
+                    <PlatformIcon platform={platform} /> {platform} <span>{count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {more && (
               <div className="pf-filters">
                 <FilterSelect label={t("套餐", "Plans")} choices={tiers.map(q => q.label || "统一价")} format={label => displayTier(label, locale)} value={filters.tier} onChange={tier => update({ tier })} />
-                <FilterSelect label={t("平台", "Providers")} choices={stations.flatMap(s => s.platformTags)} value={filters.platform} onChange={platform => update({ platform })} />
                 <FilterSelect label={t("业务", "Services")} choices={localizedChoices(service, type => serviceLabel(type, locale))} value={filters.type} onChange={type => update({ type })} />
                 <FilterSelect label={t("收量状态", "Intake statuses")} choices={localizedChoices(status, state => statusLabel(state, locale))} value={filters.status} onChange={state => update({ status: state })} />
                 <FilterSelect label={t("模型", "Models")} choices={models} value={filters.model} onChange={model => update({ model })} />
