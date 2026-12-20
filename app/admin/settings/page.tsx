@@ -11,6 +11,7 @@ import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
 import { saveAdminSecurityAction } from "./security-actions";
 import { saveRuntimeSettingsAction } from "./runtime-actions";
+import { SettingsSubmitButton } from "./submit-button";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -118,7 +119,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <p className={styles.muted}>
               {t("修改 AgentData 字段、时区或单位后，已有计量表会进入配置核对状态，核对完成后才会继续同步。", "Changing the AgentData field, timezone or unit places existing meters into configuration review before syncing continues.")}
             </p>
-            <button className={styles.button} type="submit">{t("保存运行配置", "Save runtime settings")}</button>
+            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存运行配置", "Save runtime settings")}</SettingsSubmitButton>
           </form>
         </section>
 
@@ -155,7 +156,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <label htmlFor="site-url">{t("网站公开地址", "Public site URL")}</label>
               <input className={styles.input} id="site-url" name="siteUrl" type="url" maxLength={500} defaultValue={settings.siteUrl} placeholder={t("上线后填写，例如 https://example.com", "Enter the URL after launch, e.g. https://example.com")} />
             </div>
-            <button className={styles.button} type="submit">{t("保存设置", "Save settings")}</button>
+            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存设置", "Save settings")}</SettingsSubmitButton>
           </form>
         </section>
 
@@ -218,7 +219,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <input className={styles.input} id="admin-totp-code" name="adminTotpCode" inputMode="numeric"
                 pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />
             </div>
-            <button className={styles.button} type="submit">{t("保存安全设置", "Save security settings")}</button>
+            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存安全设置", "Save security settings")}</SettingsSubmitButton>
           </form>
         </section>
       </div>
