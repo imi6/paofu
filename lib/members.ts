@@ -10,7 +10,7 @@ import type { Member } from "./portal-types";
 import { securityEvent } from "./security-events";
 import { readTelegramConfig } from "./telegram-config.cjs";
 import { recordTelegramLogin } from "./telegram-ops";
-import { getTelegramRuntimeConfig } from "./runtime-settings";
+import { getTelegramAccountConfig } from "./runtime-settings";
 
 type CookieStore = Awaited<ReturnType<typeof cookies>>;
 const secure = process.env.NODE_ENV === "production";
@@ -179,7 +179,7 @@ export async function checkMemberMfa(code: string) {
     const row = await db.prepare("SELECT * FROM member_mfa_challenges WHERE challenge_hash = ? FOR UPDATE")
       .get<MfaChallenge>(challenge);
     if (!row || row.member_id !== owner.member_id) return { error: expired };
-    const runtimeTelegram = row.telegram_username === null ? null : await getTelegramRuntimeConfig();
+    const runtimeTelegram = row.telegram_username === null ? null : await getTelegramAccountConfig();
     const available = row.telegram_username === null ? localMembersEnabled() : runtimeTelegram?.username === row.telegram_username;
     if (!available || row.expires_at <= Date.now() || row.failures >= 5 || !await isMfaEnabled(row.member_id)) {
       await forgetMfa(challenge);
@@ -389,7 +389,7 @@ async function requireUnlinkedLocal(memberId: string) {
 
 // Web callers must take memberId from currentMember(), never from form data.
 export async function startMemberLink(memberId: string): Promise<{ url: string; ref: string; expiresAt: number }> {
-  const config = await getTelegramRuntimeConfig();
+  const config = await getTelegramAccountConfig();
   if (!config) throw new DataValidationError("本站尚未配置 Telegram，暂时无法绑定。");
   const db = getDatabase();
   await db.prepare("DELETE FROM member_telegram_link_requests WHERE expires_at <= ? ORDER BY expires_at LIMIT 128").run(Date.now());
@@ -502,7 +502,7 @@ export async function cancelMemberLink(memberId: string, ref: string): Promise<v
 export async function startTelegram(ip: string) {
   const jar = await cookies();
   await cancelMfa(jar);
-  const config = await getTelegramRuntimeConfig();
+  const config = await getTelegramAccountConfig();
   if (!config) return { error: telegramOff };
   if (!await admit([[`telegram:ip:${ip}`, 15]])) return { error: limited };
   const db = getDatabase();
@@ -574,7 +574,7 @@ export async function denyTelegram(callback: string, telegramId: string) {
 }
 
 export async function checkTelegram(ref: string, code: string, cancel: boolean) {
-  const config = await getTelegramRuntimeConfig();
+  const config = await getTelegramAccountConfig();
   if (!config) return { error: telegramOff };
   const jar = await cookies();
   const browser = cookieHash(jar, challengeCookie);
