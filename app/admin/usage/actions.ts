@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { hasAdminSession } from "@/lib/auth";
+import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError, VersionConflictError } from "@/lib/db";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { closeUsageBill } from "@/lib/usage-billing";
@@ -27,10 +27,11 @@ export interface UsageActionState {
 }
 
 export async function usageAction(_previous: UsageActionState, form: FormData): Promise<UsageActionState> {
-  const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) {
-    return { error: "", redirectTo: `${adminPath}/login`, scroll: true, seq: Date.now() };
+  const target = await adminAccessRedirect();
+  if (target) {
+    return { error: "", redirectTo: target, scroll: true, seq: Date.now() };
   }
+  const adminPath = await getRequestAdminPath();
 
   const field = (name: string) => {
     const value = form.get(name);

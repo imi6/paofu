@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { EventPosterButton } from "@/components/event-poster-button";
 import { FollowButton } from "@/components/follows";
 import { Icon, StatusGlyph } from "@/components/portal-icons";
 import { PortalShell } from "@/components/portal-shell";
@@ -30,7 +31,8 @@ export default async function UpdatePage({ params, searchParams }: Props) {
     params, searchParams, getI18n(), getMarket(), currentMember(),
   ]);
   const original = events.find(item => item.id === id) ?? await getPriceEvent(getDatabase(), id);
-  if (!original || !stations.some(station => station.id === original.stationId)) notFound();
+  const station = stations.find(item => item.id === original?.stationId);
+  if (!original || !station) notFound();
   const event = localizeEvent(original, locale);
 
   const filters = readFilters({
@@ -52,7 +54,7 @@ export default async function UpdatePage({ params, searchParams }: Props) {
         <nav className={styles.breadcrumb} aria-label={t("面包屑导航", "Breadcrumb")}>
           <Link href="/">{t("行情首页", "Status")}</Link>
           <span aria-hidden="true">/</span>
-          <Link href={`/updates${filterSuffix(filters)}`}>{t("行情动态", "History")}</Link>
+          <Link href={`/updates${filterSuffix(filters)}`}>{t("价格记录", "Price history")}</Link>
           <span aria-hidden="true">/</span>
           <span>{event.stationName}</span>
         </nav>
@@ -84,6 +86,7 @@ export default async function UpdatePage({ params, searchParams }: Props) {
             <p className={styles.body}>{event.body}</p>
             <BillingNote locale={locale} />
             <nav className={styles.actions} aria-label={t("更多行情", "More market updates")}>
+              {event.kind === "price" && <EventPosterButton event={event} station={{ id: station.id, name: station.name }} />}
               <Link className="pf-textlink" href={`/updates?station=${encodeURIComponent(event.stationId)}`}>
                 {t("该号台的全部动态", "All updates from this platform")} <Icon name="arrow" size={14} />
               </Link>

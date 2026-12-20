@@ -30,17 +30,21 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const [settings, security, runtime, registration, params] = await Promise.all([
     getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(), searchParams,
   ]);
+  const setupOnly = process.env.NODE_ENV === "production" && !security.adminTotpConfigured;
 
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
-        <AdminNavigation />
+        <AdminNavigation setupOnly={setupOnly} />
         <div className={styles.heading}>
           <div>
             <h1>{t("站点设置", "Site settings")}</h1>
-            <p className={styles.muted}>{t("管理会员登录与注册、全站图标、网站介绍和公告。", "Manage member access, registration, site icons, the site introduction and announcements.")}</p>
+            <p className={styles.muted}>{setupOnly
+              ? t("请先配置管理员验证器，完成后重新登录即可使用后台。", "Set up the admin authenticator, then sign in again to access the dashboard.")
+              : t("管理会员登录与注册、全站图标、网站介绍和联系方式。", "Manage member access, registration, site icons and contact information.")}</p>
           </div>
         </div>
+        {!setupOnly && <>
         {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
         {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
 
@@ -148,7 +152,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         </section>
 
         <section className={styles.card}>
-          <h2>{t("基础信息与公开公告", "Basic info and public announcements")}</h2>
+          <h2>{t("站点基础信息", "Site information")}</h2>
           {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
           {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
           <AdminActionForm key={`site:${settings.updatedAt}`} action={saveSettingsAction}>
@@ -160,11 +164,6 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <div className={styles.field}>
               <label htmlFor="introduction">{t("首页介绍", "Homepage introduction")}</label>
               <textarea className={styles.textarea} id="introduction" name="introduction" maxLength={300} defaultValue={settings.introduction} />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="announcement">{t("首页公告", "Homepage announcements")}</label>
-              <textarea className={styles.textarea} id="announcement" name="announcement" maxLength={300} defaultValue={settings.announcement} placeholder={t("每行填写一条公告，留空时不显示公告", "Enter one announcement per line. Leave blank to hide announcements.")} />
-              <span className={styles.muted}>{t("每行一条，访客可在弹窗中逐条阅读。", "Use one line per announcement. Visitors can read them one at a time in a pop-up.")}</span>
             </div>
             <div className={styles.field}>
               <label htmlFor="cooperation">{t("合作说明", "Partnership details")}</label>
@@ -186,6 +185,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存设置", "Save settings")}</SettingsSubmitButton>
           </AdminActionForm>
         </section>
+        </>}
 
         <section className={styles.card}>
           <div className={styles.tableHeading}>
@@ -207,7 +207,6 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </div>
           {params.securityError && <p className={styles.error} role="alert">{localizeMessage(params.securityError, locale)}</p>}
           {params.securitySaved && <p className={styles.notice} role="status">{t("安全设置已保存。", "Security settings saved.")}</p>}
-          {params.securityRequired && <p className={styles.notice} role="status">{t("请先配置管理员验证器，完成后才能使用其他后台功能。Turnstile 可按需启用。", "Configure the admin authenticator before using other admin features. Turnstile is optional.")}</p>}
           <p className={styles.notice} role="status">
             {t(`Turnstile：${security.turnstileConfigured ? "已启用" : "未启用"}。管理员双重验证：${security.adminTotpConfigured ? "已启用" : "未配置"}。请配置管理员验证器后使用其他后台功能，Turnstile 可按需启用。`,
               `Turnstile: ${security.turnstileConfigured ? "enabled" : "disabled"}. Admin two-factor authentication: ${security.adminTotpConfigured ? "enabled" : "not configured"}. Configure the authenticator before using other admin pages. Turnstile is optional.`)}

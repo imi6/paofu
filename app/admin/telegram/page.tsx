@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { hasAdminSession } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-access";
 import { getI18n } from "@/lib/i18n-server";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { commandsEn } from "@/lib/telegram-config.cjs";
@@ -13,9 +12,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false } };
 
 export default async function TelegramPage() {
-  const authorized = await hasAdminSession();
+  await requireAdminPage();
   const adminPath = await getRequestAdminPath();
-  if (!authorized) redirect(adminPath + "/login");
 
   const { locale, t } = await getI18n();
   const status = await getTelegramStatus();

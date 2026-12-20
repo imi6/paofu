@@ -1,0 +1,136 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "@/components/i18n";
+import { useMarket } from "@/components/portal-frame";
+import { price, statusLabel, stockLabel } from "@/lib/catalog";
+import { displayTier, displayUnit } from "@/lib/i18n";
+import type { PublicStation } from "@/lib/types";
+import { knownStock, validRate } from "@/lib/visit-changes";
+import { money, revenue, unitPrice } from "./calculation";
+import styles from "./toolbox.module.css";
+
+const maxAge = 90_000;
+
+export function useQuotes() {
+  // /stations publishes the collection status; only the market snapshot carries inventory.
+  const { market, refresh, failed } = useMarket();
+  const [stations, setStations] = useState<PublicStation[] | null>(null);
+  const [state, setState] = useState<"loading" | "fresh" | "failed" | "stale">("loading");
+  const [updated, setUpdated] = useState(0);
+
+  useEffect(() => {
+    let closed = false;
+    let request: AbortController | undefined;
+    let expiry = 0;
+    let last = 0;
+    async function sync() {
+      if (request) return;
+      const controller = new AbortController();
+      request = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 12_000);
+      try {
+        const [response, inventory] = await Promise.all([
+          fetch("/api/public/stations", { cache: "no-store", signal: controller.signal }), refresh(),
+        ]);
+        if (!response.ok) throw new Error();
+        const data: { stations: PublicStation[] } = await response.json();
+        if (!Array.isArray(data?.stations) || !data.stations.every(s => s?.id && s.name && Array.isArray(s.quotes))) throw new Error();
+        if (closed) return;
+        setStations(data.stations);
+        if (!inventory) throw new Error();
+        last = Date.now();
+        setUpdated(last);
+        setState("fresh");
+        window.clearTimeout(expiry);
+        expiry = window.setTimeout(() => setState("stale"), maxAge);
+      } catch {
+        if (!closed) setState("failed");
+      } finally {
+        window.clearTimeout(timeout);
+        request = undefined;
+      }
+    }
+    function resume() {
+      if (document.hidden || Date.now() - last < maxAge) return;
+      if (last) setState("stale");
+      void sync();
+    }
+    void sync();
+    const interval = window.setInterval(sync, 60_000);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      closed = true;
+      request?.abort();
+      window.clearInterval(interval);
+      window.clearTimeout(expiry);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [refresh]);
+
+  const rows = useMemo(() => {
+    const stocks = new Map(market.stations.map(s => [s.id, s.stock]));
+    return (stations ?? market.stations).flatMap(station => (station.quotes ?? []).filter(validRate).map(quote => ({
+      station, quote, stock: stocks.get(station.id), tier: displayTier(quote.label?.trim()),
+    }))).sort((a, b) => Number(b.quote.amount) - Number(a.quote.amount));
+  }, [stations, market.stations]);
+  const tiers = Array.from(new Set(rows.map(row => row.tier)));
+  return { rows, tiers, updated, state: failed ? "failed" as const : state };
+}
+
+interface ComparisonProps {
+  data: ReturnType<typeof useQuotes>;
+  tier: string;
+  usage: Parameters<typeof revenue>[0];
+  onApply: (amount: string) => void;
+}
+
+export function Comparison({ data, tier, usage, onApply }: ComparisonProps) {
+  const { locale, t } = useI18n();
+  const { rows, state, updated } = data;
+  const matches = rows.filter(row => row.tier === tier);
+  const notices = {
+    loading: t("正在同步报价与库存…", "Loading rates and availability…"),
+    stale: t("数据已过期，刷新后才能代入报价。", "Data is stale. Wait for a refresh to apply a rate."),
+    failed: t("行情同步失败，已暂停代入报价。将在一分钟内重试。", "Sync failed. Applying rates is paused until the next update within a minute."),
+    fresh: t("每分钟刷新，按单价从高到低排列。", "Updated every minute, highest rate first."),
+  };
+  return <section className={styles.card}>
+    <div className={styles.row}>
+      <h2>{t("实时同档报价与库存比对", "Live rates and availability")}</h2>
+      {tier && <span className={styles.badge}>{displayTier(tier, locale)}</span>}
+    </div>
+    <p role="status" className={state === "stale" || state === "failed" ? styles.warning : undefined}>{notices[state]}</p>
+    {!matches.length && state !== "loading" && <p>{t("该档位暂无报价，仍可手动输入单价。", "No rates for this tier. You can still enter a unit price manually.")}</p>}
+    <ol className={styles.offers}>
+      {matches.map(({ station, quote, stock }, index) => {
+        const usd = /^(?:刀|USD|美元|美金|\$)$/i.test(quote.unitText.trim());
+        const rate = usd ? unitPrice(String(quote.amount)) : null;
+        const path = `/stations/${encodeURIComponent(station.id)}`;
+        return <li key={`${station.id}:${quote.id}`}>
+          <span className={styles.rank}>#{index + 1}</span>
+          <div className={styles.station}>
+            <strong>{station.name}</strong>
+            <small>{statusLabel(station.collectionStatus, locale)} · {knownStock(stock) ? stockLabel(stock, locale) : t("库存未知", "Stock unknown")}</small>
+          </div>
+          <div>
+            <small>{t("档位价", "Tier rate")}</small>
+            <strong>¥{price(quote.amount, locale)} / {displayUnit(quote.unitText, locale)}</strong>
+          </div>
+          <div>
+            <small>{t("预计收入", "Est. revenue")}</small>
+            <strong>{rate ? money(revenue(usage, rate), locale) : usd ? t("超出范围", "Out of range") : t("非 USD 报价", "Not per USD")}</strong>
+          </div>
+          <div className={styles.actions}>
+            <button type="button" className={styles.secondary} disabled={state !== "fresh" || !rate}
+              onClick={() => { if (Date.now() - updated < maxAge) onApply(String(quote.amount)); }}>
+              {t("代入测算", "Use rate")}
+            </button>
+            <Link href={path} aria-label={t(`查看${station.name}详情`, `View ${station.name} details`)}>{t("详情", "Details")} ↗</Link>
+          </div>
+        </li>;
+      })}
+    </ol>
+  </section>;
+}

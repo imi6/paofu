@@ -9,9 +9,24 @@
   letter-spacing: 0.02em;
 }
 
+.codeHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.hint,
 .warning {
   font-size: 12px;
   line-height: 1.6;
+}
+
+.hint {
+  color: var(--sp-slate-600);
+}
+
+.warning {
   color: var(--sp-degraded-ink);
 }
 
@@ -69,6 +84,25 @@
 
 .history time {
   white-space: nowrap;
+}
+
+.claimed {
+  max-height: min(60vh, 560px);
+  overflow: auto;
+}
+
+.claimed th {
+  position: sticky;
+  top: 0;
+}
+
+.claimed button {
+  white-space: nowrap;
+}
+
+.claimed form[aria-busy="true"] button {
+  opacity: 0.6;
+  pointer-events: none;
 }
 
 @media (max-width: 820px) {

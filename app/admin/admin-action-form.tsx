@@ -1,16 +1,19 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useRef,
+  useState,
   useTransition,
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useI18n } from "@/components/i18n";
+import styles from "./admin.module.css";
 
 export interface AdminActionResult {
   redirectTo?: string;
@@ -25,35 +28,52 @@ export function useAdminFormPending(): boolean {
   return useContext(AdminFormPendingContext);
 }
 
+const unsafePath = /^\/\/|[\\\u0000-\u001f\u007f]/;
+
+function localRedirect(target: string): URL | null {
+  if (typeof target !== "string" || !target.startsWith("/") || unsafePath.test(target)) return null;
+  try {
+    const url = new URL(target, window.location.origin);
+    // Normalizing dot segments can leave a protocol-relative path.
+    if (url.origin !== window.location.origin || unsafePath.test(decodeURIComponent(url.pathname))) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
 export function useAdminNavigate() {
   const router = useRouter();
   const [navPending, startNavTransition] = useTransition();
 
-  const navigate = useCallback((target: string, scroll = false) => {
-    if (typeof window === "undefined") return;
-    let url: URL;
-    try {
-      url = new URL(target, window.location.origin);
-    } catch {
-      startNavTransition(() => {
-        router.replace(target, { scroll });
-      });
-      return;
-    }
+  const navigate = useCallback((target: string, scroll = false, onBeforeNavigate?: () => void) => {
+    if (typeof window === "undefined") return false;
+    const url = localRedirect(target);
+    if (!url) return false;
+    const href = `${url.pathname}${url.search}${url.hash}`;
     const sameRoute =
       url.pathname === window.location.pathname &&
       url.search === window.location.search;
 
+    onBeforeNavigate?.();
+    // React runs the transition callback immediately, but captures errors thrown inside it.
+    let dispatched = false;
     startNavTransition(() => {
-      if (sameRoute) {
-        if (url.hash && url.hash !== window.location.hash) {
-          window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      try {
+        if (sameRoute) {
+          if (url.hash && url.hash !== window.location.hash) {
+            window.history.replaceState(window.history.state, "", href);
+          }
+          router.refresh();
+        } else {
+          router.replace(href, { scroll });
         }
-        router.refresh();
-      } else {
-        router.replace(target, { scroll });
+        dispatched = true;
+      } catch (error) {
+        unstable_rethrow(error);
       }
     });
+    return dispatched;
   }, [router]);
 
   return { navigate, navPending };
@@ -77,8 +97,7 @@ export function useAdminActionRedirect(
     const token = `${state?.seq ?? 0}::${target}`;
     if (handledRef.current === token) return;
     handledRef.current = token;
-    onBeforeNavigate?.();
-    navigate(target, state?.scroll ?? false);
+    navigate(target, state?.scroll ?? false, onBeforeNavigate);
   }, [state?.redirectTo, state?.seq, state?.scroll, navigate, onBeforeNavigate]);
 
   return navPending;
@@ -105,6 +124,8 @@ export function AdminActionForm({
   resetOnSuccess = false,
   children,
 }: AdminActionFormProps) {
+  const { t } = useI18n();
+  const [failed, setFailed] = useState(false);
   const { navigate, navPending } = useAdminNavigate();
   const [actionPending, startActionTransition] = useTransition();
   const pending = actionPending || navPending;
@@ -120,17 +141,24 @@ export function AdminActionForm({
       | null;
     const actionKey = submitter?.dataset?.actionKey;
     const runner = (actionKey && actionsByButton?.[actionKey]) || action;
-    const formData = new FormData(form, submitter ?? undefined);
 
+    setFailed(false);
     startActionTransition(async () => {
-      const result = await runner(formData);
-      if (result && typeof result === "object" && result.redirectTo) {
-        if (resetOnSuccess && !result.error) form.reset();
-        navigate(result.redirectTo, result.scroll ?? scrollOnRedirect);
-        return;
+      try {
+        const formData = new FormData(form, submitter ?? undefined);
+        const result = await runner(formData);
+        const dispatched = result?.redirectTo !== undefined
+          ? navigate(result.redirectTo, result.scroll ?? scrollOnRedirect)
+          : !result?.error && navigate(window.location.pathname + window.location.search, false);
+        if (!dispatched) {
+          setFailed(true);
+          return;
+        }
+        if (resetOnSuccess && !result?.error) form.reset();
+      } catch (error) {
+        unstable_rethrow(error);
+        setFailed(true);
       }
-      if (resetOnSuccess && !result?.error) form.reset();
-      navigate(window.location.pathname + window.location.search, false);
     });
   }
 
@@ -138,6 +166,11 @@ export function AdminActionForm({
     <AdminFormPendingContext.Provider value={pending}>
       <form id={id} className={className} onSubmit={onSubmit} aria-busy={pending}>
         {children}
+        {failed && (
+          <p className={styles.error} role="alert">
+            {t("无法确认提交结果，输入已保留。请核对后重试。", "Could not confirm the submission. Your input is still here. Check the result before retrying.")}
+          </p>
+        )}
       </form>
     </AdminFormPendingContext.Provider>
   );

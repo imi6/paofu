@@ -1,3 +1,4 @@
+import { guardRequest } from "@/lib/honeypot";
 import { currentMember } from "@/lib/members";
 import { getSettlementImage } from "@/lib/settlement-profile";
 
@@ -13,6 +14,8 @@ const headers = {
 };
 
 export async function GET(request: Request) {
+  const blocked = await guardRequest(request.headers);
+  if (blocked) return blocked;
   try {
     const member = await currentMember();
     if (!member) return new Response(null, { status: 401, headers });

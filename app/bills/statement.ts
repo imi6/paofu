@@ -103,3 +103,13 @@ export function statementCsv(bills: Bill[], locale: Locale = "zh-CN") {
   }
   return "\ufeff" + rows.join("\r\n") + "\r\n";
 }
+
+export function billsOnDate(bills: Bill[], date: string) {
+  return date ? bills.filter(bill => bill.startDate <= date && date <= bill.endDate) : bills;
+}
+
+export function unpaidOnDate(bills: Bill[], date: string) {
+  const unpaid = billsOnDate(bills, date).filter(bill => bill.status === "pending" || bill.status === "verified");
+  const fen = unpaid.reduce((sum, bill) => sum + BigInt(bill.cnyFen ?? 0), 0n);
+  return { count: unpaid.length, cny: formatCny(fen) };
+}

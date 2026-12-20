@@ -2,7 +2,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { maxQrBytes, type SettlementInfo } from "@/lib/settlement-profile";
 import { bindAddressAction, saveProfileAction } from "@/app/member-profile/actions";
 import { ProfileForm } from "@/app/member-profile/profile-form";
-import { Icon, InlineIcon } from "./portal-icons";
+import { Icon } from "./portal-icons";
 import styles from "./settlement-profile.module.css";
 
 type SettlementProfileProps = {
@@ -17,28 +17,41 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
   const saveAction = onboarding
     ? bindAddressAction.bind(null, memberId, next)
     : saveProfileAction.bind(null, memberId);
+  const summary = [
+    profile.binanceUid && `${t("币安 UID", "Binance UID")} •••• ${profile.binanceUid.slice(-4)}`,
+    (profile.bscAddress || profile.tronAddress) && t("已设置链上地址", "On-chain address set"),
+    (profile.alipay || profile.wechat) && t("已上传收款码", "QR code uploaded"),
+  ].filter(Boolean).join(" · ");
 
   return (
     <section id="settlement-profile" className={onboarding ? `${styles.card} ${styles.onboarding}` : styles.card} aria-labelledby="settlement-heading">
       {onboarding && (
         <ol className={styles.stepper} aria-label={t("开通步骤", "Onboarding steps")}>
-          <li data-state="done"><span><InlineIcon name="check" /></span>{t("登录账号", "Sign in")}</li>
-          <li data-state="active" aria-current="step"><span>2</span>{t("绑定收款地址", "Link address")}</li>
-          <li data-state="pending"><span>3</span>{t("领号与对账", "Claim & bills")}</li>
+          <li data-state="done">
+            <span className={styles.stepMarker} role="img" aria-label={t("已完成", "Completed")}><Icon name="check" size={16} /></span>
+            {t("登录账号", "Sign in")}
+          </li>
+          <li data-state="active" aria-current="step">
+            <span className={styles.stepMarker}>2</span>{t("填写币安 UID", "Binance UID")}
+          </li>
+          <li data-state="pending">
+            <span className={styles.stepMarker}>3</span>{t("领号与对账", "Claim & bills")}
+          </li>
         </ol>
       )}
       {onboarding ? (
-        <h1 id="settlement-heading">{t("绑定收款地址", "Link a payout address")}</h1>
+        <h1 id="settlement-heading">{t("绑定币安 UID", "Add your Binance UID")}</h1>
       ) : (
         <h2 id="settlement-heading">{t("收款信息", "Payout details")}</h2>
       )}
-      <p id="address-requirement">
+      <p className={styles.summary} role="status">{summary || t("待补充", "Not set up yet")}</p>
+      <p id="payout-requirement">
         {onboarding ? t(
-          "完成领号与对账前，请至少绑定一个本人公开收款地址（支持 BSC 或 Tron，可同时填写）。",
-          "Before claiming seats or viewing bills, link at least one personal public payout address (BSC or Tron, or both).",
+          "领号、绑定号台账号和对账前，请先填写本人的币安 UID。BSC 和 Tron 收款地址选填。",
+          "Enter your Binance UID before claiming a seat, linking an account or reviewing bills. BSC and Tron addresses are optional.",
         ) : t(
-          "BSC 和 Tron 收款地址至少保留一个。清空最后一个地址将无法保存。",
-          "Keep at least one BSC or Tron payout address. You can’t save if both are empty.",
+          "币安 UID 必填。BSC 和 Tron 地址、收款码均为选填。",
+          "Your Binance UID is required. BSC and Tron addresses and payment QR codes are optional.",
         )}
       </p>
       <ProfileForm
@@ -49,11 +62,11 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
         saveAction={saveAction}
       />
       <p className={styles.notice}>
-        <Icon name="shield" size={14} />
+        <Icon name="shield" size={16} />
         <span>
           {onboarding ? t(
-            "仅填写本人的公开收款地址，切勿提交私钥或助记词。",
-            "Use only your own public payout address. Never enter a private key or recovery phrase.",
+            "仅填写本人的币安 UID 和公开收款信息，切勿提交私钥或助记词。",
+            "Use only your own Binance UID and public payout details. Never enter a private key or recovery phrase.",
           ) : t(
             "本站只保存资料，不会发起付款。只填写本人的公开收款信息，切勿提交私钥、助记词、密码、验证码或登录二维码。",
             "This site only stores your details and does not send payments. Use only your own public payout details. Never submit private keys, recovery phrases, passwords, verification codes, or sign-in QR codes.",

@@ -13,7 +13,7 @@ const publishIssues = new Map([
   ["发布状态无效。", "Invalid publication status."],
   ["报价数量无效。", "Invalid number of quotes."],
   ["排序值必须为0至100000之间的整数。", "The sort order must be an integer from 0 to 100000."],
-  ["平台分组无效，请选择Claude、Gemini或OpenAI。", "Invalid platform group. Select Claude, Gemini, or OpenAI."],
+  ["平台分组无效，请选择 Claude、Gemini、OpenAI、ChatGPT 或 GCP300。", "Invalid platform group. Select Claude, Gemini, OpenAI, ChatGPT, or GCP300."],
 ]);
 
 const messages = new Map([
@@ -37,6 +37,7 @@ const messages = new Map([
   ["当前验证器动态码无效，请确认后重试。", "Invalid current authenticator code. Check it and try again."],
   ["安全设置保存失败，请稍后重试。", "Could not save security settings. Try again later."],
   ["找不到这条号台记录。", "Platform record not found."],
+  ["每个号台最多填写20个搜索别名。", "Enter up to 20 search aliases per platform."],
   ["请选择1至100条号台记录。", "Select 1 to 100 platforms."],
   ["批量操作只能应用于已发布号台，请刷新列表后重试。", "Bulk actions apply only to published platforms. Refresh the list and try again."],
   ["已归档号台无法上线或下线，请先恢复为草稿。", "Restore archived platforms to drafts before publishing or unpublishing them."],
@@ -144,6 +145,8 @@ const messages = new Map([
   ["核对终值不得低于最后可信读数。", "The confirmed final reading must not be lower than the last trusted reading."],
 
   // Payout details
+  ["请填写币安 UID。", "Enter your Binance UID."],
+  ["请先在个人中心填写币安 UID。", "Add your Binance UID in My Account first."],
   ["请至少填写一个 BSC 或 Tron 收款地址。", "Enter at least one BSC or Tron payout address."],
   ["请先在个人中心绑定收款地址。", "Add a payout address in My Account first."],
   ["登录已失效或账号已切换，请重新登录后刷新页面。", "Your session expired or you switched accounts. Sign in again and refresh the page."],
@@ -159,6 +162,7 @@ const messages = new Map([
 
 const fields = new Map([
   ["名称", "Name"], ["访问网址", "Website URL"], ["平台分组", "Platform group"],
+  ["搜索别名", "Search alias"],
   ["业务类型", "Service type"], ["模型标签", "Model tag"], ["模型说明", "Model description"],
   ["号型标签", "Account type tag"], ["套餐", "Plan"], ["公开备注", "Public note"],
   ["内部备注", "Internal note"], ["原始材料", "Source material"],

@@ -16,6 +16,7 @@ backups/
 *.pem
 *.pfx
 *.key
+mlkem-capsule.bin
 *.keyring
 *.env
 secrets/

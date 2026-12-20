@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { adminLoginOptions, hasAdminSession } from "../../../lib/auth";
+import { adminHome } from "@/lib/admin-access";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { loginAction } from "./actions";
 import styles from "../admin.module.css";
@@ -16,7 +17,7 @@ interface LoginPageProps {
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const adminPath = await getRequestAdminPath();
-  if (await hasAdminSession()) redirect(adminPath + "/stations");
+  if (await hasAdminSession()) redirect(await adminHome(adminPath));
   const { error, securityUpdated } = await searchParams;
   const { t } = await getI18n();
   const [options, siteKey] = await Promise.all([adminLoginOptions(), turnstileSiteKey()]);

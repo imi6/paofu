@@ -12,8 +12,7 @@ function fixture(t, { admin = true, english = false, ready = false } = {}) {
   const refresh = t.mock.fn();
   const imports = {
     "next/cache": { revalidatePath: refresh },
-    "@/lib/auth": { hasAdminSession: async () => admin },
-    "@/lib/request-admin-path": { getRequestAdminPath: async () => "/ops" },
+    "@/lib/admin-access": { adminAccessRedirect: async () => admin ? null : "/ops/login" },
     "@/lib/i18n-server": { getI18n: async () => ({ t: (zh, en) => english ? en : zh }) },
     "@/lib/db": { DataValidationError, VersionConflictError },
     "@/lib/email-policy": { parseDomains: parse },

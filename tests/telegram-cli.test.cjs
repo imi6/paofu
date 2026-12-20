@@ -2,6 +2,13 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
+const { mkdtempDisposableSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const mysql = require('mysql2/promise');
+const { seal } = require('../lib/field-vault.cjs');
+const { readTelegramEnvironment } = require('../lib/runtime-settings.cjs');
 const { run } = require('../scripts/telegram.cjs');
 const { readTelegramConfig, commands, commandsEn } = require('../lib/telegram-config.cjs');
 
@@ -41,6 +48,107 @@ async function invoke(args, { config = env, replies = {}, respond } = {}) {
   }
   return { code, text, calls, methods: calls.map(c => c.method) };
 }
+
+const dbEnv = {
+  ...env, MYSQL_HOST: 'localhost', MYSQL_DATABASE: 'offline_test',
+  MYSQL_USER: 'offline_cli', MYSQL_PASSWORD: 'offline_only_dummy_password',
+};
+const dbRow = { telegram_public_url: 'https://saved.example.com', telegram_bot_username: 'SavedTestBot' };
+
+function stubSettings(t, rows) {
+  const execute = t.mock.fn(async () => [rows]);
+  const end = t.mock.fn(async () => {});
+  t.mock.method(mysql, 'createConnection', async () => ({ execute, end }));
+  return { execute, end };
+}
+
+function encryptedSettings(t) {
+  const key = randomBytes(16).toString('hex');
+  const secret = randomBytes(24).toString('hex');
+  const dir = mkdtempDisposableSync(join(tmpdir(), 'telegram-cli-'));
+  t.after(() => dir.remove());
+  const file = join(dir.path, 'offline-key');
+  writeFileSync(file, `${key}\n`, { mode: 0o600 });
+  t.mock.property(process, 'env', { FIELD_ENCRYPTION_KEY: key });
+  const box = seal(secret, 'runtime-settings:telegram-webhook-secret');
+  const db = stubSettings(t, [{ ...dbRow, telegram_webhook_secret_box: box }]);
+  return { ...db, key, file, secret };
+}
+
+test('file-only setup uses the saved webhook and preserves inline key support', async t => {
+  const { key, file, secret, execute, end } = encryptedSettings(t);
+  delete process.env.FIELD_ENCRYPTION_KEY;
+  process.env.FIELD_ENCRYPTION_KEY_FILE = file;
+  const url = `${dbRow.telegram_public_url}/api/telegram/webhook`;
+  const result = await invoke(['setup', '--apply'], {
+    config: { ...dbEnv, FIELD_ENCRYPTION_KEY_FILE: file },
+    replies: { getMe: { username: dbRow.telegram_bot_username }, getWebhookInfo: { ...webhookInfo, url } },
+  });
+  assert.equal(result.code, 0);
+  assert.equal(result.calls[1].body.url, url);
+  assert.equal(result.calls[1].body.secret_token, secret);
+  for (const value of [key, file, secret, dbEnv.MYSQL_PASSWORD]) assert.ok(!result.text.includes(value));
+  assert.equal(execute.mock.callCount(), 1);
+  assert.equal(end.mock.callCount(), 1);
+  assert.equal(process.env.FIELD_ENCRYPTION_KEY, undefined);
+  delete process.env.FIELD_ENCRYPTION_KEY_FILE;
+  process.env.FIELD_ENCRYPTION_KEY = key;
+  const inline = await readTelegramEnvironment({ ...dbEnv, FIELD_ENCRYPTION_KEY: key });
+  assert.equal(inline.TELEGRAM_WEBHOOK_SECRET, secret);
+});
+
+test('encrypted settings reject missing, wrong, unreadable or conflicting keys without fallback or leaks', async t => {
+  const { key, file, secret, execute, end } = encryptedSettings(t);
+  // Even a matching process key and a valid env webhook must not mask the supplied configuration.
+  await assert.rejects(readTelegramEnvironment(dbEnv));
+  const wrong = randomBytes(16).toString('hex');
+  const cases = [
+    {}, { FIELD_ENCRYPTION_KEY: wrong }, { FIELD_ENCRYPTION_KEY_FILE: `${file}.missing` },
+    { FIELD_ENCRYPTION_KEY: key, FIELD_ENCRYPTION_KEY_FILE: file },
+  ];
+  for (const fields of cases) {
+    delete process.env.FIELD_ENCRYPTION_KEY;
+    delete process.env.FIELD_ENCRYPTION_KEY_FILE;
+    Object.assign(process.env, fields);
+    const config = { ...dbEnv, ...fields };
+    await assert.rejects(readTelegramEnvironment(config), err => {
+      for (const value of [key, wrong, file, secret, dbEnv.MYSQL_PASSWORD, env.TELEGRAM_WEBHOOK_SECRET]) {
+        assert.ok(!err.message.includes(value));
+      }
+      return true;
+    });
+    const result = await invoke(['setup', '--apply'], { config });
+    assert.notEqual(result.code, 0);
+    assert.deepEqual(result.calls, []);
+    for (const value of [key, wrong, file, secret, dbEnv.MYSQL_PASSWORD]) assert.ok(!result.text.includes(value));
+  }
+  assert.equal(execute.mock.callCount(), 1 + cases.length * 2);
+  assert.equal(end.mock.callCount(), execute.mock.callCount());
+});
+
+test('offline plan skips MySQL; a complete socket configuration reads settings even without a key', async t => {
+  const rows = [];
+  const { execute, end } = stubSettings(t, rows);
+  const plan = await invoke(['plan'], { config: { ...env, FIELD_ENCRYPTION_KEY_FILE: 'unused' } });
+  assert.equal(plan.code, 0);
+  assert.deepEqual(plan.calls, []);
+  assert.equal(execute.mock.callCount(), 0);
+  const config = { ...dbEnv, MYSQL_HOST: undefined, MYSQL_SOCKET: '/offline/mysql.sock' };
+  assert.equal(await readTelegramEnvironment(config), config);
+  rows.push({ ...dbRow, telegram_webhook_secret_box: null });
+  const saved = await readTelegramEnvironment(config);
+  assert.equal(saved.TELEGRAM_BOT_USERNAME, dbRow.telegram_bot_username);
+  assert.equal(saved.TELEGRAM_WEBHOOK_SECRET, '');
+  assert.equal(end.mock.callCount(), 2);
+});
+
+test('database errors do not expose driver diagnostics or fall back to env', async t => {
+  const { execute, end } = stubSettings(t, []);
+  execute.mock.mockImplementation(() => { throw new Error(`REMOTE_TEXT ${dbEnv.MYSQL_PASSWORD}`); });
+  await assert.rejects(readTelegramEnvironment(dbEnv), err =>
+    !err.message.includes(dbEnv.MYSQL_PASSWORD) && !err.message.includes('REMOTE_TEXT'));
+  assert.equal(end.mock.callCount(), 1);
+});
 
 test('help is the default and plan/setup are identical offline previews without a token', async () => {
   const help = await invoke([], { config: {} });

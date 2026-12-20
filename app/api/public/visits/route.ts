@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { recordPublicVisitor } from "@/lib/db";
+import { guardRequest } from "@/lib/honeypot";
 import { readLimitedText } from "@/lib/request-body";
 
 export const runtime = "nodejs";
@@ -15,6 +16,8 @@ function readVisitorCookie(request: Request): string {
 }
 
 export async function POST(request: Request) {
+  const blocked = await guardRequest(request.headers);
+  if (blocked) return blocked;
   const headers = new Headers({ "Cache-Control": "private, no-store, max-age=0" });
   if (request.headers.get("sec-fetch-site") === "cross-site") {
     return new Response(null, { status: 403, headers });

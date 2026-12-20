@@ -2,8 +2,10 @@ import "server-only";
 
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { lookupBindingLogin } from "@/lib/station-bindings";
 import { DataValidationError } from "./db";
 import { fingerprint } from "./field-vault.cjs";
+import { isMemberBanned } from "./honeypot";
 import { isMfaEnabled, verifyMemberFactor } from "./member-mfa";
 import { getDatabase } from "./mysql";
 import type { Member } from "./portal-types";
@@ -31,6 +33,7 @@ const expired = "本次登录已失效，请重新发起。";
 const limited = "操作过于频繁，请在 15 分钟后重试。";
 const telegramOff = "本站尚未配置 Telegram，暂时无法使用 Telegram 登录。";
 const invalidLogin = "会员名、邮箱或密码不正确。";
+const memberBanned = new Error("member banned");
 const invalidEmailCode = "邮箱验证码无效或已过期，请重新获取。";
 const taken = "这个会员名已被使用，请换一个或直接登录。";
 const exhausted = "验证码错误次数过多，请重新发起登录。";
@@ -74,7 +77,8 @@ export async function currentMember(): Promise<Member | null> {
     const now = Date.now();
     if (!row || row.member_id !== owner.id || row.expires_at <= now) return null;
     const member = await memberById(row.member_id);
-    if (member && now - Date.parse(member.lastActiveAt) >= 60_000) {
+    if (!member || await isMemberBanned(member.id)) return null;
+    if (now - Date.parse(member.lastActiveAt) >= 60_000) {
       const active = new Date(now).toISOString();
       const result = await db.prepare("UPDATE members SET last_active_at = ? WHERE id = ? AND last_active_at = ?")
         .run(active, member.id, member.lastActiveAt);
@@ -142,6 +146,7 @@ async function publishLogin(jar: CookieStore, step: LoginStep) {
 
 // Only called under the member write lock, after all required factors have passed.
 async function issueSession(id: string, telegramUsername: string | null): Promise<LoginStep> {
+  if (await isMemberBanned(id)) throw memberBanned;
   const db = getDatabase();
   const secret = token();
   const now = Date.now();
@@ -156,6 +161,7 @@ async function issueSession(id: string, telegramUsername: string | null): Promis
 // A newly authenticated first factor replaces any earlier unfinished login for this member.
 async function firstFactor(id: string, telegramUsername: string | null = null): Promise<LoginStep> {
   if (!await isMfaEnabled(id)) return issueSession(id, telegramUsername);
+  if (await isMemberBanned(id)) throw memberBanned;
   const db = getDatabase();
   const secret = token();
   await db.prepare("DELETE FROM member_mfa_challenges WHERE member_id = ?").run(id);
@@ -188,7 +194,8 @@ export async function checkMemberMfa(code: string) {
     if (!row || row.member_id !== owner.member_id) return { error: expired };
     const runtimeTelegram = row.telegram_username === null ? null : await getTelegramAccountConfig();
     const available = row.telegram_username === null ? (await getRegistrationPolicy()).localEnabled : runtimeTelegram?.username === row.telegram_username;
-    if (!available || row.expires_at <= Date.now() || row.failures >= 5 || !await isMfaEnabled(row.member_id)) {
+    if (!available || row.expires_at <= Date.now() || row.failures >= 5 ||
+        !await isMfaEnabled(row.member_id) || await isMemberBanned(row.member_id)) {
       await forgetMfa(challenge);
       return { error: expired };
     }
@@ -209,6 +216,9 @@ export async function checkMemberMfa(code: string) {
     await forgetMfa(challenge);
     step = await issueSession(row.member_id, row.telegram_username);
     return { state: "done" };
+  }).catch((error: unknown) => {
+    if (error !== memberBanned) throw error;
+    return { error: expired };
   });
   if (step) await publishLogin(jar, step);
   else if (result.error) jar.set(mfaCookie, "", { ...cookieOptions, maxAge: 0 });
@@ -274,8 +284,9 @@ export async function localAccess(
   const policy = await getRegistrationPolicy();
   if (!policy.localEnabled) return "本站未开放本地会员注册和登录。";
   name = name.trim();
-  const byEmail = action === "login" && name.includes("@");
-  if (!byEmail && !/^[\p{Script=Han}a-zA-Z0-9_-]{3,24}$/u.test(name)) return "会员名须为 3–24 个汉字、字母、数字、下划线或短横线。";
+  const byBinding = action === "login" && name.startsWith("#");
+  const byEmail = action === "login" && !byBinding && name.includes("@");
+  if (!byBinding && !byEmail && !/^[\p{Script=Han}a-zA-Z0-9_-]{3,24}$/u.test(name)) return "会员名须为 3–24 个汉字、字母、数字、下划线或短横线。";
   let email: EmailIdentity | null;
   try {
     email = action === "register" ? registrationEmail(policy, proof.email) : byEmail ? parseEmail(name) : null;
@@ -287,9 +298,16 @@ export async function localAccess(
   const length = Array.from(password).length;
   if (action === "register" && (length < 15 || length > 128 || !password.trim())) return "请使用 15–128 位本站专用密码。";
   if (action === "login" && (password.length < 10 || length > 128 || !password.trim())) return invalidLogin;
-  // Both identifiers must reserve the same account bucket before expensive password work.
+  // All aliases reserve the same local account bucket before expensive password work.
   let login = name.toLowerCase();
-  if (byEmail && email) {
+  if (byBinding) {
+    const accountId = name.slice(1);
+    const owner = await lookupBindingLogin(accountId).catch((error: unknown) => {
+      if (error instanceof DataValidationError) return null;
+      throw error;
+    });
+    login = owner ?? `:binding:${hash(accountId)}`;
+  } else if (byEmail && email) {
     const digest = emailHash(email);
     const owner = await getDatabase().prepare(`SELECT m.local_login FROM member_emails e
       JOIN members m ON m.id = e.member_id WHERE e.email_hash = ?`)
@@ -362,6 +380,7 @@ export async function localAccess(
     await publishLogin(jar, step);
     return step.state === "mfa" ? { state: "mfa" } : null;
   } catch (error) {
+    if (error === memberBanned) return invalidLogin;
     if (error instanceof DataValidationError) return error.message;
     throw error;
   }
@@ -654,6 +673,10 @@ export async function checkTelegram(ref: string, code: string, cancel: boolean) 
     await revokeSession(session);
     step = await firstFactor(member.id, config.username);
     return { state: step.state };
+  }).catch((error: unknown) => {
+    if (error !== memberBanned) throw error;
+    clear = true;
+    return { error: expired };
   });
   if (step) await publishLogin(jar, step);
   else if (clear) jar.set(challengeCookie, "", { ...cookieOptions, maxAge: 0 });

@@ -10,7 +10,7 @@ export async function claimAction(station: string, expectedMember: string): Prom
   try {
     const member = await currentMember();
     if (!member || member.id !== expectedMember) return {error: "登录信息有变化，请刷新页面并确认当前会员。"};
-    if (!hasPayoutAddress(await getSettlementProfile(member.id))) return {error: "请先在个人中心绑定收款地址。"};
+    if (!hasPayoutAddress(await getSettlementProfile(member.id))) return {error: "请先在个人中心填写币安 UID。"};
     const seat = await claimSeat(member.id, station);
     revalidatePath("/claim");
     revalidatePath("/me");

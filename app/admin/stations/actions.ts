@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { hasAdminSession } from "../../../lib/auth";
+import { adminAccessRedirect } from "@/lib/admin-access";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import {
   archiveStation,
@@ -11,6 +11,7 @@ import {
   getAdminStations,
   getStation,
   saveStation,
+  saveStationAliases,
   updatePublicationStatus,
   updateCollectionStatus,
   VersionConflictError,
@@ -20,10 +21,11 @@ import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../
 import type { AdminActionResult } from "../admin-action-form";
 
 async function requireActor(): Promise<{ actor: string; adminPath: string } | { unauthorized: AdminActionResult }> {
-  const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) {
-    return { unauthorized: { redirectTo: adminPath + "/login", scroll: true } };
+  const target = await adminAccessRedirect();
+  if (target) {
+    return { unauthorized: { redirectTo: target, scroll: true } };
   }
+  const adminPath = await getRequestAdminPath();
   return { actor: process.env.ADMIN_USERNAME?.trim() || "管理员", adminPath };
 }
 
@@ -125,7 +127,11 @@ export async function saveStationAction(
         readings.set(name.slice(6), value.trim());
       }
     }
-    await saveStation(input, actor, readings, revisions);
+    const aliases = readTags(formData, "aliases");
+    const aliasesRevision = Number(formData.get("aliasesRevision") ?? currentStation?.aliasesRevision ?? 0);
+    await saveStation(input, actor, readings, revisions, formData.has("aliases")
+      ? stationId => saveStationAliases(stationId, aliases, aliasesRevision)
+      : undefined);
   } catch (error) {
     return { error: getSafeError(error) };
   }

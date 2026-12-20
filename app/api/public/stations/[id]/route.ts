@@ -1,5 +1,6 @@
 import { publicStation } from "@/app/public-data";
 import { getPublicStation } from "@/lib/db";
+import { guardRequest } from "@/lib/honeypot";
 import { localeFromRequest, translate } from "@/lib/i18n";
 import { publicJson, unavailable } from "../../response";
 
@@ -9,6 +10,8 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const blocked = await guardRequest(request.headers);
+  if (blocked) return blocked;
   try {
     const { id } = await params;
     const station = id && id.length <= 128 ? await getPublicStation(id) : null;

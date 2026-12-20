@@ -40,6 +40,7 @@ export interface StationInput {
 }
 
 export interface AdminStation extends Station {
+  aliasesRevision: number;
   sourceText: string;
 }
 
@@ -276,6 +277,7 @@ function mapPublicStation(row: Record<string, unknown>): PublicStation {
   return {
     id: String(row.id),
     name: String(row.name ?? ""),
+    aliases: parseArray(String(row.aliases_json ?? "[]")),
     serviceTypes: parseArray(String(row.service_types)) as ServiceType[],
     modelTags: parseArray(String(row.model_tags)),
     modelDescription: String(row.model_description ?? ""),
@@ -296,6 +298,7 @@ function mapPublicStation(row: Record<string, unknown>): PublicStation {
 function mapAdminStation(row: Record<string, unknown>): AdminStation {
   return {
     ...mapPublicStation(row),
+    aliasesRevision: Number(row.aliases_revision ?? 0),
     publicationStatus: String(row.publication_status) as PublicationStatus,
     internalNote: String(row.internal_note ?? ""),
     sourceText: String(row.source_text ?? ""),
@@ -309,7 +312,7 @@ const publicColumns = `s.id, s.name, s.website_url, s.platform_tags, s.service_t
   s.model_description, s.account_tags, s.requirement_text, s.collection_status, s.public_note,
   s.is_pinned, s.instant_settlement, s.sort_order, s.public_updated_at`;
 
-// A single statement keeps publication state and quotes on the same READ COMMITTED snapshot.
+// A single statement keeps publication state, aliases and quotes on the same READ COMMITTED snapshot.
 async function readStations(mode: "public", id?: string): Promise<PublicStation[]>;
 async function readStations(mode: "admin", id?: string): Promise<AdminStation[]>;
 async function readStations(mode: "locked", id: string): Promise<AdminStation[]>;
@@ -318,9 +321,11 @@ async function readStations(mode: "public" | "admin" | "locked", id?: string): P
   if (mode === "public") filters.push("s.publication_status = 'published'");
   if (id !== undefined) filters.push("s.id = ?");
   const rows = await getDatabase().prepare(`
-    SELECT ${mode === "public" ? publicColumns : "s.*"}, q.id AS quote_id, q.label, q.amount,
+    SELECT ${mode === "public" ? publicColumns : "s.*, a.revision AS aliases_revision"},
+      a.aliases_json, q.id AS quote_id, q.label, q.amount,
       q.price_increased, q.unit_text, q.note, q.sort_order AS quote_sort_order
     FROM stations s LEFT JOIN station_quotes q ON q.station_id = s.id
+    LEFT JOIN station_aliases a ON a.station_id = s.id
     ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
     ORDER BY CASE s.collection_status
         WHEN 'collecting' THEN 0 WHEN 'full' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
@@ -538,10 +543,10 @@ function normalizeStation(input: StationInput) {
 }
 
 function normalizePlatformTags(value: string[]): PlatformGroup[] {
-  const allowedGroups: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
+  const allowedGroups: PlatformGroup[] = ["Claude", "Gemini", "OpenAI", "ChatGPT", "GCP300"];
   const platformTags = cleanStringArray(value, "平台分组", allowedGroups.length);
   if (platformTags.some((tag) => !allowedGroups.includes(tag as PlatformGroup))) {
-    throw new DataValidationError("平台分组无效，请选择Claude、Gemini或OpenAI。");
+    throw new DataValidationError("平台分组无效，请选择 Claude、Gemini、OpenAI、ChatGPT 或 GCP300。");
   }
   return platformTags as PlatformGroup[];
 }
@@ -698,6 +703,7 @@ async function saveLockedStation(
 export async function saveStation(
   input: StationInput, actor: string, readings: ReadonlyMap<string, string> = new Map(),
   manualRevisions?: ReadonlyMap<string, number>,
+  saveAliases?: (stationId: string) => Promise<AdminStation>,
 ): Promise<Station> {
   const normalized = normalizeStation(input);
   const db = getDatabase();
@@ -706,7 +712,40 @@ export async function saveStation(
     ? await preparePriceBoundary(normalized.id, normalized.version, normalized.quotes, readings, manualRevisions) : new Map();
   return db.transaction(async () => {
     const current = normalized.id ? await lockStation(normalized.id) : null;
-    return saveLockedStation(db, normalized, current, actor, boundary);
+    const saved = await saveLockedStation(db, normalized, current, actor, boundary);
+    // Keep the alias write atomic with creation or edits, without moving price sampling into a transaction.
+    return saveAliases ? saveAliases(saved.id) : saved;
+  });
+}
+
+export async function saveStationAliases(stationId: string, aliases: string[], revision: number): Promise<AdminStation> {
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new VersionConflictError();
+  if (!Array.isArray(aliases)) throw new DataValidationError("搜索别名格式无效。");
+  const unique = new Set<string>();
+  for (const value of aliases) {
+    const alias = cleanString(value, "搜索别名", 40);
+    if (alias) unique.add(alias);
+    if (unique.size > 20) throw new DataValidationError("每个号台最多填写20个搜索别名。");
+  }
+  const clean = [...unique];
+  const json = JSON.stringify(clean);
+  const db = getDatabase();
+  return db.transaction(async () => {
+    // Lock the parent even on the first save, when the alias row doesn't yet exist.
+    const current = await lockStation(stationId);
+    if (current.aliasesRevision !== revision) throw new VersionConflictError();
+    const now = new Date().toISOString();
+    if (revision === 0) {
+      checkChanges(await db.prepare(`
+        INSERT INTO station_aliases (station_id, aliases_json, revision, updated_at) VALUES (?, ?, 1, ?)
+      `).run(stationId, json, now));
+    } else {
+      checkChanges(await db.prepare(`
+        UPDATE station_aliases SET aliases_json = ?, revision = revision + 1, updated_at = ?
+        WHERE station_id = ? AND revision = ?
+      `).run(json, now, stationId, revision));
+    }
+    return { ...current, aliases: clean, aliasesRevision: revision + 1 };
   });
 }
 
@@ -917,24 +956,49 @@ function normalizeUrl(value: unknown, field: string): string {
   }
 }
 
-export async function saveSiteSettings(input: SiteSettings, actor: string): Promise<SiteSettings> {
-  const expected = input.updatedAt;
-  const fields = {
+function siteBasicsFields(input: Omit<SiteSettings, "announcement">) {
+  // Pick allowed fields explicitly: callers may still pass a full settings object at runtime.
+  return {
     siteName: cleanString(input.siteName, "站点名称", 40),
     introduction: cleanString(input.introduction, "站点介绍", 300),
-    announcement: cleanString(input.announcement, "公告", 300),
     cooperationText: cleanString(input.cooperationText, "合作说明", 1000),
     channelUrl: normalizeUrl(input.channelUrl, "频道链接"),
     contactUrl: normalizeUrl(input.contactUrl, "联系链接"),
     siteUrl: normalizeUrl(input.siteUrl, "站点链接"),
   };
+}
+
+function siteAnnouncementFields(announcement: string) {
+  return { announcement: cleanString(announcement, "公告", 300) };
+}
+
+export async function saveSiteSettings(input: SiteSettings, actor: string): Promise<SiteSettings> {
+  return saveSettingsFields(input.updatedAt, {
+    ...siteBasicsFields(input),
+    ...siteAnnouncementFields(input.announcement),
+  }, actor);
+}
+
+export async function saveSiteBasics(input: Omit<SiteSettings, "announcement">, actor: string): Promise<SiteSettings> {
+  return saveSettingsFields(input.updatedAt, siteBasicsFields(input), actor);
+}
+
+export async function saveSiteAnnouncement(announcement: string, updatedAt: string, actor: string): Promise<SiteSettings> {
+  return saveSettingsFields(updatedAt, siteAnnouncementFields(announcement), actor);
+}
+
+async function saveSettingsFields(
+  expected: string,
+  fields: Partial<Omit<SiteSettings, "updatedAt">>,
+  actor: string,
+): Promise<SiteSettings> {
   const db = getDatabase();
   return db.transaction(async () => {
     const current = await readSettings(db, true);
     if (current.updatedAt !== expected) throw new VersionConflictError();
     const changes = diffValues(current, fields);
     if (Object.keys(changes).length === 0) return current;
-    const next = { ...fields, updatedAt: nextSettingsTime(current.updatedAt) };
+    const next = { ...current, ...fields, updatedAt: nextSettingsTime(current.updatedAt) };
     checkChanges(await db.prepare(`
       UPDATE site_settings SET site_name=?, introduction=?, announcement=?, cooperation_text=?,
         channel_url=?, contact_url=?, site_url=?, updated_at=? WHERE id=1 AND updated_at=?

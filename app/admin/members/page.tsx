@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { hasAdminSession } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-access";
 import { getI18n } from "@/lib/i18n-server";
 import { getAssignments } from "@/lib/inventory";
 import { memberEmailViews } from "@/lib/member-email";
@@ -19,8 +18,8 @@ const first = (value: string | string[] | undefined) => Array.isArray(value) ? v
 const perPage = 50;
 
 export default async function MembersPage({ searchParams }: { searchParams: Promise<Params> }) {
+  await requireAdminPage();
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const { locale, t } = await getI18n();
   const labels = memberLabels(locale);
   const path = adminPath + "/members";

@@ -1,3 +1,5 @@
+export const AGENTDATA_POLL_INTERVAL_MS = 300_000;
+
 // Cumulative readings are whole ten-thousandths; timestamps are Unix milliseconds.
 export type Reading = { day: string; at: number; units: number };
 export type Tier = { fromUnits: number; amount: string };

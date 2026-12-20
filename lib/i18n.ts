@@ -51,6 +51,28 @@ export function displayTier(label: string | undefined | null, locale: Locale = d
   return !label || label === "统一价" ? translate(locale, "统一价", "Flat rate") : label;
 }
 
+export type TierCategory = "ultra" | "pro" | "flat" | "points" | "account";
+export const TIER_CATEGORIES: TierCategory[] = ["ultra", "pro", "flat", "points", "account"];
+
+export function tierCategory(label: string | undefined | null, unitText: string | undefined | null): TierCategory {
+  const name = (label ?? "").toLowerCase();
+  if (name.includes("ultra")) return "ultra";
+  if (name.includes("pro")) return "pro";
+  if (/按号|账号|team/.test(name)) return "account";
+  if (/积分|point/i.test(unitText ?? "")) return "points";
+  return "flat";
+}
+
+export function tierCategoryLabel(category: TierCategory, locale: Locale = defaultLocale): string {
+  switch (category) {
+    case "ultra": return "Ultra";
+    case "pro": return "Pro";
+    case "flat": return translate(locale, "统一价", "Flat rate");
+    case "points": return translate(locale, "积分", "Points");
+    case "account": return translate(locale, "按账号", "Per account");
+  }
+}
+
 export function billStatus(status: "pending" | "verified" | "paid", locale: Locale = defaultLocale) {
   const labels = { pending: ["待核", "Pending"], verified: ["已核", "Verified"], paid: ["已付", "Paid"] } as const;
   return labels[status][locale === "en" ? 1 : 0];

@@ -2,15 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { hasAdminSession } from "@/lib/auth";
+import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError } from "@/lib/db";
 import { reviewOpening } from "@/lib/opening";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import type { AdminActionResult } from "../admin-action-form";
 
 async function executeReviewOpening(data: FormData): Promise<AdminActionResult & { redirectTo: string }> {
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target, scroll: true };
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
 
   const path = adminPath + "/openings";
   const params = new URLSearchParams();

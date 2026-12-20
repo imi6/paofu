@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { hasAdminSession } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-access";
 import {
   billPeriod, billTime, formatCny, getAdminBills, getBillingQuotes, getMemberBills, type Bill,
 } from "@/lib/billing";
@@ -81,8 +80,8 @@ function BillRow({ bill, memberName, i18n: { locale, t } }: BillRowProps) {
 }
 
 export default async function BillingPage({ searchParams }: BillingProps) {
+  await requireAdminPage();
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const i18n = await getI18n();
   const { locale, t } = i18n;
   const params = await searchParams;

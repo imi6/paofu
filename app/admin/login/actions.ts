@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { signInAdmin } from "@/lib/auth";
+import { adminHome } from "@/lib/admin-access";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { clientAddress } from "@/lib/request-body";
 
@@ -20,5 +21,5 @@ export async function loginAction(formData: FormData): Promise<void> {
     formData.get("cf-turnstile-response"),
   );
   if (result !== "ok") redirect(`${adminPath}/login?error=${result}`);
-  redirect(adminPath + "/stations");
+  redirect(await adminHome(adminPath));
 }

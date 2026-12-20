@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { InlineIcon } from "@/components/portal-icons";
+import { Icon } from "@/components/portal-icons";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import type { QrChannel, SettlementInfo } from "@/lib/settlement-profile";
@@ -15,31 +15,109 @@ type FormProps = {
   saveAction: (previous: ProfileResult, form: FormData) => Promise<ProfileResult>;
 };
 
-const bscPattern = /^0x[0-9a-fA-F]{40}$/;
-const tronPattern = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+const payoutPatterns = {
+  binanceUid: /^[1-9][0-9]{0,19}$/,
+  bscAddress: /^0x(?!0{40}$)[0-9a-fA-F]{40}$/,
+  tronAddress: /^T[1-9A-HJ-NP-Za-km-z]{33}$/,
+};
+
+type PayoutFieldProps = {
+  name: keyof typeof payoutPatterns;
+  initialValue: string;
+  label: string;
+  badge: string;
+  placeholder: string;
+  hint: (value: string) => string;
+};
+
+function PayoutField({ name, initialValue, label, badge, placeholder, hint }: PayoutFieldProps) {
+  const { t } = useI18n();
+  const [value, setValue] = useState(initialValue);
+  const pattern = payoutPatterns[name];
+  const valid = pattern.test(value);
+  const invalid = !!value && !valid;
+  const required = name === "binanceUid";
+
+  return (
+    <label>
+      <span className={styles.labelRow}>
+        <span id={`${name}-label`}>{label}</span>
+        <em id={`${name}-format`} aria-live="polite"
+          className={valid ? styles.validBadge : invalid ? styles.hintBadge : styles.chainBadge}>
+          {valid ? <><Icon name="check" size={14} />{t("格式有效", "Valid format")}</> : invalid ? hint(value) : badge}
+        </em>
+      </span>
+      <input
+        name={name} type="text" required={required} inputMode={required ? "numeric" : "text"}
+        value={value} onChange={(event) => setValue(event.currentTarget.value.trim())}
+        maxLength={80} autoCapitalize="none" spellCheck={false}
+        pattern={pattern.source} title={invalid ? hint(value) : undefined} placeholder={placeholder}
+        aria-labelledby={`${name}-label`} aria-describedby={`payout-requirement ${name}-format`}
+        aria-invalid={invalid}
+      />
+    </label>
+  );
+}
+
+const qrTypes = ["image/png", "image/jpeg", "image/webp"];
+
+function qrText(channel: QrChannel, maxBytes: number, t: ReturnType<typeof useI18n>["t"]) {
+  const label = channel === "alipay" ? t("支付宝收款码", "Alipay QR code") : t("微信收款码", "WeChat Pay QR code");
+  const limit = maxBytes / 1024 / 1024;
+  return {
+    label,
+    invalid: t(`${label}无效，请选用清晰、完整的 PNG、JPG 或 WebP 静态图片。`, `Invalid ${label}. Choose a clear, complete, non-animated PNG, JPG or WebP image.`),
+    size: t(`${label}不能超过 ${limit} MB。`, `The ${label} must not exceed ${limit} MB.`),
+  };
+}
+
+function checkQr(image: File, maxBytes: number) {
+  if (!qrTypes.includes(image.type) || !image.size) return "invalid";
+  return image.size > maxBytes ? "size" : "";
+}
+
+// Next limits the whole Server Action (including both files) to 1 MiB. Only
+// downsize when necessary and leave room for form fields and multipart headers.
+async function compactQr(file: File, budget: number) {
+  const image = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    for (const edge of [1600, 1280, 960, 720, 512]) {
+      const scale = Math.min(1, edge / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      if (blob && blob.size <= budget) return blob;
+    }
+    return null;
+  } finally {
+    image.close();
+  }
+}
 
 function QrField({ channel, profile, maxBytes }: Pick<FormProps, "profile" | "maxBytes"> & { channel: QrChannel }) {
   const { t } = useI18n();
-  const label = channel === "alipay" ? t("支付宝收款码", "Alipay QR code") : t("微信收款码", "WeChat Pay QR code");
-  const errors = {
-    "": "",
-    invalid: t("请选择有效的 PNG 或 JPEG 图片。", "Select a valid PNG or JPEG image."),
-    size: t(`图片不能超过 ${maxBytes / 1024} KB。`, `The image must not exceed ${maxBytes / 1024} KB.`),
-  };
+  const { label, ...errors } = qrText(channel, maxBytes, t);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [zoomed, setZoomed] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [remove, setRemove] = useState(false);
-  const [error, setError] = useState<keyof typeof errors>("");
+  const [error, setError] = useState<keyof typeof errors | "">("");
   const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
-  const message = errors[error];
+  const message = error ? errors[error] : "";
   useEffect(() => { file.current?.setCustomValidity(message); }, [message]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
 
   function pickImage(input: HTMLInputElement) {
     const image = input.files?.[0];
-    const error = !image ? "" : !["image/png", "image/jpeg"].includes(image.type) || !image.size
-      ? "invalid" : image.size > maxBytes ? "size" : "";
+    const error = image ? checkQr(image, maxBytes) : "";
     if (error) input.value = "";
-    input.setCustomValidity(errors[error]);
+    input.setCustomValidity(error ? errors[error] : "");
     setPreview(image && !error ? { url: URL.createObjectURL(image), name: image.name } : null);
     setError(error);
   }
@@ -50,14 +128,26 @@ function QrField({ channel, profile, maxBytes }: Pick<FormProps, "profile" | "ma
   return (
     <div className={styles.upload}>
       <label htmlFor={`qr-${channel}`}>{label}</label>
-      {src ? (
-        // Use the private endpoint directly; never send the QR through an image optimizer.
-        <img className={styles.preview} src={src} alt={alt} referrerPolicy="no-referrer" />
-      ) : <div className={styles.placeholder}>{remove ? t("保存后删除", "Will be removed on save") : t("尚未上传", "Not uploaded yet")}</div>}
+      {src ? <>
+        {/* Use the private endpoint directly; never send the QR through an image optimizer. */}
+        <button type="button" className={styles.preview} aria-haspopup="dialog"
+          aria-label={t(`放大查看${label}`, `Enlarge ${label}`)}
+          onClick={() => { setZoomed(true); dialog.current?.showModal(); }}>
+          <img src={src} alt={alt} referrerPolicy="no-referrer" />
+        </button>
+        <dialog ref={dialog} className={styles.lightbox} aria-label={alt} onClose={() => setZoomed(false)}
+          onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+          <header>
+            <strong>{label}</strong>
+            <button type="button" className={styles.cancel} onClick={() => dialog.current?.close()}>{t("关闭", "Close")}</button>
+          </header>
+          {zoomed && <img src={src} alt={alt} referrerPolicy="no-referrer" />}
+        </dialog>
+      </> : <div className={styles.placeholder}>{remove ? t("保存后删除", "Will be removed on save") : t("尚未上传", "Not uploaded yet")}</div>}
       <div className={styles.picker}>
         <input
           ref={file} id={`qr-${channel}`} type="file" name={channel} disabled={remove}
-          accept="image/png,image/jpeg" onChange={(event) => pickImage(event.currentTarget)}
+          accept={qrTypes.join(",")} onChange={(event) => pickImage(event.currentTarget)} aria-invalid={!!error}
           aria-describedby={error ? `qr-${channel}-error` : undefined}
         />
         <span aria-hidden="true">{t("选择文件", "Choose file")}</span>
@@ -82,84 +172,64 @@ function QrField({ channel, profile, maxBytes }: Pick<FormProps, "profile" | "ma
 
 export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormProps) {
   const { locale, t } = useI18n();
-  const [result, action, pending] = useActionState(saveAction, null);
-  const bsc = useRef<HTMLInputElement>(null);
-  const tron = useRef<HTMLInputElement>(null);
-  const [missingAddress, setMissingAddress] = useState(false);
-  const [bscDraft, setBscDraft] = useState(profile.bscAddress);
-  const [tronDraft, setTronDraft] = useState(profile.tronAddress);
-  const description = missingAddress ? "address-error" : "address-requirement";
+  async function saveWithQr(previous: ProfileResult, form: FormData): Promise<ProfileResult> {
+    const uploads = (["alipay", "wechat"] as const).flatMap(channel => {
+      const file = form.get(channel);
+      return file instanceof File && file.size ? [{ channel, file }] : [];
+    });
+    let budget = 900 * 1024;
+    // Give any unused space from the smaller file to the larger one.
+    uploads.sort((a, b) => a.file.size - b.file.size);
+    for (const [index, { channel, file }] of uploads.entries()) {
+      const error = checkQr(file, maxBytes);
+      if (error) return { ok: false, message: qrText(channel, maxBytes, t)[error] };
+      const share = budget / (uploads.length - index);
+      if (file.size <= share) {
+        budget -= file.size;
+        continue;
+      }
+      const compressed = await compactQr(file, share).catch(() => null);
+      if (!compressed) return { ok: false, message: qrText(channel, maxBytes, t).invalid };
+      form.set(channel, compressed, `${channel}.jpg`);
+      budget -= compressed.size;
+    }
+    return saveAction(previous, form);
+  }
 
-  useEffect(() => {
-    setBscDraft(profile.bscAddress);
-    setTronDraft(profile.tronAddress);
-  }, [profile.revision, profile.bscAddress, profile.tronAddress]);
-
-  const bscTrim = bscDraft.trim();
-  const tronTrim = tronDraft.trim();
-  const bscValid = bscTrim.length > 0 && bscPattern.test(bscTrim);
-  const tronValid = tronTrim.length > 0 && tronPattern.test(tronTrim);
+  const [result, action, pending] = useActionState(onboarding ? saveAction : saveWithQr, null);
+  const [edited, setEdited] = useState(false);
 
   return (
     <form action={action} autoComplete="off" aria-busy={pending} onReset={(event) => event.preventDefault()}
+      onChange={() => setEdited(true)}
       onSubmit={(event) => {
-        if (pending) {
-          event.preventDefault();
-        } else if (!bsc.current?.value.trim() && !tron.current?.value.trim()) {
-          event.preventDefault();
-          setMissingAddress(true);
-          bsc.current?.focus();
-        }
+        if (pending) event.preventDefault();
+        else setEdited(false);
       }}>
       {/* Remount only after a successful write; failed submissions keep the draft and files. */}
       <fieldset key={profile.revision} className={styles.fields} disabled={pending}>
         <input type="hidden" name="revision" value={profile.revision} />
-        {onboarding && <input type="hidden" name="binanceUid" value={profile.binanceUid} />}
-        <label>
-          <span className={styles.labelRow}>
-            <span>{t("BSC 收款地址", "BSC payout address")}</span>
-            {bscValid ? (
-              <em className={styles.validBadge}><InlineIcon name="check" /> {t("格式有效", "Valid")}</em>
-            ) : bscTrim.length > 0 ? (
-              <em className={styles.hintBadge}>{t(`0x 开头 42 位（${bscTrim.length}/42）`, `42 chars from 0x (${bscTrim.length}/42)`)}</em>
-            ) : (
-              <em className={styles.chainBadge}>BEP-20</em>
-            )}
-          </span>
-          <input ref={bsc} name="bscAddress" defaultValue={profile.bscAddress} maxLength={80} autoCapitalize="none" spellCheck={false}
-            aria-describedby={description} aria-invalid={missingAddress}
-            onInput={(e) => { setMissingAddress(false); setBscDraft(e.currentTarget.value); }}
-            pattern="0x[0-9a-fA-F]{40}" title={t("请输入 0x 开头的 42 位 BSC 地址", "Enter a 42-character BSC address starting with 0x")} placeholder={t("0x 开头的 42 位地址", "42 characters starting with 0x")} />
-        </label>
-        {onboarding && <span className={styles.or} aria-hidden="true">{t("或同时填写", "or")}</span>}
-        <label>
-          <span className={styles.labelRow}>
-            <span>{t("Tron 收款地址", "Tron payout address")}</span>
-            {tronValid ? (
-              <em className={styles.validBadge}><InlineIcon name="check" /> {t("格式有效", "Valid")}</em>
-            ) : tronTrim.length > 0 ? (
-              <em className={styles.hintBadge}>{t(`T 开头 34 位（${tronTrim.length}/34）`, `34 chars from T (${tronTrim.length}/34)`)}</em>
-            ) : (
-              <em className={styles.chainBadge}>TRC-20</em>
-            )}
-          </span>
-          <input ref={tron} name="tronAddress" defaultValue={profile.tronAddress} maxLength={80} autoCapitalize="none" spellCheck={false}
-            aria-describedby={description} aria-invalid={missingAddress}
-            onInput={(e) => { setMissingAddress(false); setTronDraft(e.currentTarget.value); }}
-            pattern="T[1-9A-HJ-NP-Za-km-z]{33}" title={t("请输入 T 开头的 34 位 Tron 地址", "Enter a 34-character Tron address starting with T")} placeholder={t("T 开头的 34 位地址", "34 characters starting with T")} />
-        </label>
-        {missingAddress && <span id="address-error" role="alert" className={styles.error}>
-          {t("请至少填写一个 BSC 或 Tron 收款地址。", "Enter at least one BSC or Tron payout address.")}
-        </span>}
+        <PayoutField name="binanceUid" initialValue={profile.binanceUid}
+          label={t("币安 UID（必填）", "Binance UID (required)")} badge={t("1–20 位数字", "1–20 digits")}
+          placeholder={t("请输入币安 UID", "Enter your Binance UID")}
+          hint={() => t("1–20 位正整数，不能以 0 开头", "1–20 digits, no leading zero")} />
+        <PayoutField name="bscAddress" initialValue={profile.bscAddress}
+          label={t("BSC 收款地址（选填）", "BSC address (optional)")} badge="BEP-20"
+          placeholder={t("0x 开头的 42 位地址", "42 characters starting with 0x")}
+          hint={(value) => value.length === 42
+            ? t("请输入 0x 开头的非零十六进制地址", "Enter a nonzero hex address starting with 0x")
+            : t(`0x 开头（${value.length}/42）`, `Starts with 0x (${value.length}/42)`)} />
+        <PayoutField name="tronAddress" initialValue={profile.tronAddress}
+          label={t("Tron 收款地址（选填）", "Tron address (optional)")} badge="TRC-20"
+          placeholder={t("T 开头的 34 位地址", "34 characters starting with T")}
+          hint={(value) => value.length === 34
+            ? t("请核对 T 开头的 Tron 地址", "Check the Tron address starting with T")
+            : t(`T 开头（${value.length}/34）`, `Starts with T (${value.length}/34)`)} />
         {!onboarding && <>
-          <h3 className={styles.optional}>{t("其他收款信息（选填）", "Additional payout details (optional)")}</h3>
-          <label>{t("币安 UID", "Binance UID")}
-            <input name="binanceUid" defaultValue={profile.binanceUid} inputMode="numeric" maxLength={80}
-              pattern="[1-9][0-9]{0,19}" title={t("请填写 1 至 20 位正整数", "Enter a positive integer with 1 to 20 digits")} placeholder={t("仅填写数字 UID", "Numeric UID only")} />
-          </label>
+          <h3 className={styles.optional}>{t("收款码（选填）", "Payout QR codes (optional)")}</h3>
           <p>{t(
-            `仅支持 PNG、JPEG，每张不超过 ${maxBytes / 1024} KB。新图可预览，替换或删除将在保存后生效。`,
-            `PNG or JPEG only, up to ${maxBytes / 1024} KB each. You can preview new images. Replacements and removals take effect when you save.`,
+            `PNG、JPG、WebP，≤${maxBytes / 1024 / 1024} MB。点击图片可放大，较大的图片会自动压缩。替换或删除将在保存后生效。`,
+            `PNG, JPG or WebP, up to ${maxBytes / 1024 / 1024} MB each. Select an image to enlarge it. Large images are compressed automatically. Replacements and removals take effect when you save.`,
           )}</p>
           <div className={styles.uploads}>
             <QrField channel="alipay" profile={profile} maxBytes={maxBytes} />
@@ -171,7 +241,9 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
         <button type="submit" disabled={pending}>
           {pending ? t("保存中…", "Saving…") : onboarding ? t("绑定并继续", "Link and continue") : t("保存收款信息", "Save payout details")}
         </button>
-        {!pending && !missingAddress && result && <span role={result.ok ? "status" : "alert"} className={result.ok ? styles.success : styles.error}>{localizeMessage(result.message, locale)}</span>}
+        {!pending && !edited && result && <span role={result.ok ? "status" : "alert"} className={result.ok ? styles.success : styles.error}>
+          {result.qrError ? qrText(result.qrError.channel, maxBytes, t)[result.qrError.reason] : localizeMessage(result.message, locale)}
+        </span>}
       </div>
     </form>
   );

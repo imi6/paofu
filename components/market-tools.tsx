@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useI18n } from "@/components/i18n";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { estimate } from "@/lib/money";
+import { formatPrice } from "@/lib/price-display";
 import type { MarketStation, PricePoint } from "@/lib/portal-types";
 import { Icon } from "./portal-icons";
 import { SelectDropdown } from "./select-dropdown";
@@ -141,8 +142,6 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
 }
 
 type TrendProps = { points: PricePoint[]; unit: string; compact?: boolean };
-const priceOptions = { minimumFractionDigits: 2, maximumFractionDigits: 4 };
-const prices = { "zh-CN": new Intl.NumberFormat("zh-CN", priceOptions), en: new Intl.NumberFormat("en", priceOptions) };
 const englishDate = new Intl.DateTimeFormat("en", { timeZone: "Asia/Shanghai", month: "short", day: "numeric", year: "numeric" });
 
 function barTone(days: PricePoint[], index: number): "empty" | "up" | "down" | "flat" {
@@ -159,17 +158,52 @@ function barTone(days: PricePoint[], index: number): "empty" | "up" | "down" | "
   return "flat";
 }
 
+// Anchor the week to the last Beijing calendar date, not the browser's clock.
+// A missing day gets a slot but never inherits a neighbouring price.
+function chartWeek(points: PricePoint[]): PricePoint[] {
+  const end = Date.parse(points.at(-1)?.date ?? "");
+  if (!Number.isFinite(end)) return [];
+  const byDate = new Map(points.map(p => [p.date, p.amount]));
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(end - (6 - i) * 86_400_000).toISOString().slice(0, 10);
+    const amount = byDate.get(date) ?? null;
+    return { date, amount: Number.isFinite(amount) ? amount : null };
+  });
+}
+
+function pricePlot(days: PricePoint[], low: number, high: number) {
+  // Round the axis, not the observations. Leave headroom and keep flat prices centred.
+  const halfRange = (high - low) / 2;
+  const target = Math.max(0.0001, halfRange ? halfRange * 1.1 : Math.abs(high) * 0.05);
+  const increment = Math.max(0.0001, 10 ** Math.floor(Math.log10(target)) / 2);
+  const centre = low + halfRange;
+  const rounded = halfRange ? Math.round(centre / increment) * increment : centre;
+  const step = Math.ceil((target + Math.abs(rounded - centre)) / increment) * increment;
+  const middle = low > 0 ? Math.max(step, rounded) : rounded;
+  const ticks = [middle + step, middle, middle - step];
+  const runs: { index: number; amount: number; x: number; y: number }[][] = [];
+  days.forEach(({ amount }, index) => {
+    if (amount === null) return;
+    const x = (index + 0.5) * 100 / days.length;
+    const y = 50 + (middle - amount) * 50 / step;
+    if (!index || days[index - 1].amount === null) runs.push([]);
+    runs[runs.length - 1].push({ index, amount, x, y });
+  });
+  return { ticks, runs };
+}
+
 export function TrendChart({ points, unit, compact = false }: TrendProps) {
   const { locale, t } = useI18n();
-  const title = t("七日走势", "7-day activity");
+  const title = compact ? t("七日走势", "7-day activity") : t("近 7 日走势", "7-day price trend");
+  const gradientId = useId();
   const [selected, setSelected] = useState<string>();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const days = points.slice(-7);
+  const days = compact ? points.slice(-7) : chartWeek(points);
   const known = days.filter((p): p is PricePoint & { amount: number } => p.amount !== null && Number.isFinite(p.amount));
   const latest = known.at(-1);
   if (!latest) {
     return compact ? <span className={styles.miniEmpty}>{t("暂无数据", "No data")}</span> : (
-      <section className={styles.panel}>
+      <section className={`${styles.panel} ${styles.trend}`} aria-label={title}>
         <h3 className={styles.heading}>{title}</h3>
         <p className={styles.empty}>{t("近七日暂无公开报价", "No public quotes in the last 7 days")}</p>
       </section>
@@ -181,29 +215,25 @@ export function TrendChart({ points, unit, compact = false }: TrendProps) {
   const high = Math.max(...values);
   const firstKnown = known[0];
   const delta = latest.amount - firstKnown.amount;
-  const state = known.length === 1
-    ? t("新报价", "New quote")
-    : low === high
-      ? t("报价持平", "Stable")
-      : delta > 0
-        ? `+¥${prices[locale].format(delta)}`
-        : `-¥${prices[locale].format(Math.abs(delta))}`;
-  const stateTone = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
-  const active = days.find(p => p.date === selected) ?? latest;
+  const price = (amount: number) => `¥${formatPrice(amount, locale)}`;
   const displayDate = (date: string) => locale === "en" ? englishDate.format(new Date(date)) : date;
   const unitLabel = unit && displayUnit(unit, locale);
   const describe = (p: PricePoint) => p.amount === null || !Number.isFinite(p.amount)
     ? t("暂无报价", "No quote")
-    : `¥${prices[locale].format(p.amount)}${unitLabel ? ` / ${unitLabel}` : ""}`;
+    : `${price(p.amount)}${unitLabel ? ` / ${unitLabel}` : ""}`;
 
-  const barRatio = (amount: number | null) => {
-    if (amount === null || !Number.isFinite(amount)) return 0.3;
-    if (low === high) return 0.78;
-    return 0.42 + ((amount - low) / (high - low)) * 0.58;
-  };
-
-  /* status.openai.com signature vertical pill bars with instant hover popover */
   if (compact) {
+    const state = known.length === 1
+      ? t("新报价", "New quote")
+      : low === high
+        ? t("报价持平", "Stable")
+        : `${delta > 0 ? "+" : "-"}${price(Math.abs(delta))}`;
+    const stateTone = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
+    const barRatio = (amount: number | null) => {
+      if (amount === null || !Number.isFinite(amount)) return 0.3;
+      if (low === high) return 0.78;
+      return 0.42 + ((amount - low) / (high - low)) * 0.58;
+    };
     const summary = [title, state, ...known.map(p => `${displayDate(p.date)} ${describe(p)}`)].filter(Boolean).join(t("，", "; "));
     const hoveredDay = hoveredIdx !== null ? days[hoveredIdx] : null;
     return (
@@ -244,57 +274,116 @@ export function TrendChart({ points, unit, compact = false }: TrendProps) {
     );
   }
 
+  const change = known.length > 1 && firstKnown.amount > 0 ? delta / firstKnown.amount : null;
+  const active = hoveredIdx === null ? days.find(p => p.date === selected) : days[hoveredIdx];
+  const { ticks, runs } = pricePlot(days, low, high);
+  const dots = runs.flat();
+  const first = dots[0];
+  const last = dots[dots.length - 1];
+  const ends = first === last ? [first] : [first, last];
+
   return (
-    <section className={styles.panel} aria-label={title}>
+    <section className={`${styles.panel} ${styles.trend}`} aria-label={title}>
       <div className={styles.chartHead}>
         <h3 className={styles.heading}>{title}</h3>
-        <span className={styles.statusPill} data-tone={stateTone}>
-          {t(`近 7 日 ${state}`, `7d ${state}`)}
+        <span className={styles.change}>
+          {t("区间涨跌幅", "Period change")}
+          <strong data-tone={!change ? "flat" : change > 0 ? "up" : "down"}>
+            {change === null ? "—" : change.toLocaleString(locale, {
+              style: "percent", signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2,
+            })}
+          </strong>
         </span>
       </div>
-      <output className={styles.readout}>
-        <time dateTime={active.date}>{displayDate(active.date)}</time>
-        <strong>{describe(active)}</strong>
-      </output>
-      <div className={styles.barTrack}>
-        {days.map((p, i) => {
-          const tone = barTone(days, i);
-          const pressed = active.date === p.date;
-          const height = `${Math.round(barRatio(p.amount) * 100)}%`;
-          return (
+      <div className={styles.chartMeta}>
+        <output aria-atomic="true">
+          {active ? (
+            <span className={styles.readout}>{displayDate(active.date)} <strong>{describe(active)}</strong></span>
+          ) : `${displayDate(days[0].date)} – ${displayDate(days[6].date)}`}
+        </output>
+        <span>{t(`有效 ${known.length} 天`, `${known.length} ${known.length === 1 ? "day" : "days"} quoted`)}</span>
+      </div>
+      <div className={styles.chartFrame}>
+        <div className={styles.ticks} aria-hidden="true">
+          {ticks.map((tick, i) => <span key={i}>{price(tick)}</span>)}
+        </div>
+        <div className={styles.plot} onMouseLeave={() => setHoveredIdx(null)}>
+          {days.map((day, i) => (
             <button
-              key={p.date}
+              key={day.date}
+              className={styles.day}
               type="button"
-              className={styles.barCol}
-              aria-label={`${displayDate(p.date)} ${describe(p)}`}
-              aria-pressed={pressed}
-              onFocus={() => setSelected(p.date)}
-              onClick={() => setSelected(p.date)}
-              onMouseEnter={() => setSelected(p.date)}
+              aria-label={`${displayDate(day.date)} ${describe(day)}`}
+              aria-pressed={selected === day.date}
+              data-active={active === day}
+              onMouseEnter={() => setHoveredIdx(i)}
+              onFocus={() => { setHoveredIdx(null); setSelected(day.date); }}
+              onBlur={() => setSelected(undefined)}
+              onClick={() => setSelected(day.date)}
               onKeyDown={e => {
+                if (e.key === "Escape") {
+                  setSelected(undefined);
+                  setHoveredIdx(null);
+                  return;
+                }
                 if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
                 e.preventDefault();
                 const target = e.key === "ArrowLeft" ? e.currentTarget.previousElementSibling : e.currentTarget.nextElementSibling;
                 if (target instanceof HTMLButtonElement) target.focus();
               }}
             >
-              <span className={styles.barStage} aria-hidden="true">
-                <span className={styles.pillLarge} data-tone={tone} style={{ height }} />
-              </span>
-              <span className={styles.barDate}>{p.date.slice(5).replace("-", "/")}</span>
+              {day.date.slice(5).replace("-", "/")}
             </button>
-          );
-        })}
+          ))}
+          <div className={styles.graph} aria-hidden="true">
+            <svg width="100%" height="100%">
+              {ticks.map((_, i) => (
+                <line key={i} x1="0" x2="100%" y1={`${i * 50}%`} y2={`${i * 50}%`} stroke="var(--color-line-strong)" strokeDasharray="4 4" />
+              ))}
+              {/* Scale only paths. Circles keep their pixel radius at every aspect ratio. */}
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+                    <stop stopColor="currentColor" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {runs.map(run => {
+                  if (run.length < 2) return null;
+                  const path = run.map(({ x, y }, i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
+                  return (
+                    <g key={run[0].index}>
+                      <path d={`${path} V100 H${run[0].x} Z`} fill={`url(#${gradientId})`} />
+                      <path d={path} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                    </g>
+                  );
+                })}
+              </svg>
+              {dots.map(({ index, x, y }) => (
+                <circle key={index} cx={`${x}%`} cy={`${y}%`} r={active === days[index] ? 4.5 : 3.4} fill="white" stroke="currentColor" strokeWidth="1.8" />
+              ))}
+            </svg>
+            {ends.map(({ index, amount, x, y }, i) => {
+              // Adjacent endpoints need labels on opposite sides of the line.
+              const close = last.index - first.index <= 2;
+              const neighbor = i ? dots.at(-2) : dots[1];
+              const below = close ? (i === 0) === (first.y > last.y) : neighbor && y > neighbor.y;
+              return (
+                <span
+                  key={index}
+                  className={styles.endpoint}
+                  data-below={below}
+                  style={{ left: `${x}%`, top: `${y}%`, translate: `clamp(-${x}cqw, -50%, calc(${100 - x}cqw - 100%))` }}
+                >{price(amount)}</span>
+              );
+            })}
+          </div>
+        </div>
       </div>
-      <div className={styles.legend}>
-        <span><i className={styles.dotFlat} />{t("稳定 / 报价日", "Quoted / stable")}</span>
-        <span><i className={styles.dotUp} />{t("上调", "Increased")}</span>
-        <span><i className={styles.dotDown} />{t("下调", "Decreased")}</span>
-        <span><i className={styles.dotEmpty} />{t("无报价", "No quote")}</span>
+      <div className={styles.extremes}>
+        <span>{t("区间最高", "Period high")} <strong>{price(high)}</strong></span>
+        <span>{t("区间最低", "Period low")} <strong>{price(low)}</strong></span>
       </div>
-      <p className={styles.note}>
-        {t("北京时间 · 悬停、点按日期或用左右方向键查看每日报价。", "Beijing time · Hover, click, or use left/right arrow keys to inspect each day.")}
-      </p>
     </section>
   );
 }

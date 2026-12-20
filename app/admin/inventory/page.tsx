@@ -1,17 +1,17 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { hasAdminSession } from "../../../lib/auth";
+import { requireAdminPage } from "@/lib/admin-access";
 import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
-import { getAdminInventory, getAllocationHistory, type InventoryStation } from "../../../lib/inventory";
+import { getAdminInventory, getAllocationHistory, listClaimedSeats, type InventoryStation } from "../../../lib/inventory";
 import { listMembers } from "../../../lib/members";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import { SettingsSubmitButton } from "../settings/submit-button";
+import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
 import styles from "../admin.module.css";
-import { saveInventoryAction } from "./actions";
+import { releaseSeatAction, saveInventoryAction } from "./actions";
 import local from "./inventory.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -63,13 +63,22 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
         </div>
         <div className={local.batch}>
           <div className={styles.field}>
-            <label htmlFor="inventory-codes">{t("新增本站席位编号（留空不补货）", "Add site seat codes (leave blank to skip restocking)")}</label>
-            <textarea id="inventory-codes" className={styles.textarea} name="codes" rows={5} maxLength={17000}
-              autoComplete="off" spellCheck={false} placeholder={"SEAT-A01\nSEAT-A02"} aria-describedby="code-rules" />
-            <span id="code-rules" className={styles.muted}>
+            <div className={local.codeHeading}>
+              <label htmlFor="inventory-codes">{t("新增本站席位编号", "Add site seat codes")}</label>
+              <strong id="code-warning" className={local.warning}>
+                {t("请勿填写账号、密码或密钥", "Do not enter usernames, passwords or secret keys")}
+              </strong>
+            </div>
+            <span id="code-format" className={local.hint}>
+              {t("每行一个编号（如 SEAT-A01），每个编号代表一个席位。留空不补货。", "One code per line (e.g. SEAT-A01), one seat per code. Leave blank to skip restocking.")}
+            </span>
+            <textarea id="inventory-codes" className={styles.textarea} name="codes" rows={4} maxLength={17000}
+              autoComplete="off" spellCheck={false} placeholder={"SEAT-A01\nSEAT-A02"}
+              aria-describedby="code-warning code-format code-rules code-binding" />
+            <span id="code-rules" className={local.hint}>
               {t(
-                "每行一个，最多 500 个。限 1–32 位英文字母、数字、连字符和下划线，至少包含一个字母或数字。全站编号不区分大小写，重复则整批不保存。",
-                "Enter one code per line, up to 500 codes. Use 1–32 English letters, digits, hyphens or underscores, including at least one letter or digit. Codes must be unique across the site, regardless of case. Any duplicate prevents the entire batch from being saved.",
+                "每批最多 500 个。每个编号限 1–32 位英文字母、数字、连字符或下划线，至少含一个字母或数字。全站查重，不区分大小写，重复则整批不保存。",
+                "Up to 500 codes per batch. Use 1–32 English letters, digits, hyphens or underscores, with at least one letter or digit. Any duplicate across the site, regardless of case, blocks the entire batch.",
               )}
             </span>
           </div>
@@ -77,15 +86,20 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
       </div>
       <div className={styles.actions}>
         <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存库存设置", "Save inventory settings")}</SettingsSubmitButton>
-        <strong className={local.warning}>{t("仅限本站自有的非秘密席位编号。禁止填写密码、外站账号或密钥。", "Only enter non-confidential seat codes issued by this site. Do not enter passwords, third-party accounts or secret keys.")}</strong>
+        <span id="code-binding" className={local.hint}>
+          {t(
+            "已有号台账号不在此补货。由会员在「自助领号」发起绑定，后台核实。",
+            "Do not add existing platform accounts here. Members request linking in “Claim a Seat” for admin verification.",
+          )}
+        </span>
       </div>
     </AdminActionForm>
   );
 }
 
 export default async function InventoryPage({ searchParams }: InventoryPageProps) {
+  await requireAdminPage();
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const { locale, t } = await getI18n();
   const modeLabels: ModeLabels = {
     open: t("开放领取", "Open"),
@@ -108,7 +122,16 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
   const [stations, { records, hasMore }] = await Promise.all([getAdminInventory(), getAllocationHistory(page)]);
   const selected = stations.find((station) => station.id === params.station);
   const publicStock = stations.reduce((sum, station) => sum + (station.publicationStatus === "published" ? station.available : 0), 0);
-  const members = new Map(records.length ? (await listMembers()).map((member) => [member.id, member.name] as const) : []);
+  const [claimedSeats, historyMembers] = await Promise.all([
+    listClaimedSeats(selected?.id), records.length ? listMembers() : [],
+  ]);
+  const members = new Map(historyMembers.map((member) => [member.id, member.name] as const));
+  const releaseErrors = new Map([
+    ["SEAT_NOT_FOUND", t("席位不存在，请刷新列表。", "Seat not found. Refresh the list.")],
+    ["SEAT_NOT_CLAIMED", t("该席位已在可用池中，无需再次释放。", "This seat is already back in the pool.")],
+    ["SEAT_CHANGED", t("席位已重新分配，请核对后再操作。", "This seat has been reassigned. Check the new claim before releasing it.")],
+    ["SEAT_STATION_MISSING", t("原号台或库存已不存在，无法释放该席位。", "The original platform or inventory no longer exists. This seat cannot be released.")],
+  ]);
   const error = typeof params.error === "string" && params.error.slice(0, 120);
   const added = typeof params.added === "string" && /^\d{1,3}$/.test(params.added) ? Number(params.added) : null;
 
@@ -124,7 +147,10 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               "Each member can claim one seat per platform. Only published platforms with open claims and available seats can assign seats, regardless of intake status.",
             )}</p>
           </div>
-          <a href="#allocations" className={styles.buttonSecondary}>{t("查看分配记录", "View allocation history")}</a>
+          <div className={styles.actions}>
+            <a href="#claimed-seats" className={styles.buttonSecondary}>{t("已领席位 / 换号", "Claimed seats / Reassignments")}</a>
+            <a href="#allocations" className={styles.buttonSecondary}>{t("查看分配记录", "View allocation history")}</a>
+          </div>
         </div>
 
         <div id="inventory-editor" className={local.anchor}>
@@ -166,6 +192,59 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               </Link>
             </div>
           ))}
+        </section>
+
+        <section className={`${styles.card} ${local.anchor}`} id="claimed-seats">
+          <div className={styles.tableHeading}>
+            <div>
+              <h2>{t("已领席位 / 换号", "Claimed seats / Reassignments")}{selected && ` · ${selected.name}`}</h2>
+              <p className={styles.muted}>{t(
+                "显示最近 200 条领取记录（北京时间）。释放后席位退回原号台，开放领取时会员可重新领取。",
+                "Showing the 200 most recent claims in Beijing time. Released seats return to the original platform. Members can claim again when claims are open.",
+              )}</p>
+            </div>
+            {selected && <Link className={styles.buttonSecondary} href={`${path}#claimed-seats`}>{t("查看全部号台", "Show all platforms")}</Link>}
+          </div>
+          {typeof params.releaseError === "string" ? (
+            <p className={styles.error} role="alert">{releaseErrors.get(params.releaseError) ?? t("释放失败，请刷新后重试。", "Could not release the seat. Refresh and try again.")}</p>
+          ) : params.released === "1" && (
+            <p className={styles.notice} role="status">{t("席位已释放并退回原号台。", "Seat released and returned to the original platform.")}</p>
+          )}
+          {claimedSeats.length === 0 ? <p className={styles.muted}>{t("暂无已领席位。", "No claimed seats.")}</p> : (
+            <div className={`${styles.tableWrap} ${local.claimed}`}>
+              <table className={`${styles.table} ${local.history}`} aria-label={t("已领席位", "Claimed seats")}>
+                <thead>
+                  <tr>
+                    <th>{t("号台", "Platform")}</th><th>{t("席位编号", "Seat code")}</th><th>{t("会员", "Member")}</th>
+                    <th>{t("领取时间", "Claimed at")}</th><th>{t("操作", "Action")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {claimedSeats.map((seat) => (
+                    <tr key={seat.code}>
+                      <td>{seat.stationName}</td>
+                      <td><code>{seat.code}</code></td>
+                      <td>{seat.memberName && <div>{seat.memberName}</div>}<code>{seat.memberId}</code></td>
+                      <td><time dateTime={seat.claimedAt}>{dateFormat.format(new Date(seat.claimedAt))}</time></td>
+                      <td>
+                        <AdminActionForm action={releaseSeatAction} scrollOnRedirect>
+                          <input type="hidden" name="seatCode" value={seat.code} />
+                          <input type="hidden" name="stationId" value={seat.stationId} />
+                          <input type="hidden" name="memberId" value={seat.memberId} />
+                          <input type="hidden" name="claimedAt" value={seat.claimedAt} />
+                          {selected && <input type="hidden" name="filtered" value="1" />}
+                          <ConfirmSubmitButton className={styles.buttonDanger} confirmMessage={t(
+                            `确认释放会员 ${seat.memberId} 的席位 ${seat.code}？席位将退回「${seat.stationName}」，其他会员也可以领取。`,
+                            `Release seat ${seat.code} from member ${seat.memberId}? It will return to ${seat.stationName} and other members can claim it.`,
+                          )}>{t("换号释放", "Release seat")}</ConfirmSubmitButton>
+                        </AdminActionForm>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         <section className={`${styles.card} ${local.anchor}`} id="allocations">

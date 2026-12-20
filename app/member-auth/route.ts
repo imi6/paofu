@@ -1,5 +1,6 @@
 import { clientAddress, readLimitedText } from "@/lib/request-body";
 import { DataValidationError } from "@/lib/db";
+import { guardRequest } from "@/lib/honeypot";
 import { requestRegistrationCode } from "@/lib/registration";
 import { cancelMfa, checkMemberMfa, checkTelegram, localAccess, logoutMember, startTelegram } from "@/lib/members";
 import { securityEvent } from "@/lib/security-events";
@@ -12,6 +13,8 @@ function json(body: object, status = 200) {
 }
 
 export async function POST(request: Request) {
+  const blocked = await guardRequest(request.headers);
+  if (blocked) return blocked;
   const { headers } = request;
   const host = headers.get("host") ?? new URL(request.url).host;
   const origin = headers.get("origin");

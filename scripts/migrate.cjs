@@ -113,4 +113,4 @@ if (require.main === module) main().catch(error => {
   console.error('Migration stopped:', error.code || error.message);
   process.exitCode = 1;
 });
-module.exports = { migrate, migrations, migrateFromEnvironment };
+module.exports = { migrate, migrations, migrateFromEnvironment, checkedHistory };

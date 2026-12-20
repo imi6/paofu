@@ -1,0 +1,142 @@
+.section {
+  scroll-margin-top: 112px;
+}
+
+.jump {
+  margin-inline-start: auto;
+}
+
+.section .heading {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.external {
+  color: var(--brand-forest);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.external:hover {
+  color: var(--brand-forest-hover);
+}
+
+.section :is(button, input, a):focus-visible,
+.jump:focus-visible {
+  outline: 2px solid var(--sp-slate-900);
+  outline-offset: 2px;
+}
+
+.section .history {
+  margin-top: 12px;
+  min-width: 0;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.history th:last-child {
+  width: 200px;
+}
+
+.history small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--sp-slate-600);
+}
+
+.review {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  font-size: 12px;
+}
+
+.review label {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.review input {
+  flex: none;
+}
+
+.review button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.review button:enabled:active {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.review [role="status"] {
+  align-self: center;
+}
+
+@media (max-width: 920px) {
+  .section {
+    scroll-margin-top: 160px;
+  }
+
+  .section .history,
+  .history tbody {
+    display: block;
+  }
+
+  .history thead {
+    display: none;
+  }
+
+  .history tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding-block: 12px;
+    border-block: 1px solid var(--color-line-subtle);
+  }
+
+  .history tr + tr {
+    border-top: 0;
+  }
+
+  .section .history tr td {
+    padding: 0;
+    border: 0;
+  }
+
+  .history td::before {
+    display: block;
+    content: attr(data-label);
+    margin-bottom: 4px;
+    color: var(--sp-slate-600);
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  .history td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .review {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section a,
+  .jump {
+    transition: none;
+  }
+}

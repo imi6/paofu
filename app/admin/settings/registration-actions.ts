@@ -1,14 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { hasAdminSession } from "@/lib/auth";
+import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError, VersionConflictError } from "@/lib/db";
 import { parseDomains } from "@/lib/email-policy";
 import { getI18n } from "@/lib/i18n-server";
 import { registrationMailReady } from "@/lib/registration-mail";
 import { saveRegistrationPolicy } from "@/lib/registration-settings";
 import type { RegistrationPolicy } from "@/lib/registration-types";
-import { getRequestAdminPath } from "@/lib/request-admin-path";
 
 const checkboxes = ["localEnabled", "registrationOpen", "blockDisposable"];
 const fieldNames = new Set([...checkboxes, "revision", "emailMode", "allowDomains", "denyDomains"]);
@@ -46,7 +45,8 @@ function readPolicy(formData: FormData): RegistrationPolicy | null {
 export async function saveRegistrationAction(formData: FormData): Promise<{
   error?: string; policy?: RegistrationPolicy; redirectTo?: string;
 }> {
-  if (!(await hasAdminSession())) return { redirectTo: (await getRequestAdminPath()) + "/login" };
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target };
   const { t } = await getI18n();
   let input: RegistrationPolicy | null;
   try {

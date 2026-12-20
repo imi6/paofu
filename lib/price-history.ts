@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Database } from "./mysql";
-import type { MarketEvent, PricePoint } from "./portal-types";
+import type { MarketEvent, PriceBasis, PricePoint } from "./portal-types";
 import type { PublicStation, Station, StationQuote } from "./types";
 
 type Quote = Pick<StationQuote, "label" | "unitText" | "amount">;
@@ -17,10 +17,15 @@ type PriceHistoryRow = {
   amount: string | null;
   sequenceId: number | string;
 };
+type PriceBasisRow = {
+  basisAmount: string | null;
+  basisMs: number | string;
+} & (Adjustment | { sequenceId: null });
 
 const DAY = 86_400_000;
 const BEIJING_OFFSET = 8 * 3_600_000;
 const EVENT_LIMIT = 200;
+const BASIS_EVENT_LIMIT = 50;
 
 // Compare in ten-thousandths, but retain the original public decimal strings for display.
 function price(amount: string): bigint | null {
@@ -118,6 +123,7 @@ function beijingDays(now: number) {
     const day = today - (6 - i) * DAY;
     return {
       date: new Date(day).toISOString().slice(0, 10),
+      start: day - BEIJING_OFFSET,
       cutoff: Math.min(day + DAY - BEIJING_OFFSET - 1, now),
     };
   });
@@ -150,6 +156,47 @@ export async function getPriceEvent(db: Database, id: string, now = new Date()):
     SELECT ${eventColumns} FROM public_price_history h ${publicEvent} AND h.id = CAST(? AS UNSIGNED)
   `).get<Adjustment>(now.getTime(), match[1]);
   return row ? asEvent(row) : null;
+}
+
+export async function getPriceBasis(
+  db: Database,
+  stationId: string,
+  quoteId: string,
+  date: string,
+  now = new Date(),
+): Promise<PriceBasis | null> {
+  if ([stationId, quoteId].some(id => typeof id !== "string" || !id || id.length > 128 || id.trim() !== id)) return null;
+  if (!Number.isFinite(now.getTime())) return null;
+  const day = beijingDays(now.getTime()).find(day => day.date === date);
+  if (!day) return null;
+
+  // One snapshot for visibility, the closing record (including interruptions), and
+  // that day's adjustments. A carried or initial price needs no matching event.
+  const rows = await db.prepare(`
+    SELECT s.basisAmount, s.basisMs, ${eventColumns}
+    FROM (
+      SELECT s.id, s.name, p.label, p.unit_text, p.amount AS basisAmount, p.effective_ms AS basisMs
+      FROM stations s JOIN station_quotes q ON q.station_id = s.id
+      JOIN public_price_history p ON p.station_id = s.id
+        AND p.label = TRIM(q.label) AND p.unit_text = TRIM(q.unit_text)
+      WHERE s.publication_status = 'published' AND s.id = ? AND q.id = ? AND p.effective_ms <= ?
+      ORDER BY p.effective_ms DESC, p.id DESC LIMIT 1
+    ) s
+    LEFT JOIN public_price_history h ON h.station_id = s.id AND h.label = s.label AND h.unit_text = s.unit_text
+      AND h.is_adjustment = 1 AND h.effective_ms BETWEEN ? AND ?
+    ORDER BY h.effective_ms DESC, h.id DESC LIMIT ${BASIS_EVENT_LIMIT + 1}
+  `).all<PriceBasisRow>(stationId, quoteId, day.cutoff, day.start, day.cutoff);
+  const basis = rows[0];
+  if (!basis?.basisAmount || price(basis.basisAmount) === null) return null;
+  const effectiveAt = new Date(Number(basis.basisMs));
+  if (!Number.isFinite(effectiveAt.getTime())) return null;
+  return {
+    date,
+    amount: Number(basis.basisAmount),
+    effectiveAt: effectiveAt.toISOString(),
+    events: rows.slice(0, BASIS_EVENT_LIMIT).flatMap(row => row.sequenceId === null ? [] : [asEvent(row)]),
+    truncated: rows.length > BASIS_EVENT_LIMIT,
+  };
 }
 
 export async function getPriceHistory(

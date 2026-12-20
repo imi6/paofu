@@ -3,15 +3,19 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { EventPosterButton } from "@/components/event-poster-button";
 import { FollowButton, useFollows } from "@/components/follows";
 import { useI18n } from "@/components/i18n";
 import { useMarket } from "@/components/portal-frame";
 import { Icon } from "@/components/portal-icons";
+import { SiteIcon } from "@/components/icon-provider";
+import { PlatformIcon } from "@/components/platform-icon";
 import { SelectDropdown } from "@/components/select-dropdown";
-import type { Locale } from "@/lib/i18n";
+import { displayContent, type Locale } from "@/lib/i18n";
 import type { MarketEvent } from "@/lib/portal-types";
 import { BillingNote, KindBadge, PriceChange } from "./event";
-import { emptyFilters, filterEvents, filterSuffix, readFilters, type Filters } from "./filters";
+import { emptyFilters, filterEvents, filterHistory, filterSuffix, readFilters, type Filters } from "./filters";
+import { PriceHistory } from "./price-history";
 import styles from "./updates.module.css";
 
 function dateFormats(locale: Locale) {
@@ -43,6 +47,7 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
             <Link href={`/stations/${encodeURIComponent(event.stationId)}`}>{event.stationName}</Link>
             <FollowButton stationId={event.stationId} name={event.stationName} compact />
           </div>
+          {event.kind === "price" && <EventPosterButton event={event} station={{ id: event.stationId, name: event.stationName }} compact />}
           <time dateTime={event.publishedAt} className={styles.inlineClock}>{clock.format(published)}</time>
         </div>
         <Link className={styles.articleLink} href={`/updates/${encodeURIComponent(event.id)}${suffix}`}>
@@ -68,6 +73,9 @@ export function UpdatesFeed() {
   const { ids } = useFollows();
   const filters = readFilters(useSearchParams());
   const suffix = filterSuffix(filters);
+  const history = filters.view === "history";
+  const rows = history ? filterHistory(stations, filters, ids, locale) : [];
+  const activeFilters = !!(filters.q || filters.followed || filters.station);
   const { visible, counts } = filterEvents(events, filters, ids, locale);
   const search = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(false);
@@ -99,12 +107,11 @@ export function UpdatesFeed() {
       <nav className={styles.breadcrumb} aria-label={t("面包屑导航", "Breadcrumb")}>
         <Link href="/">{t("行情首页", "Status")}</Link>
         <span aria-hidden="true">/</span>
-        <span>{t("行情动态", "History")}</span>
+        <span>{t("价格记录", "Price history")}</span>
       </nav>
       <header className={styles.heading}>
         <div>
-          <h1>{t("行情动态与历史记录", "Market history")}</h1>
-          <p>{t("号台公告仅展示近 24 小时的内容，所有时间均为北京时间。", "Platform notices cover the last 24 hours. All timestamps are Beijing time.")}</p>
+          <h1>{t("价格记录", "Price history")} <span className={styles.zone}>{t("北京时间", "Beijing time")}</span></h1>
         </div>
         <button
           type="button"
@@ -112,14 +119,67 @@ export function UpdatesFeed() {
           disabled={pending}
           onClick={async () => setRefreshed(!!(await refresh()))}
         >
-          <Icon name="refresh" size={14} />{pending ? t("刷新中…", "Refreshing…") : t("刷新动态", "Refresh")}
+          <Icon name="refresh" size={14} />{pending ? t("刷新中…", "Refreshing…") : t("刷新", "Refresh")}
         </button>
       </header>
+      <nav className={styles.views} aria-label={t("记录类型", "History view")}>
+        <Link href={`/updates${filterSuffix({ ...filters, view: undefined })}`} scroll={false} aria-current={!history ? "page" : undefined}>
+          <SiteIcon iconKey="tab-changes" size={15} />{t("调价动态", "Updates")}
+        </Link>
+        <Link href={`/updates${filterSuffix({ ...filters, view: "history", kind: "" })}`} scroll={false} aria-current={history ? "page" : undefined}>
+          <SiteIcon iconKey="tab-prices" size={15} />{t("历史价格", "Historical prices")}
+        </Link>
+      </nav>
       {failed && (
         <p className={styles.warning} role="alert">
-          {t("刷新失败，已保留上次的动态。请检查网络后重新刷新。", "Refresh failed. Previous updates are still visible. Check your connection and try again.")}
+          {t("刷新失败，已保留上次的数据。请检查网络后重新刷新。", "Refresh failed. The previous data is still visible. Check your connection and try again.")}
         </p>
       )}
+      {history ? (
+        <div className={styles.historyLayout}>
+          <aside className={`${styles.surface} ${styles.filters}`} aria-label={t("历史价格筛选", "Price filters")}>
+            <div className={styles.filtersHead}>
+              <h2>{t("筛选", "Filters")}</h2>
+              <button className={`pf-textlink ${styles.clear}`} type="button" disabled={!activeFilters} onClick={clear}>{t("清空筛选", "Clear")}</button>
+            </div>
+            <div className={styles.search}>
+              <Icon name="search" size={15} />
+              <input type="search" ref={search} defaultValue={filters.q} aria-label={t("搜索号台或档位", "Search by platform or tier")}
+                placeholder={t("搜索号台或档位", "Platform or tier")}
+                onCompositionEnd={e => update({ q: e.currentTarget.value })}
+                onChange={e => { if (!(e.nativeEvent as InputEvent).isComposing) update({ q: e.target.value }); }} />
+            </div>
+            <div className={styles.quickFilters}>
+              <button type="button" aria-pressed={!filters.station && !filters.followed} onClick={() => update({ station: "", followed: false })}>
+                <Icon name="grid" />{t("全部号台", "All platforms")}
+              </button>
+              <button type="button" aria-pressed={filters.followed} onClick={() => update({ followed: !filters.followed, station: "" })}>
+                <Icon name="star" />{t("只看已关注", "Following")}
+              </button>
+            </div>
+            <div className={styles.stationFilters} role="group" aria-label={t("按号台筛选", "Filter by platform")}>
+              {stations.map(s => (
+                <button type="button" key={s.id} aria-pressed={filters.station === s.id} onClick={() => update({ station: filters.station === s.id ? "" : s.id, followed: false })}>
+                  {s.platformTags[0] ? <PlatformIcon platform={s.platformTags[0]} /> : <Icon name="grid" />}
+                  <span>{displayContent(s.name, locale)}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+          <section className={styles.historyList} aria-label={t("历史价格", "Historical prices")} aria-busy={pending || reading}>
+            {reading ? <p role="status">{t("正在读取本机关注…", "Loading followed platforms…")}</p>
+              : rows.length ? <PriceHistory stations={rows} /> : (
+                <div className={`${styles.surface} ${styles.empty}`} role="status">
+                  <Icon name={noFollows ? "star" : "history"} size={26} />
+                  <h2>{noFollows ? t("还没有关注号台", "You’re not following any platforms yet")
+                    : activeFilters ? t("没有符合条件的报价", "No matching prices") : t("暂无历史报价", "No price history yet")}</h2>
+                  {activeFilters && <button type="button" className="pf-textlink" onClick={clear}>{t("查看全部号台", "Show all platforms")}</button>}
+                </div>
+              )}
+            {rows.length > 0 && !reading && <BillingNote locale={locale} />}
+          </section>
+        </div>
+      ) : (
       <section className={styles.surface} aria-label={t("动态列表", "Updates")} aria-busy={pending || reading}>
         <div className={styles.toolbar}>
           <div className={styles.kinds} role="group" aria-label={t("动态类型", "Update type")}>
@@ -194,6 +254,7 @@ export function UpdatesFeed() {
           </div>
         ))}
       </section>
+      )}
     </div>
   );
 }

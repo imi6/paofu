@@ -8,17 +8,18 @@ import { AdminNavLinks } from "./nav-links";
 import styles from "./admin.module.css";
 
 const sections = [
-  ["stations", "号台管理", "Platforms"], ["market", "行情配置", "Rates & news"],
+  ["stations", "号台管理", "Platforms"], ["market", "行情配置", "Market settings"],
+  ["announcements", "公告管理", "Announcements"],
   ["inventory", "号池管理", "Inventory"], ["members", "会员总表", "Members"],
-  ["openings", "开户审核", "Applications"], ["usage", "用量计量", "Usage meters"],
+  ["openings", "开户与绑定审核", "Applications & links"], ["usage", "用量计量", "Usage meters"],
   ["billing", "账单核算", "Billing"], ["telegram", "机器人", "Bot"],
   ["settings", "站点设置", "Settings"], ["changes", "修改记录", "Activity log"],
   ["security", "安全事件", "Security events"],
 ] as const;
 
-export async function AdminNavigation() {
+export async function AdminNavigation({ setupOnly = false }: { setupOnly?: boolean } = {}) {
   const [adminPath, { t }] = await Promise.all([getRequestAdminPath(), getI18n()]);
-  const items = sections.map(([page, zh, en]) => ({
+  const items = sections.filter(([page]) => !setupOnly || page === "settings").map(([page, zh, en]) => ({
     href: `${adminPath}/${page}`,
     label: t(zh, en),
     iconKey: `admin-${page}` as const,

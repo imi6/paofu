@@ -2,15 +2,61 @@
 
 import { useActionState, useCallback, useState } from "react";
 import { useI18n } from "@/components/i18n";
-import { localizeMessage } from "@/lib/i18n";
+import { SelectDropdown } from "@/components/select-dropdown";
+import { price } from "@/lib/catalog";
+import type { AdminStation } from "@/lib/db";
+import { displayTier, displayUnit, localizeMessage } from "@/lib/i18n";
 import type { ModelItem } from "../../../lib/portal-types";
 import { useAdminActionRedirect } from "../admin-action-form";
 import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
 import styles from "../admin.module.css";
-import { saveMarketAction, type SaveMarketState } from "./actions";
+import { cancelScheduleAction, createScheduleAction, saveMarketAction, type SaveMarketState } from "./actions";
 import market from "./market.module.css";
 
 const initialMarketState: SaveMarketState = { error: "" };
+
+interface StationPickerProps {
+  id: string;
+  action: string;
+  stationId?: string;
+  stations: Pick<AdminStation, "id" | "name" | "publicationStatus">[];
+}
+
+export function StationPicker({ id, action, stationId, stations }: StationPickerProps) {
+  const { t } = useI18n();
+  if (!stations.length) {
+    return <p className={styles.muted}>{t("请先在号台管理中新增号台。", "Add a platform in Platform management first.")}</p>;
+  }
+  const label = t("选择要维护的号台", "Select a platform to manage");
+  const unnamed = t("未命名号台", "Unnamed platform");
+  const statusLabels = {
+    draft: t("草稿", "Draft"),
+    published: t("已上线", "Published"),
+    archived: t("已归档", "Archived"),
+  };
+  return (
+    <form method="get" action={action} className={market.inline}>
+      <div className={styles.field}>
+        <label htmlFor={id}>{label}</label>
+        <SelectDropdown
+          id={id}
+          name="station"
+          ariaLabel={label}
+          defaultValue={stationId ?? ""}
+          required
+          options={[
+            ...(!stationId ? [{ value: "", label: t("请选择号台", "Select a platform") }] : []),
+            ...stations.map((item) => ({
+              value: item.id,
+              label: `${item.name || unnamed} · ${statusLabels[item.publicationStatus]}`,
+            })),
+          ]}
+        />
+      </div>
+      <button type="submit" className={styles.buttonSecondary}>{t("切换号台", "Switch platform")}</button>
+    </form>
+  );
+}
 
 export function NoticeForm({ stationId }: { stationId: string }) {
   const { locale, t } = useI18n();
@@ -50,11 +96,13 @@ export function NoticeForm({ stationId }: { stationId: string }) {
   );
 }
 
-export function WithdrawForm({ stationId, noticeId }: { stationId: string; noticeId: string }) {
+export function WithdrawForm({ stationId, noticeId, withdrawn }: { stationId: string; noticeId: string; withdrawn: boolean }) {
   const { locale, t } = useI18n();
   const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
   const navPending = useAdminActionRedirect(state);
   const busy = pending || navPending;
+  // Keep the redirect hook mounted when revalidation marks the notice withdrawn.
+  if (withdrawn) return null;
   return (
     <form action={action}>
       <input type="hidden" name="stationId" value={stationId} />
@@ -137,6 +185,74 @@ export function RateForm({ stationId, rate }: { stationId: string; rate: string 
         <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("保存中…", "Saving…") : t("保存汇率", "Save rate")}</button>
       </div>
       {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
+    </form>
+  );
+}
+
+interface ScheduleFormProps {
+  stationId: string;
+  quotes: { label: string; unitText: string; amount: string }[];
+  dates: string[];
+}
+
+export function ScheduleForm({ stationId, quotes, dates }: ScheduleFormProps) {
+  const { locale, t } = useI18n();
+  const [state, action, pending] = useActionState(createScheduleAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
+  const [amount, setAmount] = useState("");
+  const [effectiveDate, setEffectiveDate] = useState(dates[1]);
+  const [note, setNote] = useState("");
+  const tierLabel = t("档位 · 现价", "Tier · current price");
+  const tiers = quotes.map(({ label, unitText, amount }) => ({
+    value: JSON.stringify([label, unitText]),
+    label: `${displayTier(label, locale)} · ¥${price(amount, locale)} / ${displayUnit(unitText, locale)}`,
+  }));
+  if (!tiers.length) return <p className={styles.muted}>{t("请先添加报价档位。", "Add a quote tier first.")}</p>;
+  return (
+    <form action={action}>
+      <input type="hidden" name="stationId" value={stationId} />
+      <div className={styles.field}>
+        <label htmlFor="schedule-tier">{tierLabel}</label>
+        <SelectDropdown id="schedule-tier" name="tier" options={tiers} defaultValue={tiers[0].value} ariaLabel={tierLabel} required />
+      </div>
+      <div className={styles.field}>
+        <label htmlFor="schedule-amount">{t("预告价（元，最多 4 位小数）", "Preview price (CNY, up to 4 decimal places)")}</label>
+        <input className={styles.input} id="schedule-amount" name="amount" inputMode="decimal" maxLength={24} required
+          value={amount} onChange={event => setAmount(event.target.value)} />
+      </div>
+      <div className={styles.field}>
+        <label htmlFor="schedule-date">{t("生效日（北京时间 00:00）", "Effective date (00:00 Beijing time)")}</label>
+        <input className={styles.input} id="schedule-date" name="effectiveDate" type="date" lang={locale} required
+          min={dates[0]} max={dates.at(-1)} value={effectiveDate} onChange={event => setEffectiveDate(event.target.value)} />
+      </div>
+      <div className={styles.field}>
+        <label htmlFor="schedule-note">{t("公开备注（选填，最多 200 个字符）", "Public note (optional, up to 200 characters)")}</label>
+        <input className={styles.input} id="schedule-note" name="note" maxLength={200}
+          value={note} onChange={event => setNote(event.target.value)} />
+      </div>
+      {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
+      <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>
+        {busy ? t("发布中…", "Publishing…") : t("发布预告", "Publish preview")}
+      </button>
+    </form>
+  );
+}
+
+export function CancelScheduleForm({ stationId, scheduleId }: { stationId: string; scheduleId: string }) {
+  const { locale, t } = useI18n();
+  const [state, action, pending] = useActionState(cancelScheduleAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
+  return (
+    <form action={action}>
+      <input type="hidden" name="stationId" value={stationId} />
+      <input type="hidden" name="scheduleId" value={scheduleId} />
+      {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
+      <ConfirmSubmitButton className={styles.buttonDanger} disabled={busy}
+        confirmMessage={t("确认取消这条价格预告？", "Cancel this price preview?")}>
+        {busy ? t("取消中…", "Canceling…") : t("取消预告", "Cancel preview")}
+      </ConfirmSubmitButton>
     </form>
   );
 }

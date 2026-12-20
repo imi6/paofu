@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { canClaim, price, serviceLabel, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit, type Locale } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
@@ -12,7 +12,7 @@ import { Icon } from "./portal-icons";
 import styles from "./market-poster.module.css";
 
 type PosterMode = "full" | "compact";
-type PosterTheme = "light" | "dark";
+export type PosterTheme = "light" | "dark";
 type PosterIcons = Map<keyof IconMap, HTMLImageElement>;
 
 interface PosterPalette {
@@ -500,8 +500,7 @@ function drawSmoothSparkline(
   ctx.fill();
 }
 
-function beijingDateParts() {
-  const now = new Date();
+export function beijingDateParts(now = new Date()) {
   const date = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Shanghai",
     year: "numeric",
@@ -525,6 +524,7 @@ function renderPosterCanvas(params: {
   theme: PosterTheme;
   locale: Locale;
   siteUrl: string;
+  generatedAt: number;
   icons: PosterIcons;
 }): HTMLCanvasElement {
   const { market, stations, group, mode, theme, locale, siteUrl, icons } = params;
@@ -611,7 +611,7 @@ function renderPosterCanvas(params: {
   // 3. Executive Masthead
   let y = frameY;
   const siteName = displayContent(market.settings.siteName, locale);
-  const { dotDate, time } = beijingDateParts();
+  const { dotDate, time } = beijingDateParts(new Date(params.generatedAt));
 
   if (!drawPosterIcon(ctx, icons, "brand", innerX, y + 30, 46)) {
     drawBrandMark(ctx, innerX, y + 30, 46, theme);
@@ -1045,6 +1045,22 @@ function renderPosterCanvas(params: {
   return canvas;
 }
 
+// Shared local artwork and PNG handling for market snapshots and single-event bulletins.
+export { LIGHT_PALETTE, DARK_PALETTE, FONT_STACK, MONO_STACK, drawBrandMark, drawPill, roundRectPath, truncateText };
+
+export interface PosterImage {
+  url: string;
+  blob: Blob | null;
+  canvas?: HTMLCanvasElement;
+}
+
+export async function encodePoster(canvas: HTMLCanvasElement): Promise<PosterImage> {
+  const blob = typeof canvas.toBlob === "function"
+    ? await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"))
+    : null;
+  return blob ? { url: URL.createObjectURL(blob), blob } : { url: canvas.toDataURL("image/png"), blob, canvas };
+}
+
 interface MarketPosterModalProps {
   open: boolean;
   onClose: () => void;
@@ -1052,14 +1068,31 @@ interface MarketPosterModalProps {
   initialGroup?: string;
 }
 
-interface CachedPoster {
-  blob: Blob;
-  url: string;
+interface CachedPoster extends PosterImage {
+  generatedAt: number;
+  fingerprint: string;
   complete: boolean;
 }
 
 const POSTER_CACHE = new Map<string, CachedPoster>();
 const MAX_POSTER_CACHE = 12;
+const POSTER_TTL_MS = 30 * 60 * 1000;
+
+function groupStations(market: Market, group: string) {
+  return group ? market.stations.filter(s => s.platformTags.includes(group as PlatformGroup)) : market.stations;
+}
+
+function posterFingerprint(market: Market, stations: MarketStation[]) {
+  // Ignore unrelated polling updates (visitor counts, notices) but include the plotted history.
+  return JSON.stringify([
+    market.settings.siteName, market.settings.siteUrl, market.settings.updatedAt, market.rate,
+    stations.map(s => [
+      s.id, s.name, s.platformTags, s.publicUpdatedAt, s.collectionStatus, s.isPinned, s.instantSettlement,
+      s.serviceTypes, s.stock.mode, s.stock.available,
+      s.quotes.map(q => [q.id, q.label, q.unitText, q.amount, q.priceIncreased, s.trends[q.id]]),
+    ]),
+  ]);
+}
 
 function cachePoster(key: string, entry: CachedPoster) {
   if (POSTER_CACHE.has(key)) {
@@ -1077,78 +1110,41 @@ function cachePoster(key: string, entry: CachedPoster) {
   }
 }
 
-export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: MarketPosterModalProps) {
+export function MarketPosterModal({ open, ...props }: MarketPosterModalProps) {
+  return open ? <MarketPoster key={props.initialGroup} {...props} /> : null;
+}
+
+function MarketPoster({ onClose, market: liveMarket, initialGroup = "" }: Omit<MarketPosterModalProps, "open">) {
   const { locale, t } = useI18n();
   const siteIcons = useSiteIcons();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const blobRef = useRef<Blob | null>(null);
-
+  // Polling must invalidate the visible snapshot, not silently replace it or restart its lifetime.
+  const [market] = useState(liveMarket);
   const [group, setGroup] = useState(initialGroup);
   const [mode, setMode] = useState<PosterMode>("full");
   const [theme, setTheme] = useState<PosterTheme>("light");
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [rendering, setRendering] = useState(false);
-  const [lightbox, setLightbox] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "unsupported">("idle");
+  const [preview, setPreview] = useState<CachedPoster | null>(null);
+  const [rendering, setRendering] = useState(true);
 
   const platformGroups = useMemo(() => {
-    const order: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
+    const order: PlatformGroup[] = ["Claude", "Gemini", "OpenAI", "ChatGPT", "GCP300"];
     return order.filter(pg => market.stations.some(s => s.platformTags.includes(pg)));
   }, [market.stations]);
 
-  const targetStations = useMemo(() => {
-    if (!group) return market.stations;
-    return market.stations.filter(s => s.platformTags.includes(group as PlatformGroup));
-  }, [market.stations, group]);
-
-  const marketStamp = useMemo(() => {
-    return [
-      market.settings.siteName,
-      market.settings.updatedAt,
-      market.rate,
-      ...targetStations.map(s => `${s.id}:${s.platformTags[0]}:${s.publicUpdatedAt}:${s.stock.available}:${s.stock.mode}:${s.quotes.map(q => q.amount).join(",")}`),
-    ].join("|");
-  }, [market.rate, market.settings.siteName, market.settings.updatedAt, targetStations]);
+  const targetStations = useMemo(() => groupStations(market, group), [market, group]);
+  const fingerprint = useMemo(() => posterFingerprint(market, targetStations), [market, targetStations]);
+  const changed = useMemo(() => {
+    return liveMarket !== market && posterFingerprint(liveMarket, groupStations(liveMarket, group)) !== fingerprint;
+  }, [liveMarket, market, group, fingerprint]);
 
   useEffect(() => {
-    const el = dialogRef.current;
-    if (!el) return;
-    if (open) {
-      setGroup(initialGroup);
-      setCopyState("idle");
-      setLightbox(false);
-      setZoomed(false);
-      if (!el.open) el.showModal();
-    } else if (el.open) {
-      el.close();
-    }
-  }, [open, initialGroup]);
-
-  useEffect(() => {
-    if (!lightbox) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setLightbox(false);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [lightbox]);
-
-  useEffect(() => {
-    if (!open) return;
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const origin = window.location.origin;
     const siteUrl = (market.settings.siteUrl || origin || "").replace(/\/$/, "");
     const iconUrls = posterIconUrls(siteIcons, targetStations);
-    const cacheKey = `${marketStamp}::${group}::${mode}::${theme}::${locale}::${siteUrl}::${JSON.stringify([...iconUrls])}`;
+    const cacheKey = JSON.stringify([group, mode, theme, locale, siteUrl, ...iconUrls]);
     const hit = POSTER_CACHE.get(cacheKey);
-    if (hit?.complete) {
-      blobRef.current = hit.blob;
-      setPreviewUrl(hit.url);
+    const generatedAt = Date.now();
+    if (hit?.complete && hit.fingerprint === fingerprint && generatedAt - hit.generatedAt < POSTER_TTL_MS) {
+      setPreview(hit);
       setRendering(false);
       return;
     }
@@ -1159,10 +1155,11 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
     // Render immediately with fallbacks. Coalesce arriving PNGs into one redraw per frame.
     const images = new Map<string, HTMLImageElement>();
     let rafId: number | undefined;
+    let latestCanvas: HTMLCanvasElement;
     function scheduleRender() {
       if (!cancelled && rafId === undefined) rafId = window.requestAnimationFrame(render);
     }
-    function render() {
+    async function render() {
       rafId = undefined;
       if (cancelled) return;
       const icons: PosterIcons = new Map();
@@ -1179,36 +1176,22 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
         locale,
         siteUrl,
         icons,
+        generatedAt,
       });
-      canvasRef.current = canvas;
-      if (typeof canvas.toBlob === "function") {
-        canvas.toBlob(blob => {
-          if (cancelled || canvasRef.current !== canvas) return;
-          if (!blob) {
-            blobRef.current = null;
-            try {
-              setPreviewUrl(canvas.toDataURL("image/png"));
-            } catch {
-              setPreviewUrl("");
-            }
-            setRendering(false);
-            return;
-          }
-          const url = URL.createObjectURL(blob);
-          cachePoster(cacheKey, { blob, url, complete: icons.size === iconUrls.size });
-          blobRef.current = blob;
-          setPreviewUrl(url);
-          setRendering(false);
-        }, "image/png");
-      } else {
-        blobRef.current = null;
-        try {
-          setPreviewUrl(canvas.toDataURL("image/png"));
-        } catch {
-          setPreviewUrl("");
-        }
-        setRendering(false);
+      latestCanvas = canvas;
+      const image = await encodePoster(canvas).catch(() => null);
+      if (cancelled || latestCanvas !== canvas) {
+        if (image?.blob) URL.revokeObjectURL(image.url);
+        return;
       }
+      if (image) {
+        const entry = { ...image, generatedAt, fingerprint, complete: icons.size === iconUrls.size };
+        if (image.blob) cachePoster(cacheKey, entry);
+        setPreview(entry);
+      } else {
+        setPreview(null);
+      }
+      setRendering(false);
     }
 
     for (const url of new Set(iconUrls.values())) {
@@ -1225,7 +1208,109 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
       if (rafId !== undefined) window.cancelAnimationFrame(rafId);
       for (const image of images.values()) image.onload = null;
     };
-  }, [open, market, targetStations, group, mode, theme, locale, marketStamp, siteIcons]);
+  }, [market, targetStations, group, mode, theme, locale, fingerprint, siteIcons]);
+
+  const title = group
+    ? t(`今日 ${group} 行情海报`, `Today's ${group} Rate Poster`)
+    : t("今日行情海报", "Today's Market Poster");
+  const date = preview ? beijingDateParts(new Date(preview.generatedAt)).date : "";
+
+  return (
+    <PosterDialog
+      title={title}
+      onClose={onClose}
+      theme={theme}
+      setTheme={setTheme}
+      preview={preview}
+      rendering={rendering}
+      changed={changed}
+      expiresAt={preview && preview.generatedAt + POSTER_TTL_MS}
+      fileName={`paofu-market-${group.toLowerCase() || "all"}-${mode}-${theme}-${date}.png`}
+      footnote={t(
+        "2× 高清本地渲染 · 点击图片可全屏放大查看。快照有效期为 30 分钟，实际结算以个人账单为准。",
+        "2× HD local render · Tap to zoom fullscreen. Snapshots are valid for 30 minutes. Final payouts follow your bills.",
+      )}
+      groups={platformGroups.length > 0 && (
+        <div className={styles.groupRow} role="group" aria-label={t("海报分组", "Poster group")}>
+          <button type="button" aria-pressed={!group} onClick={() => setGroup("")}>{t("全部", "All")}</button>
+          {platformGroups.map(pg => (
+            <button key={pg} type="button" aria-pressed={group === pg} onClick={() => setGroup(pg)}>{pg}</button>
+          ))}
+        </div>
+      )}
+      layout={(
+        <div className={styles.segmented} role="group" aria-label={t("版式选择", "Poster layout")}>
+          <button type="button" aria-pressed={mode === "full"} onClick={() => setMode("full")}>
+            {t("完整行情版", "Full rates")}
+          </button>
+          <button type="button" aria-pressed={mode === "compact"} onClick={() => setMode("compact")}>
+            {t("简洁传播版", "Compact")}
+          </button>
+        </div>
+      )}
+    />
+  );
+}
+
+interface PosterDialogProps {
+  title: string;
+  onClose: () => void;
+  theme: PosterTheme;
+  setTheme: (theme: PosterTheme) => void;
+  preview: PosterImage | null;
+  rendering: boolean;
+  fileName: string;
+  footnote: string;
+  groups?: ReactNode;
+  layout?: ReactNode;
+  changed?: boolean;
+  expiresAt?: number | null;
+}
+
+export function PosterDialog({
+  title, onClose, theme, setTheme, preview, rendering, fileName, footnote, groups, layout, changed, expiresAt,
+}: PosterDialogProps) {
+  const { t } = useI18n();
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [lightbox, setLightbox] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "unsupported">("idle");
+  const [expired, setExpired] = useState(false);
+  const previewUrl = preview?.url;
+  const stale = changed || expired;
+  const disabled = !previewUrl || rendering || stale;
+
+  useEffect(() => {
+    if (!dialogRef.current?.open) dialogRef.current?.showModal();
+  }, []);
+
+  useEffect(() => {
+    if (changed) setExpired(true);
+    if (expiresAt == null || stale) return;
+    const check = () => { if (Date.now() >= expiresAt) setExpired(true); };
+    const timer = window.setTimeout(check, Math.max(0, expiresAt - Date.now()));
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [expiresAt, changed, stale]);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setLightbox(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [lightbox]);
 
   useEffect(() => {
     if (copyState === "idle") return;
@@ -1233,55 +1318,67 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
     return () => window.clearTimeout(timer);
   }, [copyState]);
 
-  const handleDownload = useCallback(() => {
-    const href = previewUrl || canvasRef.current?.toDataURL("image/png");
-    if (!href) return;
-    const slug = [
-      "paofu-market",
-      group ? group.toLowerCase() : "all",
-      mode,
-      theme,
-      beijingDateParts().date,
-    ].join("-");
-    const link = document.createElement("a");
-    link.download = `${slug}.png`;
-    link.href = href;
-    link.click();
-  }, [previewUrl, group, mode, theme]);
+  function canExport() {
+    // Background tabs can throttle the timer, so recheck at the point of export too.
+    if (expiresAt != null && Date.now() >= expiresAt) {
+      setExpired(true);
+      return false;
+    }
+    return !disabled;
+  }
 
-  const handleCopyImage = useCallback(async () => {
+  function handleDownload() {
+    if (!previewUrl || !canExport()) return;
+    const link = document.createElement("a");
+    link.download = fileName;
+    link.href = previewUrl;
+    link.click();
+  }
+
+  async function handleCopyImage() {
+    if (!preview || !canExport()) return;
     if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
       setCopyState("unsupported");
       return;
     }
     try {
-      const blob = blobRef.current
-        ?? (canvasRef.current
-          ? await new Promise<Blob | null>(resolve => canvasRef.current?.toBlob(resolve, "image/png"))
-          : null);
+      const { canvas } = preview;
+      const blob = preview.blob ?? (canvas ? await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png")) : null);
       if (!blob) throw new Error();
+      if (!canExport()) return;
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       setCopyState("copied");
     } catch {
       setCopyState("unsupported");
     }
-  }, []);
+  }
 
-  const title = group
-    ? t(`今日 ${group} 行情海报`, `Today's ${group} Rate Poster`)
-    : t("今日行情海报", "Today's Market Poster");
+  const warning = stale && (
+    <p className={styles.expired} role="alert">
+      {t("该快照已过期或行情已变动，请关闭后重新生成", "This snapshot has expired or rates have changed. Close it and generate a new one.")}
+    </p>
+  );
+  const expanded = lightbox && !!previewUrl;
+  const expand = () => { setZoomed(false); setLightbox(true); };
+  const zoomButton = previewUrl && (
+    <button type="button" className={styles.zoomBadge} onClick={expand}>
+      <Icon name="zoomIn" size={13} />
+      <span>{t("点击放大", "Zoom")}</span>
+    </button>
+  );
 
   return (
     <dialog
       ref={dialogRef}
       className={`pf-dialog ${styles.dialog}`}
-      aria-labelledby="pf-poster-title"
+      data-lightbox={expanded}
+      aria-labelledby={titleId}
       onClose={onClose}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className={styles.panel}>
+      <div className={styles.panel} inert={expanded}>
         <div className={styles.head}>
-          <h2 id="pf-poster-title">{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button
             type="button"
             className="pf-iconbtn"
@@ -1292,29 +1389,10 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
           </button>
         </div>
 
-        <div className={styles.controls}>
-          {platformGroups.length > 0 && (
-            <div className={styles.groupRow} role="group" aria-label={t("海报分组", "Poster group")}>
-              <button type="button" aria-pressed={!group} onClick={() => setGroup("")}>
-                {t("全部", "All")}
-              </button>
-              {platformGroups.map(pg => (
-                <button key={pg} type="button" aria-pressed={group === pg} onClick={() => setGroup(pg)}>
-                  {pg}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className={styles.switchRow}>
-            <div className={styles.segmented} role="group" aria-label={t("版式选择", "Poster layout")}>
-              <button type="button" aria-pressed={mode === "full"} onClick={() => setMode("full")}>
-                {t("完整行情版", "Full rates")}
-              </button>
-              <button type="button" aria-pressed={mode === "compact"} onClick={() => setMode("compact")}>
-                {t("简洁传播版", "Compact")}
-              </button>
-            </div>
+        <fieldset className={styles.controls} disabled={stale}>
+          {groups}
+          <div className={layout ? styles.switchRow : styles.themeRow}>
+            {layout}
             <div className={styles.segmented} role="group" aria-label={t("海报主题", "Poster theme")}>
               <button type="button" aria-pressed={theme === "light"} onClick={() => setTheme("light")}>
                 {t("冰晶浅色", "Swiss Light")}
@@ -1323,8 +1401,11 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
                 {t("曜石黑金", "Obsidian Gold")}
               </button>
             </div>
+            {!layout && zoomButton}
           </div>
-        </div>
+        </fieldset>
+
+        {!expanded && warning}
 
         <div className={styles.stage} data-theme={theme} data-updating={rendering ? "true" : "false"}>
           {previewUrl ? (
@@ -1332,7 +1413,7 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
               <button
                 type="button"
                 className={styles.previewBtn}
-                onClick={() => { setZoomed(false); setLightbox(true); }}
+                onClick={expand}
                 aria-label={t("全屏放大预览海报", "Open fullscreen poster preview")}
               >
                 <img
@@ -1341,22 +1422,17 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
                   className={styles.previewImg}
                 />
               </button>
-              <button
-                type="button"
-                className={styles.zoomBadge}
-                onClick={() => { setZoomed(false); setLightbox(true); }}
-              >
-                <Icon name="zoomIn" size={13} />
-                <span>{t("点击放大", "Zoom")}</span>
-              </button>
+              {layout && zoomButton}
             </div>
           ) : (
-            <div className={styles.loading}>{t("正在渲染高清海报…", "Rendering HD poster…")}</div>
+            <div className={styles.loading} role="status">
+              {rendering ? t("正在渲染高清海报…", "Rendering HD poster…") : t("海报生成失败，请关闭后重试。", "Poster rendering failed. Close and try again.")}
+            </div>
           )}
         </div>
 
         <div className={styles.actions}>
-          <button type="button" className={`pf-btn ${styles.downloadBtn}`} onClick={handleDownload} disabled={!previewUrl}>
+          <button type="button" className={`pf-btn ${styles.downloadBtn}`} onClick={handleDownload} disabled={disabled}>
             <Icon name="download" size={15} />
             <span>{t("下载高清海报", "Download HD PNG")}</span>
           </button>
@@ -1365,10 +1441,10 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
             className={`pf-btn pf-secondary ${styles.copyBtn}`}
             data-copied={copyState === "copied" ? "true" : "false"}
             onClick={() => void handleCopyImage()}
-            disabled={!previewUrl}
+            disabled={disabled}
           >
             <Icon name={copyState === "copied" ? "check" : "copy"} size={15} />
-            <span>
+            <span aria-live="polite">
               {copyState === "copied"
                 ? t("已复制图片", "Image copied")
                 : copyState === "unsupported"
@@ -1378,12 +1454,7 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
           </button>
         </div>
 
-        <p className={styles.footnote}>
-          {t(
-            "2× 高清本地渲染 · 点击图片可全屏放大查看，报价与库存取自当前公开实时数据，实际结算以个人账单为准。",
-            "2× HD local render · Tap the poster to zoom fullscreen. Live published figures only; final payouts follow your bills.",
-          )}
-        </p>
+        <p className={styles.footnote}>{footnote}</p>
       </div>
 
       {lightbox && previewUrl && (
@@ -1392,12 +1463,13 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
           role="presentation"
           onClick={e => { if (e.target === e.currentTarget) setLightbox(false); }}
         >
+          {warning}
           <div className={styles.lightboxBar}>
             <button type="button" className={styles.lightboxBtn} onClick={() => setZoomed(z => !z)}>
               <Icon name="zoomIn" size={14} />
               <span>{zoomed ? t("适应屏幕", "Fit screen") : t("100% 高清", "100% HD")}</span>
             </button>
-            <button type="button" className={styles.lightboxBtn} onClick={handleDownload}>
+            <button type="button" className={styles.lightboxBtn} onClick={handleDownload} disabled={disabled}>
               <Icon name="download" size={14} />
               <span>{t("下载 PNG", "Download")}</span>
             </button>

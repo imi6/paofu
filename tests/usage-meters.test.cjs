@@ -9,6 +9,7 @@ const {
 const {
   createMeter, getMeterChoices, listMeters, syncMeter, stopMeter, reviewMeter,
 } = require('../lib/usage-meters.ts');
+const { pollDueMeters } = require('../lib/usage-worker.ts');
 
 const start = Date.parse('2026-01-31T23:50:00+08:00');
 const midnight = Date.parse('2026-02-01T00:00:00+08:00');
@@ -71,6 +72,24 @@ test('手工建表必须有有效基线；首读只留痕，缺读数不能当 0
   assert.deepEqual(await readings(id), [
     { revision: 1, reason: 'baseline', counter_units: 1_000_000, old_price: '1.9', new_price: '1.9' },
   ]);
+});
+
+test('满 5 分钟后台不领取手工表；手动重复提交同值不增加分段或费用', async t => {
+  const id = await open();
+  const initial = await meter(id);
+  t.mock.timers.tick(5 * minute);
+  assert.equal(await pollDueMeters(), 0);
+  assert.deepEqual(await meter(id), initial);
+
+  await syncMeter(id, '125', initial.revision);
+  const saved = await meter(id);
+  assert.deepEqual(totals(saved), [['2026-01-31', false, 250_000, '47.50']]);
+  t.mock.timers.tick(minute);
+  await syncMeter(id, '125.0000', saved.revision);
+  assert.deepEqual((await meter(id)).days, saved.days);
+  assert.deepEqual((await readings(id)).map(r => r.reason), ['baseline', 'manual', 'manual']);
+  assert.deepEqual(await db.prepare(`SELECT from_units, to_units, amount, reason FROM usage_segments
+    WHERE meter_id=?`).all(id), [{ from_units: 1_000_000, to_units: 1_250_000, amount: '1.9', reason: 'manual' }]);
 });
 
 test('100 → 300 → 600 → 800：两次调价均按旧价截断，停表补最后增量，合计 1370 元', async t => {

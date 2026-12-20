@@ -1,0 +1,45 @@
+.section {
+  scroll-margin-top: 20px;
+}
+
+.section table {
+  min-width: 460px;
+  font-variant-numeric: tabular-nums;
+}
+
+.section code {
+  overflow-wrap: anywhere;
+}
+
+.section th,
+.section time,
+.section button {
+  white-space: nowrap;
+}
+
+.records {
+  max-height: 26rem;
+}
+
+.records th {
+  position: sticky;
+  top: 0;
+  box-shadow: 0 1px var(--color-line);
+}
+
+.records .hits {
+  min-width: 960px;
+}
+
+.request {
+  min-width: 200px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+
+.request small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.5;
+  color: var(--sp-slate-600);
+}

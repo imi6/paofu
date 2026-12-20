@@ -24,6 +24,27 @@ services:
       MYSQL_DATABASE: paofu
       MYSQL_USER: paofu_app
       MYSQL_PASSWORD: "填写应用数据库账号密码"
-      # 执行 node -p "require('node:crypto').randomBytes(16).toString('hex')" 生成，之后固定保存。
-      FIELD_ENCRYPTION_KEY: "请填写32位十六进制128位密钥"
+      FIELD_ENCRYPTION_KEY_FILE: /run/secrets/field.key
+      FIELD_PQ_KEY_FILE: /run/secrets/mlkem-private.pem
+      FIELD_PQ_CAPSULE_FILE: /run/secrets/mlkem-capsule.bin
       # Telegram 和 AgentData 配置请登录后台设置页填写，保存后无需重启即可生效。
+    # PAOFU_VAULT_DIR 须为仓库外的宿主机绝对路径，三个文件须预先存在且容器内 node 用户可读。
+    volumes:
+      - type: bind
+        source: "${PAOFU_VAULT_DIR:?请设置仓库外的密钥目录绝对路径}/field.key"
+        target: /run/secrets/field.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PAOFU_VAULT_DIR:?请设置仓库外的密钥目录绝对路径}/mlkem-private.pem"
+        target: /run/secrets/mlkem-private.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PAOFU_VAULT_DIR:?请设置仓库外的密钥目录绝对路径}/mlkem-capsule.bin"
+        target: /run/secrets/mlkem-capsule.bin
+        read_only: true
+        bind:
+          create_host_path: false

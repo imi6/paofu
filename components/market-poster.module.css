@@ -11,6 +11,18 @@
   -webkit-backdrop-filter: blur(12px);
 }
 
+/* A filtered dialog is a containing block for its fixed-position lightbox. */
+.dialog[data-lightbox="true"] {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.dialog[data-lightbox="true"] .panel { visibility: hidden; }
+
 .panel {
   display: grid;
   gap: 14px;
@@ -43,6 +55,26 @@
 .controls {
   display: grid;
   gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.expired {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.lightbox .expired { margin: 12px 16px 0; }
+.actions button:disabled, .lightboxBtn:disabled {
+  filter: grayscale(1);
+  opacity: 0.46;
+  cursor: not-allowed;
 }
 
 .groupRow {
@@ -78,6 +110,7 @@
   color: #ffffff;
 }
 
+.themeRow,
 .switchRow {
   display: flex;
   flex-wrap: wrap;
@@ -85,6 +118,8 @@
   justify-content: space-between;
   gap: 8px;
 }
+.themeRow .segmented { width: auto; }
+.themeRow .zoomBadge { position: static; }
 
 .segmented {
   display: inline-flex;
@@ -271,7 +306,7 @@
   overflow: auto;
   display: flex;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: safe center;
   padding: 4px 16px 24px;
 }
 
@@ -287,6 +322,7 @@
 }
 
 .lightboxImgZoomed {
+  flex: none;
   width: min(920px, 160vw);
   max-width: none;
   height: auto;

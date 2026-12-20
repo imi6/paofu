@@ -75,7 +75,9 @@ test('only successful CSV responses record the authenticated actor, never filter
   assert.equal((await bills()).status, 401);
   signedIn = true;
   assert.equal((await bills()).status, 403);
-  t.mock.method(require('../lib/settlement-profile.ts'), 'getSettlementProfile', async () => ({ bscAddress: '0x' + '12'.repeat(20), tronAddress: '' }));
+  const profile = t.mock.method(require('../lib/settlement-profile.ts'), 'getSettlementProfile', async () => ({ bscAddress: '0x' + '12'.repeat(20), tronAddress: '' }));
+  assert.equal((await bills()).status, 403);
+  profile.mock.mockImplementation(async () => ({ binanceUid: '12345678', bscAddress: '', tronAddress: '' }));
   const statement = t.mock.method(require('../app/bills/statement.ts'), 'getStatement', async () => { throw new Error(); });
   assert.equal((await bills()).status, 503);
   assert.deepEqual(await storedEvents(), []);

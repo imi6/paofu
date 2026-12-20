@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { hasAdminSession } from "../../../lib/auth";
+import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError } from "../../../lib/db";
-import { saveInventory } from "../../../lib/inventory";
+import { releaseSeat, saveInventory } from "../../../lib/inventory";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { AdminActionResult } from "../admin-action-form";
 
@@ -14,8 +14,9 @@ function field(data: FormData, name: string): string {
 }
 
 export async function saveInventoryAction(data: FormData): Promise<AdminActionResult> {
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target, scroll: true };
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
 
   const path = adminPath + "/inventory";
   const params = new URLSearchParams();
@@ -41,4 +42,35 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
   revalidatePath("/admin/inventory");
   revalidatePath(path);
   return { redirectTo: `${path}?${params}#inventory-editor` };
+}
+
+export async function releaseSeatAction(data: FormData): Promise<AdminActionResult> {
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target, scroll: true };
+  const adminPath = await getRequestAdminPath();
+  const path = adminPath + "/inventory";
+  const params = new URLSearchParams();
+  try {
+    const stationId = field(data, "stationId");
+    if (data.get("filtered") === "1" && /^[A-Za-z0-9_-]{1,128}$/.test(stationId)) params.set("station", stationId);
+    const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
+    await releaseSeat(field(data, "seatCode"), actor, {
+      stationId,
+      memberId: field(data, "memberId"),
+      claimedAt: field(data, "claimedAt"),
+    });
+    params.set("released", "1");
+  } catch (error) {
+    const message = error instanceof DataValidationError ? error.message : "RELEASE_FAILED";
+    params.set("releaseError", message);
+    return { error: message, redirectTo: `${path}?${params}#claimed-seats` };
+  }
+  revalidatePath("/");
+  revalidatePath("/claim");
+  revalidatePath("/me");
+  revalidatePath("/admin/inventory");
+  revalidatePath(path);
+  revalidatePath("/admin/changes");
+  revalidatePath(adminPath + "/changes");
+  return { redirectTo: `${path}?${params}#claimed-seats` };
 }

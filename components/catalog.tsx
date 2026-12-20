@@ -2,21 +2,23 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { announcement, beijing, canClaim, defaults, filterStations, price, readFilters, service, serviceLabel, status, statusLabel, stockLabel, type Filters } from "@/lib/catalog";
-import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
+import { displayContent, displayTier, displayUnit, TIER_CATEGORIES, tierCategory, tierCategoryLabel, type TierCategory } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
 import { SiteIcon } from "@/components/icon-provider";
 import type { MarketStation } from "@/lib/portal-types";
+import { BOARD_KEY, boardFlashes, boardSnapshot, knownStock, parseBoardSnapshot, validRate, visitChanges, type BoardSnapshot, type RowFlash, type VisitChange } from "@/lib/visit-changes";
 import type { PlatformGroup } from "@/lib/types";
 import { formatStationPackage, getStationPackageInfo } from "@/lib/station-package";
-import { useMarket } from "./portal-frame";
+import { useMarket, useMarketSchedules } from "./portal-frame";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "./portal-icons";
 import { PlatformIcon } from "./platform-icon";
 import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
 import { MarketPosterModal } from "./market-poster";
 import { CatalogAside, Questions } from "./catalog-aside";
+import { SchedulePreview } from "./schedule-preview";
 import { SelectDropdown } from "./select-dropdown";
 
 type SortKey = "default" | "seats" | "rate" | "updated";
@@ -43,6 +45,14 @@ function collectionTone(value: MarketStation["collectionStatus"]): StatusTone {
   if (value === "full") return "degraded";
   if (value === "paused") return "paused";
   return "unknown";
+}
+
+function primaryQuote(station: MarketStation, filters: Filters) {
+  return station.quotes.find(q =>
+    (!filters.tier || (q.label || "统一价") === filters.tier) &&
+    (!filters.group || tierCategory(q.label, q.unitText) === filters.group) &&
+    (!filters.unit || q.unitText === filters.unit)
+  ) ?? station.quotes[0];
 }
 
 function maxQuoteAmount(station: MarketStation): number {
@@ -101,6 +111,7 @@ function filtersEqual(a: Filters, b: Filters): boolean {
     a.view === b.view &&
     a.q === b.q &&
     a.tier === b.tier &&
+    a.group === b.group &&
     a.platform === b.platform &&
     a.type === b.type &&
     a.status === b.status &&
@@ -110,13 +121,161 @@ function filtersEqual(a: Filters, b: Filters): boolean {
   );
 }
 
-const StationRow = memo(function StationRow({ station: s, filters, directory, comparing, checked, disabled, expanded, copied, onExpand, toggle, copy }: {
+const dismissedKey = `${BOARD_KEY}.dismissed`;
+const unknownStock: MarketStation["stock"] = { mode: "paused", available: 0, updatedAt: null, message: "" };
+
+function useTemporaryFlashes(duration: number) {
+  const [active, setActive] = useState(() => new Map<string, RowFlash>());
+  const timers = useRef(new Set<number>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(id => window.clearTimeout(id));
+  }, []);
+  const show = useCallback((batch: Map<string, RowFlash>) => {
+    if (!batch.size) return;
+    setActive(old => new Map([...old, ...batch]));
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer);
+      setActive(old => {
+        const next = new Map(old);
+        // A manual refresh may have started another flash for the same station.
+        for (const [id, flash] of batch) if (next.get(id) === flash) next.delete(id);
+        return next;
+      });
+    }, duration);
+    timers.current.add(timer);
+  }, [duration]);
+  return [active, show] as const;
+}
+
+function useBoard(stations: MarketStation[]) {
+  const { locale } = useI18n();
+  const [baseline, setBaseline] = useState<BoardSnapshot | null>(null);
+  const previous = useRef<BoardSnapshot | null>(null);
+  const snapshot = useMemo(() => boardSnapshot(stations), [stations]);
+  const [flashes, flash] = useTemporaryFlashes(1500);
+  const [restocks, markRestocks] = useTemporaryFlashes(5000);
+
+  useEffect(() => {
+    if (!stations.length || previous.current === snapshot) return;
+    // Keep the visit baseline fixed while the poll-to-poll reference advances.
+    if (!previous.current) {
+      try {
+        if (!sessionStorage.getItem(dismissedKey)) setBaseline(parseBoardSnapshot(localStorage.getItem(BOARD_KEY)));
+      } catch { /* Storage may be blocked; live feedback still works. */ }
+    } else {
+      const updates = boardFlashes(previous.current, snapshot);
+      flash(updates);
+      markRestocks(new Map([...updates].filter(([, update]) => update.stock === "restock")));
+    }
+    previous.current = snapshot;
+    try {
+      localStorage.setItem(BOARD_KEY, JSON.stringify({ at: Date.now(), ...snapshot }));
+    } catch { /* The board is usable even when storage is full. */ }
+  }, [snapshot, stations.length, flash, markRestocks]);
+
+  const changes = useMemo(() => visitChanges(baseline, snapshot, locale), [baseline, snapshot, locale]);
+  function dismiss() {
+    setBaseline(null);
+    try { sessionStorage.setItem(dismissedKey, "1"); } catch { /* Hide until unmount. */ }
+  }
+  return { changes, dismiss, flashes, restocks };
+}
+
+function VisitPanel({ changes, dismiss }: { changes: VisitChange[]; dismiss: () => void }) {
+  const { t } = useI18n();
+  if (!changes.length) return null;
+  const labels = {
+    pause: t("暂停", "Paused"), resume: t("恢复", "Resumed"), restock: t("补货", "Restocked"),
+    low: t("库存紧张", "Low stock"), zero: t("售罄", "Sold out"), priceZero: t("归零", "Rate now zero"),
+    priceUp: t("涨价", "Rate up"), priceDown: t("降价", "Rate down"),
+  };
+  const groups = new Map<VisitChange["kind"], { count: number; tone: VisitChange["tone"] }>();
+  for (const { kind, tone } of changes) groups.set(kind, { count: (groups.get(kind)?.count ?? 0) + 1, tone });
+  return (
+    <div className="pf-box pf-visit">
+      <details>
+        <summary>
+          <Icon name="chevronDown" size={15} />
+          <strong>{t("自上次访问以来的变化", "Changes since your last visit")} · {changes.length}</strong>
+          <span className="pf-visit-pills">
+            {[...groups].slice(0, 3).map(([kind, { count, tone }]) => (
+              <span className="pf-visit-pill" data-tone={tone} key={kind}>{count} {labels[kind]}</span>
+            ))}
+          </span>
+        </summary>
+        <ul>
+          {changes.map(({ stationId, kind, label, value, tone }) => (
+            <li key={`${stationId}:${kind}:${label}`}>
+              <Link href={`/stations/${encodeURIComponent(stationId)}`} prefetch={false}>
+                <span className="pf-visit-pill" data-tone={tone}>{labels[kind]}</span>
+                <strong>{label}</strong><span>{value}</span><Icon name="right" size={14} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <button className="pf-textlink pf-visit-close" type="button" onClick={dismiss}>
+        <Icon name="close" size={13} />{t("关闭", "Close")}
+      </button>
+    </div>
+  );
+}
+
+function SyncWarnings({ missingStock }: { missingStock: number }) {
+  const { t } = useI18n();
+  const { market: { stations }, failed, pending, refresh } = useMarket();
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    // A publication timestamp can stay unchanged for days. Watch for three missed polls instead.
+    setStale(false);
+    const timer = window.setTimeout(() => setStale(true), 90_000);
+    return () => window.clearTimeout(timer);
+  }, [stations]);
+  const missingRates = stations?.filter(s => !s.quotes?.length || !s.quotes.every(validRate)).length;
+  const warnings = [];
+  if (failed) warnings.push(t("行情刷新失败，当前报价与库存可能已过期。", "Refresh failed. Rates and availability may be outdated."));
+  else if (stale) warnings.push(t("超过 90 秒未同步行情，当前数据可能已过期。", "No market update for 90 seconds. Data may be outdated."));
+  if (!stations?.length) warnings.push(t("暂无行情数据。", "No market data available."));
+  else if (missingRates) warnings.push(t(`${missingRates} 个号台的报价不完整。`, `Incomplete rates for ${countLabel(missingRates, "platform")}.`));
+  if (missingStock) warnings.push(t(`${missingStock} 个号台库存未知，未计入可领统计。`, `Unknown stock for ${countLabel(missingStock, "platform")}, excluded from availability totals.`));
+  if (!warnings.length) return null;
+  return (
+    <div className="pf-sync-warnings" role="status">
+      <StatusGlyph tone="degraded" size={16} />
+      <div>{warnings.map(text => <p key={text}>{text}</p>)}</div>
+      <button type="button" className="pf-inline-retry" disabled={pending} onClick={() => void refresh()}>{t("立即重试", "Retry now")}</button>
+    </div>
+  );
+}
+
+type LiveProps = { flash?: RowFlash; restocked: boolean };
+const flashClass = (tone?: RowFlash["row"]) => tone ? ` pf-flash-${tone}` : "";
+
+function StockBadge({ station, flash, restocked, desktop }: LiveProps & { station: MarketStation; desktop?: boolean }) {
+  const { locale, t } = useI18n();
+  const open = canClaim(station.stock);
+  const label = knownStock(station.stock) ? stockLabel(station.stock, locale) : t("库存未知", "Unknown");
+  const highlight = flashClass(flash?.stock);
+  return (
+    <>
+      {desktop && open ? (
+        <Link className={`pf-stock-open${highlight}`} href={`/claim?station=${encodeURIComponent(station.id)}`}>{label}</Link>
+      ) : (
+        <span className={`${desktop ? "" : "pf-mcard-stock"}${highlight}`} data-open={open}>{label}</span>
+      )}
+      {open && restocked && <small className="pf-restocked">{t("刚刚补货", "Just restocked")}</small>}
+    </>
+  );
+}
+
+const StationRow = memo(function StationRow({ station: s, filters, directory, comparing, checked, disabled, expanded, copied, onExpand, toggle, copy, flash, restocked }: LiveProps & {
   station: MarketStation; filters: Filters; directory: boolean; comparing: boolean;
   checked: boolean; disabled: boolean; expanded: boolean; copied: boolean; onExpand: () => void; toggle: () => void; copy: () => void;
 }) {
   const { calculate } = useMarket();
   const { locale, t } = useI18n();
-  const primary = s.quotes.find(q => (!filters.tier || (q.label || "统一价") === filters.tier) && (!filters.unit || q.unitText === filters.unit)) ?? s.quotes[0];
+  const primary = primaryQuote(s, filters);
   const path = `/stations/${encodeURIComponent(s.id)}`;
   const platform = s.platformTags[0];
   const updatedAt = s.publicUpdatedAt && beijing(s.publicUpdatedAt, locale);
@@ -125,7 +284,7 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
   const showDrawer = expanded || directory;
 
   return (
-    <article className={`pf-row ${checked ? "pf-selected" : ""}`} data-expanded={showDrawer ? "true" : "false"}>
+    <article className={`pf-row ${checked ? "pf-selected" : ""}${flashClass(flash?.row)}`} data-expanded={showDrawer ? "true" : "false"}>
       <div className="pf-station">
         {comparing ? (
           <label className="pf-check">
@@ -174,6 +333,7 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
             <button
               type="button"
               key={q.id}
+              className={flashClass(flash?.rates.get(q.label || "统一价"))}
               title={t("点击按此报价试算收益", "Click to estimate earnings at this rate")}
               aria-label={t(`${s.name} ${tier} ${q.amount} 元每${unit}，收益试算`, `${s.name}, ${tier}, ${amount} CNY per ${unit}, Earnings calculator`)}
               onClick={() => calculate(s.id, q.id)}
@@ -193,11 +353,7 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
       )}
 
       <div className="pf-stock">
-        {canClaim(s.stock) ? (
-          <Link className="pf-stock-open" href={`/claim?station=${encodeURIComponent(s.id)}`}>{stockLabel(s.stock, locale)}</Link>
-        ) : (
-          <span>{stockLabel(s.stock, locale)}</span>
-        )}
+        <StockBadge station={s} flash={flash} restocked={restocked} desktop />
       </div>
 
       <div className="pf-row-actions">
@@ -256,18 +412,18 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
   );
 });
 
-const MobileStationCard = memo(function MobileStationCard({ station: s, filters, comparing, checked, disabled, onPreview, toggle }: {
+const MobileStationCard = memo(function MobileStationCard({ station: s, filters, comparing, checked, disabled, onPreview, toggle, flash, restocked }: LiveProps & {
   station: MarketStation; filters: Filters; comparing: boolean; checked: boolean; disabled: boolean;
   onPreview: () => void; toggle: () => void;
 }) {
   const { locale, t } = useI18n();
-  const primary = s.quotes.find(q => (!filters.tier || (q.label || "统一价") === filters.tier) && (!filters.unit || q.unitText === filters.unit)) ?? s.quotes[0];
+  const primary = primaryQuote(s, filters);
   const platform = s.platformTags[0];
   const tone = collectionTone(s.collectionStatus);
   const tierNames = s.quotes.slice(0, 2).map(q => displayTier(q.label || "统一价", locale)).join(" · ");
 
   return (
-    <article className={`pf-mcard ${checked ? "pf-selected" : ""}`}>
+    <article className={`pf-mcard ${checked ? "pf-selected" : ""}${flashClass(flash?.row)}`}>
       <button
         type="button"
         role={comparing ? "checkbox" : undefined}
@@ -302,7 +458,7 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
             </div>
           </div>
           {primary && (
-            <div className="pf-mcard-price">
+            <div className={`pf-mcard-price${flashClass(flash?.rates.get(primary.label || "统一价"))}`}>
               <b>
                 <i>¥</i>
                 {price(primary.amount, locale)}
@@ -313,9 +469,7 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
           )}
         </div>
         <div className="pf-mcard-tags">
-          <span className="pf-mcard-stock" data-open={canClaim(s.stock) ? "true" : "false"}>
-            {stockLabel(s.stock, locale)}
-          </span>
+          <StockBadge station={s} flash={flash} restocked={restocked} />
           {tierNames && (
             <span className="pf-mcard-meta">
               {tierNames}
@@ -342,7 +496,7 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
   );
 });
 
-function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onCalculate }: {
+function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onCalculate, flash, restocked }: LiveProps & {
   station: MarketStation; filters: Filters; copied: boolean;
   onClose: () => void; onCopy: () => void; onCalculate: (stationId: string, quoteId: string) => void;
 }) {
@@ -350,7 +504,7 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
   const path = `/stations/${encodeURIComponent(s.id)}`;
   const platform = s.platformTags[0];
   const tone = collectionTone(s.collectionStatus);
-  const primary = s.quotes.find(q => (!filters.tier || (q.label || "统一价") === filters.tier) && (!filters.unit || q.unitText === filters.unit)) ?? s.quotes[0];
+  const primary = primaryQuote(s, filters);
   const pkgInfo = getStationPackageInfo(s, locale);
   const updatedAt = s.publicUpdatedAt && beijing(s.publicUpdatedAt, locale);
 
@@ -395,7 +549,7 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
               <button
                 key={q.id}
                 type="button"
-                className="pf-preview-quote"
+                className={`pf-preview-quote${flashClass(flash?.rates.get(q.label || "统一价"))}`}
                 onClick={() => { onClose(); onCalculate(s.id, q.id); }}
               >
                 <span>{tier}{q.priceIncreased && <em className="pf-up"> ↑</em>}</span>
@@ -416,9 +570,7 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
         )}
         <div className="pf-preview-snapcard">
           <span className="pf-preview-snaplabel">{t("领号状态", "Seat status")}</span>
-          <span className="pf-mcard-stock" data-open={canClaim(s.stock) ? "true" : "false"}>
-            {stockLabel(s.stock, locale)}
-          </span>
+          <StockBadge station={s} flash={flash} restocked={restocked} />
           {updatedAt && <time className="pf-preview-time" dateTime={s.publicUpdatedAt || undefined}>{t(`${updatedAt} 更新`, `Updated ${updatedAt}`)}</time>}
         </div>
       </div>
@@ -480,11 +632,11 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
   );
 }
 
-function CompareTable({ stations }: { stations: MarketStation[] }) {
+function CompareTable({ stations, flashes, restocks }: { stations: MarketStation[]; flashes: Map<string, RowFlash>; restocks: Map<string, RowFlash> }) {
   const { locale, t } = useI18n();
   const columns = [
-    [t("结算价", "Rates"), (s: MarketStation) => s.quotes.map(q => <div key={q.id}>{displayTier(q.label || "统一价", locale)} ¥{price(q.amount, locale)}/{displayUnit(q.unitText, locale)}</div>)],
-    [t("领号", "Seats"), (s: MarketStation) => stockLabel(s.stock, locale)],
+    [t("结算价", "Rates"), (s: MarketStation) => s.quotes.map(q => <div key={q.id} className={flashClass(flashes.get(s.id)?.rates.get(q.label || "统一价"))}>{displayTier(q.label || "统一价", locale)} ¥{price(q.amount, locale)}/{displayUnit(q.unitText, locale)}</div>)],
+    [t("领号", "Seats"), (s: MarketStation) => <StockBadge station={s} flash={flashes.get(s.id)} restocked={restocks.has(s.id)} />],
     [t("收量", "Intake"), (s: MarketStation) => statusLabel(s.collectionStatus, locale)],
     [t("类型", "Services"), (s: MarketStation) => s.serviceTypes.map(type => serviceLabel(type, locale)).join(t("、", ", "))],
     [t("模型", "Models"), (s: MarketStation) => s.models.map(model => model.name).join(t("、", ", "))],
@@ -514,9 +666,19 @@ function CompareTable({ stations }: { stations: MarketStation[] }) {
 }
 
 export default function Catalog({ directory = false }: { directory?: boolean }) {
-  const { market, refresh, pending, failed, calculate } = useMarket();
+  const { market: source, refresh, pending, failed, calculate } = useMarket();
+  const schedules = useMarketSchedules();
   const { locale, t } = useI18n();
+  // Normalize incomplete responses before passing data to filters, sorting or the poster.
+  const market = useMemo(() => ({
+    ...source,
+    stations: (source.stations ?? []).map(s => ({
+      ...s, stock: knownStock(s.stock) ? s.stock : unknownStock, quotes: (s.quotes ?? []).filter(validRate),
+    })),
+  }), [source]);
   const { stations, settings, rate } = market;
+  const missingStock = stations.filter(s => s.stock === unknownStock).length;
+  const { changes, dismiss, flashes, restocks } = useBoard(stations);
   const { ids } = useFollows();
   const params = useSearchParams();
   const [filters, setFilters] = useState(() => readFilters(new URLSearchParams(params.toString())));
@@ -579,7 +741,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   const collecting = stations.filter(s => s.collectionStatus === "collecting");
   const followed = stations.filter(s => ids.includes(s.id));
   const tiers = stations.flatMap(s => s.quotes);
-  const platformOrder: PlatformGroup[] = ["Claude", "Gemini", "OpenAI"];
+  const platformOrder: PlatformGroup[] = ["Claude", "Gemini", "OpenAI", "ChatGPT", "GCP300"];
   const platformChoices = platformOrder
     .filter(platform => stations.some(station => station.platformTags.includes(platform)))
     .map(platform => ({
@@ -589,7 +751,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   const lastUpdate = [settings.updatedAt, ...stations.flatMap(s => [s.publicUpdatedAt, s.stock.updatedAt])].filter(Boolean).sort().at(-1);
   const updatedAt = lastUpdate && beijing(lastUpdate, locale);
   const bulletin = settings.announcement && displayContent(settings.announcement, locale);
-  const searchLabel = t("搜索号台或模型", "Search platforms or models");
+  const searchLabel = t("搜号台名称、别名、模型…", "Search name, alias, model…");
   const models = useMemo(() => stations.flatMap(s => [...s.modelTags, ...s.models.map(m => m.name)]), [stations]);
   const active = Object.values(filters).some(Boolean);
   const allExpanded = visible.length > 0 && visible.every(s => expandedIds.includes(s.id));
@@ -660,6 +822,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   const activeChips: { key: keyof Filters; label: string }[] = [];
   if (filters.q) activeChips.push({ key: "q", label: `${t("搜索", "Query")}: ${filters.q}` });
   if (filters.tier) activeChips.push({ key: "tier", label: `${t("套餐", "Plan")}: ${displayTier(filters.tier, locale)}` });
+  if (filters.group) activeChips.push({ key: "group", label: t("档位分类：", "Tier group: ") + tierCategoryLabel(filters.group as TierCategory, locale) });
   if (filters.platform) activeChips.push({ key: "platform", label: `${t("平台", "Provider")}: ${displayContent(filters.platform, locale)}` });
   if (filters.type) activeChips.push({ key: "type", label: `${t("业务", "Service")}: ${serviceLabel(filters.type as keyof typeof service, locale)}` });
   if (filters.status) activeChips.push({ key: "status", label: `${t("状态", "Intake")}: ${statusLabel(filters.status as keyof typeof status, locale)}` });
@@ -698,14 +861,12 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
 
   const heroSummary = directory
     ? t("按模型、号型和套餐筛选公开号台，支持勾选 2–3 个号台横向对比。", "Filter published platforms by model, account type, or plan, and compare 2–3 side by side.")
-    : failed
-      ? t("当前显示上次成功获取的报价与库存，请检查网络后重试。", "Showing the last cached rates and seat availability. Check your connection and retry.")
-      : !stations.length
-        ? t("管理员发布号台后，这里会实时展示结算报价、七日走势和可领席位。", "Published rates, 7-day price bars, and available seats will appear here.")
-        : t(
-          `当前公开 ${stations.length} 个号台、${tiers.length} 档报价；${available.length} 个号台开放领号（可领 ${totalSeats} 席）。`,
-          `${countLabel(stations.length, "published platform")} · ${countLabel(tiers.length, "rate tier")} · ${totalSeats.toLocaleString(locale)} claimable ${totalSeats === 1 ? "seat" : "seats"} across ${countLabel(available.length, "platform")}.`,
-        );
+    : !stations.length
+      ? t("管理员发布号台后，这里会实时展示结算报价、七日走势和可领席位。", "Published rates, 7-day price bars, and available seats will appear here.")
+      : t(
+        `当前公开 ${stations.length} 个号台、${tiers.length} 档报价；${available.length} 个号台开放领号（可领 ${totalSeats} 席）。`,
+        `${countLabel(stations.length, "published platform")} · ${countLabel(tiers.length, "rate tier")} · ${totalSeats.toLocaleString(locale)} claimable ${totalSeats === 1 ? "seat" : "seats"} across ${countLabel(available.length, "platform")}.`,
+      );
 
   const tabs = [
     ["", t("全部", "All"), stations.length, "tab-all"],
@@ -744,7 +905,6 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
             </h1>
             <p className="pf-hero-summary">
               {heroSummary}
-              {failed && <button type="button" className="pf-inline-retry" onClick={() => void refresh()}>{t("立即重试", "Retry now")}</button>}
             </p>
           </div>
           <div className="pf-hero-right">
@@ -804,7 +964,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                 <div className="pf-metric-head">
                   <span>{t("当前可领席位", "Claimable seats")}</span>
                 </div>
-                <strong data-accent="false">0 <small>{t("席 · 暂满", "available")}</small></strong>
+                <strong data-accent="false">0 <small>{missingStock ? t("席 · 部分未知", "confirmed") : t("席 · 暂满", "available")}</small></strong>
               </div>
             )}
             <button type="button" className="pf-metric pf-metric-btn" onClick={() => calculate()} title={t("打开收益试算器", "Open earnings calculator")}>
@@ -818,6 +978,9 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
         )}
       </section>
 
+      <SyncWarnings missingStock={missingStock} />
+      <VisitPanel changes={changes} dismiss={dismiss} />
+
       {bulletin && (
         <details className="pf-bulletin">
           <summary>
@@ -830,6 +993,13 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
           </summary>
           <p>{bulletin}</p>
         </details>
+      )}
+
+      {schedules.length > 0 && (
+        <section className="pf-box pf-schedule-preview">
+          <h2 className="pf-schedule-title"><Icon name="calendar" size={15} />{t("价格预告", "Upcoming rates")}</h2>
+          <SchedulePreview items={schedules} locale={locale} />
+        </section>
       )}
 
       <div className={`pf-dashboard ${directory ? "pf-wide" : ""}`}>
@@ -927,6 +1097,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
               <div className="pf-filters-clip">
                 <div className="pf-filters">
                   <FilterSelect label={t("套餐", "Plans")} choices={tiers.map(q => q.label || "统一价")} format={label => displayTier(label, locale)} value={filters.tier} onChange={tier => update({ tier })} />
+                  <FilterSelect label={t("档位分类", "Tier groups")} choices={TIER_CATEGORIES} format={value => tierCategoryLabel(value as TierCategory, locale)} value={filters.group} onChange={group => update({ group })} />
                   <FilterSelect label={t("业务", "Services")} choices={localizedChoices(service, type => serviceLabel(type, locale))} value={filters.type} onChange={type => update({ type })} />
                   <FilterSelect label={t("收量状态", "Intake statuses")} choices={localizedChoices(status, state => statusLabel(state, locale))} value={filters.status} onChange={state => update({ status: state })} />
                   <FilterSelect label={t("模型", "Models")} choices={models} value={filters.model} onChange={model => update({ model })} />
@@ -974,6 +1145,8 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                     <MobileStationCard
                       key={s.id}
                       station={s}
+                      flash={flashes.get(s.id)}
+                      restocked={restocks.has(s.id)}
                       filters={filters}
                       comparing={comparing}
                       checked={comparing && selected.includes(s.id)}
@@ -995,6 +1168,8 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                     <StationRow
                       key={s.id}
                       station={s}
+                      flash={flashes.get(s.id)}
+                      restocked={restocks.has(s.id)}
                       filters={filters}
                       directory={directory}
                       comparing={comparing}
@@ -1042,7 +1217,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
 
           <Questions />
         </div>
-        <CatalogAside />
+        <CatalogAside availableCount={available.length} totalSeats={totalSeats} />
       </div>
 
       {toast && <div role="status" className="pf-toast">{toast}</div>}
@@ -1056,6 +1231,8 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
         {previewStation && (
           <StationPreviewBrief
             station={previewStation}
+            flash={flashes.get(previewStation.id)}
+            restocked={restocks.has(previewStation.id)}
             filters={filters}
             copied={copiedId === previewStation.id}
             onClose={closePreview}
@@ -1081,7 +1258,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
           {fallback ? (
             <textarea aria-label={t("复制内容", "Text to copy")} rows={12} value={fallback} onFocus={e => e.currentTarget.select()} readOnly />
           ) : (
-            <CompareTable stations={chosen} />
+            <CompareTable stations={chosen} flashes={flashes} restocks={restocks} />
           )}
         </div>
       </dialog>

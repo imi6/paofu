@@ -1,18 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { hasAdminSession } from "@/lib/auth";
+import { adminAccessRedirect } from "@/lib/admin-access";
 import { VersionConflictError } from "@/lib/db";
 import { isIconKey } from "@/lib/icon-catalog";
 import { normalizeIcon } from "@/lib/icon-image";
 import { getI18n } from "@/lib/i18n-server";
-import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { writeSiteIcon } from "@/lib/site-icons";
 
 type IconResult = { error?: string; redirectTo?: string; url?: string | null };
 
 export async function saveIconAction(formData: FormData): Promise<IconResult> {
-  if (!(await hasAdminSession())) return { redirectTo: (await getRequestAdminPath()) + "/login" };
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target };
   const { t } = await getI18n();
   const key = formData.get("key");
   const expectedUrl = formData.get("expectedUrl");

@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS station_bindings (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  member_id VARCHAR(128) NOT NULL,
+  station_id VARCHAR(128) NOT NULL,
+  station_name TEXT NOT NULL,
+  account_hash CHAR(64) NOT NULL,
+  account_box BLOB NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  created_at VARCHAR(32) NOT NULL,
+  reviewed_at VARCHAR(32),
+  active TINYINT GENERATED ALWAYS AS (IF(status = 'rejected', NULL, 1)) VIRTUAL,
+  approved TINYINT GENERATED ALWAYS AS (IF(status = 'approved', 1, NULL)) VIRTUAL,
+  UNIQUE KEY binding_member_station (member_id, station_id, active),
+  UNIQUE KEY binding_owner (account_hash, approved),
+  INDEX binding_queue (status, created_at, id),
+  INDEX binding_history (member_id, created_at, id),
+  FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
+  CHECK (status IN ('pending','approved','rejected')),
+  CHECK ((status = 'pending') = (reviewed_at IS NULL))
+) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

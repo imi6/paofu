@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation";
 import { ReadingTime, SegmentDetails } from "@/app/bills/segments";
-import { hasAdminSession } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-access";
 import { displayTier, displayUnit, i18n, type Locale } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -155,8 +154,8 @@ function MeterCard({ meter, locale, member, now }: MeterProps & { member: string
 }
 
 export default async function UsagePage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+  await requireAdminPage();
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(`${adminPath}/login`);
   const [{ locale, t }, { saved }, choices, meters] = await Promise.all([getI18n(), searchParams, getMeterChoices(), listMeters()]);
   const config = await runtimeUsageConfig();
   const now = Date.now();
@@ -186,7 +185,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           <h2>{t("绑定计量", "Bind a meter")}</h2>
           {choices.length ? <BindingForm locale={locale} choices={choices} autoUnit={config?.unitText ?? null} />
             : <p className={styles.muted}>{t("暂无可绑定的报价，请检查会员席位、已发布报价和现有绑定。", "No eligible quotes. Check member seats, published quotes and existing meters.")}</p>}
-          <p className={styles.muted}>{config ? t(`自动同步 · ${config.timeZone} · ${config.unitText}`, `Automatic sync · ${config.timeZone} · ${displayUnit(config.unitText, locale)}`)
+          <p className={styles.muted}>{config ? t(`每 5 分钟自动同步 · ${config.timeZone} · ${config.unitText}`, `Automatic sync every 5 minutes · ${config.timeZone} · ${displayUnit(config.unitText, locale)}`)
             : t("自动同步未配置或配置无效，仍可手工计量。", "Automatic sync is not configured or is invalid. Manual metering is available.")}</p>
         </section>
         <div className={css.row}>

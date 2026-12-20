@@ -1,14 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { hasAdminSession } from "@/lib/auth";
+import { adminAccessRedirect } from "@/lib/admin-access";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { RuntimeSettingsValidationError, saveRuntimeSettings } from "@/lib/runtime-settings";
 import type { AdminActionResult } from "../admin-action-form";
 
 export async function saveRuntimeSettingsAction(formData: FormData): Promise<AdminActionResult> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target, scroll: true };
   try {
     await saveRuntimeSettings({
       telegramPublicUrl: String(formData.get("telegramPublicUrl") ?? ""),

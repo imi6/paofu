@@ -1,18 +1,19 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { PortalShell } from "@/components/portal-shell";
-import { billPeriod, billStatusLabels, billTime, formatCny, type Bill } from "@/lib/billing";
+import { billPeriod, billStatusLabels, billTime, formatCny, validBillingDate, type Bill } from "@/lib/billing";
 import { billStatus, displayContent, displayTier, displayUnit, translate, type Locale } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getMarket } from "@/lib/market";
 import { currentMember } from "@/lib/members";
-import { formatUnits } from "@/lib/usage-math";
+import { securityEvent } from "@/lib/security-events";
+import { dayAt, formatUnits } from "@/lib/usage-math";
 import { listMeters } from "@/lib/usage-meters";
 import type { MeterView } from "@/lib/usage-types";
-import { BillsFilterForm, BillsRefreshButton } from "./bill-controls";
+import { BillsAutoRefresh } from "./auto-refresh";
+import { BillsDateExport, BillsFilterForm, BillsRefreshButton } from "./bill-controls";
 import { ReadingTime, SegmentDetails } from "./segments";
-import { billPrice, getStatement, meterDays, statementTotals, type BillFilters } from "./statement";
+import { billPrice, billsOnDate, getStatement, meterDays, statementCsv, statementTotals, unpaidOnDate, type BillFilters } from "./statement";
 import styles from "./bills.module.css";
 
 export const dynamic = "force-dynamic";
@@ -115,18 +116,14 @@ function BillRow({ bill, locale }: { bill: Bill; locale: Locale }) {
   );
 }
 
-export default async function BillsPage({ searchParams }: { searchParams: Promise<BillFilters> }) {
+export default async function BillsPage({ searchParams }: { searchParams: Promise<BillFilters & { date?: string }> }) {
   const marketPromise = getMarket();
   const [member, { locale, t }, filters] = await Promise.all([currentMember(), getI18n(), searchParams]);
   if (!member) {
     await marketPromise;
     return (
       <PortalShell member={null}>
-        <section className={`${styles.wrapper} ${styles.guest}`}>
-          <h1>{t("我的账单", "My Bills")}</h1>
-          <p>{t("登录后可查看自己的核定用量、结算金额和付款回执。", "Sign in to see your verified usage, settlement amounts and payment receipts.")}</p>
-          <Link className={styles.primary} href="/me?next=/bills">{t("登录查看账单", "Sign in to view bills")}</Link>
-        </section>
+        <BillsAutoRefresh signedIn={false} />
       </PortalShell>
     );
   }
@@ -138,7 +135,11 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
   await marketPromise;
 
-  const { bills, stations, station, status, month, query } = statement;
+  const { stations, station, status, month, query } = statement;
+  const yesterday = dayAt(Date.now() - 86_400_000, "Asia/Shanghai");
+  const date = typeof filters.date === "string" && validBillingDate(filters.date) ? filters.date : "";
+  const bills = billsOnDate(statement.bills, date);
+  const yesterdayDue = unpaidOnDate(statement.bills, yesterday);
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
@@ -151,22 +152,47 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     { value: "", label: t("全部状态", "All statuses") },
     ...(Object.keys(billStatusLabels) as Bill["status"][]).map((key) => ({ value: key, label: billStatus(key, locale) })),
   ];
+
+  // The existing CSV endpoint supports month, station and status only.
+  const memberId = member.id;
+  async function exportDateAction() {
+    "use server";
+    const viewer = await currentMember();
+    if (viewer?.id !== memberId || !hasPayoutAddress(await getSettlementProfile(viewer.id))) return null;
+    const fresh = await getStatement(viewer.id, { month, station, status });
+    const csv = statementCsv(billsOnDate(fresh.bills, date), locale);
+    await securityEvent("member.export", viewer.id);
+    return csv;
+  }
+
   return (
     <PortalShell member={member}>
-      <div className={styles.wrapper}>
+      <BillsAutoRefresh signedIn>
         <header className={styles.head}>
           <div>
             <h1>{t("我的账单", "My Bills")}</h1>
             <p>{member.name} · {t("只显示你的账单。计量账单按各段单价结算，汇率在出账时锁定。", "Only your bills are shown. Metered usage uses each segment’s price and the exchange rate locked at billing.")}</p>
           </div>
           <div className={styles.tools}>
-            <BillsRefreshButton month={month} station={station} status={status} />
-            <a className={styles.primary} href={`/bills/export?${query}`} download>{t("导出 CSV", "Export CSV")}</a>
+            <BillsRefreshButton month={month} station={station} status={status} date={date} />
+            {date ? <BillsDateExport exportAction={exportDateAction} /> : (
+              <a className={styles.primary} href={`/bills/export?${query}`} download>{t("导出 CSV", "Export CSV")}</a>
+            )}
           </div>
         </header>
         <section className={styles.summary} aria-label={t("当前筛选汇总", "Summary of filtered bills")}>
           <div>
-            <span>{t("待核账单", "Pending verification")}</span>
+            <span>{t("昨日待结算", "Unsettled yesterday")} · {billCount(yesterdayDue.count)}</span>
+            <strong className={styles.accent}>¥{yesterdayDue.cny}</strong>
+            <span>{yesterday} · {t("北京时间", "Beijing time")}</span>
+          </div>
+          <div>
+            <span>{t("已登记付款金额", "Payments recorded")} · {billCount(paid.count)}</span>
+            <strong>{paid.count ? `¥${paid.cny}` : "—"}</strong>
+            <span>{paid.count ? `${paid.usdt} U` : t("暂无付款记录", "No payments recorded")}</span>
+          </div>
+          <div>
+            <span>{t("待核对笔数", "Pending verification")}</span>
             <strong>{billCount(pendingCount)}</strong>
             <span>{t("待核用量不计入金额", "Totals exclude unverified usage")}</span>
           </div>
@@ -174,11 +200,6 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <span>{t("已核待付", "Awaiting payment")} · {billCount(due.count)}</span>
             <strong className={styles.accent}>{due.count ? `¥${due.cny}` : "—"}</strong>
             <span>{due.count ? `${due.usdt} U` : t("暂无待付金额", "No payments due")}</span>
-          </div>
-          <div>
-            <span>{t("已付", "Paid")} · {billCount(paid.count)}</span>
-            <strong>{paid.count ? `¥${paid.cny}` : "—"}</strong>
-            <span>{paid.count ? `${paid.usdt} U` : t("暂无付款记录", "No payments recorded")}</span>
           </div>
         </section>
         {meters === null ? (
@@ -198,10 +219,12 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <span>{t("按当前筛选汇总和导出 · 北京时间", "Totals and exports reflect the current filters · Beijing time")}</span>
           </div>
           <BillsFilterForm
+            key={`${query}&date=${date}`}
+            date={date}
+            yesterday={yesterday}
             month={month}
             station={station}
             status={status}
-            query={query}
             stationOptions={stationOptions}
             statusOptions={statusOptions}
           />
@@ -210,7 +233,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
               : t("暂无账单，出账后可在这里核对。", "No bills yet. You can review them here once issued.")}</p>
           )}
         </section>
-      </div>
+      </BillsAutoRefresh>
     </PortalShell>
   );
 }

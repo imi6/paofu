@@ -4,17 +4,32 @@ import Link from "next/link";
 import { beijing, price } from "@/lib/catalog";
 import { displayTier, localizeEvent } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
+import { CommunityStats } from "./community-stats";
 import { useMarket } from "./portal-frame";
 import { Icon } from "./portal-icons";
 
-export function CatalogAside() {
+function useSettlementInfo() {
+  const { market: { rate } } = useMarket();
+  const { t } = useI18n();
+  return {
+    calculation: t(`按对应档位的单价乘以已核定用量得到人民币金额，再除以参考汇率（当前为 ${rate}）折算 USDT。试算仅供参考，请以账单为准。`, `Multiply your verified usage by the unit rate for your tier to get the amount in CNY. Divide that amount by the reference exchange rate (currently ${rate}) to get USDT. The calculator gives an estimate only. Check your bill for the final amount.`),
+    status: t("待核表示还在核对用量，并不等于用量为零。已核算表示金额已确认，只有登记付款回执后才显示已付。", "Pending means your usage is still being verified, not that it’s zero. Once the amount is confirmed, your bill is marked as calculated. It only shows as paid after the payment receipt is recorded."),
+  };
+}
+
+export function CatalogAside({ availableCount, totalSeats }: { availableCount: number; totalSeats: number }) {
   const { market: { events }, calculate } = useMarket();
   const { locale, t } = useI18n();
+  const settlement = useSettlementInfo();
   const notices = events.filter(e => e.kind === "notice").length;
   const recent = events.slice(0, 5).map(event => localizeEvent(event, locale));
   return (
     <aside className="pf-aside" aria-label={t("快捷工具和动态", "Quick tools and updates")}>
       <section className="pf-box pf-updates">
+        <dl className="pf-aside-stats">
+          <div><dt>{t("当前可领取号台", "Open platforms")}</dt><dd>{availableCount.toLocaleString(locale)}</dd></div>
+          <div><dt>{t("全站可领取席位", "Available seats")}</dt><dd>{totalSeats.toLocaleString(locale)}</dd></div>
+        </dl>
         <div className="pf-aside-head">
           <h2>{t("近期动态", "Recent updates")}</h2>
           <Link className="pf-textlink" href="/updates">
@@ -54,6 +69,8 @@ export function CatalogAside() {
         </Link>
       </section>
 
+      <CommunityStats compact />
+
       <div className="pf-estimator">
         <div className="pf-estimator-head">
           <span className="pf-estimator-icon"><Icon name="calculator" size={16} /></span>
@@ -69,13 +86,19 @@ export function CatalogAside() {
         <Link href="/bills"><Icon name="bill" size={15} />{t("我的账单", "My Bills")}<Icon name="right" size={14} /></Link>
         <Link href="/updates?followed=1"><Icon name="star" size={15} />{t("关注动态", "Following updates")}<Icon name="right" size={14} /></Link>
         <Link href="/partner"><Icon name="grid" size={15} />{t("号台合作", "Partnerships")}<Icon name="upRight" size={14} /></Link>
+        <details className="pf-settlement">
+          <summary><Icon name="bill" size={15} />{t("结算与账单说明", "Settlement and billing")}<Icon name="chevronDown" size={14} /></summary>
+          <p>{settlement.calculation}</p>
+          <p>{settlement.status}</p>
+          <Link href="/bills">{t("核对账单", "Check your bills")}<Icon name="arrow" size={14} /></Link>
+        </details>
       </nav>
     </aside>
   );
 }
 
 export function Questions() {
-  const { market: { rate } } = useMarket();
+  const settlement = useSettlementInfo();
   const { t } = useI18n();
   const faq = [
     [
@@ -90,12 +113,12 @@ export function Questions() {
     ],
     [
       t("用量如何折算为人民币和 USDT？", "How is usage converted to CNY and USDT?"),
-      t(`按对应档位的单价乘以已核定用量得到人民币金额，再除以参考汇率（当前为 ${rate}）折算 USDT。试算仅供参考，请以账单为准。`, `Multiply your verified usage by the unit rate for your tier to get the amount in CNY. Divide that amount by the reference exchange rate (currently ${rate}) to get USDT. The calculator gives an estimate only. Check your bill for the final amount.`),
+      settlement.calculation,
       "/bills", t("核对账单", "Check your bills"),
     ],
     [
       t("有了用量，为什么还没收到款？", "Why haven’t I been paid for my recorded usage?"),
-      t("待核表示还在核对用量，并不等于用量为零。已核算表示金额已确认，只有登记付款回执后才显示已付。", "Pending means your usage is still being verified, not that it’s zero. Once the amount is confirmed, your bill is marked as calculated. It only shows as paid after the payment receipt is recorded."),
+      settlement.status,
       "/bills", t("查看账单状态", "Check bill status"),
     ],
   ];

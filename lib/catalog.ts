@@ -1,7 +1,7 @@
 import type { MarketStation, Stock } from "./portal-types";
 import type { PublicStation, SiteSettings } from "./types";
 import { formatStationPackage } from "./station-package";
-import { displayContent, displayTier, displayUnit, i18n, type Locale } from "./i18n";
+import { displayContent, displayTier, displayUnit, i18n, TIER_CATEGORIES, tierCategory, type Locale } from "./i18n";
 
 export const status = { collecting: "收量中", full: "暂时已满", paused: "暂停收量", unknown: "待确认" };
 export const service = { coding: "Coding", distillation: "蒸馏" };
@@ -24,12 +24,13 @@ const times = { "zh-CN": new Intl.DateTimeFormat("zh-CN", timeOptions), en: new 
 export const beijing = (date: string | null, locale: Locale = "zh-CN") => date ? times[locale].format(new Date(date)) : "";
 export const price = (amount: string, locale: Locale = "zh-CN") => Number(amount).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
-export const defaults = { q: "", view: "", tier: "", platform: "", type: "", status: "", account: "", model: "", unit: "" };
+export const defaults = { q: "", view: "", tier: "", group: "", platform: "", type: "", status: "", account: "", model: "", unit: "" };
 export type Filters = typeof defaults;
 export function readFilters(params: URLSearchParams): Filters {
   const result = { ...defaults };
   for (const key of Object.keys(result) as (keyof Filters)[]) result[key] = params.get(key) || "";
   if (!["open", "followed"].includes(result.view)) result.view = "";
+  if (!TIER_CATEGORIES.some(category => category === result.group)) result.group = "";
   if (!Object.hasOwn(service, result.type)) result.type = "";
   if (!Object.hasOwn(status, result.status)) result.status = "";
   return result;
@@ -46,9 +47,13 @@ export function filterStations(stations: MarketStation[], filters: Filters, ids:
     if (filters.platform && !s.platformTags.some(p => p === filters.platform)) return false;
     if (filters.account && !s.accountTags.includes(filters.account)) return false;
     if (filters.model && !s.modelTags.includes(filters.model) && !s.models.some(m => m.name === filters.model)) return false;
-    if (!s.quotes.some(q => (!filters.tier || (q.label || "统一价") === filters.tier) && (!filters.unit || q.unitText === filters.unit))) return false;
+    if (!s.quotes.some(q =>
+      (!filters.tier || (q.label || "统一价") === filters.tier) &&
+      (!filters.unit || q.unitText === filters.unit) &&
+      (!filters.group || tierCategory(q.label, q.unitText) === filters.group)
+    )) return false;
     if (!words.length) return true;
-    const text = [s.name, s.modelDescription, s.requirementText, ...s.modelTags, ...s.platformTags, ...s.accountTags,
+    const text = [s.name, ...(s.aliases ?? []), s.modelDescription, s.requirementText, ...s.modelTags, ...s.platformTags, ...s.accountTags,
       ...s.serviceTypes.flatMap(t => [service[t], serviceEn[t]]), ...s.quotes.flatMap(q => [displayTier(q.label), displayTier(q.label, "en"), q.unitText, displayUnit(q.unitText, "en")]),
       ...s.models.flatMap(m => [m.name, ...m.formats])].join(" ").toLowerCase();
     return words.every(word => text.includes(word));

@@ -44,7 +44,7 @@ export function BindingForm({ locale, choices, autoUnit }: BindingProps) {
 
   const sourceOptions = [
     { value: "manual", label: t("手工录入 · 北京时间", "Manual · Beijing time") },
-    { value: "agentdata", label: t("自动同步 · 每分钟", "Automatic · Every minute"), disabled: !autoUnit },
+    { value: "agentdata", label: t("自动同步 · 每 5 分钟", "Automatic · Every 5 minutes"), disabled: !autoUnit },
   ];
 
   const choiceOptions = [

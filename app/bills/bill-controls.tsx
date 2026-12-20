@@ -1,21 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { Icon } from "@/components/portal-icons";
 import { useI18n } from "@/components/i18n";
 import styles from "./bills.module.css";
 
-export function BillsRefreshButton({
-  month,
-  station,
-  status,
-}: {
+interface FilterValues {
+  date: string;
   month: string;
   station: string;
   status: string;
-}) {
+}
+
+export function BillsRefreshButton({ date, month, station, status }: FilterValues) {
   const router = useRouter();
   const { t } = useI18n();
   const [isPending, startTransition] = useTransition();
@@ -29,6 +28,7 @@ export function BillsRefreshButton({
 
   return (
     <form method="get" action="/bills" onSubmit={onSubmit}>
+      <input type="hidden" name="date" value={date} />
       <input type="hidden" name="month" value={month} />
       <input type="hidden" name="station" value={station} />
       <input type="hidden" name="status" value={status} />
@@ -46,6 +46,37 @@ export function BillsRefreshButton({
   );
 }
 
+export function BillsDateExport({ exportAction }: { exportAction: () => Promise<string | null> }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [failed, setFailed] = useState(false);
+
+  function download() {
+    setFailed(false);
+    start(async () => {
+      try {
+        const csv = await exportAction();
+        if (csv === null) return router.refresh();
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        link.download = "bills.csv";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 0);
+      } catch {
+        setFailed(true);
+      }
+    });
+  }
+
+  return <>
+    <button type="button" className={styles.primary} disabled={busy} onClick={download}>
+      {busy ? t("导出中…", "Exporting…") : t("导出 CSV", "Export CSV")}
+    </button>
+    {failed && <span role="alert">{t("暂时无法导出账单，请稍后重试。", "Could not export bills. Please try again later.")}</span>}
+  </>;
+}
+
 interface FilterOption {
   value: string;
   label: string;
@@ -55,26 +86,27 @@ export function BillsFilterForm({
   month,
   station,
   status,
-  query,
+  date,
+  yesterday,
   stationOptions,
   statusOptions,
-}: {
-  month: string;
-  station: string;
-  status: string;
-  query: string;
+}: FilterValues & {
+  yesterday: string;
   stationOptions: FilterOption[];
   statusOptions: FilterOption[];
 }) {
   const router = useRouter();
   const { locale, t } = useI18n();
   const [isPending, startTransition] = useTransition();
+  const [draft, setDraft] = useState({ month, station, status, date });
+  const pendingOnly = draft.status === "pending";
 
-  function navigateWithParams(nextMonth: string, nextStation: string, nextStatus: string) {
+  function navigateWithParams(next: FilterValues) {
+    setDraft(next);
     const params = new URLSearchParams();
-    if (nextMonth) params.set("month", nextMonth);
-    if (nextStation) params.set("station", nextStation);
-    if (nextStatus) params.set("status", nextStatus);
+    for (const [key, value] of Object.entries(next)) {
+      if (value) params.set(key, value);
+    }
     const qs = params.toString();
     const target = qs ? `/bills?${qs}` : "/bills";
     startTransition(() => {
@@ -84,38 +116,38 @@ export function BillsFilterForm({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const nextMonth = String(data.get("month") ?? "").trim();
-    const nextStation = String(data.get("station") ?? "").trim();
-    const nextStatus = String(data.get("status") ?? "").trim();
-    navigateWithParams(nextMonth, nextStation, nextStatus);
+    navigateWithParams(draft);
   }
 
   function onReset() {
-    navigateWithParams("", "", "");
+    navigateWithParams({ month: "", station: "", status: "", date: "" });
   }
 
-  const hasFilters = Boolean(month || station || status);
+  const hasFilters = Boolean(month || station || status || date || Object.values(draft).some(Boolean));
 
   return (
     <form
       className={styles.filters}
       method="get"
       action="/bills"
-      key={query}
       onSubmit={onSubmit}
       data-pending={isPending ? "true" : "false"}
     >
       <label>
+        {t("具体日期", "Specific date")}
+        <input type="date" lang={locale} name="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })} />
+      </label>
+      <label>
         {t("账期覆盖月份", "Billing month")}
-        <input type="month" lang={locale} name="month" defaultValue={month} />
+        <input type="month" lang={locale} name="month" value={draft.month} onChange={e => setDraft({ ...draft, month: e.target.value })} />
       </label>
       <label>
         {t("号台", "Platform")}
         <SelectDropdown
           name="station"
           ariaLabel={t("号台", "Platform")}
-          defaultValue={station}
+          value={draft.station}
+          onChange={station => setDraft({ ...draft, station })}
           compact
           options={stationOptions}
         />
@@ -125,23 +157,35 @@ export function BillsFilterForm({
         <SelectDropdown
           name="status"
           ariaLabel={t("状态", "Status")}
-          defaultValue={status}
+          value={draft.status}
+          onChange={status => setDraft({ ...draft, status })}
           compact
           options={statusOptions}
         />
       </label>
-      <div className={styles.tools}>
-        <button type="submit" className={styles.primary} disabled={isPending} aria-busy={isPending}>
-          {isPending ? t("筛选中…", "Filtering…") : t("筛选", "Filter")}
-        </button>
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={isPending || !hasFilters}
-          onClick={onReset}
-        >
-          {t("重置", "Reset")}
-        </button>
+      <div className={styles.shortcuts}>
+        <div className={styles.tools}>
+          <button type="button" className={styles.secondary} disabled={isPending} aria-pressed={draft.date === yesterday}
+            onClick={() => navigateWithParams({ ...draft, date: yesterday })}>
+            {t("昨日", "Yesterday")}
+          </button>
+          <button type="button" className={styles.secondary} disabled={isPending} aria-pressed={!draft.date}
+            onClick={() => navigateWithParams({ ...draft, date: "" })}>
+            {t("全部日期", "All dates")}
+          </button>
+          <button type="button" className={styles.secondary} disabled={isPending} aria-pressed={pendingOnly}
+            onClick={() => navigateWithParams({ ...draft, status: pendingOnly ? "" : "pending" })}>
+            {t("只看待核对", "Pending only")}
+          </button>
+        </div>
+        <div className={styles.tools}>
+          <button type="submit" className={styles.primary} disabled={isPending} aria-busy={isPending}>
+            {isPending ? t("筛选中…", "Filtering…") : t("筛选", "Filter")}
+          </button>
+          <button type="button" className={styles.secondary} disabled={isPending || !hasFilters} onClick={onReset}>
+            {t("重置", "Reset")}
+          </button>
+        </div>
       </div>
     </form>
   );

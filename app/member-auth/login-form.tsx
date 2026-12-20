@@ -414,18 +414,18 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
           {local && (
             <form className={styles.stack} action="/member-auth" method="post" onSubmit={onSubmit} autoComplete="off" key={String(register)}>
               {bot && !register && <div className={styles.separator}>{t("或使用本站账号", "Or use your site account")}</div>}
-              <label>{register ? t("本站会员名", "Site username") : t("会员名或邮箱", "Username or email")}
-                <input name="name" autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={3}
+              <label>{register ? t("本站会员名", "Site username") : t("会员名、邮箱或 #号台账号标识", "Username, email or #station account ID")}
+                <input name="name" autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={register ? 3 : 2}
                   maxLength={register ? 24 : 254} required placeholder={register
                     ? t("3–24 个汉字、字母、数字、_ 或 -", "3–24: Chinese characters, letters, digits, _ or -")
-                    : t("输入会员名或邮箱地址", "Enter your username or email")} />
+                    : t("绑定获批后可用，如 #123456", "For an approved link, e.g. #123456")} />
               </label>
               <label>{t("本站密码", "Site password")}
                 <input type="password" name="password" autoComplete="off" minLength={minPasswordLength} maxLength={128} required aria-describedby={passwordHelp} />
               </label>
               <p id={passwordHelp} className={styles.help}>{t(
-                `密码须为 ${minPasswordLength}–128 个字符。请勿使用管理员或其他网站的账号和密码。`,
-                `Use ${minPasswordLength}–128 characters. Do not use an administrator’s credentials or reuse credentials from another site.`,
+                `仅限本站密码（${minPasswordLength}–128 位），请勿输入管理员或外站密码。`,
+                `Use your password for this site (${minPasswordLength}–128 characters), never an admin password or one from another site.`,
               )}</p>
               {register && (
                 <div className={styles.email}>

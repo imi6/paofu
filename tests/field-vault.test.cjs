@@ -79,18 +79,105 @@ test('tampered encrypted receipt is rejected', async () => {
   await assert.rejects(getMemberBills('member'), /Field authentication failed/);
 });
 
-test('production startup requires the matching 128-bit field key', async t => {
-  const previous = process.env.NODE_ENV;
-  t.after(() => {
-    if(previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous;
-  });
-  process.env.NODE_ENV = 'production';
-  await checkSecurity();
-  const box = vault.seal('production secret', 'production-test');
+function startupFixture(t, nodeEnv = 'production') {
+  for (const name of ['NODE_ENV', 'FIELD_ENCRYPTION_KEY', 'FIELD_ENCRYPTION_KEY_FILE',
+    'FIELD_PQ_KEY_FILE', 'FIELD_PQ_CAPSULE_FILE', 'FIELD_VAULT_ALLOW_LEGACY']) {
+    const previous = process.env[name];
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+    delete process.env[name];
+  }
+  process.env.NODE_ENV = nodeEnv;
   process.env.FIELD_ENCRYPTION_KEY = randomBytes(16).toString('hex');
-  assert.throws(() => vault.open(box, 'production-test'), /authentication/);
-  process.env.FIELD_ENCRYPTION_KEY = originalKey;
+  return db.prepare('SELECT probe FROM field_vault_binding WHERE id=1');
+}
+
+function startupPQFiles(t) {
+  const { generateKeyPairSync, encapsulate } = require('node:crypto');
+  const { mkdtempSync, writeFileSync, rmSync } = require('node:fs');
+  const { join } = require('node:path');
+  const dir = mkdtempSync(join(process.env.PI_SCRATCH_DIR || require('node:os').tmpdir(), 'field-startup-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { privateKey, publicKey } = generateKeyPairSync('ml-kem-1024');
+  const keyFile = join(dir, 'private.pem');
+  const capsuleFile = join(dir, 'capsule.bin');
+  writeFileSync(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+  writeFileSync(capsuleFile, encapsulate(publicKey).ciphertext, { mode: 0o600 });
+  return { FIELD_PQ_KEY_FILE: keyFile, FIELD_PQ_CAPSULE_FILE: capsuleFile };
+}
+
+test('production startup never creates a PFV2 binding, even with the legacy flag', async t => {
+  const binding = startupFixture(t);
+  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
+  assert.equal(await binding.get(), undefined);
+  process.env.FIELD_VAULT_ALLOW_LEGACY = 'true';
+  await assert.rejects(checkSecurity(), /only permits an existing PFV2 binding/);
+  assert.equal(await binding.get(), undefined);
+});
+
+test('production startup requires explicit legacy opt-in and the original key for an existing PFV2 binding', async t => {
+  const binding = startupFixture(t, 'development');
+  const key = process.env.FIELD_ENCRYPTION_KEY;
   await checkSecurity();
+  const original = await binding.get();
+  assert.equal(original.probe.toString('latin1', 0, 4), 'PFV2');
+
+  process.env.NODE_ENV = 'production';
+  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
+  process.env.FIELD_VAULT_ALLOW_LEGACY = 'TRUE';
+  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
+  assert.deepEqual(await binding.get(), original);
+
+  process.env.FIELD_VAULT_ALLOW_LEGACY = 'true';
+  process.env.FIELD_ENCRYPTION_KEY = randomBytes(16).toString('hex');
+  await assert.rejects(checkSecurity(), /different FIELD_ENCRYPTION_KEY/);
+  assert.deepEqual(await binding.get(), original);
+  process.env.FIELD_ENCRYPTION_KEY = key;
+  await checkSecurity();
+  assert.deepEqual(await binding.get(), original);
+
+  Object.assign(process.env, startupPQFiles(t));
+  await assert.rejects(checkSecurity(), /Field vault mode mismatch/);
+  assert.deepEqual(await binding.get(), original);
+});
+
+test('production startup binds PFV3 once, rejects replacement keys and prevents downgrade', async t => {
+  const binding = startupFixture(t);
+  const key = process.env.FIELD_ENCRYPTION_KEY;
+  const tag = vault.fingerprint('receipt', 'sample receipt');
+  const pq = startupPQFiles(t);
+  Object.assign(process.env, pq);
+  assert.equal(await binding.get(), undefined);
+  await checkSecurity();
+  const original = await binding.get();
+  assert.equal(original.probe.toString('latin1', 0, 4), 'PFV3');
+  assert.equal(vault.fingerprint('receipt', 'sample receipt'), tag);
+  const box = vault.seal('production secret', 'production-test');
+
+  process.env.FIELD_ENCRYPTION_KEY = randomBytes(16).toString('hex');
+  await assert.rejects(checkSecurity(), /different FIELD_ENCRYPTION_KEY/);
+  assert.throws(() => vault.open(box, 'production-test'), /authentication/);
+  assert.deepEqual(await binding.get(), original);
+  process.env.FIELD_ENCRYPTION_KEY = key;
+  Object.assign(process.env, startupPQFiles(t));
+  await assert.rejects(checkSecurity(), /different FIELD_ENCRYPTION_KEY/);
+  assert.deepEqual(await binding.get(), original);
+
+  delete process.env.FIELD_PQ_KEY_FILE;
+  delete process.env.FIELD_PQ_CAPSULE_FILE;
+  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
+  process.env.FIELD_VAULT_ALLOW_LEGACY = 'true';
+  await assert.rejects(checkSecurity(), /Field vault mode mismatch/);
+  assert.deepEqual(await binding.get(), original);
+
+  delete process.env.FIELD_VAULT_ALLOW_LEGACY;
+  Object.assign(process.env, pq);
+  await checkSecurity();
+  assert.deepEqual(await binding.get(), original);
+  assert.equal(vault.fingerprint('receipt', 'sample receipt'), tag);
+  assert.equal(vault.open(box, 'production-test').toString(), 'production secret');
 });
 
 test('recent login is tied to the current member and expires after ten minutes', async t => {

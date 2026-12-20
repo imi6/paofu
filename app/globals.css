@@ -1220,3 +1220,198 @@ body[data-liquid-refraction="solid"] :is(.pf-liquid-surface, .pf-glass-popover, 
     content: none !important;
   }
 }
+
+/* Theme control and the seven-link portal navigation. */
+.pf-theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  aspect-ratio: 1;
+  padding: 0;
+  color: var(--sp-slate-700);
+  background: var(--liquid-control);
+  border: 1px solid color-mix(in srgb, var(--liquid-rim-side) 52%, var(--color-line));
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 1px 0 var(--liquid-rim-soft), inset 0 -1px 0 rgb(28 25 21 / 8%),
+    0 6px 14px -12px var(--liquid-contact-shadow);
+  transition: color 150ms var(--ease-ui), background-color 150ms var(--ease-ui),
+    border-color 150ms var(--ease-ui), transform 150ms var(--ease-ui);
+}
+.pf-theme:is(:hover, :focus-visible) {
+  color: var(--sp-slate-900);
+  background: var(--liquid-solid);
+  border-color: var(--sp-slate-300);
+  transform: translateY(-1px);
+}
+html:not([data-theme="dark"]) .pf-theme .pf-sun,
+html[data-theme="dark"] .pf-theme .pf-moon { display: none; }
+.pf-theme .pf-sun { color: var(--sp-degraded-ink); }
+.pf-mobile-dock { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.pf-brand { flex-shrink: 1; }
+
+@media (min-width: 1024px) {
+  .pf-theme { width: 36px; }
+  .pf-navwrap { width: min(1240px, calc(100% - 48px)); }
+  .pf-nav-desktop a { padding-inline: 9px; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .pf-nav-desktop .pf-icon { display: none; }
+  .pf-nav-desktop a { padding-inline: 7px; }
+}
+@media (max-width: 480px) {
+  .pf-navtools { gap: 4px; }
+  .pf-language svg, .pf-signin .pf-icon { display: none; }
+}
+@media (max-width: 414px) {
+  .pf-theme { width: 34px; }
+  :lang(en) .pf-mobile-dock small { font-size: 10px; }
+}
+@media (max-width: 359px) {
+  .pf-navwrap { width: calc(100% - 12px); }
+  .pf-navtools { gap: 2px; }
+  .pf-signin span { max-width: 3.4em; }
+  .pf-mobile-dock { inset-inline: 4px; gap: 0; }
+}
+
+/* Night palette. The semantic color and shadow aliases in :root inherit these values. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --sp-slate-50: #1d2736;
+  --sp-slate-100: #2b3749;
+  --sp-slate-200: #40516a;
+  --sp-slate-300: #5c708c;
+  --sp-slate-400: #93a5bf;
+  --sp-slate-500: #a8b8cf;
+  --sp-slate-600: #bdcbe0;
+  --sp-slate-700: #d2deef;
+  --sp-slate-800: #e2ebf8;
+  --sp-slate-900: #eff5ff;
+  --sp-slate-950: #fafcff;
+  --color-paper: #0c121d;
+  --color-surface: #151e2c;
+  --color-line-subtle: #243143;
+  --brand-forest: #a3c7ff;
+  --brand-forest-hover: #cee3ff;
+  --brand-forest-deep: #86b3ec;
+  --brand-gold-soft: #26334e;
+
+  --sp-operational-soft: #10382f;
+  --sp-operational-ink: #66e5bd;
+  --sp-degraded-soft: #3b3019;
+  --sp-degraded-ink: #ffd078;
+  --sp-partial-soft: #402b21;
+  --sp-partial-ink: #ffb184;
+  --sp-outage-soft: #41232f;
+  --sp-outage-ink: #ff9ca7;
+  --sp-maintenance-soft: #1b3358;
+  --sp-maintenance-ink: #9ac4ff;
+
+  --liquid-rim-light: rgb(214 232 255 / 12%);
+  --liquid-rim-soft: rgb(194 218 255 / 7%);
+  --liquid-rim-side: rgb(155 182 222 / 24%);
+  --liquid-rim-shadow: rgb(0 0 0 / 24%);
+  --liquid-contact-shadow: rgb(0 0 0 / 46%);
+  --liquid-platinum: rgb(157 188 235 / 22%);
+  --liquid-specular: rgb(204 226 255 / 5%);
+  --liquid-veil: linear-gradient(135deg, var(--liquid-warm-glint), transparent 55%), rgb(21 30 44 / 88%);
+  --liquid-veil-quiet: rgb(14 22 35 / 90%);
+  --liquid-veil-strong: rgb(21 30 44 / 97%);
+  --liquid-solid: #253349;
+  --liquid-solid-strong: var(--color-surface);
+  --liquid-control: var(--sp-slate-50);
+  --liquid-control-hover: var(--sp-slate-100);
+}
+
+html[data-theme="dark"] body {
+  background:
+    radial-gradient(ellipse 68% 420px at 14% -60px, rgb(99 132 255 / 14%), transparent 68%),
+    radial-gradient(ellipse 62% 380px at 86% -40px, rgb(16 185 129 / 9%), transparent 66%),
+    var(--color-paper);
+}
+html[data-theme="dark"] .pf-top::after { opacity: 0.23; }
+html[data-theme="dark"] .pf-nav-desktop a:hover:not([aria-current]) { background: var(--liquid-control-hover); }
+html[data-theme="dark"] .pf-dialog::backdrop { background: rgb(2 6 15 / 68%); }
+
+/* The same brand token is used for links and for solid controls with white labels. */
+html[data-theme="dark"] :is(
+  .pf-btn, .pf-toast, .pf-category-tabs, [class*="_primary"], [class*="_presetBtn"],
+  [class*="_groupRow"], [class*="_closeBtn"], [class*="_newPill"], [class*="_navLink"],
+  [class*="_button"], #settlement-profile button, #settlement-profile [aria-current="step"]
+) {
+  --brand-forest: #365ca7;
+  --brand-forest-hover: #426ab7;
+  --brand-forest-deep: #2e508e;
+}
+html[data-theme="dark"] :focus-visible { outline-color: var(--sp-maintenance-ink); }
+html[data-theme="dark"] .pf-lime { color: var(--color-paper); }
+
+/* Status headers, catalog cards, rows, and station details with fixed light fills. */
+html[data-theme="dark"] .pf-status-card[data-tone="warning"] { --status-tint: var(--sp-degraded-soft); }
+html[data-theme="dark"] .pf-status-card[data-tone="partial"] { --status-tint: var(--sp-partial-soft); }
+html[data-theme="dark"] .pf-status-card[data-tone="danger"] { --status-tint: var(--sp-outage-soft); }
+html[data-theme="dark"] .pf-status-card[data-tone="neutral"] { --status-tint: var(--sp-slate-50); }
+html[data-theme="dark"] .pf-status-card .pf-status-head {
+  background: linear-gradient(135deg, var(--color-surface), var(--status-tint, var(--sp-operational-soft)));
+  border-bottom-color: var(--color-line);
+}
+html[data-theme="dark"] :is(.pf-status-body, .pf-hero-metrics, .pf-hero-badge, .sd-hero-status, .pf-tablewrap th:first-child) {
+  background: var(--color-surface);
+}
+html[data-theme="dark"] .sd-hero-status { border-color: var(--color-line-strong); }
+html[data-theme="dark"] .pf-estimator { background: linear-gradient(var(--color-surface), var(--sp-slate-50)); }
+html[data-theme="dark"] :is(.pf-mcard-foot, article.pf-row:hover, [class*="_itemLink"]:hover) { background: var(--sp-slate-50); }
+html[data-theme="dark"] :is(.pf-prices button:hover, .pf-metric-btn:hover) { background: var(--liquid-control-hover); }
+html[data-theme="dark"] :is(.pf-mcard, article.pf-row).pf-selected { background: var(--sp-operational-soft); }
+html[data-theme="dark"] .pf-stock .pf-stock-open { border-color: var(--sp-operational-hover); }
+html[data-theme="dark"] .pf-stock-open:hover { background: #154c40; }
+html[data-theme="dark"] :is(.pf-mcard-mark, .pf-preview-mark, .pf-station-mark)[data-platform="Claude"] {
+  color: var(--sp-partial-ink);
+  background: var(--sp-partial-soft);
+  border-color: #714733;
+}
+html[data-theme="dark"] :is(.pf-mcard-mark, .pf-preview-mark, .pf-station-mark)[data-platform="Gemini"] {
+  color: var(--sp-maintenance-ink);
+  background: var(--sp-maintenance-soft);
+  border-color: #35588b;
+}
+
+/* Form fields, account, calculator, bill breakdowns, and price-history filters. */
+html[data-theme="dark"] :is(
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="search"]),
+  select, textarea, .sd-copy-url, .detail-copy-fallback, .pf-main details:has(table),
+  [class*="_presetBtn"][aria-pressed="false"], [class*="_copyBtn"][data-copied="false"],
+  [class*="_selectionTools"] button, [class*="_accountTagButton"], [class*="_choiceOption"] span,
+  [role="alert"] > button:not(.pf-btn)
+) { background-color: var(--color-surface); }
+html[data-theme="dark"] .pf-main details table th { background: var(--sp-slate-50); }
+html[data-theme="dark"] #settlement-profile :is([class*="_placeholder"], input[type="file"] + span, [class*="_cancel"]) {
+  background: var(--color-surface);
+}
+html[data-theme="dark"] .pf-main ol li[aria-current="step"] > span { background: #365ca7; }
+html[data-theme="dark"] .pf-main nav a[href^="/updates"][aria-current],
+html[data-theme="dark"] .pf-main aside[class*="_filters"] button[aria-pressed="true"] {
+  color: var(--sp-maintenance-ink);
+  background: var(--sp-maintenance-soft);
+}
+html[data-theme="dark"] [class*="_miniTooltip"] {
+  --sp-slate-900: var(--color-paper);
+  --sp-slate-300: var(--sp-slate-500);
+}
+html[data-theme="dark"] [class*="_trend"] { --trend-blue: var(--sp-maintenance-ink); }
+
+/* Keep the follow count visible without crowding the logo on narrow phones. */
+@media (max-width: 359px) {
+  .pf-navtools [data-has-count="true"] { position: relative; width: 34px; padding: 0; }
+  .pf-navtools [data-has-count="true"] > em { position: absolute; top: -6px; right: -3px; }
+}
+
+html[data-theme="dark"] .pf-visit-pill[data-tone="down"] {
+  color: var(--sp-outage-ink);
+  background: var(--sp-outage-soft);
+}
+html[data-theme="dark"] .pf-catalog .pf-restocked {
+  color: var(--sp-maintenance-ink);
+  background: var(--sp-maintenance-soft);
+}

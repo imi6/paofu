@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { requireAdminPage } from "@/lib/admin-access";
 import { serviceLabel, statusLabel } from "@/lib/catalog";
 import { displayTier, displayUnit, localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
-import { hasAdminSession } from "../../../lib/auth";
 import { getAdminStations, getStationPublishIssues } from "../../../lib/db";
 import { getPriceMeters } from "@/lib/usage-meters";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
@@ -38,8 +37,8 @@ function englishCount(count: number | string, noun: string): string {
 }
 
 export default async function StationsPage({ searchParams }: StationsPageProps) {
+  await requireAdminPage();
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
   const { locale, t } = await getI18n();
   const publicationLabels: Record<PublicationStatus, string> = {
     draft: t("草稿", "Draft"),
@@ -77,6 +76,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
 
     const searchableText = [
       station.name,
+      ...station.aliases,
       station.modelDescription,
       station.requirementText,
       ...station.platformTags,
@@ -159,7 +159,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                 name="q"
                 maxLength={80}
                 defaultValue={searchQuery}
-                placeholder={t("名称、模型、要求或报价", "Name, model, requirements or quote")}
+                placeholder={t("名称、别名、模型、要求或报价", "Name, alias, model, requirements or quote")}
               />
             </label>
             <label className={styles.filterField}>

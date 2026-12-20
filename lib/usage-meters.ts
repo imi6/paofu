@@ -6,6 +6,7 @@ import { getDatabase } from "./mysql";
 import { dayAt, formatUnits, nextDay, parseTiers, parseUnits, priceUsage, splitUsage } from "./usage-math";
 import { readUsage, runtimeUsageConfig } from "./usage-provider";
 import type { Station, StationQuote } from "./types";
+import { AGENTDATA_POLL_INTERVAL_MS } from "./usage-types";
 import type { MeterChoice, MeterDay, MeterInput, MeterIssue, MeterSource, MeterView, Reading, Segment, Tier } from "./usage-types";
 
 const maxAge = 30_000;
@@ -124,7 +125,8 @@ export async function createMeter(input: MeterInput, actor: string): Promise<str
       await db.prepare(`INSERT INTO usage_meters (id,member_id,station_id,station_name,quote_id,quote_label,unit_text,
         amount,source,account_hash,account_box,field_path,time_zone,tiers_json,first_day,current_day,current_units,read_ms,attempt_ms,next_poll_ms)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,memberId,stationId,current.stationName,quoteId,quote.quoteLabel,
-        quote.unitText,quote.amount,source,hash,box,config?.field ?? "",zone,JSON.stringify(tiers),read.day,read.day,read.units,read.at,read.at,read.at+60_000);
+        quote.unitText,quote.amount,source,hash,box,config?.field ?? "",zone,JSON.stringify(tiers),read.day,read.day,read.units,
+        read.at,read.at,read.at + AGENTDATA_POLL_INTERVAL_MS);
     } catch (error) {
       if ((error as {code?:string}).code === "ER_DUP_ENTRY") throw new DataValidationError(conflict);
       throw error;
@@ -164,14 +166,12 @@ async function closeDay(id: string, day: string) {
 }
 
 async function persist(row: Meter, read: Reading, offset: number, price: string, issue: MeterIssue | null,
-  pending: Reading | null, stop = false) {
-  const now = Date.now();
+  pending: Reading | null, stop = false, attemptedAt = Date.now()) {
   const result = await getDatabase().prepare(`UPDATE usage_meters SET current_day=?,current_units=?,read_ms=?,offset_units=?,amount=?,
-    state=?,issue=?,review_day=?,review_units=?,review_ms=?,revision=revision+1,attempt_ms=?,
-    next_poll_ms=IF(source='agentdata' AND next_poll_ms>?,next_poll_ms,?)
+    state=?,issue=?,review_day=?,review_units=?,review_ms=?,revision=revision+1,attempt_ms=?,next_poll_ms=?
     WHERE id=? AND revision=? AND state<>'closed'`).run(read.day,read.units,read.at,offset,price,
       stop ? "closed" : issue ? "review" : "active", issue,pending?.day ?? null,pending?.units ?? null,pending?.at ?? null,
-      now,now,now+60_000,row.id,row.revision);
+      attemptedAt,attemptedAt + AGENTDATA_POLL_INTERVAL_MS,row.id,row.revision);
   if (result.changes !== 1) throw new VersionConflictError();
 }
 
@@ -200,33 +200,57 @@ async function sample(row: Meter, manual?: string): Promise<Sample> {
   return {read, issue:null};
 }
 
-async function markReview(row: Meter, issue: MeterIssue, read: Reading | null) {
+async function markReview(row: Meter, issue: MeterIssue, read: Reading | null, pollAt?: number) {
   await audit(row.id,row.revision+1,read,row.amount,row.amount,issue,"system","",row.day);
-  await persist(row,row,row.offset,row.amount,issue,read);
+  await persist(row,row,row.offset,row.amount,issue,read,false,pollAt);
 }
-async function advance(row: Meter, read: Reading, reason: string, newPrice = row.amount, actor = "system") {
+async function advance(row: Meter, read: Reading, reason: string, newPrice = row.amount, actor = "system", pollAt?: number) {
   ensureFresh(read, row.timeZone);
+  // A successful check is not a new billing boundary. Recovery, price and close
+  // still need their normal state transition and audit even if units match.
+  if (reason === "sync" && !row.issue && read.day === row.day && read.units === row.units) {
+    if (pollAt === undefined) {
+      // The worker already saved both timestamps when it claimed the meter.
+      const now = Date.now();
+      await getDatabase().prepare("UPDATE usage_meters SET attempt_ms=?,next_poll_ms=? WHERE id=?")
+        .run(now, now + AGENTDATA_POLL_INTERVAL_MS, row.id);
+    }
+    return;
+  }
   await append(row,row.day,row.offset+row.units,row.offset+read.units,row.at,read.at,reason);
   if (reason === "close") await closeDay(row.id,row.day);
   await audit(row.id,row.revision+1,read,row.amount,newPrice,reason,actor);
-  await persist(row,read,row.offset,newPrice,null,null,reason === "close");
+  await persist(row,read,row.offset,newPrice,null,null,reason === "close",pollAt);
 }
-async function capture(id: string, stop: boolean, manual?: string, expected?: number) {
+async function capture(id: string, stop: boolean, manual?: string, expected?: number, pollAt?: number) {
+  // An unchanged poll does not bump revision. Fence late workers with the
+  // claimed timestamp as well, both before I/O and under the write lock.
+  const checkLease = (row: Meter) => {
+    if (pollAt !== undefined && (row.lastAttempt !== pollAt || Date.now() >= pollAt + AGENTDATA_POLL_INTERVAL_MS)) {
+      throw new VersionConflictError();
+    }
+  };
   const snapshot = await meterById(id);
   if (expected !== undefined && snapshot.revision !== expected) throw new VersionConflictError();
+  checkLease(snapshot);
   const result = await sample(snapshot,manual);
   const ok = await getDatabase().transaction(async () => {
     const row = await meterById(id,true);
     if (row.revision !== snapshot.revision) throw new VersionConflictError();
+    checkLease(row);
     if (result.issue !== null) {
-      await markReview(row,result.issue,result.read);
+      await markReview(row,result.issue,result.read,pollAt);
       return false;
     }
-    await advance(row,result.read,stop ? "close" : row.source === "manual" ? "manual" : "sync");
+    const reason = stop ? "close" : row.source === "manual" ? "manual" : "sync";
+    await advance(row,result.read,reason,row.amount,"system",pollAt);
     return true;
   });
   // Commit the review flag even when the caller needs an error response.
   if (!ok) throw new DataValidationError(needReview);
+}
+export async function syncLeasedMeter(id: string, revision: number, pollAt: number) {
+  await capture(id,false,undefined,revision,pollAt);
 }
 export async function syncMeter(id: string, manualValue?: string, revision?: number) { await capture(id,false,manualValue,revision); }
 export async function stopMeter(id: string, manualValue?: string, revision?: number) { await capture(id,true,manualValue,revision); }
@@ -357,6 +381,10 @@ export async function listMeters(memberId?: string): Promise<MeterView[]> {
   const views = new Map<string,MeterView>();
   for (const row of rows) {
     const {box,field,rules,offset,...view} = row;
+    if (row.source === "agentdata" && row.state !== "closed" && !held(row.issue)) {
+      // Match the worker's lower bound even before the first post-upgrade poll.
+      view.nextPoll = Math.max(row.nextPoll, row.lastAttempt + AGENTDATA_POLL_INTERVAL_MS);
+    }
     views.set(row.id,{...view,tiers:rulesOf(row),days:[]});
   }
   if (!rows.length) return [];

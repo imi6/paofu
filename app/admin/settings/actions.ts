@@ -1,20 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { hasAdminSession } from "../../../lib/auth";
-import { DataValidationError, saveSiteSettings, VersionConflictError } from "../../../lib/db";
+import { adminAccessRedirect } from "@/lib/admin-access";
+import { DataValidationError, saveSiteBasics, VersionConflictError } from "../../../lib/db";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { AdminActionResult } from "../admin-action-form";
 
 export async function saveSettingsAction(formData: FormData): Promise<AdminActionResult> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target, scroll: true };
   const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
   try {
-    await saveSiteSettings({
+    await saveSiteBasics({
       siteName: String(formData.get("siteName") ?? ""),
       introduction: String(formData.get("introduction") ?? ""),
-      announcement: String(formData.get("announcement") ?? ""),
       cooperationText: String(formData.get("cooperationText") ?? ""),
       channelUrl: String(formData.get("channelUrl") ?? ""),
       contactUrl: String(formData.get("contactUrl") ?? ""),

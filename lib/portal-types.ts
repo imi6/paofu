@@ -20,6 +20,14 @@ export interface PricePoint {
   amount: number | null;
 }
 
+export interface PriceBasis {
+  date: string;
+  amount: number;
+  effectiveAt: string;
+  events: MarketEvent[];
+  truncated: boolean;
+}
+
 export interface Stock {
   mode: "open" | "paused" | "legacy";
   available: number;

@@ -1,9 +1,14 @@
 import "server-only";
-import { activeKeyId, assertBinding, createBinding } from "./field-vault.cjs";
+import { activeKeyId, assertBinding, createBinding, vaultMode } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 
 export async function checkSecurity() {
   activeKeyId();
+  const mode = vaultMode();
+  const productionV2 = process.env.NODE_ENV === "production" && mode === "PFV2";
+  if (productionV2 && process.env.FIELD_VAULT_ALLOW_LEGACY !== "true") {
+    throw new Error("Production requires PQ keys (PFV3). Restore the original keys or run npm run db:rekey to migrate PFV2.");
+  }
   const db = getDatabase();
   // 使用 Node 校验密文标记，避免依赖 MySQL 5.7 与 8.x 不同的正则实现。
   const hasSettlementProfile = await db.prepare("SELECT 1 FROM settlement_profiles LIMIT 1").get();
@@ -22,10 +27,12 @@ export async function checkSecurity() {
   const protectedRows = async () => {
     for (const table of [
       "settlement_vault", "usage_meters", "member_mfa", "member_mfa_recovery",
-      "admin_totp_steps", "billing_receipt_vault",
+      "admin_totp_steps", "billing_receipt_vault", "station_bindings",
+      "member_emails", "member_email_codes", "member_attempts",
     ]) {
       if (await db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) return true;
     }
+    if (await db.prepare("SELECT 1 FROM security_events WHERE subject_hash IS NOT NULL LIMIT 1").get()) return true;
     if (await db.prepare(`SELECT 1 FROM admin_security_settings
       WHERE turnstile_secret_box IS NOT NULL OR admin_totp_secret_box IS NOT NULL LIMIT 1`).get()) return true;
     if (await db.prepare(`SELECT 1 FROM runtime_settings WHERE telegram_webhook_secret_box IS NOT NULL
@@ -39,19 +46,19 @@ export async function checkSecurity() {
     let row = await read.get<{ probe: Buffer }>();
     if (!row) {
       if (await protectedRows()) throw new Error("Restore the original FIELD_ENCRYPTION_KEY before starting the site.");
+      if (productionV2) throw new Error("Production requires PQ keys. FIELD_VAULT_ALLOW_LEGACY only permits an existing PFV2 binding.");
       await db.prepare(`INSERT INTO field_vault_binding (id, probe) VALUES (1, ?)
         ON DUPLICATE KEY UPDATE id=id`).run(createBinding());
       row = await read.get<{ probe: Buffer }>();
     }
     if (!row) throw new Error("Cannot initialize field encryption key binding");
+    if (!Buffer.isBuffer(row.probe) || !row.probe.subarray(0, 4).equals(Buffer.from(mode))) {
+      throw new Error("Field vault mode mismatch. Restore the original keys or run npm run db:rekey before starting the site.");
+    }
     try {
       assertBinding(row.probe);
     } catch {
-      if (await protectedRows()) {
-        throw new Error("Database data is encrypted with a different FIELD_ENCRYPTION_KEY. Restore the original key before starting the site.");
-      }
-      const probe = createBinding();
-      await db.prepare("UPDATE field_vault_binding SET probe=? WHERE id=1").run(probe);
+      throw new Error("Database data is encrypted with a different FIELD_ENCRYPTION_KEY. Restore the original key before starting the site.");
     }
   });
 }

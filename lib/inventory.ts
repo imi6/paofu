@@ -19,6 +19,15 @@ export interface InventoryInput {
   codes: string;
 }
 
+export interface ClaimedSeat {
+  code: string;
+  stationId: string;
+  stationName: string;
+  memberId: string;
+  memberName?: string;
+  claimedAt: string;
+}
+
 interface AllocationRecord extends Assignment {
   memberId: string;
 }
@@ -66,6 +75,10 @@ function validateId(value: string, label: string): void {
 // Seat identifiers are public labels, not a field for third-party credentials.
 const credentialPattern = /@|:\/\/|(?:^|[^A-Za-z0-9])(?:sk[-_]|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16}|password|passwd|api[-_ ]?key|(?:access[-_ ]?)?token|secret)|(?:密码|密钥|账号)\s*[:=：]/i;
 
+function isSeatCode(code: string): boolean {
+  return typeof code === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(code) && /[A-Za-z0-9]/.test(code);
+}
+
 function parseCodes(text: string): string[] {
   if (typeof text !== "string" || text.length > 17000) {
     throw new DataValidationError("编号列表过长，请分批录入。");
@@ -74,7 +87,7 @@ function parseCodes(text: string): string[] {
   for (const [index, line] of text.split(/\r\n?|\n/).entries()) {
     const code = line.trim();
     if (!code) continue;
-    if (!/^[A-Za-z0-9_-]{1,32}$/.test(code) || !/[A-Za-z0-9]/.test(code) || credentialPattern.test(code)) {
+    if (!isSeatCode(code) || credentialPattern.test(code)) {
       throw new DataValidationError(`第 ${index + 1} 行不是有效的本站席位编号，请勿填写账号、密码或密钥。`);
     }
     codes.push(code);
@@ -187,6 +200,64 @@ export async function getAllocationHistory(page: number): Promise<{ records: All
     WHERE claimed_at IS NOT NULL ORDER BY claimed_at DESC, inventory_seats.id DESC LIMIT ? OFFSET ?
   `).all<AllocationRecord>(String(size + 1), String(offset));
   return { records: rows.slice(0, size), hasMore: rows.length > size };
+}
+
+export async function listClaimedSeats(stationId?: string, limit = 200): Promise<ClaimedSeat[]> {
+  if (stationId !== undefined) validateId(stationId, "号台");
+  const count = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.trunc(limit))) : 200;
+  const rows = await getDatabase().prepare(`
+    SELECT seat.code, seat.claimed_station_id AS stationId, seat.claimed_station_name AS stationName,
+      seat.member_id AS memberId, m.name AS memberName, seat.claimed_at AS claimedAt
+    FROM inventory_seats seat LEFT JOIN members m ON m.id = seat.member_id
+    WHERE seat.claimed_at IS NOT NULL ${stationId ? "AND seat.claimed_station_id = ?" : ""}
+    ORDER BY seat.claimed_at DESC, seat.id DESC LIMIT ?
+  `).all<Omit<ClaimedSeat, "memberName"> & { memberName: string | null }>(...(stationId ? [stationId] : []), String(count));
+  return rows.map(({ memberName, ...seat }) => memberName ? { ...seat, memberName } : seat);
+}
+
+export async function releaseSeat(
+  seatCode: string,
+  actor: string,
+  expected?: Pick<ClaimedSeat, "stationId" | "memberId" | "claimedAt">,
+): Promise<{ stationId: string; stationName: string; memberId: string }> {
+  if (!isSeatCode(seatCode)) throw new DataValidationError("SEAT_NOT_FOUND");
+  const db = getDatabase();
+  return await db.transaction(async () => {
+    // Lock in the same order as allocateSeat. Only the locked seat determines the destination.
+    const query = `SELECT code, claimed_station_id AS stationId, claimed_station_name AS stationName,
+      member_id AS memberId, claimed_at AS claimedAt FROM inventory_seats WHERE code = ?`;
+    type SeatState = ClaimedSeat | { stationId: null };
+    const snapshot = expected ?? await db.prepare(query).get<SeatState>(seatCode);
+    const station = snapshot?.stationId ? await lockStation(snapshot.stationId) : undefined;
+    const seat = await db.prepare(`${query} FOR UPDATE`).get<SeatState>(seatCode);
+    if (!seat) throw new DataValidationError("SEAT_NOT_FOUND");
+    if (seat.stationId === null) throw new DataValidationError("SEAT_NOT_CLAIMED");
+    const { stationId, stationName, memberId, claimedAt, code } = seat;
+    // A stale confirmation must not release a subsequent claim, even by the same member.
+    if (snapshot?.stationId !== stationId || snapshot.memberId !== memberId || snapshot.claimedAt !== claimedAt) {
+      throw new DataValidationError("SEAT_CHANGED");
+    }
+    // A claim can outlive the station, but available seats require an inventory row.
+    if (!station?.revision) throw new DataValidationError("SEAT_STATION_MISSING");
+    const result = await db.prepare(`
+      UPDATE inventory_seats SET available_station_id = claimed_station_id, member_id = NULL,
+        claimed_station_id = NULL, claimed_station_name = NULL, claimed_at = NULL
+      WHERE code = ? AND member_id = ? AND claimed_station_id = ? AND claimed_at = ?
+    `).run(code, memberId, stationId, claimedAt);
+    if (result.changes !== 1) throw new DataValidationError("SEAT_CHANGED");
+    const now = new Date().toISOString();
+    await db.prepare("UPDATE station_inventory SET updated_at = ? WHERE station_id = ?").run(now, stationId);
+    const changes = {
+      seatCode: { oldValue: code, newValue: null },
+      memberId: { oldValue: memberId, newValue: null },
+    };
+    const log = await db.prepare(`
+      INSERT INTO change_logs (station_id, station_name, \`action\`, actor, changes_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(stationId, stationName, "换号释放席位 / Seat released", actor, JSON.stringify(changes), now);
+    if (log.changes !== 1) throw new Error("SEAT_LOG_FAILED");
+    return { stationId, stationName, memberId };
+  });
 }
 
 async function allocateSeat(memberId: string, stationId: string, allowRetry: boolean): Promise<Assignment> {

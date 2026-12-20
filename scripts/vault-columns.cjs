@@ -1,0 +1,82 @@
+'use strict';
+
+// Select pk and extra under their original column names. Each callback returns
+// the context string passed to field-vault's seal/open, not the envelope header.
+const vaultTables = [
+  {
+    table: 'settlement_vault',
+    pk: 'member_id',
+    extra: [],
+    columns: {
+      details_box: row => JSON.stringify(['settlement', row.member_id, 'details']),
+      alipay_box: row => JSON.stringify(['settlement', row.member_id, 'alipay']),
+      wechat_box: row => JSON.stringify(['settlement', row.member_id, 'wechat']),
+    },
+  },
+  {
+    table: 'member_mfa',
+    pk: 'member_id',
+    extra: [],
+    columns: {
+      secret_box: row => JSON.stringify(['member-mfa', row.member_id]),
+    },
+  },
+  {
+    table: 'billing_receipt_vault',
+    pk: 'bill_id',
+    // Only billing_records supplies member_id. Keep orphaned receipts visible.
+    join: 'LEFT JOIN billing_records ON billing_records.id = bill_id',
+    extra: ['member_id'],
+    columns: {
+      receipt_box: row => {
+        if (row.member_id == null) throw new Error('Missing billing_records.member_id for vault receipt');
+        return JSON.stringify(['billing', row.member_id, row.bill_id, 'receipt']);
+      },
+    },
+  },
+  {
+    table: 'usage_meters',
+    pk: 'id',
+    extra: [],
+    columns: {
+      account_box: row => JSON.stringify(['usage-account', row.id]),
+    },
+  },
+  {
+    table: 'admin_security_settings',
+    pk: 'id',
+    extra: [],
+    columns: {
+      turnstile_secret_box: () => 'admin-security:turnstile',
+      admin_totp_secret_box: () => 'admin-security:totp',
+    },
+  },
+  {
+    table: 'runtime_settings',
+    pk: 'id',
+    extra: [],
+    columns: {
+      telegram_webhook_secret_box: () => 'runtime-settings:telegram-webhook-secret',
+      telegram_notify_token_box: () => 'runtime-settings:telegram-notify-token',
+      agentdata_supplier_token_box: () => 'runtime-settings:agentdata-supplier-token',
+    },
+  },
+  {
+    table: 'member_emails',
+    pk: 'member_id',
+    extra: ['email_hash'],
+    columns: {
+      email_cipher: row => JSON.stringify(['member-email', row.member_id, row.email_hash]),
+    },
+  },
+  {
+    table: 'station_bindings',
+    pk: 'id',
+    extra: ['member_id', 'station_id'],
+    columns: {
+      account_box: row => JSON.stringify(['station-binding', row.id, row.member_id, row.station_id]),
+    },
+  },
+];
+
+module.exports = { vaultTables };

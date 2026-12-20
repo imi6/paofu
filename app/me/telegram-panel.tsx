@@ -1,21 +1,64 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/i18n";
 import { telegramAction, type TelegramCommand, type TelegramView } from "./telegram-actions";
 import css from "../claim/seats.module.css";
 import styles from "./telegram.module.css";
 
+function TelegramId({ value }: { value: string }) {
+  const { t } = useI18n();
+  const [feedback, setFeedback] = useState<"copied" | "failed" | null>(null);
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setFeedback("copied");
+    } catch {
+      setFeedback("failed");
+    }
+  }
+
+  return <div className={styles.identity}>
+    <span>{t("Telegram ID：", "Telegram ID: ")}<strong>{value}</strong></span>
+    <button type="button" className="pf-textlink" onClick={copy} aria-live="polite">
+      {feedback === "copied" ? t("已复制", "Copied") : t("复制", "Copy")}
+    </button>
+    {feedback === "failed" && <span className={styles.error} role="alert">{t("复制失败，请手动复制。", "Could not copy. Please copy the ID manually.")}</span>}
+  </div>;
+}
+
+// Only the response that starts a request includes the private chat URL.
+function mergeView(old: TelegramView, next: TelegramView): TelegramView {
+  if (next.kind === "pending" && old.kind === "pending" && old.ref === next.ref && !next.telegramId && !next.url) {
+    return { ...next, url: old.url };
+  }
+  return next;
+}
+
 export function TelegramPanel({ memberId, initial }: { memberId: string; initial: TelegramView }) {
   const { t } = useI18n();
   const router = useRouter();
   const [view, setView] = useState(initial);
-  const [busy, setBusy] = useState(false);
+  const [running, setBusy] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  const busy = running || refreshing;
   const [error, setError] = useState<TelegramCommand["action"] | null>(null);
   const active = useRef<TelegramCommand | null>(null);
   const pending = view.kind === "pending" ? view : null;
   const ref = pending?.ref;
+
+  useEffect(() => {
+    if (active.current) return;
+    setView(old => mergeView(old, initial));
+    setError(null);
+  }, [initial]);
 
   const run = useCallback(async (command: TelegramCommand) => {
     // A delayed poll must not replace the result of an explicit user action.
@@ -34,12 +77,11 @@ export function TelegramPanel({ memberId, initial }: { memberId: string; initial
         return;
       }
       setError(old => poll && next.kind === "pending" && old !== "status" ? old : null);
-      setView(old => {
-        if (poll && next.kind === "pending" && old.kind === "pending" && old.ref === next.ref && !next.telegramId) {
-          return { ...next, url: old.url };
-        }
-        return next;
-      });
+      setView(old => mergeView(old, next));
+      if (command.action === "unlink" && next.kind === "pending") {
+        router.replace("/me?bind=1#telegram");
+        router.refresh();
+      }
       if (next.kind === "linked" && command.action !== "notifications") router.refresh();
     } catch {
       if (active.current === command) setError(command.action);
@@ -88,7 +130,7 @@ export function TelegramPanel({ memberId, initial }: { memberId: string; initial
         <small>{t("到期时间（北京）", "Expires (Beijing time)")} {new Date(pending.expiresAt + 8 * 3600000).toISOString().slice(11, 19)}</small>
       </div>
       <div role="status" aria-atomic="true">
-        {pending.telegramId && <p>Telegram ID: <strong>{pending.telegramId}</strong></p>}
+        {pending.telegramId && <TelegramId key={pending.telegramId} value={pending.telegramId} />}
         <p>{readyId ? t("Telegram 已确认。请再核对私聊中的 ID 和核对码，确认是本人后在此完成绑定。不一致请取消。", "Confirmed in Telegram. Check the ID and reference code against the private chat. Finish here only if both match your account. Otherwise, cancel.") :
           pending.telegramId ? t("请核对私聊中的 ID 和核对码，在 Telegram 确认后切回此页。", "Check the ID and reference code in the private chat, confirm in Telegram, then return here.") :
           pending.url ? t("用本人的 Telegram 打开私聊，点击「开始」，核对上方核对码并确认，再切回此页。请勿分享链接。", "Open the private chat with your own Telegram account. Tap Start, check the reference code, confirm, then return here. Do not share the link.") :
@@ -102,7 +144,20 @@ export function TelegramPanel({ memberId, initial }: { memberId: string; initial
       </div>
     </>}
     {view.kind === "linked" && <>
-      <p role="status">{t("已绑定 Telegram ID：", "Linked Telegram ID: ")}<strong>{view.telegramId}</strong></p>
+      <TelegramId key={view.telegramId} value={view.telegramId} />
+      <div className={css.buttons}>
+        <button type="button" className="pf-btn pf-secondary" disabled={busy} onClick={() => startRefresh(() => router.refresh())}>
+          {refreshing ? t("刷新中…", "Refreshing…") : t("刷新资料", "Refresh profile")}
+        </button>
+        {!view.switchBlocked && <button type="button" className="pf-btn pf-secondary" disabled={busy} onClick={() => {
+          if (window.confirm(t(
+            `确定解绑 Telegram ID ${view.telegramId} 并切换账号？旧账号将无法再用于登录或接收通知。`,
+            `Unlink Telegram ID ${view.telegramId} and switch accounts? The old account will no longer be able to sign in or receive notifications.`,
+          ))) void run({ action: "unlink", telegramId: view.telegramId });
+        }}>{t("切换 TG 账号", "Switch Telegram account")}</button>}
+      </div>
+      {view.switchBlocked === "native" && <p>{t("Telegram 是此会员唯一的登录方式，无法切换。", "You cannot switch accounts because Telegram is your only sign-in method.")}</p>}
+      {view.switchBlocked === "disabled" && <p>{t("本站尚未启用 Telegram 绑定，暂时无法切换。", "You cannot switch accounts while Telegram linking is disabled.")}</p>}
       {view.notifications === null ? <p>{t("本站尚未启用 Telegram 实时通知。", "Real-time Telegram notifications are not enabled on this site.")}</p> :
         <label className={styles.toggle}>
           <input type="checkbox" role="switch" checked={view.notifications} disabled={busy} onChange={e => run({action:"notifications", enabled:e.currentTarget.checked})}/>
@@ -111,6 +166,7 @@ export function TelegramPanel({ memberId, initial }: { memberId: string; initial
     </>}
     {(view.kind === "failed" || error) && <p className={styles.error} role="alert">{error === "finish" ?
       t("绑定未完成。请检查该 Telegram 账号是否已绑定其他会员，或取消后重试。", "Could not finish linking. Check whether this Telegram account is already linked to another member, or cancel and retry.") :
+      error === "unlink" ? t("切换未完成，请刷新资料后重试。", "Could not switch accounts. Refresh your profile and try again.") :
       t("暂时无法完成操作，请重试。", "Could not complete the request. Please try again.")}</p>}
   </section>;
 }

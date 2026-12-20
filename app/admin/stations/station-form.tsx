@@ -6,6 +6,7 @@ import { useI18n } from "@/components/i18n";
 import { serviceLabel, statusLabel } from "@/lib/catalog";
 import { displayUnit, localizeMessage } from "@/lib/i18n";
 import type { AdminStation } from "../../../lib/db";
+import type { PlatformGroup } from "@/lib/types";
 import type { PriceMeter } from "@/lib/usage-meters";
 import { stripPackagePlatformName } from "../../../lib/station-package";
 import { useAdminActionRedirect } from "../admin-action-form";
@@ -24,11 +25,14 @@ function priceKey(value: string) {
   const [whole, decimal = ""] = value.trim().split(".");
   return `${whole.replace(/^0+(?=\d)/, "")}.${decimal.padEnd(4, "0")}`;
 }
-const accountTagOptions: Record<"Claude" | "Gemini" | "OpenAI", string[]> = {
+const accountTagOptions: Record<PlatformGroup, string[]> = {
   Claude: ["pro", "max", "team", "5x", "20x"],
   Gemini: ["pro", "ultra", "team", "5x", "20x"],
   OpenAI: ["plus", "pro", "team", "5x", "20x"],
+  ChatGPT: ["plus", "pro", "team", "5x", "20x"],
+  GCP300: ["gcp300", "team", "5x", "20x"],
 };
+const platformGroups = Object.keys(accountTagOptions) as PlatformGroup[];
 
 const parseAccountTags = (value: string) => value
   .split(/[，,\n]+/)
@@ -67,11 +71,12 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
       <form action={formAction}>
         <input type="hidden" name="id" value={station?.id ?? ""} />
         <input type="hidden" name="version" value={station?.version ?? ""} />
+        <input type="hidden" name="aliasesRevision" value={station?.aliasesRevision ?? 0} />
 
         <fieldset className={styles.field}>
           <legend className={styles.label}>{t("平台分组", "Platform groups")}</legend>
           <div className={styles.checkGroup}>
-            {(["Claude", "Gemini", "OpenAI"] as const).map((platform) => (
+            {platformGroups.map((platform) => (
               <label className={styles.check} key={platform}>
                 <input
                   type="radio"
@@ -101,6 +106,12 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
             <label htmlFor="station-order">{t("排序值", "Sort order")}</label>
             <input className={styles.input} id="station-order" name="sortOrder" type="number" min="0" max="100000" defaultValue={station?.sortOrder ?? 0} />
           </div>
+        </div>
+
+        <div className={styles.field}>
+          <label htmlFor="station-aliases">{t("搜索别名", "Search aliases")}</label>
+          <textarea className={styles.textarea} id="station-aliases" name="aliases" rows={2} defaultValue={station?.aliases.join(", ") ?? ""} />
+          <span className={styles.muted}>{t("别名会公开用于搜索。用逗号或换行分隔，最多 20 个，每个不超过 40 个字符。", "Aliases are public and searchable. Separate them with commas or line breaks. Add up to 20 aliases, 40 characters each.")}</span>
         </div>
 
         <div className={styles.field}>

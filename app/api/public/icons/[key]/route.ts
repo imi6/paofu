@@ -1,3 +1,4 @@
+import { guardRequest } from "@/lib/honeypot";
 import { isIconKey } from "@/lib/icon-catalog";
 import { readSiteIcon } from "@/lib/site-icons";
 import { unavailable } from "../../response";
@@ -9,6 +10,8 @@ function notFound() {
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }) {
+  const blocked = await guardRequest(request.headers);
+  if (blocked) return blocked;
   const { key } = await params;
   if (!isIconKey(key)) return notFound();
   const version = new URL(request.url).searchParams.get("v");

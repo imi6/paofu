@@ -5,8 +5,9 @@ import { DataValidationError } from "./db";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 
-// Two files plus multipart headers must fit in one 1 MiB server action request.
-export const maxQrBytes = 400 * 1024;
+export const maxQrBytes = 5 * 1024 * 1024;
+// The vault limits each sealed plaintext independently of the upload limit.
+const maxStoredQrBytes = 2 * 1024 * 1024;
 export type QrChannel = "alipay" | "wechat";
 
 export interface SettlementInfo {
@@ -53,6 +54,13 @@ export async function membersWithSettlementProfile(): Promise<Set<string>> {
   return new Set(rows.map((row) => row.member_id));
 }
 
+function qrFormat(bytes: Buffer) {
+  if (bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a") return "png";
+  if (bytes.subarray(0, 3).toString("hex") === "ffd8ff") return "jpeg";
+  if (bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP") return "webp";
+  return null;
+}
+
 export async function getSettlementImage(memberId: string, channel: QrChannel, revision: string) {
   if (channel !== "alipay" && channel !== "wechat") return null;
   const row = await getDatabase().prepare(`
@@ -61,9 +69,9 @@ export async function getSettlementImage(memberId: string, channel: QrChannel, r
   `).get<{ qrBox: Buffer | null }>(memberId, revision);
   if (!row || row.qrBox === null) return null;
   const bytes = open(row.qrBox, context(memberId, channel));
-  if (bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a") return { bytes, type: "image/png" };
-  if (bytes.subarray(0, 3).toString("hex") === "ffd8ff") return { bytes, type: "image/jpeg" };
-  throw new Error("Invalid settlement image");
+  const format = qrFormat(bytes);
+  if (!format) throw new Error("Invalid settlement image");
+  return { bytes, type: `image/${format}` };
 }
 
 function validTronAddress(value: string): boolean {
@@ -80,15 +88,26 @@ function validBscAddress(value: string) {
   return /^0x[\da-fA-F]{40}$/.test(value) && !/^0x0{40}$/.test(value);
 }
 
-// Legacy profiles may have only a UID or QR codes. A vault row alone is not proof of binding.
-export function hasPayoutAddress({ bscAddress, tronAddress }: Pick<SettlementInfo, "bscAddress" | "tronAddress">) {
-  return validBscAddress(bscAddress) || validTronAddress(tronAddress);
+function validBinanceUid(value: string) {
+  return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value);
+}
+
+// Older address-only profiles stay readable but must supply a UID before continuing.
+export function hasPayoutAddress({ binanceUid = "" }: Partial<SettlementInfo>) {
+  return validBinanceUid(binanceUid);
 }
 
 function readText(form: FormData, key: string): string {
   const value = form.get(key);
   if (typeof value !== "string") throw new DataValidationError("表单不完整，请刷新后重试。");
   return value.trim();
+}
+
+export class QrValidationError extends DataValidationError {
+  constructor(readonly channel: QrChannel, readonly reason: "invalid" | "size") {
+    const label = channel === "alipay" ? "支付宝" : "微信";
+    super(reason === "size" ? `${label}收款码不能超过 5 MB。` : `${label}收款码无效，请选用清晰、完整的 PNG、JPG 或 WebP 静态图片。`);
+  }
 }
 
 // undefined = leave unchanged; null = explicitly remove; Buffer = replace.
@@ -101,14 +120,13 @@ async function readImage(form: FormData, channel: QrChannel): Promise<Buffer | n
     return remove ? null : undefined;
   }
   if (remove) throw new DataValidationError(`请勿同时删除和替换${label}收款码。`);
-  const invalid = new DataValidationError(`${label}收款码无效，请选用清晰、完整的 PNG 或 JPEG 图片。`);
+  const invalid = new QrValidationError(channel, "invalid");
   if (typeof file === "string" || !file.size) throw invalid;
-  if (file.size > maxQrBytes) throw new DataValidationError(`${label}收款码不能超过 ${maxQrBytes / 1024} KB。`);
-  const png = file.type === "image/png";
-  if (!png && file.type !== "image/jpeg") throw invalid;
+  if (file.size > maxQrBytes) throw new QrValidationError(channel, "size");
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw invalid;
   const input = Buffer.from(await file.arrayBuffer());
-  if (png ? input.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a"
-          : input.subarray(0, 3).toString("hex") !== "ffd8ff") throw invalid;
+  const format = qrFormat(input);
+  if (!format || file.type !== `image/${format}`) throw invalid;
 
   // Use the local Next image codec. Decode and re-encode rather than serving uploads
   // verbatim: this also removes EXIF, arbitrary metadata and appended payloads.
@@ -116,10 +134,14 @@ async function readImage(form: FormData, channel: QrChannel): Promise<Buffer | n
   try {
     const image = sharp(input, { failOn: "warning", limitInputPixels: 12_000_000 });
     const metadata = await image.metadata();
-    if (metadata.format !== (png ? "png" : "jpeg") || (metadata.pages ?? 1) > 1) throw invalid;
-    image.rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true });
-    const result = await (png ? image.png() : image.jpeg({ quality: 90 })).toBuffer();
-    if (result.length > maxQrBytes * 2) throw new DataValidationError(`请裁剪${label}收款码后再上传。`);
+    if (metadata.format !== format || (metadata.pages ?? 1) > 1) throw invalid;
+    const resized = image.rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true });
+    const encoded = format === "png" ? resized.png() : resized.toFormat(format, { quality: 90 });
+    let result = await encoded.toBuffer();
+    if (result.length > maxStoredQrBytes) {
+      result = await sharp(result).resize(1200, 1200, { fit: "inside", withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+    }
+    if (result.length > maxStoredQrBytes) throw new DataValidationError(`请裁剪${label}收款码后再上传。`);
     return result;
   } catch (error) {
     if (error instanceof DataValidationError) throw error;
@@ -143,7 +165,8 @@ export async function saveSettlementProfile(memberId: string, form: FormData): P
   const binanceUid = readText(form, "binanceUid");
   const bscAddress = readText(form, "bscAddress");
   const tronAddress = readText(form, "tronAddress");
-  if (binanceUid && !/^[1-9]\d{0,19}$/.test(binanceUid)) throw new DataValidationError("币安 UID 只能填写 1 至 20 位正整数。");
+  if (!binanceUid) throw new DataValidationError("请填写币安 UID。");
+  if (!validBinanceUid(binanceUid)) throw new DataValidationError("币安 UID 只能填写 1 至 20 位正整数。");
   if (bscAddress && !validBscAddress(bscAddress)) {
     throw new DataValidationError("BSC 地址应为 0x 开头的 42 位非零地址。");
   }
@@ -160,15 +183,7 @@ export async function saveSettlementProfile(memberId: string, form: FormData): P
     const previous = await getSettlementProfile(memberId);
     const conflict = "收款信息已在其他页面更新，请刷新后再修改。";
     if (previous.revision !== revision) throw new DataValidationError(conflict);
-    const hasAlipay = alipayBox === undefined ? previous.alipay : !!alipayBox;
-    const hasWechat = wechatBox === undefined ? previous.wechat : !!wechatBox;
-    if (!binanceUid && !bscAddress && !tronAddress && !hasAlipay && !hasWechat) {
-      if (revision) {
-        const result = await db.prepare("DELETE FROM settlement_vault WHERE member_id = ? AND revision = ?")
-          .run(memberId, revision);
-        if (!result.changes) throw new DataValidationError(conflict);
-      }
-    } else if (!revision) {
+    if (!revision) {
       await db.prepare(`
         INSERT INTO settlement_vault (member_id, revision, details_box, alipay_box, wechat_box)
         VALUES (?, ?, ?, ?, ?)

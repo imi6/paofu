@@ -1,11 +1,9 @@
-import { redirect } from "next/navigation";
+import { requireAdminPage } from "@/lib/admin-access";
 import { serviceLabel, statusLabel } from "@/lib/catalog";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { ICON_GROUPS } from "@/lib/icon-catalog";
-import { hasAdminSession } from "../../../lib/auth";
 import { getRecentChanges } from "../../../lib/db";
-import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 
@@ -15,6 +13,7 @@ type Change = Awaited<ReturnType<typeof getRecentChanges>>[number];
 type I18n = Awaited<ReturnType<typeof getI18n>>;
 
 const changeFieldLabels: Record<string, [string, string]> = {
+  binding: ["账号绑定", "Account link"],
   name: ["名称", "Name"],
   websiteUrl: ["网址", "Website URL"],
   platformTags: ["平台", "Platforms"],
@@ -48,6 +47,8 @@ const changeFieldLabels: Record<string, [string, string]> = {
 };
 
 const actionLabels = new Map([
+  ["批准账号绑定", "Account link approved"],
+  ["拒绝账号绑定", "Account link rejected"],
   ["新增", "Added"],
   ["创建", "Created"],
   ["编辑", "Edited"],
@@ -122,6 +123,11 @@ function formatQuoteValue(value: unknown, { locale, t }: I18n): string {
 }
 
 function fieldValueLabel(field: string, value: string, { locale, t }: I18n): string {
+  if (field === "binding") {
+    if (value === "pending") return t("待审核", "Pending");
+    if (value === "approved") return t("已批准", "Approved");
+    if (value === "rejected") return t("已拒绝", "Rejected");
+  }
   if (field === "serviceTypes" && (value === "coding" || value === "distillation")) {
     return serviceLabel(value, locale);
   }
@@ -191,7 +197,7 @@ function formatChangeSummary(entry: Change, i18n: I18n): string {
 }
 
 export default async function ChangesPage() {
-  if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
+  await requireAdminPage();
   const i18n = await getI18n();
   const { locale, t } = i18n;
   const changes = await getRecentChanges(100);

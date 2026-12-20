@@ -1,3 +1,4 @@
+import { needsAdminSetup } from "@/lib/admin-access";
 import { hasAdminSession } from "@/lib/auth";
 import { localeFromRequest, translate } from "@/lib/i18n";
 import { securityEvent } from "@/lib/security-events";
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     "Cross-Origin-Resource-Policy": "same-origin",
   };
   const locale = localeFromRequest(request);
-  if (!(await hasAdminSession())) {
+  if (!await hasAdminSession() || await needsAdminSetup()) {
     return new Response(translate(locale, "请先登录管理台。", "Please sign in to the admin console first."), { status: 401, headers });
   }
   const params = new URL(request.url).searchParams;

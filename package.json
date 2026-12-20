@@ -9,6 +9,7 @@
     "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate.cjs",
     "db:import": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-sqlite.cjs",
     "db:protect": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/protect-data.cjs",
+    "db:rekey": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/rekey.cjs",
     "security:keys": "node scripts/security-keys.cjs",
     "bot": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/telegram.cjs",
     "build": "next build",

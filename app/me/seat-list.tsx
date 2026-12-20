@@ -1,0 +1,67 @@
+"use client";
+
+import { useState } from "react";
+import { useI18n } from "@/components/i18n";
+import { SelectDropdown } from "@/components/select-dropdown";
+import { beijing } from "@/lib/catalog";
+import { displayContent } from "@/lib/i18n";
+import type { Assignment } from "@/lib/portal-types";
+import { CopySeat } from "../claim/controls";
+import css from "../claim/seats.module.css";
+
+type Seat = Pick<Assignment, "id" | "stationName" | "claimedAt" | "code"> & { historical: boolean };
+
+export function SeatList({ seats }: { seats: Seat[] }) {
+  const { locale, t } = useI18n();
+  const [search, setSearch] = useState("");
+  const [scope, setScope] = useState("all");
+  const term = search.trim().toLowerCase();
+  const matches = seats.filter(({ stationName, code }) => !term ||
+    [stationName, displayContent(stationName, locale), code].some(value => value.toLowerCase().includes(term)));
+  const current = scope === "history" ? [] : matches.filter(seat => !seat.historical);
+  const history = scope === "current" ? [] : matches.filter(seat => seat.historical);
+
+  function renderSeat(seat: Seat) {
+    const claimedAt = beijing(seat.claimedAt, locale);
+    return <article key={seat.id} className={css.row}>
+      <div>
+        <h3>{displayContent(seat.stationName, locale)}</h3>
+        <p>{t(`${claimedAt} 领取 · 北京时间`, `Claimed ${claimedAt} · Beijing time`)}</p>
+      </div>
+      <CopySeat code={seat.code}/>
+    </article>;
+  }
+
+  if (!seats.length) {
+    return <p>{t("还没有领取席位。先从大厅确认套餐要求，再前往自助领号。", "You haven't claimed a seat yet. Check the plan requirements under Platforms, then go to Claim a Seat.")}</p>;
+  }
+
+  return <>
+    <div className={css.seatFilters}>
+      <input
+        type="search"
+        value={search}
+        onChange={event => setSearch(event.target.value)}
+        aria-label={t("搜索号台名或席位编号", "Search by platform name or seat ID")}
+        placeholder={t("搜索号台名或席位编号", "Search by platform name or seat ID")}
+      />
+      <SelectDropdown
+        compact
+        ariaLabel={t("范围", "Scope")}
+        value={scope}
+        onChange={setScope}
+        options={[
+          { value: "all", label: t("全部", "All") },
+          { value: "current", label: t("当前", "Current") },
+          { value: "history", label: t("历史", "History") },
+        ]}
+      />
+    </div>
+    {current.map(renderSeat)}
+    {history.length > 0 && <details className={css.history} open={scope === "history" || !!term}>
+      <summary>{t(`历史账号 ${history.length}`, `Past accounts (${history.length})`)}</summary>
+      {history.map(renderSeat)}
+    </details>}
+    {!current.length && !history.length && <p role="status">{t("没有找到匹配的席位。", "No matching seats.")}</p>}
+  </>;
+}

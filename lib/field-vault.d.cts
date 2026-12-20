@@ -5,3 +5,4 @@ export function activeKeyId(): string;
 export function envelopeKeyId(envelope: Buffer): string;
 export function createBinding(): Buffer;
 export function assertBinding(probe: Buffer): void;
+export function vaultMode(): "PFV2" | "PFV3";

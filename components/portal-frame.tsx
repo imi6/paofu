@@ -17,6 +17,7 @@ import {
   type RefObject,
 } from "react";
 import type { Market } from "@/lib/portal-types";
+import type { QuoteSchedule } from "@/lib/quote-schedule";
 import { FollowMenu } from "./follows";
 import { Calculator } from "./market-tools";
 import { NotificationCenter } from "./notification-center";
@@ -24,20 +25,26 @@ import { OnboardingTour, triggerOnboardingTour } from "./onboarding-tour";
 import { BrandMark, Icon } from "./portal-icons";
 import { SiteIcon } from "./icon-provider";
 import { LanguageSwitch, useI18n } from "./i18n";
+import { ThemeToggle } from "./theme-toggle";
 import { displayContent } from "@/lib/i18n";
 
 const pages = [
   ["/", "行情首页", "行情", "home", "Status", "Status"],
   ["/platforms", "号台大厅", "大厅", "grid", "Platforms", "Browse"],
-  ["/updates", "行情动态", "动态", "pulse", "History", "History"],
+  ["/updates", "价格记录", "价格", "pulse", "Price history", "Prices"],
   ["/claim", "自助领号", "领号", "ticket", "Claim a seat", "Claim"],
   ["/me", "我的账号", "账号", "user", "Account", "Account"],
   ["/bills", "我的账单", "账单", "bill", "Bills", "Bills"],
+  ["/tools", "工具箱", "工具箱", "calculator", "Toolbox", "Toolbox"],
 ] as const;
 
+interface PortalMarket extends Market {
+  schedules?: Pick<QuoteSchedule, "stationId" | "stationName" | "label" | "unitText" | "amount" | "effectiveDate" | "note">[];
+}
+
 interface MarketContext {
-  market: Market;
-  refresh: () => Promise<Market | null>;
+  market: PortalMarket;
+  refresh: () => Promise<PortalMarket | null>;
   pending: boolean;
   failed: boolean;
   calculate: (stationId?: string, quoteId?: string) => void;
@@ -47,6 +54,32 @@ export function useMarket() {
   const value = useContext(Context);
   if (!value) throw new Error("需要站点导航上下文");
   return value;
+}
+
+export function useMarketSchedules(stationId?: string) {
+  const { market: { stations, schedules }, refresh } = useMarket();
+
+  // The server snapshot omits schedules. Load them once, then reuse normal market refreshes.
+  useEffect(() => {
+    if (schedules) return;
+    const timer = window.setTimeout(() => void refresh(), 0);
+    return () => window.clearTimeout(timer);
+  }, [schedules, refresh]);
+
+  return useMemo(() => {
+    if (!schedules?.length) return [];
+    const byId = new Map((stations ?? []).map(station => [station.id, station]));
+    return schedules.filter(item => stationId === undefined || item.stationId === stationId).map((item, index) => {
+      const station = byId.get(item.stationId);
+      const quote = station?.quotes?.find(q => (q.label || "统一价") === (item.label || "统一价"));
+      return {
+        ...item,
+        id: `${item.stationId}:${item.effectiveDate}:${item.label}:${index}`,
+        stationName: item.stationName ?? station?.name ?? "",
+        ...(quote && { currentAmount: quote.amount }),
+      };
+    });
+  }, [schedules, stations, stationId]);
 }
 
 interface PillMetrics {
@@ -106,7 +139,7 @@ function matchesPath(currentPath: string, tabPath: string): boolean {
 
 export function PortalFrame({ children, initial, memberName, showRegister }: {
   children: ReactNode;
-  initial: Market;
+  initial: PortalMarket;
   memberName: string | null;
   showRegister: boolean;
 }) {
@@ -235,7 +268,7 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
     try {
       const response = await fetch("/api/public/market", { cache: "no-store", signal: controller.signal });
       if (!response.ok) throw new Error();
-      const data: Market = await response.json();
+      const data: PortalMarket = await response.json();
       if (request.current !== controller) return null;
       setMarket(data);
       setFailed(false);
@@ -361,6 +394,7 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
               <span className="pf-nav-divider" aria-hidden="true" />
               <NotificationCenter settings={settings} events={events} />
               <FollowMenu stations={stations} events={events} compact />
+              <ThemeToggle />
               <LanguageSwitch />
               <Link
                 href="/me"

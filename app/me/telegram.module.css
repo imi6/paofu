@@ -9,6 +9,17 @@
 .panel :disabled { opacity: 0.56; cursor: wait; }
 .panel .error { color: var(--sp-outage-ink); }
 
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--sp-slate-600);
+  font-size: 13.5px;
+}
+.identity strong { color: var(--sp-slate-900); font-variant-numeric: tabular-nums; user-select: all; }
+.panel .identity button { width: auto; min-height: 36px; }
+
 .reference, .toggle {
   display: flex;
   align-items: center;

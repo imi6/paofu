@@ -1,15 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { hasAdminSession } from "@/lib/auth";
+import { adminAccessRedirect } from "@/lib/admin-access";
 import { createBill, markBillPaid, verifyBill } from "@/lib/billing";
 import { DataValidationError } from "@/lib/db";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import type { AdminActionResult } from "../admin-action-form";
 
 export async function billingAction(form: FormData): Promise<AdminActionResult> {
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target, scroll: true };
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
 
   const field = (name: string) => {
     const value = form.get(name);

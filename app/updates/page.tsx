@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
   const { t } = await getI18n();
-  return { title: t("行情动态", "Market updates") };
+  return { title: t("价格记录", "Price history") };
 }
 
 export default function UpdatesPage() {
