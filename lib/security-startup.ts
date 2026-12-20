@@ -19,15 +19,19 @@ export async function checkSecurity() {
     passwordRows.some(row => !/^p1:[0-9a-f]{64}$/.test(String(row.value))) ||
     receiptRows.some(row => !row.vaultBillId || !/^br1:[0-9a-f]{64}$/.test(String(row.receipt)));
   if (legacy) throw new Error("Legacy sensitive data detected. Stop writers and run db:protect before starting the site.");
-  const protectedRows = async () => db.prepare(`SELECT 1 WHERE
-    EXISTS(SELECT 1 FROM settlement_vault) OR
-    EXISTS(SELECT 1 FROM usage_meters) OR
-    EXISTS(SELECT 1 FROM member_mfa) OR
-    EXISTS(SELECT 1 FROM member_mfa_recovery) OR
-    EXISTS(SELECT 1 FROM admin_totp_steps) OR
-    EXISTS(SELECT 1 FROM billing_receipt_vault) OR
-    EXISTS(SELECT 1 FROM admin_security_settings WHERE turnstile_secret_box IS NOT NULL OR admin_totp_secret_box IS NOT NULL) OR
-    EXISTS(SELECT 1 FROM members WHERE password_hash IS NOT NULL)`).get();
+  const protectedRows = async () => {
+    for (const table of [
+      "settlement_vault", "usage_meters", "member_mfa", "member_mfa_recovery",
+      "admin_totp_steps", "billing_receipt_vault",
+    ]) {
+      if (await db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) return true;
+    }
+    if (await db.prepare(`SELECT 1 FROM admin_security_settings
+      WHERE turnstile_secret_box IS NOT NULL OR admin_totp_secret_box IS NOT NULL LIMIT 1`).get()) return true;
+    return Boolean(await db.prepare(
+      "SELECT 1 FROM members WHERE password_hash IS NOT NULL LIMIT 1",
+    ).get());
+  };
   await db.transaction(async () => {
     const read = db.prepare("SELECT probe FROM field_vault_binding WHERE id=1 FOR UPDATE");
     let row = await read.get<{ probe: Buffer }>();
