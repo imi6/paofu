@@ -6,7 +6,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { dayAt, formatUnits } from "@/lib/usage-math";
 import { getMeterChoices, listMeters } from "@/lib/usage-meters";
-import { usageConfig } from "@/lib/usage-provider";
+import { runtimeUsageConfig } from "@/lib/usage-provider";
 import type { MeterDay, MeterIssue, MeterView } from "@/lib/usage-types";
 import styles from "../admin.module.css";
 import { AdminNavigation } from "../nav";
@@ -158,7 +158,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const adminPath = await getRequestAdminPath();
   if (!(await hasAdminSession())) redirect(`${adminPath}/login`);
   const [{ locale, t }, { saved }, choices, meters] = await Promise.all([getI18n(), searchParams, getMeterChoices(), listMeters()]);
-  const config = usageConfig();
+  const config = await runtimeUsageConfig();
   const now = Date.now();
   const review = meters.filter(m => m.state === "review").length;
   const ready = meters.reduce((total, m) => total + m.days.filter(canBill).length, 0);

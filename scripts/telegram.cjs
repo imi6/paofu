@@ -1,6 +1,7 @@
 'use strict';
 
 const { readTelegramConfig, commands, commandsEn } = require('../lib/telegram-config.cjs');
+const { readTelegramEnvironment } = require('../lib/runtime-settings.cjs');
 
 const updates = ['message', 'callback_query'];
 const scope = { type: 'all_private_chats' };
@@ -91,7 +92,8 @@ async function run(argv, { env = process.env, fetchImpl = globalThis.fetch, log 
       return 0;
     }
 
-    const { username, origin, webhookUrl, secret } = readTelegramConfig(env);
+    const configuredEnvironment = await readTelegramEnvironment(env);
+    const { username, origin, webhookUrl, secret } = readTelegramConfig(configuredEnvironment);
     if (!username) throw new CliError('缺少或无效的 TELEGRAM_BOT_USERNAME。');
     if (!origin || !webhookUrl) throw new CliError('缺少或无效的 TELEGRAM_PUBLIC_URL。');
     if (!secret) throw new CliError('缺少或无效的 TELEGRAM_WEBHOOK_SECRET。');
@@ -103,7 +105,7 @@ async function run(argv, { env = process.env, fetchImpl = globalThis.fetch, log 
       return 0;
     }
 
-    const token = env.TELEGRAM_BOT_TOKEN?.trim();
+    const token = configuredEnvironment.TELEGRAM_BOT_TOKEN?.trim();
     if (!token || !/^[A-Za-z0-9:_-]+$/.test(token)) throw new CliError('缺少或无效的 TELEGRAM_BOT_TOKEN。');
     const api = botApi(token, fetchImpl);
     const me = await api('getMe');

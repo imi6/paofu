@@ -20,11 +20,4 @@ services:
       MYSQL_PASSWORD: "填写应用数据库账号密码"
       # 执行 node -p "require('node:crypto').randomBytes(16).toString('hex')" 生成，之后固定保存。
       FIELD_ENCRYPTION_KEY: "请填写32位十六进制128位密钥"
-      TELEGRAM_PUBLIC_URL: ""
-      TELEGRAM_BOT_USERNAME: ""
-      TELEGRAM_WEBHOOK_SECRET: ""
-      TELEGRAM_NOTIFY_TOKEN: ""
-      AGENTDATA_SUPPLIER_TOKEN: ""
-      AGENTDATA_USAGE_FIELD: ""
-      AGENTDATA_USAGE_TIMEZONE: ""
-      AGENTDATA_USAGE_UNIT: ""
+      # Telegram 和 AgentData 配置请登录后台设置页填写，保存后无需重启即可生效。

@@ -18,7 +18,7 @@ COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/mysql/schema ./mysql/schema
 COPY --from=builder /app/scripts/telegram.cjs /app/scripts/migrate.cjs /app/scripts/start.cjs /app/scripts/import-sqlite.cjs /app/scripts/security-keys.cjs ./scripts/
 COPY --from=builder /app/scripts/protect-data.cjs ./scripts/
-COPY --from=builder /app/lib/telegram-config.cjs /app/lib/mysql-config.cjs /app/lib/field-vault.cjs ./lib/
+COPY --from=builder /app/lib/telegram-config.cjs /app/lib/runtime-settings.cjs /app/lib/mysql-config.cjs /app/lib/field-vault.cjs ./lib/
 RUN node -e "require('mysql2/promise'); require('./scripts/migrate.cjs').migrations()"
 USER node
 EXPOSE 13333

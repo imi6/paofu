@@ -4,7 +4,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { commandsEn } from "@/lib/telegram-config.cjs";
 import { getTelegramStatus } from "@/lib/telegram-ops";
-import { notificationsConfigured } from "@/lib/telegram-notifications";
+import { notificationsConfiguredLive } from "@/lib/telegram-notifications";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import telegram from "./telegram.module.css";
@@ -19,6 +19,7 @@ export default async function TelegramPage() {
 
   const { locale, t } = await getI18n();
   const status = await getTelegramStatus();
+  const notificationConfigured = await notificationsConfiguredLive();
   const { username, secretReady, webhookUrl, lastUpdateAt, lastLoginAt } = status;
   const commands: typeof commandsEn = locale === "en" ? commandsEn : status.commands;
   const missing = [
@@ -70,9 +71,9 @@ export default async function TelegramPage() {
             <div><dt>{t("回调验证", "Webhook verification")}</dt><dd>{secretReady ? t("已配置", "Configured") : unconfigured}</dd></div>
             <div><dt>{t("期望回调地址", "Expected webhook URL")}</dt><dd><code>{webhookUrl ?? t("无法生成，请检查站点地址", "Cannot generate URL. Check the site address.")}</code></dd></div>
           </dl>
-          <p><strong>{t("自动键盘与订阅通知：", "Automatic keyboard & alerts: ")}</strong>{notificationsConfigured() ? t("已配置，待实际投递验证", "Configured, delivery not verified") : t("未启用，请检查 TELEGRAM_NOTIFY_TOKEN", "Disabled. Check TELEGRAM_NOTIFY_TOKEN")}</p>
+          <p><strong>{t("自动键盘与订阅通知：", "Automatic keyboard & alerts: ")}</strong>{notificationConfigured ? t("已配置，待实际投递验证", "Configured, delivery not verified") : t("未启用，请检查通知配置", "Disabled. Check notification settings")}</p>
           <p className={styles.muted}>
-            {missing.length ? t(`请在服务端补齐${missing.join("、")}，再按下方步骤接入。`, `Configure the following on the server before proceeding: ${missing.join(", ")}. Then follow the steps below.`)
+            {missing.length ? t(`请先到后台设置填写${missing.join("、")}，再按下方步骤接入。`, `Fill in ${missing.join(", ")} in the admin settings before following the steps below.`)
               : lastUpdateAt ? t("如需核对实际回调地址，请在服务端执行下方状态查询命令。", "To verify the actual webhook URL, run the status command below on the server.")
               : t("完成接入后，向机器人发送一条命令，再刷新本页查看是否收到合法回调。", "After setup, send the bot a command and refresh this page to check for a valid webhook.")}
           </p>
@@ -114,8 +115,8 @@ export default async function TelegramPage() {
             <h2>{t("接入步骤", "Setup instructions")}</h2>
             <ol className={telegram.steps}>
               <li>{t(
-                "配置 TELEGRAM_PUBLIC_URL、TELEGRAM_BOT_USERNAME 和 TELEGRAM_WEBHOOK_SECRET，重启网站。回调须能通过公网 HTTPS 访问。",
-                "Set TELEGRAM_PUBLIC_URL, TELEGRAM_BOT_USERNAME and TELEGRAM_WEBHOOK_SECRET, then restart the site. The webhook must be publicly accessible over HTTPS.",
+                "先到后台设置填写公网地址、机器人用户名和回调密钥，保存后立即生效。回调须能通过公网 HTTPS 访问。",
+                "Enter the public URL, bot username and webhook secret in admin settings. Changes take effect immediately. The webhook must be publicly accessible over HTTPS.",
               )}</li>
               <li>{t("在项目目录离线核对站点、用户名和私聊菜单。", "From the project directory, check the site URL, bot username and private chat menu offline.")}<code>npm run bot -- plan</code></li>
               <li>{t(

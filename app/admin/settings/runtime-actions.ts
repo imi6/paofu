@@ -1,0 +1,37 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { hasAdminSession } from "@/lib/auth";
+import { getRequestAdminPath } from "@/lib/request-admin-path";
+import { RuntimeSettingsValidationError, saveRuntimeSettings } from "@/lib/runtime-settings";
+
+export async function saveRuntimeSettingsAction(formData: FormData): Promise<void> {
+  const adminPath = await getRequestAdminPath();
+  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  try {
+    await saveRuntimeSettings({
+      telegramPublicUrl: String(formData.get("telegramPublicUrl") ?? ""),
+      telegramBotUsername: String(formData.get("telegramBotUsername") ?? ""),
+      telegramWebhookSecret: String(formData.get("telegramWebhookSecret") ?? ""),
+      telegramNotifyToken: String(formData.get("telegramNotifyToken") ?? ""),
+      agentdataSupplierToken: String(formData.get("agentdataSupplierToken") ?? ""),
+      agentdataUsageField: String(formData.get("agentdataUsageField") ?? ""),
+      agentdataUsageTimezone: String(formData.get("agentdataUsageTimezone") ?? ""),
+      agentdataUsageUnit: String(formData.get("agentdataUsageUnit") ?? ""),
+      clearTelegramWebhookSecret: formData.get("clearTelegramWebhookSecret") === "on",
+      clearTelegramNotifyToken: formData.get("clearTelegramNotifyToken") === "on",
+      clearAgentdataSupplierToken: formData.get("clearAgentdataSupplierToken") === "on",
+    });
+  } catch (error) {
+    const message = error instanceof RuntimeSettingsValidationError
+      ? error.message : "运行配置保存失败，请稍后重试。";
+    redirect(adminPath + `/settings?runtimeError=${encodeURIComponent(message)}`);
+  }
+  revalidatePath("/");
+  revalidatePath("/me");
+  revalidatePath("/admin/settings");
+  revalidatePath("/admin/telegram");
+  revalidatePath("/admin/usage");
+  redirect(adminPath + "/settings?runtimeSaved=1");
+}

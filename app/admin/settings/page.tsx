@@ -4,22 +4,26 @@ import { getI18n } from "@/lib/i18n-server";
 import { hasAdminSession } from "../../../lib/auth";
 import { getSiteSettings } from "../../../lib/db";
 import { getAdminSecuritySummary } from "@/lib/admin-security-settings";
+import { getRuntimeSettingsForm } from "@/lib/runtime-settings";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
 import { saveAdminSecurityAction } from "./security-actions";
+import { saveRuntimeSettingsAction } from "./runtime-actions";
 
 export const metadata = { robots: { index: false, follow: false } };
 
 interface SettingsPageProps {
-  searchParams: Promise<{ error?: string; saved?: string; securityError?: string; securitySaved?: string; securityRequired?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; securityError?: string; securitySaved?: string; securityRequired?: string; runtimeError?: string; runtimeSaved?: string }>;
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
   const { locale, t } = await getI18n();
-  const [settings, security, params] = await Promise.all([getSiteSettings(), getAdminSecuritySummary(), searchParams]);
+  const [settings, security, runtime, params] = await Promise.all([
+    getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), searchParams,
+  ]);
 
   return (
     <main className={styles.page}>
@@ -33,6 +37,90 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         </div>
         {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
         {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
+
+        <section className={styles.card}>
+          <h2>{t("Telegram 与 AgentData 运行配置", "Telegram and AgentData runtime settings")}</h2>
+          <p className={styles.muted}>
+            {t(
+              "保存后应用会立即读取新配置，无需重启。敏感字段只显示配置状态，留空会保留原值。",
+              "Changes are read immediately without restarting the application. Secret values are never shown. Leave a secret blank to keep the current value.",
+            )}
+          </p>
+          {params.runtimeError && <p className={styles.error} role="alert">{localizeMessage(params.runtimeError, locale)}</p>}
+          {params.runtimeSaved && <p className={styles.notice} role="status">{t("运行配置已保存并立即生效。", "Runtime settings saved and active immediately.")}</p>}
+          <form action={saveRuntimeSettingsAction}>
+            <h3>{t("Telegram", "Telegram")}</h3>
+            <div className={styles.field}>
+              <label htmlFor="telegram-public-url">{t("公网地址", "Public URL")}</label>
+              <input className={styles.input} id="telegram-public-url" name="telegramPublicUrl" type="url" maxLength={500}
+                defaultValue={runtime.telegramPublicUrl} placeholder="https://example.com" />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="telegram-bot-username">{t("机器人用户名", "Bot username")}</label>
+              <input className={styles.input} id="telegram-bot-username" name="telegramBotUsername" maxLength={128}
+                defaultValue={runtime.telegramBotUsername} placeholder="@your_bot" autoComplete="off" />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="telegram-webhook-secret">{t("Webhook 密钥", "Webhook secret")}</label>
+              <input className={styles.input} id="telegram-webhook-secret" name="telegramWebhookSecret" type="password"
+                maxLength={255} autoComplete="new-password" placeholder={runtime.telegramWebhookSecretConfigured
+                  ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
+                  : t("输入 Telegram webhook 密钥", "Enter the Telegram webhook secret")} />
+              {runtime.telegramWebhookSecretConfigured && <label className={styles.check}>
+                <input type="checkbox" name="clearTelegramWebhookSecret" />
+                {t("清除当前 Webhook 密钥", "Clear the current webhook secret")}
+              </label>}
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="telegram-notify-token">{t("通知 Bot Token", "Notification bot token")}</label>
+              <input className={styles.input} id="telegram-notify-token" name="telegramNotifyToken" type="password"
+                maxLength={255} autoComplete="new-password" placeholder={runtime.telegramNotifyConfigured
+                  ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
+                  : t("输入 Bot Token，可留空关闭通知", "Enter a Bot Token, or leave blank to disable notifications")} />
+              {runtime.telegramNotifyConfigured && <label className={styles.check}>
+                <input type="checkbox" name="clearTelegramNotifyToken" />
+                {t("清除当前通知 Token", "Clear the current notification token")}
+              </label>}
+            </div>
+            <p className={styles.muted}>
+              {t("公网地址或 Webhook 密钥改变后，还需要执行 npm run bot -- setup --apply，让 Telegram 服务器更新 Webhook。", "After changing the public URL or webhook secret, run npm run bot -- setup --apply to update Telegram's webhook target.")}
+            </p>
+
+            <h3>{t("AgentData 用量同步", "AgentData usage sync")}</h3>
+            <div className={styles.field}>
+              <label htmlFor="agentdata-supplier-token">{t("Supplier Token", "Supplier token")}</label>
+              <input className={styles.input} id="agentdata-supplier-token" name="agentdataSupplierToken" type="password"
+                maxLength={255} autoComplete="new-password" placeholder={runtime.agentdataSupplierConfigured
+                  ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
+                  : t("输入 AgentData Token", "Enter the AgentData token")} />
+              {runtime.agentdataSupplierConfigured && <label className={styles.check}>
+                <input type="checkbox" name="clearAgentdataSupplierToken" />
+                {t("清除当前 Supplier Token", "Clear the current supplier token")}
+              </label>}
+            </div>
+            <div className={styles.grid}>
+              <div className={styles.field}>
+                <label htmlFor="agentdata-usage-field">{t("累计用量字段路径", "Usage field path")}</label>
+                <input className={styles.input} id="agentdata-usage-field" name="agentdataUsageField" maxLength={255}
+                  defaultValue={runtime.agentdataUsageField} placeholder="data.usage" autoComplete="off" />
+              </div>
+              <div className={styles.field}>
+                <label htmlFor="agentdata-usage-timezone">{t("时区", "Timezone")}</label>
+                <input className={styles.input} id="agentdata-usage-timezone" name="agentdataUsageTimezone" maxLength={80}
+                  defaultValue={runtime.agentdataUsageTimezone} placeholder="Asia/Shanghai" autoComplete="off" />
+              </div>
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="agentdata-usage-unit">{t("用量单位", "Usage unit")}</label>
+              <input className={styles.input} id="agentdata-usage-unit" name="agentdataUsageUnit" maxLength={40}
+                defaultValue={runtime.agentdataUsageUnit} placeholder="刀" autoComplete="off" />
+            </div>
+            <p className={styles.muted}>
+              {t("修改 AgentData 字段、时区或单位后，已有计量表会进入配置核对状态，核对完成后才会继续同步。", "Changing the AgentData field, timezone or unit places existing meters into configuration review before syncing continues.")}
+            </p>
+            <button className={styles.button} type="submit">{t("保存运行配置", "Save runtime settings")}</button>
+          </form>
+        </section>
 
         <section className={styles.card}>
           <form action={saveSettingsAction}>

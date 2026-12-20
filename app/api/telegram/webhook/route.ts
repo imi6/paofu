@@ -1,12 +1,13 @@
 import { timingSafeEqual } from "node:crypto";
 import { translate, type Locale } from "@/lib/i18n";
-import { confirmTelegram, denyTelegram, pairTelegram, telegramConfig } from "@/lib/members";
+import { confirmTelegram, denyTelegram, pairTelegram } from "@/lib/members";
 import { readLimitedText } from "@/lib/request-body";
 import { telegramMenu } from "@/lib/telegram-menu";
 import { handleTelegramUpdate, type TelegramResult } from "@/lib/telegram-ops";
 import { deskCommand, deskReply, linkAnswer, linkReply } from "@/lib/telegram-desk";
 import { getBotLocale, quickAction, quickKeyboard } from "@/lib/telegram-workbench";
-import { notificationsConfigured } from "@/lib/telegram-notifications";
+import { notificationsConfiguredLive } from "@/lib/telegram-notifications";
+import { getTelegramRuntimeConfig } from "@/lib/runtime-settings";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,7 @@ type Update = {
   message?: { chat?: Chat; from?: Sender; text?: string; forward_origin?: unknown; via_bot?: unknown };
   callback_query?: { id?: string; from?: Sender; message?: { chat?: Chat }; data?: string };
 };
-type Config = NonNullable<ReturnType<typeof telegramConfig>>;
+type Config = NonNullable<Awaited<ReturnType<typeof getTelegramRuntimeConfig>>>;
 const ignored: TelegramResult = { outcome: "ignored", body: { ok: true } };
 const headers = { "Cache-Control": "no-store" };
 
@@ -104,9 +105,8 @@ async function dispatch(update: Update, config: Config): Promise<TelegramResult>
 
 // Telegram accepts one method in a webhook result. Send only the extra UI messages
 // through the optional sender, after the idempotent business transaction commits.
-async function sendExtra(method: "sendMessage" | "answerCallbackQuery", body: object) {
+async function sendExtra(token: string, method: "sendMessage" | "answerCallbackQuery", body: object) {
   try {
-    const token = process.env.TELEGRAM_NOTIFY_TOKEN!.trim();
     const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(2500),
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -115,23 +115,23 @@ async function sendExtra(method: "sendMessage" | "answerCallbackQuery", body: ob
   } catch { /* The main reply remains available even if the optional sender is offline. */ }
 }
 
-async function extraUi(update: Update) {
+async function extraUi(update: Update, token: string) {
   const callback = update.callback_query;
   const sender = callback?.from ?? update.message?.from;
   if (!sender) return;
   const text = typeof update.message?.text === "string" ? update.message.text.trim() : "";
   const action = callback?.data?.slice(5) ?? quickAction(text);
   const tasks: Promise<void>[] = [];
-  if (callback?.id) tasks.push(sendExtra("answerCallbackQuery", { callback_query_id: callback.id }));
+  if (callback?.id) tasks.push(sendExtra(token, "answerCallbackQuery", { callback_query_id: callback.id }));
   if (action === "en" || action === "zh" || /^\/(?:start|menu|language)(?:@\w+)?$/i.test(text)) {
     const { method, ...keyboard } = quickKeyboard(sender.id, await senderLocale(sender));
-    tasks.push(sendExtra(method, keyboard));
+    tasks.push(sendExtra(token, method, keyboard));
   }
   await Promise.all(tasks);
 }
 
 export async function POST(request: Request) {
-  const config = telegramConfig();
+  const config = await getTelegramRuntimeConfig();
   const fail = (status: number) => new Response(null, { status, headers });
   if (!config) return fail(503);
   const supplied = Buffer.from(request.headers.get("x-telegram-bot-api-secret-token") ?? "");
@@ -152,8 +152,8 @@ export async function POST(request: Request) {
     // No update contents, callback data or database diagnostics in logs or responses.
     return fail(503);
   }
-  if ("method" in result && result.method === "sendMessage" && notificationsConfigured()) {
-    try { await extraUi(update); } catch { /* The update is already committed. Keep the main reply. */ }
+  if ("method" in result && result.method === "sendMessage" && config.notifyToken && await notificationsConfiguredLive()) {
+    try { await extraUi(update, config.notifyToken); } catch { /* The update is already committed. Keep the main reply. */ }
   }
   return Response.json(result, { headers });
 }

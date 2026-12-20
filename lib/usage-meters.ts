@@ -4,7 +4,7 @@ import { DataValidationError, VersionConflictError } from "./db";
 import { fingerprint, open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import { dayAt, formatUnits, nextDay, parseTiers, parseUnits, priceUsage, splitUsage } from "./usage-math";
-import { readUsage, usageConfig } from "./usage-provider";
+import { readUsage, runtimeUsageConfig } from "./usage-provider";
 import type { Station, StationQuote } from "./types";
 import type { MeterChoice, MeterDay, MeterInput, MeterIssue, MeterSource, MeterView, Reading, Segment, Tier } from "./usage-types";
 
@@ -97,12 +97,12 @@ export async function createMeter(input: MeterInput, actor: string): Promise<str
   const quote = await find(false);
   if (!quote) throw new DataValidationError(noQuote);
   checkedPrice(quote.amount);
-  const config = source === "agentdata" ? usageConfig() : null;
+  const config = source === "agentdata" ? await runtimeUsageConfig() : null;
   if (source === "agentdata" && (!config || quote.unitText !== config.unitText || db.inTransaction)) throw new DataValidationError(configError);
   const zone = config?.timeZone ?? "Asia/Shanghai";
   const now = Date.now();
   const read = source === "manual" ? {day:dayAt(now, zone), at:now, units:units(input.initial)}
-    : await readUsage(account).catch(() => { throw new DataValidationError("未能获取初始累计量，未开始计量。"); });
+    : await readUsage(account, fetch, config).catch(() => { throw new DataValidationError("未能获取初始累计量，未开始计量。"); });
   const id = randomUUID();
   const hash = fingerprint("usage-account", account);
   const box = seal(account, accountContext(id));
@@ -183,14 +183,14 @@ async function sample(row: Meter, manual?: string): Promise<Sample> {
     const at = Date.now();
     read = { at, day: dayAt(at, row.timeZone), units: units(manual) };
   } else {
-    const config = usageConfig();
+    const config = await runtimeUsageConfig();
     if (!config || config.timeZone !== row.timeZone || config.field !== row.field || config.unitText !== row.unitText) {
       return { issue:"config", read:null };
     }
     if (getDatabase().inTransaction) throw new DataValidationError(needReview);
     try {
       const bytes = open(row.box, accountContext(row.id));
-      try { read = await readUsage(bytes.toString("utf8")); }
+      try { read = await readUsage(bytes.toString("utf8"), fetch, config); }
       finally { bytes.fill(0); }
     } catch { return {issue:"fetch", read:null}; }
   }

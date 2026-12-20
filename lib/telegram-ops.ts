@@ -1,6 +1,7 @@
 import "server-only";
 import { getDatabase } from "./mysql";
-import { commands, readTelegramConfig } from "./telegram-config.cjs";
+import { commands } from "./telegram-config.cjs";
+import { getTelegramRuntimeConfig } from "./runtime-settings";
 
 const day = 86_400_000;
 type Outcome = "handled" | "ignored" | "confirmed" | "denied";
@@ -54,7 +55,10 @@ export async function recordTelegramLogin(username: string): Promise<void> {
 }
 
 export async function getTelegramStatus() {
-  const { username, secret, webhookUrl } = readTelegramConfig(process.env);
+  const config = await getTelegramRuntimeConfig();
+  const username = config?.username ?? null;
+  const secret = config?.secret ?? null;
+  const webhookUrl = config?.webhookUrl ?? null;
   const bot = username?.toLowerCase() ?? "";
   const row = await getDatabase().prepare(`
     SELECT counts.*, a.last_update, a.last_login

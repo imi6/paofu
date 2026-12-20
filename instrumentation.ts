@@ -6,10 +6,10 @@ export async function register() {
     await checkSecurity();
     const { startUsageWorker } = await import("./lib/usage-worker");
     startUsageWorker();
-    if (process.env.TELEGRAM_NOTIFY_TOKEN) {
-      const { notificationsConfigured, flushTelegramNotifications } = await import("./lib/telegram-notifications");
+    {
+      const { flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };
-      if (!notificationsConfigured() || runtime.paofuTelegramWorker) return;
+      if (runtime.paofuTelegramWorker) return;
       let busy = false;
       runtime.paofuTelegramWorker = setInterval(async () => {
         if (busy) return;

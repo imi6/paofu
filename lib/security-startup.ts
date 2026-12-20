@@ -28,6 +28,8 @@ export async function checkSecurity() {
     }
     if (await db.prepare(`SELECT 1 FROM admin_security_settings
       WHERE turnstile_secret_box IS NOT NULL OR admin_totp_secret_box IS NOT NULL LIMIT 1`).get()) return true;
+    if (await db.prepare(`SELECT 1 FROM runtime_settings WHERE telegram_webhook_secret_box IS NOT NULL
+      OR telegram_notify_token_box IS NOT NULL OR agentdata_supplier_token_box IS NOT NULL LIMIT 1`).get()) return true;
     return Boolean(await db.prepare(
       "SELECT 1 FROM members WHERE password_hash IS NOT NULL LIMIT 1",
     ).get());

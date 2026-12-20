@@ -1,6 +1,7 @@
 import "server-only";
 import { dayAt, parseUnits } from "./usage-math";
 import type { Reading } from "./usage-types";
+import { getAgentDataRuntimeConfig, type AgentDataRuntimeConfig } from "./runtime-settings";
 
 const maxBytes = 64 * 1024;
 const forbiddenKeys = new Set(["__proto__", "prototype", "constructor"]);
@@ -26,6 +27,10 @@ export function usageConfig(): { timeZone: string; unitText: string; field: stri
   if (!config) return null;
   const { timeZone, unitText, field } = config;
   return { timeZone, unitText, field };
+}
+
+export async function runtimeUsageConfig(): Promise<AgentDataRuntimeConfig | null> {
+  return getAgentDataRuntimeConfig();
 }
 
 async function readBody(response: Response): Promise<string> {
@@ -63,8 +68,12 @@ function extractUnits(text: string, field: string): number {
   return parseUnits(value);
 }
 
-export async function readUsage(accountId: string, fetcher: typeof fetch = fetch): Promise<Reading> {
-  const config = configuration();
+export async function readUsage(
+  accountId: string,
+  fetcher: typeof fetch = fetch,
+  configured: AgentDataRuntimeConfig | null = configuration(),
+): Promise<Reading> {
+  const config = configured;
   if (!config) throw new Error("用量同步未配置或配置无效。");
   if (typeof accountId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) {
     throw new Error("用量账号标识无效。");

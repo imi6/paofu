@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase } from "./mysql";
+import { getTelegramRuntimeConfig } from "./runtime-settings";
 import { readTelegramConfig } from "./telegram-config.cjs";
 
 const messages = {
@@ -27,6 +28,16 @@ export function notificationsConfigured(): boolean {
   return configuration() !== null;
 }
 
+async function runtimeConfiguration() {
+  const config = await getTelegramRuntimeConfig();
+  return config?.origin && config.username && config.secret && config.notifyToken
+    ? { origin: config.origin, token: config.notifyToken } : null;
+}
+
+export async function notificationsConfiguredLive(): Promise<boolean> {
+  return (await runtimeConfiguration()) !== null;
+}
+
 // Resolve native and linked accounts together. Lock the member even on first opt-in,
 // when there is no subscription row to lock at READ COMMITTED.
 const binding = `SELECT COALESCE(m.telegram_id, l.telegram_id) AS telegram_id, s.recipient_hash
@@ -49,7 +60,7 @@ export async function notificationsEnabled(memberId: string): Promise<boolean> {
 }
 
 export async function setNotifications(memberId: string, enabled: boolean): Promise<void> {
-  if (enabled && !notificationsConfigured()) return;
+  if (enabled && !(await notificationsConfiguredLive())) return;
   const db = getDatabase();
   await db.transaction(async () => {
     const row = await db.prepare(`${binding} FOR UPDATE`).get<Binding>(memberId);
@@ -69,7 +80,7 @@ export async function setNotifications(memberId: string, enabled: boolean): Prom
 }
 
 export async function queueTelegramNotification(memberId: string, kind: Kind, eventId: string): Promise<void> {
-  if (!notificationsConfigured() || !Object.hasOwn(messages, kind) || !eventId) return;
+  if (!(await notificationsConfiguredLive()) || !Object.hasOwn(messages, kind) || !eventId) return;
   const db = getDatabase();
   // Serialize with cancellation in the caller's business transaction. A duplicate
   // must never change the lease, retry schedule or a completed receipt.
@@ -95,7 +106,7 @@ async function message(id: string, kind: Kind, origin: string) {
 }
 
 export async function flushTelegramNotifications(limit = 10, fetchImpl: typeof fetch = fetch): Promise<void> {
-  const config = configuration();
+  const config = await runtimeConfiguration();
   if (!config || !Number.isFinite(limit) || limit < 1 || getDatabase().inTransaction) return;
   const db = getDatabase();
   const candidates = db.prepare(`SELECT event_key, member_id, kind, attempts, due_at

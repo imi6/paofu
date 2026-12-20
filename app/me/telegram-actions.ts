@@ -1,9 +1,10 @@
 "use server";
 
 import {
-  cancelMemberLink, currentMember, finishMemberLink, memberLinkStatus, startMemberLink, telegramConfig,
+  cancelMemberLink, currentMember, finishMemberLink, memberLinkStatus, startMemberLink,
 } from "@/lib/members";
-import { notificationsConfigured, notificationsEnabled, setNotifications } from "@/lib/telegram-notifications";
+import { notificationsConfiguredLive, notificationsEnabled, setNotifications } from "@/lib/telegram-notifications";
+import { getTelegramRuntimeConfig } from "@/lib/runtime-settings";
 
 export type TelegramCommand =
   | { action: "status"; ref?: string }
@@ -18,7 +19,7 @@ export type TelegramView =
   | { kind: "linked"; telegramId: string; notifications: boolean | null };
 
 async function linked(memberId: string, telegramId: string): Promise<TelegramView> {
-  const notifications = notificationsConfigured() ? await notificationsEnabled(memberId) : null;
+  const notifications = await notificationsConfiguredLive() ? await notificationsEnabled(memberId) : null;
   return { kind: "linked", telegramId, notifications };
 }
 
@@ -28,14 +29,14 @@ export async function telegramAction(expectedId: string, command: TelegramComman
     if (!member || member.id !== expectedId) return { kind: "session" };
     const { id, telegramId } = member;
     if (telegramId) {
-      if (command.action === "notifications" && notificationsConfigured()) {
+      if (command.action === "notifications" && await notificationsConfiguredLive()) {
         if (typeof command.enabled !== "boolean") return { kind: "failed" };
         await setNotifications(id, command.enabled);
       }
       return await linked(id, telegramId);
     }
 
-    const config = telegramConfig();
+    const config = await getTelegramRuntimeConfig();
     if (!config) return { kind: "disabled" };
     if (command.action === "start") {
       const { url, ref, expiresAt } = await startMemberLink(id);

@@ -1,12 +1,13 @@
 import { LoginForm } from "@/app/member-auth/login-form";
 import { getI18n } from "@/lib/i18n-server";
-import { localMembersEnabled, memberDestination, telegramConfig } from "@/lib/members";
+import { localMembersEnabled, memberDestination } from "@/lib/members";
+import { getTelegramRuntimeConfig } from "@/lib/runtime-settings";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import styles from "./member-login.module.css";
 
 export async function MemberLogin({ next }: { next: string }) {
   const { t } = await getI18n();
-  const telegram = telegramConfig();
+  const telegram = await getTelegramRuntimeConfig();
   const local = localMembersEnabled();
   const siteKey = telegram || local ? await turnstileSiteKey() : null;
   return (

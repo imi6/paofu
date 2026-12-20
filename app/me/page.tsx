@@ -11,11 +11,12 @@ import styles from "./telegram.module.css";
 import { SettlementProfile } from "@/components/settlement-profile";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { getAssignments } from "@/lib/inventory";
-import { currentMember, localMembersEnabled, memberDestination, telegramConfig } from "@/lib/members";
+import { currentMember, localMembersEnabled, memberDestination } from "@/lib/members";
 import { beijing } from "@/lib/catalog";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { turnstileSiteKey } from "@/lib/turnstile";
+import { getTelegramRuntimeConfig } from "@/lib/runtime-settings";
 import { CopySeat } from "../claim/controls";
 import css from "../claim/seats.module.css";
 
@@ -28,7 +29,9 @@ export async function generateMetadata() {
 const bindDestination = "/me?bind=1#telegram";
 
 export default async function MemberPage({searchParams}: {searchParams: Promise<{next?:string; bind?:string}>}) {
-  const [member, query, {locale, t}] = await Promise.all([currentMember(), searchParams, getI18n()]);
+  const [member, query, {locale, t}, telegram] = await Promise.all([
+    currentMember(), searchParams, getI18n(), getTelegramRuntimeConfig(),
+  ]);
   const next = memberDestination(typeof query.next === "string" ? query.next : "/me");
   // LoginForm uses location.replace(next). A fragment-only navigation would not reload the session.
   if (!member && query.bind === "1") redirect(`/me?next=${encodeURIComponent(bindDestination)}#telegram`);
@@ -60,7 +63,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
       {binding ? <section id="telegram" className={`${css.panel} ${styles.panel}`}>
         <h2>{t("绑定 Telegram", "Link Telegram")}</h2>
         <p>{t("请先用已有的本站会员账号登录，再回到这里绑定 Telegram。请勿向机器人发送密码或登录码。", "Sign in with your existing site account first. You'll return here to link Telegram. Never send passwords or sign-in codes to the bot.")}</p>
-        {!telegramConfig() && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
+        {!telegram && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
         {localMembersEnabled() ? <LoginForm local next={bindDestination} siteKey={siteKey}/> :
           <p>{t("本站会员登录暂未开放，请联系管理员。", "Local sign-in is unavailable. Please contact the site administrator.")}</p>}
       </section> : <MemberLogin next={next}/>}
