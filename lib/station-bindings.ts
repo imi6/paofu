@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AdminBinding, BindingStatus, BindingView } from "./binding-types";
+import { memberBykeyStationId } from "./binding-types";
 import { DataValidationError, getDatabase } from "./db";
 import { fingerprint, open, seal } from "./field-vault.cjs";
 
@@ -130,7 +131,8 @@ export async function memberBindings(memberId: string): Promise<BindingView[]> {
   checkId(memberId);
   const rows = await getDatabase().prepare(`SELECT ${columns} FROM station_bindings b
     LEFT JOIN station_binding_secrets s ON s.binding_id=b.id
-    WHERE b.member_id=? ORDER BY b.created_at DESC,b.id DESC`).all<Row>(memberId);
+    WHERE b.member_id=? AND b.station_id<>? ORDER BY b.created_at DESC,b.id DESC`)
+    .all<Row>(memberId, memberBykeyStationId);
   return rows.map(row => memberView(row, identifier(row)));
 }
 
@@ -140,9 +142,9 @@ export async function adminBindings(page: number, status: BindingStatus | "all")
   }
   const rows = await getDatabase().prepare(`SELECT ${columns},m.name AS memberName FROM station_bindings b
     LEFT JOIN station_binding_secrets s ON s.binding_id=b.id
-    JOIN members m ON m.id=b.member_id ${status === "all" ? "" : "WHERE b.status=?"}
+    JOIN members m ON m.id=b.member_id WHERE b.station_id<>? ${status === "all" ? "" : "AND b.status=?"}
     ORDER BY b.created_at DESC,b.id DESC LIMIT 51 OFFSET ?`)
-    .all<Row & { memberName: string }>(...(status === "all" ? [] : [status]), String((page - 1) * 50));
+    .all<Row & { memberName: string }>(memberBykeyStationId, ...(status === "all" ? [] : [status]), String((page - 1) * 50));
   const records = rows.slice(0, 50).map((row): AdminBinding => {
     const accountId = identifier(row);
     const password = row.passwordBox ? openText(row.passwordBox, passwordContext(row.id)) : null;
@@ -154,6 +156,7 @@ export async function adminBindings(page: number, status: BindingStatus | "all")
 export async function lookupBindingLogin(accountId: string): Promise<string | null> {
   if (typeof accountId !== "string" || !accountPattern.test(accountId)) return null;
   const row = await getDatabase().prepare(`SELECT m.local_login FROM station_bindings b JOIN members m ON m.id=b.member_id
-    WHERE b.account_hash=? AND b.approved=1 AND m.local_login IS NOT NULL`).get<{ local_login: string }>(accountIndex(accountId));
+    WHERE b.account_hash=? AND b.approved=1 AND b.station_id<>? AND m.local_login IS NOT NULL`)
+    .get<{ local_login: string }>(accountIndex(accountId), memberBykeyStationId);
   return row?.local_login ?? null;
 }

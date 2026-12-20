@@ -16,6 +16,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { memberBindings } from "@/lib/station-bindings";
 import { accountPage } from "@/lib/binding-types";
 import { BindingForm } from "./binding-form";
+import { BykeyQueryForm } from "./bykey-query-form";
 import binding from "./binding.module.css";
 import { ClaimButton, CopySeat, RefreshSeats } from "./controls";
 import css from "./seats.module.css";
@@ -132,6 +133,14 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         requests={requests?.map(({id, stationName, masked, status}) => ({id, stationName, masked, status})) ?? null}
       /> : <p>
         {t("申请绑定 APIHub 账号前，请先登录本站，在个人中心绑定冷钱包、币安 ID 或欧易 ID。", "Before linking an APIHub account, sign in and add a cold wallet, Binance ID or OKX ID in My Account.")} {" "}
+        <a href="#login" className="pf-textlink">{t("登录本站", "Sign in here")} <InlineIcon name="arrow" /></a>
+      </p>}
+    </section>
+    <section id="liangxu" className={`${css.panel} ${binding.section}`} aria-labelledby="liangxu-title" tabIndex={-1}>
+      <h2 id="liangxu-title">{t("查询量序云未结算", "Check Liangxu unsettled USD")}</h2>
+      <p>{t("登录后填写量序账号密码，通过 Cloudflare 过盾后读取量序「我的账单」，直接显示该账号当前未结算刀数。", "After signing in, enter your Liangxu username and password to pass the Cloudflare challenge, read “My bills” and see the account’s current unsettled knife USD.")}</p>
+      {user ? <BykeyQueryForm key={user.id} memberId={user.id} english={locale.startsWith("en")} /> : <p>
+        {t("查询量序云未结算前，请先登录本站。", "Sign in to this site before checking Liangxu unsettled USD.")} {" "}
         <a href="#login" className="pf-textlink">{t("登录本站", "Sign in here")} <InlineIcon name="arrow" /></a>
       </p>}
     </section>

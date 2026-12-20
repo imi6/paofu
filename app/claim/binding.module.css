@@ -36,6 +36,38 @@
 .fields option { background: Canvas; color: CanvasText; }
 .fields button { min-height: 44px; }
 
+.queryFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.queryFields label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.queryFields input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 400;
+}
+
+.queryFields button { min-height: 44px; }
+
 .section .notice { border-inline-start: 3px solid #159669; padding-left: 12px; margin-top: 16px; }
 .section .notice[role="alert"] { border-color: #cf514a; }
 .heading { margin: 24px 0 8px; font-size: 1rem; }
@@ -111,6 +143,11 @@
   line-height: 1.65;
   opacity: .7;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .queryFields { grid-template-columns: minmax(0, 1fr); }
+  .queryFields label { font-size: 1rem; }
 }
 
 @media (max-width: 900px) {

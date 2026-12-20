@@ -208,3 +208,38 @@ for (const secondStation of ["desk", "other"]) {
     assert.deepEqual(await freeSeats(), before);
   });
 }
+
+test("量序账号密码加密写入隐藏凭据记录，不出现在绑定列表", async () => {
+  const { saveMemberBykeyCredentials } = require("../lib/member-bykey-store.ts");
+  const { memberBykeyStationId } = require("../lib/binding-types.ts");
+  const accountId = "Liangxu_Secret_01";
+  const password = "  Liangxu Pass 01  ";
+  const id = await saveMemberBykeyCredentials("a", accountId, password);
+  const row = await db.prepare("SELECT * FROM station_bindings WHERE id=?").get(id);
+  const secret = await db.prepare("SELECT * FROM station_binding_secrets WHERE binding_id=?").get(id);
+  assert.equal(row.station_id, memberBykeyStationId);
+  assert.equal(row.station_name, "量序云");
+  assert.equal(row.status, "approved");
+  assert.equal(envelopeKeyId(row.account_box), activeKeyId());
+  assert.equal(envelopeKeyId(secret.password_box), activeKeyId());
+  const accountContext = JSON.stringify(["station-binding", id, "a", memberBykeyStationId]);
+  const passwordContext = JSON.stringify(["station-binding-password", id]);
+  assert.deepEqual(open(row.account_box, accountContext), Buffer.from(accountId));
+  assert.deepEqual(open(secret.password_box, passwordContext), Buffer.from(password));
+  for (const value of [row.account_box, row.account_hash, secret.password_box]) {
+    assert.equal(String(value).includes(accountId), false);
+    assert.equal(String(value).includes("Liangxu Pass 01"), false);
+  }
+  assert.deepEqual(await memberBindings("a"), []);
+  assert.deepEqual((await adminBindings(1, "all")).records, []);
+
+  const sameId = await saveMemberBykeyCredentials("a", "Liangxu_Secret_02", "Second Pass 02");
+  assert.equal(sameId, id);
+  assert.equal((await db.prepare("SELECT id FROM station_bindings WHERE member_id=? AND station_id=?").all("a", memberBykeyStationId)).length, 1);
+  const updated = await db.prepare("SELECT account_box FROM station_bindings WHERE id=?").get(id);
+  const updatedSecret = await db.prepare("SELECT password_box FROM station_binding_secrets WHERE binding_id=?").get(id);
+  assert.deepEqual(open(updated.account_box, accountContext), Buffer.from("Liangxu_Secret_02"));
+  assert.deepEqual(open(updatedSecret.password_box, passwordContext), Buffer.from("Second Pass 02"));
+  assert.deepEqual(await memberBindings("a"), []);
+  assert.deepEqual((await adminBindings(1, "all")).records, []);
+});

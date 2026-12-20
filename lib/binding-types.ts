@@ -18,4 +18,5 @@ export type BindingKnifeSummary = {
   fetchedAt: string;
 };
 
+export const memberBykeyStationId = "__member_bykey__";
 export const accountPage = "https://apihub.nicoai.store/users";
