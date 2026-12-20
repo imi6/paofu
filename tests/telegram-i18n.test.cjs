@@ -44,9 +44,9 @@ const { POST } = load("app/api/telegram/webhook/route.ts", {
   "@/lib/telegram-ops": { handleTelegramUpdate: async (_, __, run) => (await run()).body },
   "@/lib/telegram-workbench": { getBotLocale: async (_, fallback) => fallback, quickAction: () => null },
   "@/lib/telegram-desk": { deskCommand: () => undefined, linkAnswer: async () => null },
-  "@/lib/telegram-notifications": {notificationsConfigured: () => false},
+  "@/lib/telegram-notifications": {notificationsConfiguredLive: async () => false},
+  "@/lib/runtime-settings": {getTelegramRuntimeConfig: async () => ({ username: "demo_bot", secret: "test", origin, webhookUrl: `${origin}/api/telegram/webhook`, notifyToken: null })},
   "@/lib/members": {
-    telegramConfig: () => ({ origin, username: "demo_bot", secret: "test" }),
     pairTelegram: async () => ({ ref: "ABCD", code: "012345", callback: token }),
     confirmTelegram: async () => true, denyTelegram: async () => true,
   },
