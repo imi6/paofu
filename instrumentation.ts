@@ -1,9 +1,17 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NEXT_PHASE !== "phase-production-build") {
-    const { checkDatabase } = await import("./lib/mysql");
-    await checkDatabase();
-    const { checkSecurity } = await import("./lib/security-startup");
-    await checkSecurity();
+    try {
+      const { checkDatabase } = await import("./lib/mysql");
+      await checkDatabase();
+      const { checkSecurity } = await import("./lib/security-startup");
+      await checkSecurity();
+    } catch (error) {
+      if (process.env.NODE_ENV === "production") {
+        console.error("Startup check failed:", error instanceof Error ? error.message : error);
+        process.exit(1);
+      }
+      throw error;
+    }
     const { startUsageWorker } = await import("./lib/usage-worker");
     startUsageWorker();
     {

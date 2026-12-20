@@ -2,11 +2,15 @@ import "server-only";
 import { activeKeyId, assertBinding, createBinding, vaultMode } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 
+const warnedLegacyKey = "__paofuWarnedLegacyVault" as const;
+
 export async function checkSecurity() {
   activeKeyId();
   const mode = vaultMode();
   const productionV2 = process.env.NODE_ENV === "production" && mode === "PFV2";
-  if (productionV2 && process.env.FIELD_VAULT_ALLOW_LEGACY !== "true") {
+  const requirePq = process.env.FIELD_VAULT_REQUIRE_PQ === "true" ||
+    (productionV2 && process.env.FIELD_VAULT_ALLOW_LEGACY === "false");
+  if (mode === "PFV2" && requirePq) {
     throw new Error("Production requires PQ keys (PFV3). Restore the original keys or run npm run db:rekey to migrate PFV2.");
   }
   const db = getDatabase();
@@ -46,7 +50,6 @@ export async function checkSecurity() {
     let row = await read.get<{ probe: Buffer }>();
     if (!row) {
       if (await protectedRows()) throw new Error("Restore the original FIELD_ENCRYPTION_KEY before starting the site.");
-      if (productionV2) throw new Error("Production requires PQ keys. FIELD_VAULT_ALLOW_LEGACY only permits an existing PFV2 binding.");
       await db.prepare(`INSERT INTO field_vault_binding (id, probe) VALUES (1, ?)
         ON DUPLICATE KEY UPDATE id=id`).run(createBinding());
       row = await read.get<{ probe: Buffer }>();
@@ -61,4 +64,11 @@ export async function checkSecurity() {
       throw new Error("Database data is encrypted with a different FIELD_ENCRYPTION_KEY. Restore the original key before starting the site.");
     }
   });
+  if (productionV2) {
+    const runtime = globalThis as typeof globalThis & { [warnedLegacyKey]?: boolean };
+    if (!runtime[warnedLegacyKey]) {
+      runtime[warnedLegacyKey] = true;
+      console.warn("Field vault is running in PFV2 compatibility mode. Configure PQ keys and run npm run db:rekey to upgrade to PFV3.");
+    }
+  }
 }

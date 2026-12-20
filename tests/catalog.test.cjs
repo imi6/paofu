@@ -28,6 +28,6 @@ test('复制所有分档、计量单位和收量状态，不含后台材料', ()
   assert.match(text,/example.test\/stations\/a/); assert.doesNotMatch(text,/private-text/);
 });
 test('新增路由与自定义后台地址互斥', () => {
-  for (const path of ['/me','/claim','/updates/example','/platforms','/partner','/bills']) assert.equal(isValidAdminPath(path),false);
+  for (const path of ['/me','/claim','/updates/example','/platforms','/partner','/bills','/tools']) assert.equal(isValidAdminPath(path),false);
   assert.equal(isValidAdminPath('/manage/console'),true);
 });

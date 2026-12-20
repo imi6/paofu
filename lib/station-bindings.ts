@@ -66,30 +66,38 @@ export async function reviewBinding(id: string, approve: boolean, actor: string)
   checkId(id);
   if (typeof approve !== "boolean" || !actor?.trim()) throw new DataValidationError(invalid);
   const db = getDatabase();
-  await db.transaction(async () => {
-    const row = await db.prepare(`SELECT member_id AS memberId, station_id AS stationId, station_name AS stationName
-      FROM station_bindings WHERE id=? AND status='pending'`).get<Pick<AdminBinding, "memberId" | "stationId" | "stationName">>(id);
-    if (!row) throw new DataValidationError(invalid);
-    const { memberId, stationId } = row;
-    const station = approve ? await lockTarget(memberId, stationId) : null;
-    const now = new Date().toISOString();
-    const status = approve ? "approved" : "rejected";
+  for (let attempt = 0; ; attempt++) {
     try {
-      const changed = await db.prepare(`UPDATE station_bindings SET status=?,reviewed_at=?
-        WHERE id=? AND member_id=? AND station_id=? AND status='pending'`)
-        .run(status, now, id, memberId, stationId);
-      if (changed.changes !== 1) throw new DataValidationError(invalid);
-      // Serialize with ordinary claims. Do not consume or replace an available seat.
-      if (station && !await db.prepare(`SELECT 1 FROM inventory_seats WHERE member_id=? AND claimed_station_id=? FOR UPDATE`)
-        .get(memberId, stationId)) {
-        await db.prepare(`INSERT INTO inventory_seats (code,added_at,member_id,claimed_station_id,claimed_station_name,claimed_at)
-          VALUES (?,?,?,?,?,?)`).run(`LINK-${randomBytes(12).toString("hex")}`, now, memberId, stationId, station.name, now);
-      }
-    } catch (error) { checkConflict(error); }
-    await db.prepare(`INSERT INTO change_logs (station_id,station_name,\`action\`,actor,changes_json,created_at)
-      VALUES (?,?,?,?,?,?)`).run(station ? stationId : null, row.stationName, approve ? "批准账号绑定" : "拒绝账号绑定",
-      actor.trim(), JSON.stringify({ binding: { oldValue: "pending", newValue: status } }), now);
-  });
+      await db.transaction(async () => {
+        const row = await db.prepare(`SELECT member_id AS memberId, station_id AS stationId, station_name AS stationName
+          FROM station_bindings WHERE id=? AND status='pending'`).get<Pick<AdminBinding, "memberId" | "stationId" | "stationName">>(id);
+        if (!row) throw new DataValidationError(invalid);
+        const { memberId, stationId } = row;
+        const station = approve ? await lockTarget(memberId, stationId) : null;
+        const now = new Date().toISOString();
+        const status = approve ? "approved" : "rejected";
+        try {
+          const changed = await db.prepare(`UPDATE station_bindings SET status=?,reviewed_at=?
+            WHERE id=? AND member_id=? AND station_id=? AND status='pending'`)
+            .run(status, now, id, memberId, stationId);
+          if (changed.changes !== 1) throw new DataValidationError(invalid);
+          // Serialize with ordinary claims. Do not consume or replace an available seat.
+          if (station && !await db.prepare(`SELECT 1 FROM inventory_seats WHERE member_id=? AND claimed_station_id=? FOR UPDATE`)
+            .get(memberId, stationId)) {
+            await db.prepare(`INSERT INTO inventory_seats (code,added_at,member_id,claimed_station_id,claimed_station_name,claimed_at)
+              VALUES (?,?,?,?,?,?)`).run(`LINK-${randomBytes(12).toString("hex")}`, now, memberId, stationId, station.name, now);
+          }
+        } catch (error) { checkConflict(error); }
+        await db.prepare(`INSERT INTO change_logs (station_id,station_name,\`action\`,actor,changes_json,created_at)
+          VALUES (?,?,?,?,?,?)`).run(station ? stationId : null, row.stationName, approve ? "批准账号绑定" : "拒绝账号绑定",
+          actor.trim(), JSON.stringify({ binding: { oldValue: "pending", newValue: status } }), now);
+      });
+      return;
+    } catch (error) {
+      if ((error as { code?: string })?.code !== "ER_LOCK_DEADLOCK" || attempt >= 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 5 * (attempt + 1)));
+    }
+  }
 }
 
 type Row = Omit<AdminBinding, "masked" | "accountId" | "memberName"> & { box: Buffer };

@@ -81,7 +81,7 @@ test('tampered encrypted receipt is rejected', async () => {
 
 function startupFixture(t, nodeEnv = 'production') {
   for (const name of ['NODE_ENV', 'FIELD_ENCRYPTION_KEY', 'FIELD_ENCRYPTION_KEY_FILE',
-    'FIELD_PQ_KEY_FILE', 'FIELD_PQ_CAPSULE_FILE', 'FIELD_VAULT_ALLOW_LEGACY']) {
+    'FIELD_PQ_KEY_FILE', 'FIELD_PQ_CAPSULE_FILE', 'FIELD_VAULT_ALLOW_LEGACY', 'FIELD_VAULT_REQUIRE_PQ']) {
     const previous = process.env[name];
     t.after(() => {
       if (previous === undefined) delete process.env[name];
@@ -108,16 +108,24 @@ function startupPQFiles(t) {
   return { FIELD_PQ_KEY_FILE: keyFile, FIELD_PQ_CAPSULE_FILE: capsuleFile };
 }
 
-test('production startup never creates a PFV2 binding, even with the legacy flag', async t => {
+test('production startup rejects PFV2 when PQ is explicitly required, and initializes PFV2 by default', async t => {
   const binding = startupFixture(t);
+  process.env.FIELD_VAULT_REQUIRE_PQ = 'true';
   await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
   assert.equal(await binding.get(), undefined);
-  process.env.FIELD_VAULT_ALLOW_LEGACY = 'true';
-  await assert.rejects(checkSecurity(), /only permits an existing PFV2 binding/);
+
+  delete process.env.FIELD_VAULT_REQUIRE_PQ;
+  process.env.FIELD_VAULT_ALLOW_LEGACY = 'false';
+  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
   assert.equal(await binding.get(), undefined);
+
+  delete process.env.FIELD_VAULT_ALLOW_LEGACY;
+  await checkSecurity();
+  const created = await binding.get();
+  assert.equal(created.probe.toString('latin1', 0, 4), 'PFV2');
 });
 
-test('production startup requires explicit legacy opt-in and the original key for an existing PFV2 binding', async t => {
+test('production startup supports existing PFV2 bindings seamlessly while rejecting wrong keys and unmigrated PQ', async t => {
   const binding = startupFixture(t, 'development');
   const key = process.env.FIELD_ENCRYPTION_KEY;
   await checkSecurity();
@@ -125,12 +133,14 @@ test('production startup requires explicit legacy opt-in and the original key fo
   assert.equal(original.probe.toString('latin1', 0, 4), 'PFV2');
 
   process.env.NODE_ENV = 'production';
-  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
-  process.env.FIELD_VAULT_ALLOW_LEGACY = 'TRUE';
-  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
+  await checkSecurity();
   assert.deepEqual(await binding.get(), original);
 
-  process.env.FIELD_VAULT_ALLOW_LEGACY = 'true';
+  process.env.FIELD_VAULT_REQUIRE_PQ = 'true';
+  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
+  delete process.env.FIELD_VAULT_REQUIRE_PQ;
+  assert.deepEqual(await binding.get(), original);
+
   process.env.FIELD_ENCRYPTION_KEY = randomBytes(16).toString('hex');
   await assert.rejects(checkSecurity(), /different FIELD_ENCRYPTION_KEY/);
   assert.deepEqual(await binding.get(), original);
@@ -167,12 +177,12 @@ test('production startup binds PFV3 once, rejects replacement keys and prevents 
 
   delete process.env.FIELD_PQ_KEY_FILE;
   delete process.env.FIELD_PQ_CAPSULE_FILE;
-  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
-  process.env.FIELD_VAULT_ALLOW_LEGACY = 'true';
   await assert.rejects(checkSecurity(), /Field vault mode mismatch/);
+  process.env.FIELD_VAULT_REQUIRE_PQ = 'true';
+  await assert.rejects(checkSecurity(), /Production requires PQ keys \(PFV3\)/);
+  delete process.env.FIELD_VAULT_REQUIRE_PQ;
   assert.deepEqual(await binding.get(), original);
 
-  delete process.env.FIELD_VAULT_ALLOW_LEGACY;
   Object.assign(process.env, pq);
   await checkSecurity();
   assert.deepEqual(await binding.get(), original);

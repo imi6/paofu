@@ -27,8 +27,9 @@ services:
       FIELD_ENCRYPTION_KEY_FILE: /run/secrets/field.key
       FIELD_PQ_KEY_FILE: /run/secrets/mlkem-private.pem
       FIELD_PQ_CAPSULE_FILE: /run/secrets/mlkem-capsule.bin
+      # 旧 PFV2 部署可直接沿用原有 FIELD_ENCRYPTION_KEY 启动升级，无需改动挂载；如需强制仅允许 PFV3，可设 FIELD_VAULT_REQUIRE_PQ: "true"。
       # Telegram 和 AgentData 配置请登录后台设置页填写，保存后无需重启即可生效。
-    # PAOFU_VAULT_DIR 须为仓库外的宿主机绝对路径，三个文件须预先存在且容器内 node 用户可读。
+    # PAOFU_VAULT_DIR 须为仓库外的宿主机绝对路径，三个文件须预先存在且容器内 node 用户（UID 1000）可读。
     volumes:
       - type: bind
         source: "${PAOFU_VAULT_DIR:?请设置仓库外的密钥目录绝对路径}/field.key"

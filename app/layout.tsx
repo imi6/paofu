@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { cache } from "react";
 import { IconProvider } from "@/components/icon-provider";
 import type { IconMap } from "@/lib/icon-catalog";
@@ -38,11 +39,13 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [{ locale }, icons] = await Promise.all([getI18n(), getRequestIcons()]);
+  const [{ locale }, icons, requestHeaders] = await Promise.all([getI18n(), getRequestIcons(), headers()]);
+  const csp = requestHeaders.get("content-security-policy") ?? "";
+  const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
-        <ThemeScript />
+        <ThemeScript nonce={nonce} />
       </head>
       <body>
         <LiquidGlassFilter />
