@@ -57,7 +57,7 @@ jobs:
           test_status=${PIPESTATUS[0]}
           set -e
           if [ "$test_status" -ne 0 ]; then
-            grep -E '^(✖|  Error:|  AssertionError|  actual:|  expected:|  code:)' test-output.log \
+            grep -E '(✖|Error:|AssertionError|Input:|actual:|expected:|code:|Database operation failed|ER_)' test-output.log \
               | head -n 80 \
               | while IFS= read -r line; do echo "::error file=tests::$line"; done || true
             exit "$test_status"
