@@ -14,6 +14,7 @@ import { Icon, StatusGlyph, type StatusTone } from "./portal-icons";
 import { PlatformIcon } from "./platform-icon";
 import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
+import { MarketPosterModal } from "./market-poster";
 import { CatalogAside, Questions } from "./catalog-aside";
 import { SelectDropdown } from "./select-dropdown";
 
@@ -515,6 +516,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   const [selected, setSelected] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [posterOpen, setPosterOpen] = useState(false);
   const [greeting, setGreeting] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
@@ -721,13 +723,22 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
           <div className="pf-hero-right">
             <div className="pf-heading-actions">
               <button
-                className="pf-btn pf-secondary"
+                className="pf-btn pf-secondary pf-refresh-btn"
                 disabled={pending}
                 onClick={async () => { if (await refresh()) setToast(t("已获取最新行情", "Rates updated")); }}
                 aria-label={t("刷新行情", "Refresh rates")}
               >
                 <Icon name="refresh" size={14} />
                 <span>{pending ? t("刷新中", "Refreshing") : t("刷新行情", "Refresh")}</span>
+              </button>
+              <button
+                type="button"
+                className="pf-btn pf-secondary"
+                disabled={!stations.length}
+                onClick={() => setPosterOpen(true)}
+              >
+                <Icon name="poster" size={14} />
+                <span>{t("生成海报", "Poster")}</span>
               </button>
               <Link href="/claim" className="pf-btn">
                 <Icon name="ticket" size={14} />
@@ -803,6 +814,12 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                 {!directory && visible.length > 0 && (
                   <button type="button" className="pf-textlink pf-expand-all-btn" onClick={toggleExpandAll}>
                     {allExpanded ? t("全部收起", "Collapse all") : t("全部展开", "Expand all")}
+                  </button>
+                )}
+                {stations.length > 0 && (
+                  <button type="button" className="pf-textlink" onClick={() => setPosterOpen(true)}>
+                    <Icon name="poster" size={15} />
+                    {t("生成海报", "Poster")}
                   </button>
                 )}
                 <button className="pf-textlink" onClick={() => { setSelected([]); setComparing(!comparing); }} disabled={stations.length < 2}>
@@ -1014,6 +1031,12 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
           />
         )}
       </dialog>
+      <MarketPosterModal
+        open={posterOpen}
+        onClose={() => setPosterOpen(false)}
+        market={market}
+        initialGroup={filters.platform}
+      />
       <dialog ref={dialog} className="pf-dialog" onClose={() => setFallback("")} aria-labelledby="pf-dialog-title">
         <div className="pf-compare-panel">
           <button className="pf-iconbtn pf-close" onClick={() => dialog.current?.close()} aria-label={t("关闭", "Close")}>

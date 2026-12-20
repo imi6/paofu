@@ -89,10 +89,10 @@
   flex: none;
 }
 .pf-stale { background: var(--sp-degraded); box-shadow: 0 0 0 3px rgb(217 142 32 / 24%); }
-.pf-heading-actions { flex: none; gap: 8px; }
-.pf-heading-actions .pf-btn { min-height: 36px; font-size: 13px; padding-inline: 15px; }
-.pf-heading-actions .pf-secondary { width: 38px; padding: 0; }
-.pf-heading-actions .pf-secondary span { display: none; }
+.pf-heading-actions { flex: none; gap: 8px; flex-wrap: wrap; }
+.pf-heading-actions .pf-btn { min-height: 36px; font-size: 13px; padding-inline: 14px; }
+.pf-heading-actions .pf-refresh-btn { width: 38px; padding: 0; }
+.pf-heading-actions .pf-refresh-btn span { display: none; }
 
 /* Sculpted solid executive KPI tiles inside the glass hero (zero nested backdrop roots!) */
 .pf-hero-metrics {
@@ -1298,8 +1298,8 @@ article.pf-row.pf-selected { background: #eefbf5; }
   .pf-hero-right { justify-items: end; }
   .pf-hero-metrics { padding: 16px 26px 22px; gap: 12px; }
   .pf-metric { padding: 14px 18px; }
-  .pf-heading-actions .pf-secondary { width: auto; padding-inline: 14px; }
-  .pf-heading-actions .pf-secondary span { display: inline; }
+  .pf-heading-actions .pf-refresh-btn { width: auto; padding-inline: 14px; }
+  .pf-heading-actions .pf-refresh-btn span { display: inline; }
   .pf-toolbar { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-content: space-between; }
   .pf-tabs button { padding: 0 11px; min-height: 29px; }
   .pf-searchwrap { justify-self: end; flex-wrap: nowrap; width: min(100%, 400px); }
