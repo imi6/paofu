@@ -4,22 +4,27 @@ import { useActionState, useState, type ReactNode } from "react";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { displayTier, displayUnit, i18n, localizeMessage, type Locale } from "@/lib/i18n";
 import type { MeterChoice } from "@/lib/usage-types";
+import { useAdminActionRedirect } from "../admin-action-form";
 import styles from "../admin.module.css";
-import { usageAction } from "./actions";
+import { usageAction, type UsageActionState } from "./actions";
 import css from "./usage.module.css";
 
+const initialUsageState: UsageActionState = { error: "" };
+
 export function UsageForm({ locale, children }: { locale: Locale; children: ReactNode }) {
-  const [error, submit, pending] = useActionState(usageAction, "");
+  const [state, submit, pending] = useActionState(usageAction, initialUsageState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
   const { t } = i18n(locale);
   return (
-    <form action={submit} aria-busy={pending} autoComplete="off" onSubmit={event => {
+    <form action={submit} aria-busy={busy} autoComplete="off" onSubmit={event => {
       const button = (event.nativeEvent as SubmitEvent).submitter;
       const message = button?.dataset.confirm;
-      if (pending || (message && !window.confirm(message))) event.preventDefault();
+      if (busy || (message && !window.confirm(message))) event.preventDefault();
     }}>
-      <fieldset className={css.controls} disabled={pending}>{children}</fieldset>
-      {pending ? <p className={styles.muted} role="status">{t("处理中…", "Processing…")}</p>
-        : error && <p className={styles.error} role="alert">{localizeMessage(error, locale)}</p>}
+      <fieldset className={css.controls} disabled={busy}>{children}</fieldset>
+      {busy ? <p className={styles.muted} role="status">{t("处理中…", "Processing…")}</p>
+        : state.error && <p className={styles.error} role="alert">{localizeMessage(state.error, locale)}</p>}
     </form>
   );
 }

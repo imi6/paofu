@@ -9,6 +9,7 @@ import { getPriceMeters } from "@/lib/usage-meters";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { StationForm } from "./station-form";
@@ -213,7 +214,16 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
             </span>
           </form>
 
-          <form id="bulk-form" action={batchStatusAction} className={styles.bulkToolbar}>
+          <AdminActionForm
+            id="bulk-form"
+            action={batchStatusAction}
+            actionsByButton={{
+              publish: batchPublishAction,
+              unpublish: batchUnpublishAction,
+              delete: batchDeleteAction,
+            }}
+            className={styles.bulkToolbar}
+          >
             <div className={styles.bulkCopy}>
               <span className={styles.bulkEyebrow}>{t("批量管理", "Bulk actions")}</span>
               <strong>{t("先选择号台，再执行操作", "Select platforms before choosing an action")}</strong>
@@ -225,12 +235,12 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                 <button
                   className={styles.button}
                   type="submit"
-                  formAction={batchPublishAction}
+                  data-action-key="publish"
                 >{t("批量上线", "Publish selected")}</button>
                 <button
                   className={styles.buttonSecondary}
                   type="submit"
-                  formAction={batchUnpublishAction}
+                  data-action-key="unpublish"
                 >{t("批量下线", "Unpublish selected")}</button>
               </div>
               <div className={styles.collectionActions}>
@@ -253,13 +263,13 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
               </div>
               <ConfirmSubmitButton
                 className={styles.buttonDanger}
-                formAction={batchDeleteAction}
+                data-action-key="delete"
                 confirmMessage={t("确定永久删除所选号台吗？删除后无法恢复。", "Permanently delete the selected platforms? This cannot be undone.")}
               >
                 {t("批量删除", "Delete selected")}
               </ConfirmSubmitButton>
             </div>
-          </form>
+          </AdminActionForm>
 
           {stations.length === 0 ? (
             <p className={styles.muted}>{t("还没有号台记录。可以先新增草稿，补齐信息后再发布。", "No platforms yet. Create a draft, then complete the details before publishing.")}</p>
@@ -307,7 +317,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                         <div className={styles.rowActions}>
                           <Link className={styles.smallButton} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{t("编辑", "Edit")}</Link>
                           {station.publicationStatus !== "archived" && (
-                            <form action={updateStationPublicationAction}>
+                            <AdminActionForm action={updateStationPublicationAction}>
                               <input type="hidden" name="id" value={station.id} />
                               <input type="hidden" name="version" value={station.version} />
                               <input
@@ -318,28 +328,28 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                               <button className={styles.smallButton} type="submit">
                                 {station.publicationStatus === "draft" ? t("上线", "Publish") : t("下线", "Unpublish")}
                               </button>
-                            </form>
+                            </AdminActionForm>
                           )}
                           {station.publicationStatus === "archived" ? (
-                            <form action={restoreStationAction}>
+                            <AdminActionForm action={restoreStationAction}>
                               <input type="hidden" name="id" value={station.id} />
                               <input type="hidden" name="version" value={station.version} />
                               <button className={styles.smallButton} type="submit">{t("恢复草稿", "Restore as draft")}</button>
-                            </form>
+                            </AdminActionForm>
                           ) : (
-                            <form action={duplicateStationAction}>
+                            <AdminActionForm action={duplicateStationAction}>
                               <input type="hidden" name="id" value={station.id} />
                               <button className={styles.smallButton} type="submit">{t("复制", "Duplicate")}</button>
-                            </form>
+                            </AdminActionForm>
                           )}
                           {station.publicationStatus !== "archived" && (
-                            <form action={archiveStationAction}>
+                            <AdminActionForm action={archiveStationAction}>
                               <input type="hidden" name="id" value={station.id} />
                               <input type="hidden" name="version" value={station.version} />
                               <button className={styles.smallButton} type="submit">{t("归档", "Archive")}</button>
-                            </form>
+                            </AdminActionForm>
                           )}
-                          <form action={deleteStationAction}>
+                          <AdminActionForm action={deleteStationAction}>
                             <input type="hidden" name="id" value={station.id} />
                             <input type="hidden" name="version" value={station.version} />
                             <ConfirmSubmitButton
@@ -348,7 +358,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                             >
                               {t("删除", "Delete")}
                             </ConfirmSubmitButton>
-                          </form>
+                          </AdminActionForm>
                         </div>
                       </td>
                     </tr>

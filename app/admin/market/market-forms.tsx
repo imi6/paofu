@@ -1,20 +1,30 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useCallback, useState } from "react";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import type { ModelItem } from "../../../lib/portal-types";
+import { useAdminActionRedirect } from "../admin-action-form";
 import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
 import styles from "../admin.module.css";
-import { saveMarketAction } from "./actions";
+import { saveMarketAction, type SaveMarketState } from "./actions";
 import market from "./market.module.css";
+
+const initialMarketState: SaveMarketState = { error: "" };
 
 export function NoticeForm({ stationId }: { stationId: string }) {
   const { locale, t } = useI18n();
-  const [state, action, pending] = useActionState(saveMarketAction, { error: "" });
+  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [time, setTime] = useState("");
+  const clearFields = useCallback(() => {
+    setTitle("");
+    setBody("");
+    setTime("");
+  }, []);
+  const navPending = useAdminActionRedirect(state, clearFields);
+  const busy = pending || navPending;
   return (
     <form action={action}>
       <input type="hidden" name="stationId" value={stationId} />
@@ -35,23 +45,25 @@ export function NoticeForm({ stationId }: { stationId: string }) {
           value={time} onChange={(event) => setTime(event.target.value)} />
       </div>
       {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
-      <button className={styles.button} type="submit" disabled={pending}>{pending ? t("提交中…", "Submitting…") : t("发布公告", "Publish announcement")}</button>
+      <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("提交中…", "Submitting…") : t("发布公告", "Publish announcement")}</button>
     </form>
   );
 }
 
 export function WithdrawForm({ stationId, noticeId }: { stationId: string; noticeId: string }) {
   const { locale, t } = useI18n();
-  const [state, action, pending] = useActionState(saveMarketAction, { error: "" });
+  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
   return (
     <form action={action}>
       <input type="hidden" name="stationId" value={stationId} />
       <input type="hidden" name="action" value="withdraw" />
       <input type="hidden" name="noticeId" value={noticeId} />
       {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
-      <ConfirmSubmitButton className={styles.buttonDanger} disabled={pending}
+      <ConfirmSubmitButton className={styles.buttonDanger} disabled={busy}
         confirmMessage={t("确认撤回这条公告？撤回后访客将无法查看。", "Withdraw this announcement? Visitors will no longer be able to see it.")}>
-        {pending ? t("撤回中…", "Withdrawing…") : t("撤回公告", "Withdraw announcement")}
+        {busy ? t("撤回中…", "Withdrawing…") : t("撤回公告", "Withdraw announcement")}
       </ConfirmSubmitButton>
     </form>
   );
@@ -65,7 +77,9 @@ interface ModelFormProps {
 
 export function ModelForm({ stationId, models, revision }: ModelFormProps) {
   const { locale, t } = useI18n();
-  const [state, action, pending] = useActionState(saveMarketAction, { error: "" });
+  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
   const [rows, setRows] = useState(() => models.map(({ name, formats }) => ({ name, formats: formats.join(t("，", ", ")) })));
   function update(index: number, field: "name" | "formats", value: string) {
     setRows((current) => current.map((row, i) => i === index ? { ...row, [field]: value } : row));
@@ -96,9 +110,9 @@ export function ModelForm({ stationId, models, revision }: ModelFormProps) {
       ))}
       {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
       <div className={styles.actions}>
-        <button className={styles.buttonSecondary} type="button" disabled={pending || rows.length >= 100}
+        <button className={styles.buttonSecondary} type="button" disabled={busy || rows.length >= 100}
           onClick={() => setRows([...rows, { name: "", formats: "" }])}>{t("添加模型", "Add model")}</button>
-        <button className={styles.button} type="submit" disabled={pending}>{pending ? t("保存中…", "Saving…") : t("保存目录", "Save directory")}</button>
+        <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("保存中…", "Saving…") : t("保存目录", "Save directory")}</button>
       </div>
     </form>
   );
@@ -106,7 +120,9 @@ export function ModelForm({ stationId, models, revision }: ModelFormProps) {
 
 export function RateForm({ stationId, rate }: { stationId: string; rate: string }) {
   const { locale, t } = useI18n();
-  const [state, action, pending] = useActionState(saveMarketAction, { error: "" });
+  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
   const [value, setValue] = useState(rate);
   return (
     <form action={action}>
@@ -118,7 +134,7 @@ export function RateForm({ stationId, rate }: { stationId: string; rate: string 
           <input className={styles.input} id="reference-rate" name="rate" inputMode="decimal" required
             maxLength={32} value={value} onChange={(event) => setValue(event.target.value)} />
         </div>
-        <button className={styles.button} type="submit" disabled={pending}>{pending ? t("保存中…", "Saving…") : t("保存汇率", "Save rate")}</button>
+        <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("保存中…", "Saving…") : t("保存汇率", "Save rate")}</button>
       </div>
       {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
     </form>

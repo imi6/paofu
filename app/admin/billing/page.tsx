@@ -10,7 +10,9 @@ import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { SegmentDetails } from "@/app/bills/segments";
 import { billPrice } from "@/app/bills/statement";
+import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
+import { SettingsSubmitButton } from "../settings/submit-button";
 import styles from "../admin.module.css";
 import { billingAction } from "./actions";
 import css from "./billing.module.css";
@@ -56,7 +58,7 @@ function BillRow({ bill, memberName, i18n: { locale, t } }: BillRowProps) {
           <p className={styles.muted}>{t("登记付款", "Payment recorded")} {billTime(bill.paidAt, locale)}</p>
         </div>
       ) : (
-        <form action={billingAction} className={css.inline}>
+        <AdminActionForm action={billingAction} className={css.inline}>
           <input type="hidden" name="memberId" value={bill.memberId} />
           <input type="hidden" name="id" value={bill.id} />
           <input type="hidden" name="action" value={pending ? "verify" : "pay"} />
@@ -68,10 +70,10 @@ function BillRow({ bill, memberName, i18n: { locale, t } }: BillRowProps) {
               <input className={styles.input} name="receipt" maxLength={160} placeholder={t("实际转账流水号", "Transfer transaction ID")} required />
             )}
           </label>
-          <button className={styles.button} type="submit">
+          <SettingsSubmitButton pendingLabel={t("提交中…", "Submitting…")}>
             {pending ? t("核定用量", "Verify usage") : t("登记已付", "Mark as paid")}
-          </button>
-        </form>
+          </SettingsSubmitButton>
+        </AdminActionForm>
       )}
       {!!bill.segments?.length && <SegmentDetails segments={bill.segments} unit={unit} locale={locale} />}
     </article>
@@ -127,7 +129,7 @@ export default async function BillingPage({ searchParams }: BillingProps) {
           <section key={memberId} className={styles.card}>
             <h2>{t("新增账单", "Add bill")} · {names.get(memberId)}</h2>
             {quotes.length === 0 ? <p className={styles.muted}>{t("该成员暂无可对账的号台，请先确认号台分配、报价和汇率。", "No platforms are available for billing this member. Check platform assignments, quotes and the exchange rate.")}</p> : (
-              <form action={billingAction}>
+              <AdminActionForm action={billingAction} resetOnSuccess>
                 <input type="hidden" name="memberId" value={memberId} />
                 <input type="hidden" name="action" value="create" />
                 <div className={styles.grid}>
@@ -160,9 +162,9 @@ export default async function BillingPage({ searchParams }: BillingProps) {
                     <input className={styles.input} name="endDate" type="date" lang={locale} required />
                   </label>
                 </div>
-                <button type="submit" className={styles.button}>{t("录入账单", "Add bill")}</button>
+                <SettingsSubmitButton pendingLabel={t("录入中…", "Adding…")}>{t("录入账单", "Add bill")}</SettingsSubmitButton>
                 <p className={styles.muted}>{t("填写用量将直接核定，核定后不可修改。手工账单按录入时的单价和汇率结算，计量账单按各段单价和出账时的汇率结算。", "Entering usage verifies it immediately. Verified usage cannot be changed. Manual bills use the price and exchange rate at entry. Metered bills use each segment’s price and the exchange rate at billing.")}</p>
-              </form>
+              </AdminActionForm>
             )}
           </section>
         )}

@@ -1,14 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { hasAdminSession } from "@/lib/auth";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { RuntimeSettingsValidationError, saveRuntimeSettings } from "@/lib/runtime-settings";
+import type { AdminActionResult } from "../admin-action-form";
 
-export async function saveRuntimeSettingsAction(formData: FormData): Promise<void> {
+export async function saveRuntimeSettingsAction(formData: FormData): Promise<AdminActionResult> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
   try {
     await saveRuntimeSettings({
       telegramPublicUrl: String(formData.get("telegramPublicUrl") ?? ""),
@@ -26,12 +26,12 @@ export async function saveRuntimeSettingsAction(formData: FormData): Promise<voi
   } catch (error) {
     const message = error instanceof RuntimeSettingsValidationError
       ? error.message : "运行配置保存失败，请稍后重试。";
-    redirect(adminPath + `/settings?runtimeError=${encodeURIComponent(message)}`);
+    return { error: message, redirectTo: adminPath + `/settings?runtimeError=${encodeURIComponent(message)}` };
   }
   revalidatePath("/");
   revalidatePath("/me");
   revalidatePath("/admin/settings");
   revalidatePath("/admin/telegram");
   revalidatePath("/admin/usage");
-  redirect(adminPath + "/settings?runtimeSaved=1");
+  return { redirectTo: adminPath + "/settings?runtimeSaved=1" };
 }

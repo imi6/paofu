@@ -6,6 +6,7 @@ import { getSiteSettings } from "../../../lib/db";
 import { getAdminSecuritySummary } from "@/lib/admin-security-settings";
 import { getRuntimeSettingsForm } from "@/lib/runtime-settings";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
+import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
@@ -61,7 +62,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </div>
           {params.runtimeError && <p className={styles.error} role="alert">{localizeMessage(params.runtimeError, locale)}</p>}
           {params.runtimeSaved && <p className={styles.notice} role="status">{t("运行配置已保存并立即生效。", "Runtime settings saved and active immediately.")}</p>}
-          <form action={saveRuntimeSettingsAction}>
+          <AdminActionForm
+            key={`runtime:${runtime.telegramPublicUrl}:${runtime.telegramBotUsername}:${runtime.telegramWebhookSecretConfigured}:${runtime.telegramNotifyConfigured}:${runtime.agentdataSupplierConfigured}:${runtime.agentdataUsageField}:${runtime.agentdataUsageTimezone}:${runtime.agentdataUsageUnit}`}
+            action={saveRuntimeSettingsAction}
+          >
             <h3>{t("Telegram", "Telegram")}</h3>
             <div className={styles.field}>
               <label htmlFor="telegram-public-url">{t("公网地址", "Public URL")}</label>
@@ -132,11 +136,14 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               {t("修改 AgentData 字段、时区或单位后，已有计量表会进入配置核对状态，核对完成后才会继续同步。", "Changing the AgentData field, timezone or unit places existing meters into configuration review before syncing continues.")}
             </p>
             <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存运行配置", "Save runtime settings")}</SettingsSubmitButton>
-          </form>
+          </AdminActionForm>
         </section>
 
         <section className={styles.card}>
-          <form action={saveSettingsAction}>
+          <h2>{t("基础信息与公开公告", "Basic info and public announcements")}</h2>
+          {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
+          {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
+          <AdminActionForm key={`site:${settings.updatedAt}`} action={saveSettingsAction}>
             <input type="hidden" name="updatedAt" value={settings.updatedAt} />
             <div className={styles.field}>
               <label htmlFor="site-name">{t("站点名称", "Site name")}</label>
@@ -169,7 +176,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <input className={styles.input} id="site-url" name="siteUrl" type="url" maxLength={500} defaultValue={settings.siteUrl} placeholder={t("上线后填写，例如 https://example.com", "Enter the URL after launch, e.g. https://example.com")} />
             </div>
             <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存设置", "Save settings")}</SettingsSubmitButton>
-          </form>
+          </AdminActionForm>
         </section>
 
         <section className={styles.card}>
@@ -197,7 +204,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             {t(`Turnstile：${security.turnstileConfigured ? "已启用" : "未启用"}。管理员双重验证：${security.adminTotpConfigured ? "已启用" : "未配置"}。请配置管理员验证器后使用其他后台功能，Turnstile 可按需启用。`,
               `Turnstile: ${security.turnstileConfigured ? "enabled" : "disabled"}. Admin two-factor authentication: ${security.adminTotpConfigured ? "enabled" : "not configured"}. Configure the authenticator before using other admin pages. Turnstile is optional.`)}
           </p>
-          <form action={saveAdminSecurityAction}>
+          <AdminActionForm
+            key={`security:${security.turnstileConfigured}:${security.turnstileSiteKey}:${security.turnstileHostname}:${security.adminTotpConfigured}`}
+            action={saveAdminSecurityAction}
+          >
             <div className={styles.field}>
               <label htmlFor="turnstile-site-key">{t("Cloudflare Site Key", "Cloudflare Site Key")}</label>
               <input className={styles.input} id="turnstile-site-key" name="turnstileSiteKey" maxLength={255}
@@ -244,7 +254,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />
             </div>
             <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存安全设置", "Save security settings")}</SettingsSubmitButton>
-          </form>
+          </AdminActionForm>
         </section>
       </div>
     </main>

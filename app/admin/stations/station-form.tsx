@@ -1,13 +1,15 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { useI18n } from "@/components/i18n";
 import { serviceLabel, statusLabel } from "@/lib/catalog";
 import { displayUnit, localizeMessage } from "@/lib/i18n";
 import type { AdminStation } from "../../../lib/db";
 import type { PriceMeter } from "@/lib/usage-meters";
 import { stripPackagePlatformName } from "../../../lib/station-package";
-import { saveStationAction } from "./actions";
+import { useAdminActionRedirect } from "../admin-action-form";
+import { saveStationAction, type SaveStationState } from "./actions";
 import styles from "../admin.module.css";
 
 interface StationFormProps {
@@ -35,7 +37,9 @@ const parseAccountTags = (value: string) => value
 
 export function StationForm({ station, meters, error, adminPath }: StationFormProps) {
   const { locale, t } = useI18n();
-  const [saveState, formAction, isSaving] = useActionState(saveStationAction, { error: "" });
+  const [saveState, formAction, isSaving] = useActionState<SaveStationState, FormData>(saveStationAction, { error: "" });
+  const navPending = useAdminActionRedirect(saveState);
+  const busy = isSaving || navPending;
   const message = saveState.error || error;
   const [platformTags, setPlatformTags] = useState(station?.platformTags ?? []);
   const [accountTagsText, setAccountTagsText] = useState(station?.accountTags.join(", ") ?? "");
@@ -268,10 +272,10 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
           "To publish, enter model filter tags and a valid quote, then confirm the current intake status. The plan description and tags are optional. If both are blank, visitors will see “All models”.",
         )}</p>
         <div className={styles.actions}>
-          <button className={styles.button} type="submit" disabled={isSaving}>
-            {isSaving ? t("保存中…", "Saving…") : t("保存号台", "Save platform")}
+          <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>
+            {busy ? t("保存中…", "Saving…") : t("保存号台", "Save platform")}
           </button>
-          <a className={styles.buttonSecondary} href={adminPath + "/stations"}>{t("返回列表", "Back to list")}</a>
+          <Link className={styles.buttonSecondary} href={adminPath + "/stations"}>{t("返回列表", "Back to list")}</Link>
         </div>
       </form>
     </section>

@@ -1,14 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
 import { DataValidationError, saveSiteSettings, VersionConflictError } from "../../../lib/db";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
+import type { AdminActionResult } from "../admin-action-form";
 
-export async function saveSettingsAction(formData: FormData): Promise<void> {
+export async function saveSettingsAction(formData: FormData): Promise<AdminActionResult> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
   const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
   try {
     await saveSiteSettings({
@@ -24,8 +24,9 @@ export async function saveSettingsAction(formData: FormData): Promise<void> {
   } catch (error) {
     const message = error instanceof DataValidationError || error instanceof VersionConflictError
       ? error.message : "保存失败，请检查输入后重试。";
-    redirect(adminPath + `/settings?error=${encodeURIComponent(message)}`);
+    return { error: message, redirectTo: adminPath + `/settings?error=${encodeURIComponent(message)}` };
   }
   revalidatePath("/");
-  redirect(adminPath + "/settings?saved=1");
+  revalidatePath("/admin/settings");
+  return { redirectTo: adminPath + "/settings?saved=1" };
 }

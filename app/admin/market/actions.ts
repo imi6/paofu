@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
 import { DataValidationError, VersionConflictError } from "../../../lib/db";
 import { publishNotice, saveModelDirectory, saveRate, withdrawNotice } from "../../../lib/market-admin";
@@ -26,9 +25,18 @@ async function saveModels(stationId: string, data: FormData) {
   await saveModelDirectory(stationId, models, Number(revision));
 }
 
-export async function saveMarketAction(_state: { error: string }, data: FormData): Promise<{ error: string }> {
+export interface SaveMarketState {
+  error: string;
+  redirectTo?: string;
+  scroll?: boolean;
+  seq?: number;
+}
+
+export async function saveMarketAction(_state: SaveMarketState, data: FormData): Promise<SaveMarketState> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  if (!(await hasAdminSession())) {
+    return { error: "", redirectTo: adminPath + "/login", scroll: true, seq: Date.now() };
+  }
 
   let destination: string;
   try {
@@ -63,5 +71,6 @@ export async function saveMarketAction(_state: { error: string }, data: FormData
       ? error.message : "保存失败，请刷新后重试。" };
   }
   revalidatePath("/");
-  redirect(destination);
+  revalidatePath("/admin/market");
+  return { error: "", redirectTo: destination, scroll: false, seq: Date.now() };
 }

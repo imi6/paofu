@@ -6,10 +6,11 @@ import { hasAdminSession } from "@/lib/auth";
 import { DataValidationError } from "@/lib/db";
 import { reviewOpening } from "@/lib/opening";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
+import type { AdminActionResult } from "../admin-action-form";
 
-export async function reviewOpeningAction(data: FormData): Promise<void> {
+async function executeReviewOpening(data: FormData): Promise<AdminActionResult & { redirectTo: string }> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
 
   const path = adminPath + "/openings";
   const params = new URLSearchParams();
@@ -22,19 +23,31 @@ export async function reviewOpeningAction(data: FormData): Promise<void> {
   const decision = data.get("decision");
   if (typeof id !== "string" || (decision !== "approve" && decision !== "reject")) {
     params.set("result", "invalid");
-    redirect(`${path}?${params}`);
+    return { error: "invalid", redirectTo: `${path}?${params}` };
   }
   try {
     await reviewOpening(id, decision === "approve");
   } catch (error) {
-    params.set("result", error instanceof DataValidationError ? "invalid" : "failed");
-    redirect(`${path}?${params}`);
+    const result = error instanceof DataValidationError ? "invalid" : "failed";
+    params.set("result", result);
+    return { error: result, redirectTo: `${path}?${params}` };
   }
   if (decision === "approve") {
     revalidatePath("/");
+    revalidatePath("/admin/inventory");
     revalidatePath(adminPath + "/inventory");
   }
+  revalidatePath("/admin/openings");
   revalidatePath(path);
   params.set("result", decision === "approve" ? "approved" : "rejected");
-  redirect(`${path}?${params}`);
+  return { redirectTo: `${path}?${params}` };
+}
+
+export async function reviewOpeningInlineAction(data: FormData): Promise<AdminActionResult> {
+  return executeReviewOpening(data);
+}
+
+export async function reviewOpeningAction(data: FormData): Promise<void> {
+  const result = await executeReviewOpening(data);
+  redirect(result.redirectTo);
 }

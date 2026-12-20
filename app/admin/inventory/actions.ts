@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { hasAdminSession } from "../../../lib/auth";
 import { DataValidationError } from "../../../lib/db";
 import { saveInventory } from "../../../lib/inventory";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
+import type { AdminActionResult } from "../admin-action-form";
 
 function field(data: FormData, name: string): string {
   const value = data.get(name);
@@ -13,9 +13,9 @@ function field(data: FormData, name: string): string {
   return value;
 }
 
-export async function saveInventoryAction(data: FormData): Promise<void> {
+export async function saveInventoryAction(data: FormData): Promise<AdminActionResult> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
 
   const path = adminPath + "/inventory";
   const params = new URLSearchParams();
@@ -33,10 +33,12 @@ export async function saveInventoryAction(data: FormData): Promise<void> {
     });
     params.set("added", String(added));
   } catch (error) {
-    params.set("error", error instanceof DataValidationError ? error.message : "保存失败，请稍后重试。");
-    redirect(`${path}?${params}#inventory-editor`);
+    const message = error instanceof DataValidationError ? error.message : "保存失败，请稍后重试。";
+    params.set("error", message);
+    return { error: message, redirectTo: `${path}?${params}#inventory-editor` };
   }
   revalidatePath("/");
+  revalidatePath("/admin/inventory");
   revalidatePath(path);
-  redirect(`${path}?${params}#inventory-editor`);
+  return { redirectTo: `${path}?${params}#inventory-editor` };
 }

@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { hasAdminSession } from "@/lib/auth";
 import { DataValidationError, VersionConflictError } from "@/lib/db";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -20,9 +19,18 @@ function parseChoice(text: string) {
   return { memberId, stationId, quoteId };
 }
 
-export async function usageAction(_previous: string, form: FormData): Promise<string> {
+export interface UsageActionState {
+  error: string;
+  redirectTo?: string;
+  scroll?: boolean;
+  seq?: number;
+}
+
+export async function usageAction(_previous: UsageActionState, form: FormData): Promise<UsageActionState> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(`${adminPath}/login`);
+  if (!(await hasAdminSession())) {
+    return { error: "", redirectTo: `${adminPath}/login`, scroll: true, seq: Date.now() };
+  }
 
   const field = (name: string) => {
     const value = form.get(name);
@@ -58,14 +66,18 @@ export async function usageAction(_previous: string, form: FormData): Promise<st
     }
   } catch (error) {
     // An unsuccessful capture may still commit a review flag and a new revision.
+    revalidatePath("/admin/usage");
     revalidatePath(path);
     revalidatePath("/bills");
-    return error instanceof DataValidationError || error instanceof VersionConflictError
-      ? error.message : "保存失败，请刷新后重试。";
+    return {
+      error: error instanceof DataValidationError || error instanceof VersionConflictError
+        ? error.message : "保存失败，请刷新后重试。",
+    };
   }
+  revalidatePath("/admin/usage");
   revalidatePath(path);
   revalidatePath("/bills");
   revalidatePath(`${adminPath}/billing`);
   revalidatePath(`${adminPath}/stations`);
-  redirect(`${path}?saved=${action}`);
+  return { error: "", redirectTo: `${path}?saved=${action}`, scroll: false, seq: Date.now() };
 }

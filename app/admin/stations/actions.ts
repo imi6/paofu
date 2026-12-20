@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { hasAdminSession } from "../../../lib/auth";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import {
@@ -17,10 +17,13 @@ import {
   type StationInput,
 } from "../../../lib/db";
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
+import type { AdminActionResult } from "../admin-action-form";
 
-async function requireActor(): Promise<{ actor: string; adminPath: string }> {
+async function requireActor(): Promise<{ actor: string; adminPath: string } | { unauthorized: AdminActionResult }> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  if (!(await hasAdminSession())) {
+    return { unauthorized: { redirectTo: adminPath + "/login", scroll: true } };
+  }
   return { actor: process.env.ADMIN_USERNAME?.trim() || "管理员", adminPath };
 }
 
@@ -41,11 +44,26 @@ function stationsPath(adminPath: string, query = ""): string {
   return adminPath + "/stations" + query;
 }
 
+function revalidateStations() {
+  revalidatePath("/");
+  revalidatePath("/platforms");
+  revalidatePath("/admin/stations");
+}
+
+export interface SaveStationState {
+  error: string;
+  redirectTo?: string;
+  scroll?: boolean;
+  seq?: number;
+}
+
 export async function saveStationAction(
-  _previousState: { error: string },
+  _previousState: SaveStationState,
   formData: FormData,
-): Promise<{ error: string }> {
-  const { actor, adminPath } = await requireActor();
+): Promise<SaveStationState> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return { error: "", ...auth.unauthorized, seq: Date.now() };
+  const { actor, adminPath } = auth;
   const id = readText(formData, "id");
   const currentStation = id ? await getStation(id) : null;
   const serviceTypes = formData.getAll("serviceTypes").map(String).filter(
@@ -112,53 +130,68 @@ export async function saveStationAction(
     return { error: getSafeError(error) };
   }
 
-  redirect(stationsPath(adminPath, "?saved=1"));
+  revalidateStations();
+  return { error: "", redirectTo: stationsPath(adminPath, "?saved=1"), scroll: true, seq: Date.now() };
 }
 
-export async function duplicateStationAction(formData: FormData): Promise<void> {
-  const { actor, adminPath } = await requireActor();
+export async function duplicateStationAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
   const id = readText(formData, "id");
   let stationId: string;
   try {
     stationId = (await duplicateStation(id, actor)).id;
   } catch (error) {
-    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+    return { error: getSafeError(error), redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`) };
   }
-  redirect(stationsPath(adminPath, `?edit=${encodeURIComponent(stationId)}&copied=1`));
+  revalidateStations();
+  return { redirectTo: stationsPath(adminPath, `?edit=${encodeURIComponent(stationId)}&copied=1`), scroll: true };
 }
 
-export async function archiveStationAction(formData: FormData): Promise<void> {
-  const { actor, adminPath } = await requireActor();
+export async function archiveStationAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
   const id = readText(formData, "id");
   try {
     await archiveStation(id, Number(readText(formData, "version")), actor);
   } catch (error) {
-    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(msg)}`) };
   }
-  redirect(stationsPath(adminPath, "?archived=1"));
+  revalidateStations();
+  return { redirectTo: stationsPath(adminPath, "?archived=1") };
 }
 
-export async function deleteStationAction(formData: FormData): Promise<void> {
-  const { actor, adminPath } = await requireActor();
+export async function deleteStationAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
   const id = readText(formData, "id").trim();
   const versionText = readText(formData, "version").trim();
   const version = Number(versionText);
 
   if (!id || !versionText || !Number.isSafeInteger(version) || version < 1) {
-    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("号台信息已失效，请刷新列表后重试。")));
+    const msg = "号台信息已失效，请刷新列表后重试。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
 
   try {
     await deleteStations([id], { [id]: version }, actor);
   } catch (error) {
-    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(msg)}`) };
   }
 
-  redirect(stationsPath(adminPath, "?deleted=1"));
+  revalidateStations();
+  return { redirectTo: stationsPath(adminPath, "?deleted=1") };
 }
 
-export async function restoreStationAction(formData: FormData): Promise<void> {
-  const { actor, adminPath } = await requireActor();
+export async function restoreStationAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
   const id = readText(formData, "id");
   const stationVersion = Number(readText(formData, "version"));
   try {
@@ -168,9 +201,11 @@ export async function restoreStationAction(formData: FormData): Promise<void> {
     }
     await saveStation({ ...station, version: stationVersion, publicationStatus: "draft" }, actor);
   } catch (error) {
-    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(msg)}`) };
   }
-  redirect(stationsPath(adminPath, "?restored=1"));
+  revalidateStations();
+  return { redirectTo: stationsPath(adminPath, "?restored=1") };
 }
 
 async function matchingSelections(selections: { id: string; version: number }[], status: PublicationStatus) {
@@ -180,8 +215,10 @@ async function matchingSelections(selections: { id: string; version: number }[],
   return selections.filter(({ id }) => ids.has(id));
 }
 
-export async function batchStatusAction(formData: FormData): Promise<void> {
-  const { actor, adminPath } = await requireActor();
+export async function batchStatusAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
   const selections = formData.getAll("ids").map(String).map((value) => {
     const [id, versionText] = value.split("|");
     return { id, version: Number(versionText) };
@@ -189,7 +226,8 @@ export async function batchStatusAction(formData: FormData): Promise<void> {
   const status = readText(formData, "status") as Exclude<CollectionStatus, "unknown">;
   const publishedSelections = await matchingSelections(selections, "published");
   if (!publishedSelections.length) {
-    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("批量收量状态操作只适用于已发布号台。")));
+    const msg = "批量收量状态操作只适用于已发布号台。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
   try {
     await updateCollectionStatus(
@@ -199,37 +237,39 @@ export async function batchStatusAction(formData: FormData): Promise<void> {
       Object.fromEntries(publishedSelections.map(({ id, version }) => [id, version])),
     );
   } catch (error) {
-    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(msg)}`) };
   }
+  revalidateStations();
   const skipped = selections.length - publishedSelections.length;
-  redirect(stationsPath(adminPath, "?updated=" + publishedSelections.length + (skipped ? "&skipped=" + skipped : "")));
+  return { redirectTo: stationsPath(adminPath, "?updated=" + publishedSelections.length + (skipped ? "&skipped=" + skipped : "")) };
 }
 
-async function runBatchPublication(publicationStatus: string, formData: FormData): Promise<void> {
-  const { actor, adminPath } = await requireActor();
+async function runBatchPublication(publicationStatus: string, formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
   const selections = formData.getAll("ids").map(String).map((value) => {
     const [id, versionText] = value.split("|");
     return { id, version: Number(versionText) };
   }).filter(({ id, version }) => id && Number.isSafeInteger(version));
 
   if (!selections.length) {
-    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("请先勾选需要上线或下线的号台。")));
+    const msg = "请先勾选需要上线或下线的号台。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
   if (publicationStatus !== "published" && publicationStatus !== "draft") {
-    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("请选择上线或下线操作。")));
+    const msg = "请选择上线或下线操作。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
 
   const sourceStatus = publicationStatus === "published" ? "draft" : "published";
   const eligibleSelections = await matchingSelections(selections, sourceStatus);
   if (!eligibleSelections.length) {
-    redirect(stationsPath(
-      adminPath,
-      "?error=" + encodeURIComponent(
-        publicationStatus === "published"
-          ? "所选号台中没有可上线的草稿。"
-          : "所选号台中没有已发布记录可下线。",
-      ),
-    ));
+    const msg = publicationStatus === "published"
+      ? "所选号台中没有可上线的草稿。"
+      : "所选号台中没有已发布记录可下线。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
 
   try {
@@ -240,38 +280,45 @@ async function runBatchPublication(publicationStatus: string, formData: FormData
       Object.fromEntries(eligibleSelections.map(({ id, version }) => [id, version])),
     );
   } catch (error) {
-    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent(getSafeError(error))));
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
 
+  revalidateStations();
   const result = publicationStatus === "published" ? "published" : "unpublished";
   const skipped = selections.length - eligibleSelections.length;
-  redirect(stationsPath(
-    adminPath,
-    "?" + result + "=" + eligibleSelections.length + (skipped ? "&skipped=" + skipped : ""),
-  ));
+  return {
+    redirectTo: stationsPath(
+      adminPath,
+      "?" + result + "=" + eligibleSelections.length + (skipped ? "&skipped=" + skipped : ""),
+    ),
+  };
 }
 
-export async function batchPublicationAction(formData: FormData): Promise<void> {
+export async function batchPublicationAction(formData: FormData): Promise<AdminActionResult> {
   return runBatchPublication(String(formData.get("publicationStatus") ?? ""), formData);
 }
 
-export async function batchPublishAction(formData: FormData): Promise<void> {
+export async function batchPublishAction(formData: FormData): Promise<AdminActionResult> {
   return runBatchPublication("published", formData);
 }
 
-export async function batchUnpublishAction(formData: FormData): Promise<void> {
+export async function batchUnpublishAction(formData: FormData): Promise<AdminActionResult> {
   return runBatchPublication("draft", formData);
 }
 
-export async function batchDeleteAction(formData: FormData): Promise<void> {
-  const { actor, adminPath } = await requireActor();
+export async function batchDeleteAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
   const selections = formData.getAll("ids").map(String).map((value) => {
     const [id, versionText] = value.split("|");
     return { id, version: Number(versionText) };
   }).filter(({ id, version }) => id && Number.isSafeInteger(version));
 
   if (selections.length === 0) {
-    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("请先勾选需要删除的号台。")));
+    const msg = "请先勾选需要删除的号台。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
 
   try {
@@ -281,34 +328,44 @@ export async function batchDeleteAction(formData: FormData): Promise<void> {
       actor,
     );
   } catch (error) {
-    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(msg)}`) };
   }
 
-  redirect(stationsPath(adminPath, "?deleted=" + new Set(selections.map(({ id }) => id)).size));
+  revalidateStations();
+  return { redirectTo: stationsPath(adminPath, "?deleted=" + new Set(selections.map(({ id }) => id)).size) };
 }
 
-export async function updateStationPublicationAction(formData: FormData): Promise<void> {
-  const { actor, adminPath } = await requireActor();
+export async function updateStationPublicationAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
   const id = readText(formData, "id").trim();
   const versionText = readText(formData, "version").trim();
   const version = Number(versionText);
   const publicationStatus = readText(formData, "publicationStatus");
 
   if (!id || !versionText || !Number.isSafeInteger(version) || version < 1) {
-    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("号台信息已失效，请刷新列表后重试。")));
+    const msg = "号台信息已失效，请刷新列表后重试。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
   if (publicationStatus !== "draft" && publicationStatus !== "published") {
-    redirect(stationsPath(adminPath, "?error=" + encodeURIComponent("上线状态无效，请刷新列表后重试。")));
+    const msg = "上线状态无效，请刷新列表后重试。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
   }
 
   try {
     await updatePublicationStatus([id], publicationStatus, actor, { [id]: version });
   } catch (error) {
-    redirect(stationsPath(adminPath, `?error=${encodeURIComponent(getSafeError(error))}`));
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(msg)}`) };
   }
 
-  redirect(stationsPath(
-    adminPath,
-    publicationStatus === "published" ? "?published=1" : "?unpublished=1",
-  ));
+  revalidateStations();
+  return {
+    redirectTo: stationsPath(
+      adminPath,
+      publicationStatus === "published" ? "?published=1" : "?unpublished=1",
+    ),
+  };
 }

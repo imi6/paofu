@@ -4,10 +4,11 @@ import { hasAdminSession } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminOpenings, type Opening } from "@/lib/opening";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
+import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import local from "../inventory/inventory.module.css";
-import { reviewOpeningAction } from "./actions";
+import { reviewOpeningInlineAction } from "./actions";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -88,7 +89,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
                       <td>{record.status === "pending" ? (
                         <div className={styles.rowActions}>
                           {(["approve", "reject"] as const).map(decision => (
-                            <form action={reviewOpeningAction} key={decision}>
+                            <AdminActionForm action={reviewOpeningInlineAction} key={decision}>
                               <input type="hidden" name="id" value={record.id} />
                               <input type="hidden" name="page" value={page} />
                               <input type="hidden" name="status" value={status} />
@@ -96,7 +97,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
                               <button type="submit" className={decision === "approve" ? styles.smallButton : `${styles.smallButton} ${styles.smallButtonDanger}`}>
                                 {decision === "approve" ? t("批准", "Approve") : t("拒绝", "Reject")}
                               </button>
-                            </form>
+                            </AdminActionForm>
                           ))}
                         </div>
                       ) : "—"}</td>

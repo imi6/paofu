@@ -1,15 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { hasAdminSession } from "@/lib/auth";
 import { createBill, markBillPaid, verifyBill } from "@/lib/billing";
 import { DataValidationError } from "@/lib/db";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
+import type { AdminActionResult } from "../admin-action-form";
 
-export async function billingAction(form: FormData): Promise<void> {
+export async function billingAction(form: FormData): Promise<AdminActionResult> {
   const adminPath = await getRequestAdminPath();
-  if (!(await hasAdminSession())) redirect(adminPath + "/login");
+  if (!(await hasAdminSession())) return { redirectTo: adminPath + "/login", scroll: true };
 
   const field = (name: string) => {
     const value = form.get(name);
@@ -36,9 +36,10 @@ export async function billingAction(form: FormData): Promise<void> {
     }
   } catch (error) {
     const message = error instanceof DataValidationError ? error.message : "保存失败，请刷新后重试。";
-    redirect(`${url}&error=${encodeURIComponent(message)}`);
+    return { error: message, redirectTo: `${url}&error=${encodeURIComponent(message)}` };
   }
   revalidatePath("/bills");
+  revalidatePath("/admin/billing");
   revalidatePath(adminPath + "/billing");
-  redirect(`${url}&saved=${action}`);
+  return { redirectTo: `${url}&saved=${action}` };
 }

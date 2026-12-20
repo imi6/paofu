@@ -7,7 +7,9 @@ import { getAdminInventory, getAllocationHistory, type InventoryStation } from "
 import { listMembers } from "../../../lib/members";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
+import { SettingsSubmitButton } from "../settings/submit-button";
 import styles from "../admin.module.css";
 import { saveInventoryAction } from "./actions";
 import local from "./inventory.module.css";
@@ -28,7 +30,7 @@ interface InventoryEditorProps {
 
 function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
   return (
-    <form key={`${station.id}:${station.revision}`} action={saveInventoryAction}>
+    <AdminActionForm key={`${station.id}:${station.revision}`} action={saveInventoryAction}>
       <input type="hidden" name="stationId" value={station.id} />
       <input type="hidden" name="revision" value={station.revision} />
       <div className={styles.tableHeading}>
@@ -74,10 +76,10 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
         </div>
       </div>
       <div className={styles.actions}>
-        <button className={styles.button} type="submit">{t("保存库存设置", "Save inventory settings")}</button>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存库存设置", "Save inventory settings")}</SettingsSubmitButton>
         <strong className={local.warning}>{t("仅限本站自有的非秘密席位编号。禁止填写密码、外站账号或密钥。", "Only enter non-confidential seat codes issued by this site. Do not enter passwords, third-party accounts or secret keys.")}</strong>
       </div>
-    </form>
+    </AdminActionForm>
   );
 }
 
