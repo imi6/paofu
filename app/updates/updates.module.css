@@ -79,8 +79,9 @@
   font-size: 13px;
   min-height: 38px;
   padding: 0 13px;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui), transform 110ms var(--ease-press);
 }
+.kinds button:active, .followed:active { transform: scale(0.96); }
 
 .kinds button {
   background: transparent;

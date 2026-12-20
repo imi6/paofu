@@ -167,6 +167,7 @@
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--sp-operational) 0%, var(--sp-operational-hover) 100%);
+  transition: width 420ms var(--ease-spring);
 }
 .pf-metric-btn:hover {
   background: #fff;
@@ -175,6 +176,9 @@
   box-shadow:
     inset 0 1px 0 var(--liquid-rim-light),
     0 12px 24px -16px var(--liquid-contact-shadow);
+}
+.pf-metric-btn:active {
+  transform: translateY(0) scale(0.98);
 }
 .pf-metric-btn:hover .pf-metric-head svg {
   color: var(--brand-forest);
@@ -271,8 +275,9 @@
   color: var(--sp-slate-600);
   font-size: 13px;
   font-weight: 400;
-  transition: background-color 150ms var(--ease-ui), color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
+  transition: background-color 150ms var(--ease-ui), color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui), transform 110ms var(--ease-press);
 }
+.pf-tabs button:active { transform: scale(0.96); }
 .pf-tabs button span { font-size: 11.5px; color: var(--sp-slate-400); margin-left: 3px; }
 .pf-tabs button:hover { color: var(--sp-slate-900); }
 .pf-tabs button[aria-pressed=true] {
@@ -295,7 +300,8 @@
   color: var(--sp-slate-900);
   transition: border-color 150ms var(--ease-ui), background-color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
 }
-.pf-filterbtn { flex: none; color: var(--sp-slate-600); font-weight: 500; box-shadow: 0 1px 2px rgb(30 27 24 / 3%); }
+.pf-filterbtn { flex: none; color: var(--sp-slate-600); font-weight: 500; box-shadow: 0 1px 2px rgb(30 27 24 / 3%); transition: border-color 150ms var(--ease-ui), background-color 150ms var(--ease-ui), color 150ms var(--ease-ui), transform 110ms var(--ease-press); }
+.pf-filterbtn:active { transform: scale(0.96); }
 .pf-filterbtn[aria-expanded=true], .pf-filterbtn:hover {
   background: var(--sp-slate-50);
   color: var(--brand-forest);
@@ -335,8 +341,9 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui), transform 110ms var(--ease-press);
 }
+.pf-category-tabs button:active { transform: scale(0.95); }
 .pf-category-tabs button:hover {
   background: var(--sp-slate-50);
   border-color: var(--sp-slate-300);
@@ -407,12 +414,32 @@
 
 .pf-sort-wrap { flex: 0 0 116px; min-width: 104px; }
 
+.pf-filters-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms var(--ease-spring), opacity 160ms ease;
+}
+.pf-filters-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.pf-filters-wrap[data-open="false"] {
+  pointer-events: none;
+}
+.pf-filters-clip {
+  overflow: hidden;
+  min-height: 0;
+}
 .pf-filters {
   grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
   align-items: center;
   gap: 8px;
   background: var(--sp-slate-50);
   border-bottom: 1px solid var(--color-line-subtle);
+}
+.pf-filters-wrap[data-open="false"] .pf-filters {
+  border-bottom-color: transparent;
 }
 .pf-filters .pf-textlink { min-height: 34px; font-size: 13px; justify-self: start; padding-inline: 6px; }
 
@@ -439,8 +466,9 @@
   font-size: 12px;
   font-weight: 500;
   box-shadow: inset 0 1px 0 var(--liquid-rim-soft);
-  transition: background-color 130ms var(--ease-ui), border-color 130ms var(--ease-ui);
+  transition: background-color 130ms var(--ease-ui), border-color 130ms var(--ease-ui), transform 110ms var(--ease-press);
 }
+.pf-chip:active { transform: scale(0.95); }
 .pf-chip svg { color: var(--sp-slate-400); }
 .pf-chip:hover { background: var(--sp-slate-50); border-color: var(--sp-slate-300); }
 .pf-chip:hover svg { color: var(--sp-slate-900); }
@@ -483,9 +511,9 @@
     0 8px 20px -16px var(--liquid-contact-shadow),
     0 1px 2px rgb(15 20 34 / 3%);
   overflow: hidden;
-  transition: border-color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui), transform 140ms var(--ease-ui);
+  transition: border-color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui), transform 140ms var(--ease-spring);
 }
-.pf-mcard:active { transform: scale(0.99); }
+.pf-mcard:active { transform: scale(0.978); }
 .pf-mcard.pf-selected {
   border-color: var(--sp-operational);
   background: #f2fdf8;
@@ -672,12 +700,16 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .pf-preview-dialog[open] {
-    animation: pfPreviewArrive 200ms cubic-bezier(0.2, 0.85, 0.25, 1);
+    animation: pfPreviewArrive 240ms var(--ease-spring);
   }
   @keyframes pfPreviewArrive {
     from {
       opacity: 0;
-      transform: translateY(14px) scale(0.96);
+      transform: translate3d(0, 26px, 0) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
     }
   }
 }
@@ -968,10 +1000,11 @@ article.pf-row.pf-selected { background: #eefbf5; }
   color: var(--sp-slate-500);
   font-size: 12px;
   font-weight: 400;
-  transition: color 140ms var(--ease-ui), background-color 140ms var(--ease-ui);
+  transition: color 140ms var(--ease-ui), background-color 140ms var(--ease-ui), transform 110ms var(--ease-press);
 }
 .pf-expand-toggle:hover { color: var(--sp-slate-900); background: var(--sp-slate-100); }
-.pf-expand-toggle svg { transition: transform 180ms var(--ease-ui); transform: rotate(-90deg); }
+.pf-expand-toggle:active { transform: scale(0.95); }
+.pf-expand-toggle svg { transition: transform 220ms var(--ease-spring); transform: rotate(-90deg); }
 .pf-expand-toggle[aria-expanded=true] svg { transform: rotate(0deg); }
 
 .pf-station-sub {
@@ -1001,12 +1034,15 @@ article.pf-row.pf-selected { background: #eefbf5; }
   background: transparent;
   text-align: left;
   border-radius: var(--radius-control);
-  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui);
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui), transform 110ms var(--ease-press);
 }
 .pf-prices button:hover {
   background: #fff;
   border-color: var(--color-line-strong);
   box-shadow: 0 1px 3px rgb(16 16 20 / 5%);
+}
+.pf-prices button:active {
+  transform: scale(0.97);
 }
 .pf-prices span, .pf-prices small { font-size: 11.5px; font-weight: 400; color: var(--sp-slate-500); }
 .pf-prices b {
@@ -1058,9 +1094,26 @@ article.pf-row.pf-selected { background: #eefbf5; }
 
 .pf-row-actions { grid-area: actions; display: flex; justify-self: end; margin-right: -8px; gap: 2px; }
 
-/* status.openai.com indented component sub-panel with thin vertical left guide line */
-.pf-metadata {
+/* status.openai.com indented component sub-panel with smooth CSS Grid height interpolation */
+.pf-metadata-wrap {
   grid-area: meta;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 240ms var(--ease-spring), opacity 180ms ease;
+}
+.pf-metadata-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.pf-metadata-wrap[data-open="false"] {
+  pointer-events: none;
+}
+.pf-metadata-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+.pf-metadata {
   margin-top: 12px;
   margin-left: 16px;
   padding: 10px 0 2px 16px;
@@ -1258,6 +1311,38 @@ article.pf-row.pf-selected { background: #eefbf5; }
   width: max-content;
   max-width: 90vw;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), 0 14px 32px -8px rgb(15 20 34 / 38%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pf-chip {
+    animation: pfChipPop 170ms var(--ease-spring);
+  }
+  .pf-comparebar {
+    animation: pfBarSlide 190ms var(--ease-spring);
+  }
+  .pf-toast {
+    animation: pfToastUp 230ms var(--ease-spring);
+  }
+  .pf-bulletin[open] p,
+  .pf-faq details[open] p {
+    animation: pfFadeDown 190ms var(--ease-spring);
+  }
+  @keyframes pfChipPop {
+    from { opacity: 0; transform: scale(0.9); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes pfBarSlide {
+    from { opacity: 0; transform: translate3d(0, -6px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  @keyframes pfToastUp {
+    from { opacity: 0; transform: translate3d(-50%, 14px, 0) scale(0.96); }
+    to { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  }
+  @keyframes pfFadeDown {
+    from { opacity: 0; transform: translate3d(0, -4px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
 }
 
 .pf-compare-panel { padding: 22px; }

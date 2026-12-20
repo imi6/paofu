@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 export function VisitLogger() {
   const pathname = usePathname();
-  const router = useRouter();
   const lastLoggedPath = useRef("");
 
   useEffect(() => {
@@ -20,15 +19,15 @@ export function VisitLogger() {
     lastLoggedPath.current = pathname;
     fetch("/api/public/visits", {
       method: "POST",
+      keepalive: true,
     })
       .then((response) => {
-        if (response.ok) router.refresh();
-        else lastLoggedPath.current = "";
+        if (!response.ok) lastLoggedPath.current = "";
       })
       .catch(() => {
         lastLoggedPath.current = "";
       });
-  }, [pathname, router]);
+  }, [pathname]);
 
   return null;
 }

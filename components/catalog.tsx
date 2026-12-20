@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { announcement, beijing, canClaim, defaults, filterStations, price, readFilters, service, serviceLabel, status, statusLabel, stockLabel, type Filters } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
@@ -95,7 +95,21 @@ function FilterSelect({ label, value, choices, format, onChange }: {
   );
 }
 
-function StationRow({ station: s, filters, directory, comparing, checked, disabled, expanded, copied, onExpand, toggle, copy }: {
+function filtersEqual(a: Filters, b: Filters): boolean {
+  return (
+    a.view === b.view &&
+    a.q === b.q &&
+    a.tier === b.tier &&
+    a.platform === b.platform &&
+    a.type === b.type &&
+    a.status === b.status &&
+    a.model === b.model &&
+    a.account === b.account &&
+    a.unit === b.unit
+  );
+}
+
+const StationRow = memo(function StationRow({ station: s, filters, directory, comparing, checked, disabled, expanded, copied, onExpand, toggle, copy }: {
   station: MarketStation; filters: Filters; directory: boolean; comparing: boolean;
   checked: boolean; disabled: boolean; expanded: boolean; copied: boolean; onExpand: () => void; toggle: () => void; copy: () => void;
 }) {
@@ -201,45 +215,47 @@ function StationRow({ station: s, filters, directory, comparing, checked, disabl
         </Link>
       </div>
 
-      {showDrawer && (
-        <div className="pf-metadata">
-          <div className="pf-meta-grid">
-            {s.serviceTypes.length > 0 && <span><em>{t("业务", "Services")}</em>{s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")}</span>}
-            {s.modelTags.length > 0 && <span><em>{t("模型", "Models")}</em>{s.modelTags.join(t("、", ", "))}</span>}
-            {pkg && <span><em>{t("要求", "Plan")}</em>{pkg}</span>}
-            {s.publicNote && <span><em>{t("备注", "Note")}</em>{displayContent(s.publicNote, locale)}</span>}
-          </div>
-          {expanded && !directory && s.models.length > 0 && (
-            <div className="pf-model-chips">
-              {s.models.slice(0, 8).map(model => (
-                <span key={model.name} className="pf-model-chip">
-                  {model.name}
-                  {model.formats.length > 0 && <small>{model.formats.join(" · ")}</small>}
-                </span>
-              ))}
-              {s.models.length > 8 && (
-                <Link href={path} className="pf-textlink pf-model-more">
-                  {t(`全部 ${s.models.length} 个模型`, `All ${s.models.length} models`)} →
-                </Link>
-              )}
+      <div className="pf-metadata-wrap" data-open={showDrawer ? "true" : "false"} aria-hidden={!showDrawer} inert={!showDrawer}>
+        <div className="pf-metadata-clip">
+          <div className="pf-metadata">
+            <div className="pf-meta-grid">
+              {s.serviceTypes.length > 0 && <span><em>{t("业务", "Services")}</em>{s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")}</span>}
+              {s.modelTags.length > 0 && <span><em>{t("模型", "Models")}</em>{s.modelTags.join(t("、", ", "))}</span>}
+              {pkg && <span><em>{t("要求", "Plan")}</em>{pkg}</span>}
+              {s.publicNote && <span><em>{t("备注", "Note")}</em>{displayContent(s.publicNote, locale)}</span>}
             </div>
-          )}
-          <div className="pf-meta-foot">
-            {s.websiteUrl && (
-              <a href={s.websiteUrl} target="_blank" rel="noopener noreferrer">
-                {t("访问网址", "Visit website")} <Icon name="upRight" size={13} />
-              </a>
+            {expanded && !directory && s.models.length > 0 && (
+              <div className="pf-model-chips">
+                {s.models.slice(0, 8).map(model => (
+                  <span key={model.name} className="pf-model-chip">
+                    {model.name}
+                    {model.formats.length > 0 && <small>{model.formats.join(" · ")}</small>}
+                  </span>
+                ))}
+                {s.models.length > 8 && (
+                  <Link href={path} className="pf-textlink pf-model-more">
+                    {t(`全部 ${s.models.length} 个模型`, `All ${s.models.length} models`)} →
+                  </Link>
+                )}
+              </div>
             )}
-            <Link href={path}>{t("查看完整详情与走势", "Full details & trend")} →</Link>
-            {s.publicUpdatedAt && <time dateTime={s.publicUpdatedAt}>{t(`${updatedAt} 更新`, `Updated ${updatedAt}`)}</time>}
+            <div className="pf-meta-foot">
+              {s.websiteUrl && (
+                <a href={s.websiteUrl} target="_blank" rel="noopener noreferrer">
+                  {t("访问网址", "Visit website")} <Icon name="upRight" size={13} />
+                </a>
+              )}
+              <Link href={path}>{t("查看完整详情与走势", "Full details & trend")} →</Link>
+              {s.publicUpdatedAt && <time dateTime={s.publicUpdatedAt}>{t(`${updatedAt} 更新`, `Updated ${updatedAt}`)}</time>}
+            </div>
           </div>
         </div>
-      )}
+      </div>
     </article>
   );
-}
+});
 
-function MobileStationCard({ station: s, filters, comparing, checked, disabled, onPreview, toggle }: {
+const MobileStationCard = memo(function MobileStationCard({ station: s, filters, comparing, checked, disabled, onPreview, toggle }: {
   station: MarketStation; filters: Filters; comparing: boolean; checked: boolean; disabled: boolean;
   onPreview: () => void; toggle: () => void;
 }) {
@@ -323,7 +339,7 @@ function MobileStationCard({ station: s, filters, comparing, checked, disabled, 
       )}
     </article>
   );
-}
+});
 
 function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onCalculate }: {
   station: MarketStation; filters: Filters; copied: boolean;
@@ -504,7 +520,10 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   const params = useSearchParams();
   const [filters, setFilters] = useState(() => readFilters(new URLSearchParams(params.toString())));
   useEffect(() => {
-    const sync = () => setFilters(readFilters(new URLSearchParams(window.location.search)));
+    const sync = () => {
+      const parsed = readFilters(new URLSearchParams(window.location.search));
+      setFilters(current => (filtersEqual(current, parsed) ? current : parsed));
+    };
     sync();
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
@@ -601,10 +620,13 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   }, []);
 
   function update(changes: Partial<Filters>) {
-    setFilters(current => ({ ...current, ...changes }));
+    const next = { ...filters, ...changes };
+    if (filtersEqual(filters, next)) return;
+    setFilters(next);
     const query = new URLSearchParams();
-    for (const [name, value] of Object.entries({ ...filters, ...changes })) if (value) query.set(name, value);
-    window.history.replaceState(null, "", window.location.pathname + (query.size ? `?${query}` : ""));
+    for (const [name, value] of Object.entries(next)) if (value) query.set(name, value);
+    const nextUrl = window.location.pathname + (query.size ? `?${query}` : "");
+    window.history.replaceState(null, "", nextUrl);
   }
 
   function toggleExpand(id: string) {
@@ -725,6 +747,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
               <button
                 className="pf-btn pf-secondary pf-refresh-btn"
                 disabled={pending}
+                data-spinning={pending ? "true" : "false"}
                 onClick={async () => { if (await refresh()) setToast(t("已获取最新行情", "Rates updated")); }}
                 aria-label={t("刷新行情", "Refresh rates")}
               >
@@ -892,19 +915,21 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
               </div>
             )}
 
-            {more && (
-              <div className="pf-filters">
-                <FilterSelect label={t("套餐", "Plans")} choices={tiers.map(q => q.label || "统一价")} format={label => displayTier(label, locale)} value={filters.tier} onChange={tier => update({ tier })} />
-                <FilterSelect label={t("业务", "Services")} choices={localizedChoices(service, type => serviceLabel(type, locale))} value={filters.type} onChange={type => update({ type })} />
-                <FilterSelect label={t("收量状态", "Intake statuses")} choices={localizedChoices(status, state => statusLabel(state, locale))} value={filters.status} onChange={state => update({ status: state })} />
-                <FilterSelect label={t("模型", "Models")} choices={models} value={filters.model} onChange={model => update({ model })} />
-                <FilterSelect label={t("号型", "Account types")} choices={stations.flatMap(s => s.accountTags)} value={filters.account} onChange={account => update({ account })} />
-                <FilterSelect label={t("单位", "Units")} choices={tiers.map(q => q.unitText)} format={unit => displayUnit(unit, locale)} value={filters.unit} onChange={unit => update({ unit })} />
-                <button className="pf-textlink" disabled={!active && sortBy === "default"} onClick={() => { update(defaults); setSortBy("default"); }}>
-                  {t("清空筛选", "Clear filters")}
-                </button>
+            <div className="pf-filters-wrap" data-open={more ? "true" : "false"} aria-hidden={!more} inert={!more}>
+              <div className="pf-filters-clip">
+                <div className="pf-filters">
+                  <FilterSelect label={t("套餐", "Plans")} choices={tiers.map(q => q.label || "统一价")} format={label => displayTier(label, locale)} value={filters.tier} onChange={tier => update({ tier })} />
+                  <FilterSelect label={t("业务", "Services")} choices={localizedChoices(service, type => serviceLabel(type, locale))} value={filters.type} onChange={type => update({ type })} />
+                  <FilterSelect label={t("收量状态", "Intake statuses")} choices={localizedChoices(status, state => statusLabel(state, locale))} value={filters.status} onChange={state => update({ status: state })} />
+                  <FilterSelect label={t("模型", "Models")} choices={models} value={filters.model} onChange={model => update({ model })} />
+                  <FilterSelect label={t("号型", "Account types")} choices={stations.flatMap(s => s.accountTags)} value={filters.account} onChange={account => update({ account })} />
+                  <FilterSelect label={t("单位", "Units")} choices={tiers.map(q => q.unitText)} format={unit => displayUnit(unit, locale)} value={filters.unit} onChange={unit => update({ unit })} />
+                  <button className="pf-textlink" disabled={!active && sortBy === "default"} onClick={() => { update(defaults); setSortBy("default"); }}>
+                    {t("清空筛选", "Clear filters")}
+                  </button>
+                </div>
               </div>
-            )}
+            </div>
 
             {(activeChips.length > 0 || sortBy !== "default") && (
               <div className="pf-active-chips" aria-label={t("当前已选条件", "Active filters")}>
@@ -1031,12 +1056,14 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
           />
         )}
       </dialog>
-      <MarketPosterModal
-        open={posterOpen}
-        onClose={() => setPosterOpen(false)}
-        market={market}
-        initialGroup={filters.platform}
-      />
+      {posterOpen && (
+        <MarketPosterModal
+          open={posterOpen}
+          onClose={() => setPosterOpen(false)}
+          market={market}
+          initialGroup={filters.platform}
+        />
+      )}
       <dialog ref={dialog} className="pf-dialog" onClose={() => setFallback("")} aria-labelledby="pf-dialog-title">
         <div className="pf-compare-panel">
           <button className="pf-iconbtn pf-close" onClick={() => dialog.current?.close()} aria-label={t("关闭", "Close")}>

@@ -11,6 +11,7 @@ import styles from "./telegram.module.css";
 import { SettlementProfile } from "@/components/settlement-profile";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { getAssignments } from "@/lib/inventory";
+import { getMarket } from "@/lib/market";
 import { currentMember, localMembersEnabled, memberDestination } from "@/lib/members";
 import { beijing } from "@/lib/catalog";
 import { displayContent } from "@/lib/i18n";
@@ -29,6 +30,7 @@ export async function generateMetadata() {
 const bindDestination = "/me?bind=1#telegram";
 
 export default async function MemberPage({searchParams}: {searchParams: Promise<{next?:string; bind?:string}>}) {
+  const marketPromise = getMarket();
   const [member, query, {locale, t}, telegram] = await Promise.all([
     currentMember(), searchParams, getI18n(), getTelegramRuntimeConfig(),
   ]);
@@ -36,9 +38,35 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   // LoginForm uses location.replace(next). A fragment-only navigation would not reload the session.
   if (!member && query.bind === "1") redirect(`/me?next=${encodeURIComponent(bindDestination)}#telegram`);
   const binding = next === bindDestination;
-  const profile = member ? await getSettlementProfile(member.id) : null;
-  if (member && profile && !hasPayoutAddress(profile)) {
-    return <PortalShell>
+  if (!member) {
+    const [siteKey] = await Promise.all([turnstileSiteKey(), marketPromise]);
+    return <PortalShell member={null}>
+      <div className={css.heading}>
+        <div>
+          <h1>{t("我的账号", "My Account")}</h1>
+          <p>{t("登录后查看已领取的号台、维护收款信息并核对账单。", "Sign in to see your seats, manage payout details and review your bills.")}</p>
+        </div>
+      </div>
+      <div className={css.login}>
+        {binding ? <section id="telegram" className={`${css.panel} ${styles.panel}`}>
+          <h2>{t("绑定 Telegram", "Link Telegram")}</h2>
+          <p>{t("请先用已有的本站会员账号登录，再回到这里绑定 Telegram。请勿向机器人发送密码或登录码。", "Sign in with your existing site account first. You'll return here to link Telegram. Never send passwords or sign-in codes to the bot.")}</p>
+          {!telegram && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
+          {localMembersEnabled() ? <LoginForm local next={bindDestination} siteKey={siteKey}/> :
+            <p>{t("本站会员登录暂未开放，请联系管理员。", "Local sign-in is unavailable. Please contact the site administrator.")}</p>}
+        </section> : <MemberLogin next={next}/>}
+      </div>
+    </PortalShell>;
+  }
+  const [profile, seats, mfa, telegramStatus] = await Promise.all([
+    getSettlementProfile(member.id),
+    getAssignments(member.id),
+    mfaAction(member.id, { action: "status" }),
+    telegramAction(member.id, { action: "status" }),
+    marketPromise,
+  ]);
+  if (profile && !hasPayoutAddress(profile)) {
+    return <PortalShell member={member}>
       <div className={css.heading}>
         <p>{t("当前会员", "Signed in as")} · {member.name}</p>
         <MemberLogout/>
@@ -46,28 +74,15 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
       <SettlementProfile memberId={member.id} profile={profile} onboarding next={query.bind === "1" ? bindDestination : next}/>
     </PortalShell>;
   }
-  const [seats, mfa] = member ? await Promise.all([
-    getAssignments(member.id), mfaAction(member.id, { action: "status" }),
-  ]) : [[], null];
-  const siteKey = member ? null : await turnstileSiteKey();
-  return <PortalShell>
+  return <PortalShell member={member}>
     <div className={css.heading}>
       <div>
         <h1>{t("我的账号", "My Account")}</h1>
-        <p>{member ? `${member.name} · ${member.telegramId ? t("Telegram 会员", "Telegram member") : t("本站会员", "Site member")}`
-          : t("登录后查看已领取的号台、维护收款信息并核对账单。", "Sign in to see your seats, manage payout details and review your bills.")}</p>
+        <p>{`${member.name} · ${member.telegramId ? t("Telegram 会员", "Telegram member") : t("本站会员", "Site member")}`}</p>
       </div>
-      {member && <MemberLogout/>}
+      <MemberLogout/>
     </div>
-    {!member ? <div className={css.login}>
-      {binding ? <section id="telegram" className={`${css.panel} ${styles.panel}`}>
-        <h2>{t("绑定 Telegram", "Link Telegram")}</h2>
-        <p>{t("请先用已有的本站会员账号登录，再回到这里绑定 Telegram。请勿向机器人发送密码或登录码。", "Sign in with your existing site account first. You'll return here to link Telegram. Never send passwords or sign-in codes to the bot.")}</p>
-        {!telegram && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
-        {localMembersEnabled() ? <LoginForm local next={bindDestination} siteKey={siteKey}/> :
-          <p>{t("本站会员登录暂未开放，请联系管理员。", "Local sign-in is unavailable. Please contact the site administrator.")}</p>}
-      </section> : <MemberLogin next={next}/>}
-    </div> : <div className={css.grid}>
+    <div className={css.grid}>
       <div className={css.side}>
         <section className={css.panel}>
           <h2>{t("已领号台", "My Platforms")} <span>{t(`${seats.length} 个席位`, `${seats.length} ${seats.length === 1 ? "seat" : "seats"}`)}</span></h2>
@@ -84,7 +99,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
         {profile && <SettlementProfile memberId={member.id} profile={profile} onboarding={false} next={next}/>}
       </div>
       <div className={css.side}>
-        <TelegramPanel key={member.id} memberId={member.id} initial={await telegramAction(member.id, {action:"status"})}/>
+        <TelegramPanel key={member.id} memberId={member.id} initial={telegramStatus}/>
         {mfa && <MfaPanel key={mfa.kind === "ready" ? mfa.ref : mfa.kind} memberId={member.id} initial={mfa}/>}
         <section className={css.panel}>
           <h2>{t("常用入口", "Quick links")}</h2>
@@ -92,6 +107,6 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
           <div className={css.buttons}><Link href="/updates?followed=1" className="pf-textlink">{t("关注动态", "Updates from platforms you follow")} →</Link><Link href="/platforms" className="pf-textlink">{t("号台大厅", "Browse platforms")} →</Link></div>
         </section>
       </div>
-    </div>}
+    </div>
   </PortalShell>;
 }

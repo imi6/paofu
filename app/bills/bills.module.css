@@ -40,6 +40,7 @@
   display: inline-flex;
   justify-content: center;
   align-items: center;
+  gap: 6px;
   min-height: 38px;
   min-width: 0;
   padding: 6px 16px;
@@ -52,7 +53,13 @@
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui), transform 120ms var(--ease-press);
+}
+.primary:active:not(:disabled), .secondary:active:not(:disabled) {
+  transform: scale(0.965);
+}
+.actionBtn svg {
+  flex: none;
 }
 
 .filters :is(input, select) {
@@ -98,6 +105,15 @@
   margin: 18px 0;
 }
 
+.summary > div {
+  transition: border-color 160ms var(--ease-ui), box-shadow 160ms var(--ease-ui), transform 160ms var(--ease-spring);
+}
+.summary > div:hover {
+  border-color: var(--color-line-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card-hover);
+}
+
 .summary strong {
   display: block;
   margin: 4px 0 2px;
@@ -119,6 +135,10 @@
   background: var(--sp-slate-50);
   border: 1px solid var(--color-line-subtle);
   border-radius: var(--radius-control);
+  transition: opacity 150ms var(--ease-ui);
+}
+.filters[data-pending="true"] {
+  opacity: 0.72;
 }
 
 .filters label { display: grid; gap: 5px; min-width: 0; font-weight: 500; color: var(--sp-slate-700); }
@@ -178,6 +198,13 @@
   transition: background-color 140ms ease;
 }
 .segments summary:hover { background: var(--sp-slate-100); }
+@media (prefers-reduced-motion: no-preference) {
+  .segments[open] .scroll { animation: segReveal 180ms var(--ease-spring); }
+  @keyframes segReveal {
+    from { opacity: 0; transform: translate3d(0, -4px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+}
 .segments p { padding: 10px 13px; }
 .scroll { overflow-x: auto; }
 .segments table { width: 100%; border-collapse: collapse; white-space: nowrap; }

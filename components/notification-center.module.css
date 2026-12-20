@@ -153,8 +153,10 @@
   transition:
     background-color 150ms var(--ease-ui),
     color 150ms var(--ease-ui),
-    box-shadow 150ms var(--ease-ui);
+    box-shadow 150ms var(--ease-ui),
+    transform 110ms var(--ease-press);
 }
+.tab:active { transform: scale(0.96); }
 
 .tab:hover {
   color: var(--sp-slate-900);
@@ -259,11 +261,14 @@
   border-radius: 12px;
   text-decoration: none;
   color: inherit;
-  transition: background-color 140ms var(--ease-ui);
+  transition: background-color 140ms var(--ease-ui), transform 120ms var(--ease-press);
 }
 
 .itemLink:hover {
   background: rgb(255 254 252 / 78%);
+}
+.itemLink:active {
+  transform: scale(0.985);
 }
 
 .dot {
@@ -484,12 +489,29 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .popover {
-    animation: ncArrive 160ms cubic-bezier(0.2, 0.82, 0.24, 1);
+    animation: ncArrive 200ms var(--ease-spring);
+  }
+  .body {
+    animation: ncTabFade 170ms var(--ease-spring);
   }
   @keyframes ncArrive {
     from {
       opacity: 0;
-      transform: translateY(-6px) scale(0.98);
+      transform: translate3d(0, -8px, 0) scale(0.965);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  @keyframes ncTabFade {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 4px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
     }
   }
 }

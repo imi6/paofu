@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PortalShell } from "@/components/portal-shell";
 import { Icon } from "@/components/portal-icons";
 import { getMarket } from "@/lib/market";
+import { currentMember } from "@/lib/members";
 import { getDatabase } from "@/lib/db";
 import { getBillingStats } from "@/lib/billing";
 import { registeredSeatCount } from "@/lib/partner-stats";
@@ -17,10 +18,11 @@ export async function generateMetadata() {
 }
 
 export default async function PartnerPage() {
-  const [{ locale, t }, { stations, settings }, stats, members, seats] = await Promise.all([
+  const [{ locale, t }, { stations, settings }, stats, members, seats, member] = await Promise.all([
     getI18n(), getMarket(), getBillingStats(),
     getDatabase().prepare("SELECT COUNT(*) AS total FROM members").get<{ total: number }>(),
     registeredSeatCount(),
+    currentMember(),
   ]);
   const metrics = [
     [t("累计核定用量", "Total verified usage"), stats.usage],
@@ -30,7 +32,7 @@ export default async function PartnerPage() {
   ] as const;
   const comparison = t("比价咨询\n平台/套餐：\n对方报价：", "Price comparison inquiry\nPlatform/plan:\nOther offer:");
   return (
-    <PortalShell>
+    <PortalShell member={member}>
       <section className="pf-partnership">
         <div className="pf-partner-intro">
           <p className="pf-partner-eyebrow">

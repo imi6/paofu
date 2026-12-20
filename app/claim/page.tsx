@@ -19,17 +19,21 @@ export async function generateMetadata() {
 }
 
 export default async function ClaimPage({searchParams}: {searchParams: Promise<{station?:string}>}) {
-  const [user, query, {locale, t}] = await Promise.all([currentMember(), searchParams, getI18n()]);
-  if (user && !hasPayoutAddress(await getSettlementProfile(user.id))) {
+  const [user, query, {locale, t}, {stations}] = await Promise.all([
+    currentMember(), searchParams, getI18n(), getMarket(),
+  ]);
+  const [profile, assignments] = user
+    ? await Promise.all([getSettlementProfile(user.id), getAssignments(user.id)])
+    : [null, []];
+  if (user && (!profile || !hasPayoutAddress(profile))) {
     const next = typeof query.station === "string" ? memberDestination(`/claim?station=${query.station}`) : "/claim";
     redirect(`/me?next=${encodeURIComponent(next)}`);
   }
-  const [{stations}, assignments] = await Promise.all([getMarket(), user ? getAssignments(user.id) : []]);
   const target = stations.find(s => s.id === query.station);
   const ordered = target ? [target,...stations.filter(s => s !== target)] : stations;
   const own = new Map(assignments.map(a => [a.stationId, a]));
   const available = stations.filter(s => canClaim(s.stock) && !own.has(s.id)).length;
-  return <PortalShell>
+  return <PortalShell member={user}>
     <div className={css.heading}>
       <div><h1>{t("自助领号", "Claim a Seat")}</h1><p>{t("每人每台限领一个本站席位，领取后可在「我的账号」查看。", "You can claim one seat per platform. Find your seats in My Account.")}</p></div>
       <RefreshSeats/>

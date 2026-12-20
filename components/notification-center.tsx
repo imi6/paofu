@@ -382,7 +382,7 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
             </button>
           </div>
 
-          <div className={styles.body} role="tabpanel">
+          <div key={activeTab} className={styles.body} role="tabpanel">
             {activeTab === "notice" && (
               bulletin ? (
                 <div className={styles.scrollArea}>

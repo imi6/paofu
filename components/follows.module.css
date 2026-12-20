@@ -39,6 +39,11 @@
   background: var(--liquid-solid);
   transform: translateY(-1px);
 }
+.trigger:active,
+.follow:active,
+.switcher button:active {
+  transform: scale(0.95);
+}
 .trigger[data-has-count="true"] svg {
   color: var(--sp-operational);
   fill: var(--sp-operational);
@@ -178,6 +183,12 @@
   .follow[data-compact="true"] { min-height: 36px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .dialog[open] { animation: arrive 160ms ease-out; }
-  @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+  .dialog[open] { animation: arrive 210ms var(--ease-spring); }
+  .follow[aria-pressed="true"] svg { animation: starPop 260ms var(--ease-spring); }
+  @keyframes arrive { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.965); } }
+  @keyframes starPop {
+    0% { transform: scale(0.8); }
+    55% { transform: scale(1.24); }
+    100% { transform: scale(1); }
+  }
 }

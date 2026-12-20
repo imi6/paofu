@@ -25,7 +25,10 @@
   text-align: left;
   cursor: pointer;
   box-shadow: 0 1px 2px rgb(15 20 34 / 4%);
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, color 140ms ease, transform 100ms ease;
+}
+.trigger:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .compact .trigger {
@@ -108,8 +111,9 @@
     inset 0 -1px 0 var(--liquid-rim-shadow, rgb(22 25 31 / 14%)),
     0 20px 44px -18px var(--liquid-contact-shadow, rgb(19 22 28 / 28%)),
     0 2px 6px rgb(30 27 24 / 6%);
-  backdrop-filter: blur(var(--liquid-blur, 15px)) saturate(var(--liquid-saturation, 1.06)) contrast(var(--liquid-contrast, 1.04));
-  -webkit-backdrop-filter: blur(var(--liquid-blur, 15px)) saturate(var(--liquid-saturation, 1.06)) contrast(var(--liquid-contrast, 1.04));
+  backdrop-filter: blur(12px) saturate(var(--liquid-saturation, 1.1));
+  -webkit-backdrop-filter: blur(12px) saturate(var(--liquid-saturation, 1.1));
+  contain: layout style;
   max-height: min(272px, 46vh);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -175,15 +179,17 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .menu[data-placement="bottom"] {
-    animation: dropDown 130ms cubic-bezier(0.22, 0.8, 0.2, 1);
+    animation: dropDown 140ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
   }
   .menu[data-placement="top"] {
-    animation: dropUp 130ms cubic-bezier(0.22, 0.8, 0.2, 1);
+    animation: dropUp 140ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
   }
   @keyframes dropDown {
-    from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+    from { opacity: 0; transform: translate3d(0, -5px, 0) scale(0.975); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   }
   @keyframes dropUp {
-    from { opacity: 0; transform: translateY(4px) scale(0.985); }
+    from { opacity: 0; transform: translate3d(0, 5px, 0) scale(0.975); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   }
 }

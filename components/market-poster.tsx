@@ -1003,15 +1003,41 @@ interface MarketPosterModalProps {
   initialGroup?: string;
 }
 
+interface CachedPoster {
+  blob: Blob;
+  url: string;
+}
+
+const POSTER_CACHE = new Map<string, CachedPoster>();
+const MAX_POSTER_CACHE = 12;
+
+function cachePoster(key: string, entry: CachedPoster) {
+  if (POSTER_CACHE.has(key)) {
+    const old = POSTER_CACHE.get(key);
+    if (old && old.url !== entry.url) URL.revokeObjectURL(old.url);
+    POSTER_CACHE.delete(key);
+  }
+  POSTER_CACHE.set(key, entry);
+  while (POSTER_CACHE.size > MAX_POSTER_CACHE) {
+    const oldestKey = POSTER_CACHE.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = POSTER_CACHE.get(oldestKey);
+    if (oldest) URL.revokeObjectURL(oldest.url);
+    POSTER_CACHE.delete(oldestKey);
+  }
+}
+
 export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: MarketPosterModalProps) {
   const { locale, t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const blobRef = useRef<Blob | null>(null);
 
   const [group, setGroup] = useState(initialGroup);
   const [mode, setMode] = useState<PosterMode>("full");
   const [theme, setTheme] = useState<PosterTheme>("light");
   const [previewUrl, setPreviewUrl] = useState("");
+  const [rendering, setRendering] = useState(false);
   const [lightbox, setLightbox] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "unsupported">("idle");
@@ -1025,6 +1051,15 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
     if (!group) return market.stations;
     return market.stations.filter(s => s.platformTags.includes(group as PlatformGroup));
   }, [market.stations, group]);
+
+  const marketStamp = useMemo(() => {
+    return [
+      market.settings.siteName,
+      market.settings.updatedAt,
+      market.rate,
+      ...targetStations.map(s => `${s.id}:${s.publicUpdatedAt}:${s.stock.available}:${s.stock.mode}:${s.quotes.map(q => q.amount).join(",")}`),
+    ].join("|");
+  }, [market.rate, market.settings.siteName, market.settings.updatedAt, targetStations]);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -1057,22 +1092,64 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
     if (!open) return;
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const siteUrl = (market.settings.siteUrl || origin || "").replace(/\/$/, "");
-    const canvas = renderPosterCanvas({
-      market,
-      stations: targetStations,
-      group,
-      mode,
-      theme,
-      locale,
-      siteUrl,
-    });
-    canvasRef.current = canvas;
-    try {
-      setPreviewUrl(canvas.toDataURL("image/png"));
-    } catch {
-      setPreviewUrl("");
+    const cacheKey = `${marketStamp}::${group}::${mode}::${theme}::${locale}::${siteUrl}`;
+    const hit = POSTER_CACHE.get(cacheKey);
+    if (hit) {
+      blobRef.current = hit.blob;
+      setPreviewUrl(hit.url);
+      setRendering(false);
+      return;
     }
-  }, [open, market, targetStations, group, mode, theme, locale]);
+
+    let cancelled = false;
+    setRendering(true);
+
+    // Let the dialog/toggle spring animation paint on frame 0 before drawing the 2x retina canvas.
+    const rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      const canvas = renderPosterCanvas({
+        market,
+        stations: targetStations,
+        group,
+        mode,
+        theme,
+        locale,
+        siteUrl,
+      });
+      canvasRef.current = canvas;
+      if (typeof canvas.toBlob === "function") {
+        canvas.toBlob(blob => {
+          if (cancelled) return;
+          if (!blob) {
+            try {
+              setPreviewUrl(canvas.toDataURL("image/png"));
+            } catch {
+              setPreviewUrl("");
+            }
+            setRendering(false);
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          cachePoster(cacheKey, { blob, url });
+          blobRef.current = blob;
+          setPreviewUrl(url);
+          setRendering(false);
+        }, "image/png");
+      } else {
+        try {
+          setPreviewUrl(canvas.toDataURL("image/png"));
+        } catch {
+          setPreviewUrl("");
+        }
+        setRendering(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [open, market, targetStations, group, mode, theme, locale, marketStamp]);
 
   useEffect(() => {
     if (copyState === "idle") return;
@@ -1081,8 +1158,8 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
   }, [copyState]);
 
   const handleDownload = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const href = previewUrl || canvasRef.current?.toDataURL("image/png");
+    if (!href) return;
     const slug = [
       "paofu-market",
       group ? group.toLowerCase() : "all",
@@ -1092,19 +1169,20 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
     ].join("-");
     const link = document.createElement("a");
     link.download = `${slug}.png`;
-    link.href = canvas.toDataURL("image/png");
+    link.href = href;
     link.click();
-  }, [group, mode, theme]);
+  }, [previewUrl, group, mode, theme]);
 
   const handleCopyImage = useCallback(async () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
     if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
       setCopyState("unsupported");
       return;
     }
     try {
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+      const blob = blobRef.current
+        ?? (canvasRef.current
+          ? await new Promise<Blob | null>(resolve => canvasRef.current?.toBlob(resolve, "image/png"))
+          : null);
       if (!blob) throw new Error();
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       setCopyState("copied");
@@ -1172,7 +1250,7 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
           </div>
         </div>
 
-        <div className={styles.stage} data-theme={theme}>
+        <div className={styles.stage} data-theme={theme} data-updating={rendering ? "true" : "false"}>
           {previewUrl ? (
             <div className={styles.previewWrap}>
               <button

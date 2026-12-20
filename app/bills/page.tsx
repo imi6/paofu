@@ -2,14 +2,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { PortalShell } from "@/components/portal-shell";
-import { SelectDropdown } from "@/components/select-dropdown";
 import { billPeriod, billStatusLabels, billTime, formatCny, type Bill } from "@/lib/billing";
 import { billStatus, displayContent, displayTier, displayUnit, translate, type Locale } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
+import { getMarket } from "@/lib/market";
 import { currentMember } from "@/lib/members";
 import { formatUnits } from "@/lib/usage-math";
 import { listMeters } from "@/lib/usage-meters";
 import type { MeterView } from "@/lib/usage-types";
+import { BillsFilterForm, BillsRefreshButton } from "./bill-controls";
 import { ReadingTime, SegmentDetails } from "./segments";
 import { billPrice, getStatement, meterDays, statementTotals, type BillFilters } from "./statement";
 import styles from "./bills.module.css";
@@ -115,10 +116,12 @@ function BillRow({ bill, locale }: { bill: Bill; locale: Locale }) {
 }
 
 export default async function BillsPage({ searchParams }: { searchParams: Promise<BillFilters> }) {
-  const [member, { locale, t }] = await Promise.all([currentMember(), getI18n()]);
+  const marketPromise = getMarket();
+  const [member, { locale, t }, filters] = await Promise.all([currentMember(), getI18n(), searchParams]);
   if (!member) {
+    await marketPromise;
     return (
-      <PortalShell>
+      <PortalShell member={null}>
         <section className={`${styles.wrapper} ${styles.guest}`}>
           <h1>{t("我的账单", "My Bills")}</h1>
           <p>{t("登录后可查看自己的核定用量、结算金额和付款回执。", "Sign in to see your verified usage, settlement amounts and payment receipts.")}</p>
@@ -127,18 +130,29 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  if (!hasPayoutAddress(await getSettlementProfile(member.id))) redirect("/me?next=/bills");
-
-  const [{ bills, stations, station, status, month, query }, meters] = await Promise.all([
-    getStatement(member.id, await searchParams),
+  const [profile, statement, meters] = await Promise.all([
+    getSettlementProfile(member.id),
+    getStatement(member.id, filters),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
   ]);
+  if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
+  await marketPromise;
+
+  const { bills, stations, station, status, month, query } = statement;
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
   const billCount = (count: number) => t(`${count} 笔`, `${count} ${count === 1 ? "bill" : "bills"}`);
+  const stationOptions = [
+    { value: "", label: t("全部号台", "All platforms") },
+    ...Array.from(stations, ([id, name]) => ({ value: id, label: displayContent(name, locale) })),
+  ];
+  const statusOptions = [
+    { value: "", label: t("全部状态", "All statuses") },
+    ...(Object.keys(billStatusLabels) as Bill["status"][]).map((key) => ({ value: key, label: billStatus(key, locale) })),
+  ];
   return (
-    <PortalShell>
+    <PortalShell member={member}>
       <div className={styles.wrapper}>
         <header className={styles.head}>
           <div>
@@ -146,12 +160,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <p>{member.name} · {t("只显示你的账单。计量账单按各段单价结算，汇率在出账时锁定。", "Only your bills are shown. Metered usage uses each segment’s price and the exchange rate locked at billing.")}</p>
           </div>
           <div className={styles.tools}>
-            <form method="get" action="/bills">
-              <input type="hidden" name="month" value={month} />
-              <input type="hidden" name="station" value={station} />
-              <input type="hidden" name="status" value={status} />
-              <button type="submit" className={styles.secondary}>{t("刷新", "Refresh")}</button>
-            </form>
+            <BillsRefreshButton month={month} station={station} status={status} />
             <a className={styles.primary} href={`/bills/export?${query}`} download>{t("导出 CSV", "Export CSV")}</a>
           </div>
         </header>
@@ -188,37 +197,14 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <h2>{t("对账明细", "Bill details")} <span>{t(`共 ${bills.length} 笔`, `${billCount(bills.length)} total`)}</span></h2>
             <span>{t("按当前筛选汇总和导出 · 北京时间", "Totals and exports reflect the current filters · Beijing time")}</span>
           </div>
-          <form className={styles.filters} method="get" action="/bills" key={query}>
-            <label>{t("账期覆盖月份", "Billing month")}<input type="month" lang={locale} name="month" defaultValue={month} /></label>
-            <label>{t("号台", "Platform")}
-              <SelectDropdown
-                name="station"
-                ariaLabel={t("号台", "Platform")}
-                defaultValue={station}
-                compact
-                options={[
-                  { value: "", label: t("全部号台", "All platforms") },
-                  ...Array.from(stations, ([id, name]) => ({ value: id, label: displayContent(name, locale) })),
-                ]}
-              />
-            </label>
-            <label>{t("状态", "Status")}
-              <SelectDropdown
-                name="status"
-                ariaLabel={t("状态", "Status")}
-                defaultValue={status}
-                compact
-                options={[
-                  { value: "", label: t("全部状态", "All statuses") },
-                  ...(Object.keys(billStatusLabels) as Bill["status"][]).map((key) => ({ value: key, label: billStatus(key, locale) })),
-                ]}
-              />
-            </label>
-            <div className={styles.tools}>
-              <button type="submit" className={styles.primary}>{t("筛选", "Filter")}</button>
-              <Link className={styles.secondary} href="/bills">{t("重置", "Reset")}</Link>
-            </div>
-          </form>
+          <BillsFilterForm
+            month={month}
+            station={station}
+            status={status}
+            query={query}
+            stationOptions={stationOptions}
+            statusOptions={statusOptions}
+          />
           {bills.length ? bills.map((bill) => <BillRow key={bill.id} bill={bill} locale={locale} />) : (
             <p className={styles.empty}>{stations.size ? t("当前条件下没有账单，请调整筛选条件。", "No bills match your filters. Try changing them.")
               : t("暂无账单，出账后可在这里核对。", "No bills yet. You can review them here once issued.")}</p>

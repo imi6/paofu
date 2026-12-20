@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import styles from "./select-dropdown.module.css";
 
@@ -122,11 +122,6 @@ export function SelectDropdown({
     onChange?.(nextValue);
     closeMenu(true);
   }, [closeMenu, isControlled, onChange]);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    updatePosition();
-  }, [open, updatePosition]);
 
   useEffect(() => {
     if (!open) return;

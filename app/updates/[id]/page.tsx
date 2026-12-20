@@ -4,6 +4,7 @@ import { FollowButton } from "@/components/follows";
 import { Icon, StatusGlyph } from "@/components/portal-icons";
 import { PortalShell } from "@/components/portal-shell";
 import { getMarket } from "@/lib/market";
+import { currentMember } from "@/lib/members";
 import { getDatabase } from "@/lib/db";
 import { localizeEvent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
@@ -25,7 +26,9 @@ type Props = {
 };
 
 export default async function UpdatePage({ params, searchParams }: Props) {
-  const [{ id }, search, { locale, t }, { events, stations }] = await Promise.all([params, searchParams, getI18n(), getMarket()]);
+  const [{ id }, search, { locale, t }, { events, stations }, member] = await Promise.all([
+    params, searchParams, getI18n(), getMarket(), currentMember(),
+  ]);
   const original = events.find(item => item.id === id) ?? await getPriceEvent(getDatabase(), id);
   if (!original || !stations.some(station => station.id === original.stationId)) notFound();
   const event = localizeEvent(original, locale);
@@ -44,7 +47,7 @@ export default async function UpdatePage({ params, searchParams }: Props) {
   const tone = event.kind === "notice" ? "warning" : "operational";
 
   return (
-    <PortalShell>
+    <PortalShell member={member}>
       <div className={`${styles.page} ${styles.reader}`}>
         <nav className={styles.breadcrumb} aria-label={t("面包屑导航", "Breadcrumb")}>
           <Link href="/">{t("行情首页", "Status")}</Link>
