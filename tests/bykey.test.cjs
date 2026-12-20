@@ -1,0 +1,216 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { summarizeBykeyBills, readBykeyBills, BykeyError, bykeyErrorMessage } = require("../lib/bykey.ts");
+const { BykeyTransportError } = require("../lib/bykey-transport.ts");
+const { YesCaptchaError } = require("../lib/yescaptcha.ts");
+const { localizeMessage } = require("../lib/i18n-messages.ts");
+const adminAccess = require("../lib/admin-access.ts");
+const yesSettings = require("../lib/yescaptcha-settings.ts");
+const bykeyCore = require("../lib/bykey.ts");
+const { queryBykeyAction } = require("../app/admin/bykey/actions.ts");
+
+const config = { clientKey: "fixture-client-key", proxy: "http://fixture:fixture@proxy.example.test:8080", node: "intl" };
+const username = "fixture_supplier";
+const password = "fixture-password-only";
+const at = new Date("2026-12-21T03:04:05.000Z");
+const clearance = {
+  cookies: { cf_clearance: "fixture-clearance-secret" },
+  userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36",
+  requestHeaders: { "accept-language": "zh-CN,zh;q=0.9" },
+};
+const payload = { products: ["antigravity", "claude"], bills: { antigravity: [], claude: [] } };
+
+async function expectCode(promise, code) {
+  await assert.rejects(promise, error => {
+    assert.ok(error instanceof BykeyError);
+    assert.equal(error.code, code);
+    for (const secret of [password, config.clientKey, config.proxy]) {
+      assert.equal(String(error.message).includes(secret), false);
+    }
+    return true;
+  });
+}
+
+test("summarizes Liangxu bills conservatively across explicit and status-based shapes", () => {
+  const result = summarizeBykeyBills({
+    products: ["antigravity", "claude"],
+    bills: {
+      antigravity: [
+        { id: "1", amountUsd: "10.1000", status: "settled" },
+        { id: "2", amountUsd: 4.25, status: "pending" },
+        { id: "3", totalUsd: "12.3000", settledUsd: "2.3000" },
+        { id: "4", amountUsd: "99", status: "cancelled" },
+        { id: "5", amountUsd: "1.5", paidAt: "2026-12-20T00:00:00Z" },
+      ],
+      claude: [{ unsettledUsd: "0.12345", totalUsd: "0.22345" }],
+    },
+  });
+  assert.deepEqual(result, {
+    totalUsd: "28.3735", settledUsd: "14.0000", unsettledUsd: "14.3735", entryCount: 5,
+    products: ["antigravity", "claude"],
+  });
+  assert.deepEqual(summarizeBykeyBills(payload), {
+    totalUsd: "0.0000", settledUsd: "0.0000", unsettledUsd: "0.0000", entryCount: 0,
+    products: ["antigravity", "claude"],
+  });
+  assert.deepEqual(summarizeBykeyBills({
+    products: ["antigravity"], bills: { antigravity: [{ totalUsd: "3.0001", status: "待结算" }, { amountUsd: "0.2", status: "已支付" }] },
+  }), { totalUsd: "3.2001", settledUsd: "0.2000", unsettledUsd: "3.0001", entryCount: 2, products: ["antigravity"] });
+});
+
+test("rejects unknown, incomplete or contradictory bill data instead of reporting a false zero", async () => {
+  for (const bad of [
+    { products: ["antigravity"], bills: { antigravity: [{ foo: 1 }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", status: "mystery" }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "NaN", status: "pending" }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", unsettledUsd: "2" }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ amount: "1", currency: "CNY", status: "pending" }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", settledUsd: "2" }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", status: "settled", settledUsd: "0.5" }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", settledUsd: "0.5", paidAt: 123 }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", paidAt: 123 }] } },
+  ]) {
+    await assert.rejects(async () => summarizeBykeyBills(bad), error => error instanceof BykeyError && error.code === "invalidBillShape");
+  }
+  for (const bad of [
+    { products: ["antigravity"], bills: {} },
+    { products: ["antigravity"], bills: { antigravity: "not-array" } },
+    { products: ["antigravity"], bills: { antigravity: [null] } },
+  ]) {
+    await assert.rejects(async () => summarizeBykeyBills(bad), error => error instanceof BykeyError && error.code === "invalidResponse");
+  }
+});
+
+test("solves the challenge before sending Liangxu credentials and returns no secrets", async t => {
+  const order = [];
+  const solve = t.mock.fn(async received => {
+    order.push("solve");
+    assert.deepEqual(received, config);
+    return clearance;
+  });
+  const transport = t.mock.fn(async input => {
+    order.push("transport");
+    assert.deepEqual(input, { username, password, proxy: config.proxy, clearance });
+    return payload;
+  });
+  const result = await readBykeyBills(` ${username} `, password, config, { solve, transport, now: () => at });
+  assert.deepEqual(order, ["solve", "transport"]);
+  assert.deepEqual(result, {
+    username, totalUsd: "0.0000", settledUsd: "0.0000", unsettledUsd: "0.0000",
+    entryCount: 0, products: ["antigravity", "claude"], fetchedAt: at.toISOString(),
+  });
+  const serialized = JSON.stringify(result);
+  for (const secret of [password, config.clientKey, config.proxy, clearance.cookies.cf_clearance, clearance.userAgent]) {
+    assert.equal(serialized.includes(secret), false);
+  }
+});
+
+test("validates credentials and configuration before calling YesCaptcha", async t => {
+  const solve = t.mock.fn(async () => clearance);
+  const transport = t.mock.fn(async () => payload);
+  for (const [name, pass] of [[null, password], ["", password], ["two words", password], [username, ""], [username, "line\nbreak"]]) {
+    await assert.rejects(readBykeyBills(name, pass, config, { solve, transport }), error => error instanceof BykeyError);
+  }
+  await expectCode(readBykeyBills(username, password, null, { solve, transport }), "captcha_not_configured");
+  assert.equal(solve.mock.callCount(), 0);
+  assert.equal(transport.mock.callCount(), 0);
+});
+
+test("maps solver and transport failures to safe codes", async t => {
+  for (const [reason, code] of [
+    ["config", "captcha_config"], ["balance", "captcha_balance"], ["proxy", "captcha_proxy"],
+    ["challenge", "captcha_challenge"], ["timeout", "captcha_timeout"],
+    ["unavailable", "captcha_unavailable"], ["invalidResponse", "captcha_invalidResponse"],
+  ]) {
+    const transport = t.mock.fn(async () => payload);
+    const solve = t.mock.fn(async () => { throw new YesCaptchaError(reason); });
+    await expectCode(readBykeyBills(username, password, config, { solve, transport }), code);
+    assert.equal(transport.mock.callCount(), 0);
+  }
+  for (const [reason, code] of [
+    ["auth", "auth"], ["challenge", "challenge"], ["transport_missing", "transportMissing"],
+    ["invalid", "invalidResponse"], ["unavailable", "unavailable"],
+  ]) {
+    const transport = t.mock.fn(async () => { throw new BykeyTransportError(reason); });
+    await expectCode(readBykeyBills(username, password, config, { solve: async () => clearance, transport }), code);
+  }
+  await expectCode(readBykeyBills(username, password, config, {
+    solve: async () => clearance, transport: async () => { throw Error(`leak ${password}`); },
+  }), "unavailable");
+});
+
+test("admin action requires an admin session before reading settings or querying", async t => {
+  t.mock.method(adminAccess, "adminAccessRedirect", async () => "/console/team/login");
+  const configFn = t.mock.method(yesSettings, "getYesCaptchaConfig", async () => config);
+  const query = t.mock.method(bykeyCore, "readBykeyBills", async () => { throw Error("must not query"); });
+  const data = new FormData();
+  data.set("username", username);
+  data.set("password", password);
+  const result = await queryBykeyAction(data);
+  assert.equal(result.ok, false);
+  assert.equal(result.redirectTo, "/console/team/login");
+  assert.equal(result.message, "");
+  assert.equal(configFn.mock.callCount(), 0);
+  assert.equal(query.mock.callCount(), 0);
+});
+
+test("admin action returns only summary fields and safe error messages", async t => {
+  t.mock.method(adminAccess, "adminAccessRedirect", async () => null);
+  t.mock.method(yesSettings, "getYesCaptchaConfig", async () => config);
+  const query = t.mock.method(bykeyCore, "readBykeyBills", async (name, pass, settings) => {
+    assert.equal(name, username);
+    assert.equal(pass, password);
+    assert.deepEqual(settings, config);
+    return {
+      username, totalUsd: "13.1236", settledUsd: "2.5000", unsettledUsd: "10.6236",
+      entryCount: 3, products: ["antigravity"], fetchedAt: at.toISOString(),
+    };
+  });
+  const data = new FormData();
+  data.set("username", username);
+  data.set("password", password);
+  const result = await queryBykeyAction(data);
+  assert.equal(result.ok, true);
+  assert.equal(result.result.unsettledUsd, "10.6236");
+  assert.equal(JSON.stringify(result).includes(password), false);
+  assert.equal(JSON.stringify(result).includes(config.clientKey), false);
+  assert.equal(JSON.stringify(result).includes(config.proxy), false);
+  assert.deepEqual(Object.keys(result.result).sort(), ["entryCount", "fetchedAt", "products", "settledUsd", "totalUsd", "unsettledUsd", "username"]);
+
+  const codes = [
+    "invalidUsername", "invalidPassword", "captcha_not_configured", "captcha_config", "captcha_balance",
+    "captcha_proxy", "captcha_challenge", "captcha_timeout", "captcha_unavailable", "captcha_invalidResponse",
+    "auth", "challenge", "unavailable", "invalidResponse", "transportMissing", "invalidBillShape",
+  ];
+  for (const code of codes) {
+    query.mock.mockImplementation(async () => { throw new BykeyError(code); });
+    const failed = await queryBykeyAction(data);
+    assert.equal(failed.ok, false);
+    assert.ok(failed.message);
+    assert.equal(failed.message.includes(password), false);
+    assert.doesNotMatch(localizeMessage(failed.message, "en"), /[\p{Script=Han}]/u, code);
+  }
+  query.mock.mockImplementation(async () => { throw Error(`private ${password} ${config.proxy}`); });
+  assert.deepEqual(await queryBykeyAction(data), { ok: false, message: "量序查询失败，请稍后重试。" });
+});
+
+test("all Liangxu and YesCaptcha messages have English translations", () => {
+  for (const zh of [
+    "请填写有效的量序账号。", "请填写有效的量序密码。", "请先配置 YesCaptcha Client Key 和过盾代理。",
+    "YesCaptcha 密钥无效、已过期或被限制。", "YesCaptcha 余额或额度不足。",
+    "过盾代理不可用，请检查代理地址、协议和授权。", "Cloudflare 过盾失败，请更换代理后重试。",
+    "Cloudflare 过盾超时，请重试。", "YesCaptcha 服务暂时不可用，请稍后重试。",
+    "YesCaptcha 返回的数据不完整，无法完成过盾。", "量序账号或密码不正确。",
+    "过盾后仍被 Cloudflare 拦截，请更换代理后重试。", "暂时无法从量序获取数据，请稍后重试。",
+    "量序返回的数据不完整，暂时无法确认未结算刀数。", "服务器缺少量序查询组件，请联系管理员。",
+    "量序账单字段格式无法识别，暂时无法确认未结算刀数。", "量序查询失败，请稍后重试。",
+    "YesCaptcha Client Key 格式无效。", "过盾代理格式无效，应为 http:// 或 socks5:// 公网代理地址。",
+    "过盾代理只支持 http:// 或 socks5://。", "过盾代理必须是带端口的公网代理地址。",
+    "带账号密码的代理请使用 http://，socks5:// 不支持认证。", "请选择有效的 YesCaptcha 接口节点。",
+    "过盾配置保存失败，请稍后重试。",
+  ]) {
+    const en = localizeMessage(zh, "en");
+    assert.notEqual(en, zh, zh);
+    assert.doesNotMatch(en, /[\p{Script=Han}]/u, zh);
+  }
+});

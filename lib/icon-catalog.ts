@@ -79,6 +79,8 @@ const groups = [
     ["admin-members", "会员总表", "Members"],
     ["admin-openings", "开户与绑定审核", "Applications & links"],
     ["admin-usage", "用量计量", "Usage meters"],
+    ["admin-apihub", "APIHub 未结算刀数", "APIHub unsettled knife USD"],
+    ["admin-bykey", "量序云未结算刀数", "Liangxu unsettled knife USD"],
     ["admin-billing", "账单核算", "Billing"],
     ["admin-telegram", "机器人", "Bot"],
     ["admin-settings", "站点设置", "Settings"],

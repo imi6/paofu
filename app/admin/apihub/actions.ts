@@ -1,0 +1,29 @@
+"use server";
+
+import { adminAccessRedirect } from "@/lib/admin-access";
+import { ApiHubKnifeError, readApiHubKnife, type ApiHubKnifeSummary } from "@/lib/apihub-knife";
+
+const errors: Record<ApiHubKnifeError["code"], string> = {
+  invalidUsername: "请填写有效的 APIHub 账号。",
+  invalidPassword: "请填写有效的 APIHub 密码。",
+  auth: "APIHub 账号或密码不正确。",
+  notSupplier: "该账号不是 APIHub 供应商账号，无法查询未结算刀数。",
+  unavailable: "暂时无法从 APIHub 获取数据，请稍后重试。",
+  invalidResponse: "APIHub 返回的数据不完整，暂时无法确认未结算刀数。",
+};
+
+export type ApiHubQueryResult =
+  | { ok: true; result: ApiHubKnifeSummary }
+  | { ok: false; message: string; redirectTo?: string; scroll?: boolean; seq?: number };
+
+export async function queryApiHubKnifeAction(formData: FormData): Promise<ApiHubQueryResult> {
+  const target = await adminAccessRedirect();
+  if (target) return { ok: false, message: "", redirectTo: target, scroll: true, seq: Date.now() };
+  try {
+    const result = await readApiHubKnife(formData.get("username"), formData.get("password"));
+    return { ok: true, result };
+  } catch (error) {
+    if (error instanceof ApiHubKnifeError) return { ok: false, message: errors[error.code] };
+    return { ok: false, message: "APIHub 查询失败，请稍后重试。" };
+  }
+}

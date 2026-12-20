@@ -62,6 +62,15 @@ const vaultTables = [
     },
   },
   {
+    table: 'yescaptcha_settings',
+    pk: 'id',
+    extra: [],
+    columns: {
+      client_key_box: () => 'yescaptcha-settings:client-key',
+      proxy_box: () => 'yescaptcha-settings:proxy',
+    },
+  },
+  {
     table: 'member_emails',
     pk: 'member_id',
     extra: ['email_hash'],

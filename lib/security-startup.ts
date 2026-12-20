@@ -36,6 +36,7 @@ export async function checkSecurity() {
     ]) {
       if (await db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) return true;
     }
+    if (await db.prepare("SELECT 1 FROM yescaptcha_settings LIMIT 1").get()) return true;
     if (await db.prepare("SELECT 1 FROM security_events WHERE subject_hash IS NOT NULL LIMIT 1").get()) return true;
     if (await db.prepare(`SELECT 1 FROM admin_security_settings
       WHERE turnstile_secret_box IS NOT NULL OR admin_totp_secret_box IS NOT NULL LIMIT 1`).get()) return true;
