@@ -20,9 +20,10 @@ export async function handleTelegramUpdate(
   return await db.transaction(async () => {
     const now = Date.now();
     await db.prepare("DELETE FROM telegram_receipts WHERE bot = ? AND `at` < ?").run(bot, now - 2 * day);
-    // A concurrent retry waits on the unique key. A no-op update changes zero rows (FOUND_ROWS off).
-    const claim = await db.prepare(`INSERT INTO telegram_receipts (bot, update_id, outcome, \`at\`)
-      VALUES (?, ?, 'ignored', ?) ON DUPLICATE KEY UPDATE update_id = telegram_receipts.update_id`).run(bot, updateId, now);
+    // INSERT IGNORE waits for a concurrent unique-key insert and then reports it as a no-op.
+    // This avoids the duplicate-key update lock cycle that MySQL 5.7 can raise as a deadlock.
+    const claim = await db.prepare(`INSERT IGNORE INTO telegram_receipts (bot, update_id, outcome, \`at\`)
+      VALUES (?, ?, 'ignored', ?)`).run(bot, updateId, now);
     let reply: object = { ok: true };
     if (claim.changes === 0) {
       await db.prepare("INSERT INTO telegram_receipts (bot, outcome, `at`) VALUES (?, 'duplicate', ?)").run(bot, now);
