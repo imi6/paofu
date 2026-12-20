@@ -126,9 +126,11 @@ export function FollowMenu({ stations, events, compact = false }: MenuProps) {
 
   return (
     <>
-      <button className={styles.trigger} type="button" aria-label={title} aria-haspopup="dialog"
-        aria-controls={id} onClick={open} title={title}>
-        <Icon name="star" size={19} />{!compact && <span>{title}</span>}
+      <button className={styles.trigger} type="button" aria-label={count ? `${title} (${count})` : title} aria-haspopup="dialog"
+        aria-controls={id} onClick={open} title={title} data-has-count={count > 0 ? "true" : "false"}>
+        <Icon name="star" size={16} />
+        {!compact && <span>{title}</span>}
+        {count > 0 && <em className={styles.count} aria-hidden="true">{count}</em>}
       </button>
       <dialog ref={dialog} id={id} className={`pf-dialog ${styles.dialog}`} aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-hint`} onClose={() => setView(null)}

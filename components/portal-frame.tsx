@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Market } from "@/lib/portal-types";
 import { FollowMenu } from "./follows";
 import { Calculator } from "./market-tools";
+import { NotificationCenter } from "./notification-center";
 import { BrandMark, Icon } from "./portal-icons";
 import { LanguageSwitch, useI18n } from "./i18n";
 import { displayContent } from "@/lib/i18n";
@@ -40,6 +41,7 @@ export function PortalFrame({ children, initial, memberName }: { children: React
   const [market, setMarket] = useState(initial);
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const request = useRef<AbortController | null>(null);
   const calculator = useRef<HTMLDialogElement>(null);
   const [choice, setChoice] = useState<{ stationId?: string; quoteId?: string; revision: number }>({ revision: 0 });
@@ -52,6 +54,13 @@ export function PortalFrame({ children, initial, memberName }: { children: React
     setMarket(initial);
     return () => request.current?.abort();
   }, [initial]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 14);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const refresh = useCallback(async () => {
     request.current?.abort();
@@ -109,26 +118,28 @@ export function PortalFrame({ children, initial, memberName }: { children: React
     return () => window.removeEventListener("hashchange", navigateHash);
   }, [router]);
 
+  const isActivePath = (path: string) =>
+    pathname === path ||
+    (path !== "/" && pathname.startsWith(`${path}/`)) ||
+    (path === "/platforms" && pathname.startsWith("/stations/"));
+
   return (
     <Context.Provider value={{ market, pending, failed, refresh, calculate }}>
       <div className="pf-app">
         <a href="#pf-main" className="pf-skip">{t("跳至内容", "Skip to content")}</a>
-        <header className="pf-top">
+        <header className="pf-top" data-scrolled={scrolled ? "true" : "false"}>
           <div className="pf-width pf-navwrap">
             <Link href="/" className="pf-brand">
               <BrandMark />
               <span>{displayContent(settings.siteName, locale)}</span>
             </Link>
-            <nav aria-label={t("主菜单", "Main menu")} className="pf-nav">
-              {pages.map(([path, title, compact, icon, enTitle, enCompact]) => {
+            <nav aria-label={t("主菜单", "Main menu")} className="pf-nav-desktop">
+              {pages.map(([path, title, , , enTitle]) => {
                 const label = t(title, enTitle);
-                const short = t(compact, enCompact);
-                const active = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`)) || (path === "/platforms" && pathname.startsWith("/stations/"));
+                const active = isActivePath(path);
                 return (
-                  <Link key={path} href={path} aria-label={label} aria-current={active ? "page" : undefined}>
-                    <Icon name={icon} size={20} />
+                  <Link key={path} href={path} aria-current={active ? "page" : undefined}>
                     <span>{label}</span>
-                    <small>{short}</small>
                   </Link>
                 );
               })}
@@ -138,8 +149,10 @@ export function PortalFrame({ children, initial, memberName }: { children: React
                 {t("号台合作", "Partner")}
                 <Icon name="upRight" size={13} />
               </Link>
+              <span className="pf-nav-divider" aria-hidden="true" />
+              <NotificationCenter settings={settings} events={events} />
+              <FollowMenu stations={stations} events={events} compact />
               <LanguageSwitch />
-              <FollowMenu stations={stations} events={events} />
               <Link href="/me" className="pf-btn pf-signin">
                 <Icon name="user" size={15} />
                 <span>{memberName || t("登录", "Sign in")}</span>
@@ -170,6 +183,19 @@ export function PortalFrame({ children, initial, memberName }: { children: React
             <button type="button" onClick={() => calculate()}>{t("收益试算", "Earnings calculator")}</button>
           </div>
         </footer>
+        <nav aria-label={t("底部导航", "Bottom navigation")} className="pf-mobile-dock">
+          {pages.map(([path, title, compact, icon, enTitle, enCompact]) => {
+            const label = t(title, enTitle);
+            const short = t(compact, enCompact);
+            const active = isActivePath(path);
+            return (
+              <Link key={path} href={path} aria-label={label} aria-current={active ? "page" : undefined}>
+                <Icon name={icon} size={19} />
+                <small>{short}</small>
+              </Link>
+            );
+          })}
+        </nav>
         <dialog
           ref={calculator}
           className="pf-dialog pf-calc-dialog"

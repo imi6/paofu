@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { VisitLogger } from "@/components/visit-logger";
 import { I18nProvider } from "@/components/i18n";
+import { LiquidGlassFilter } from "@/components/liquid-glass-filter";
 import { getI18n } from "@/lib/i18n-server";
 import "./globals.css";
 import "../components/catalog.css";
@@ -23,6 +24,7 @@ export default async function RootLayout({
   return (
     <html lang={locale}>
       <body>
+        <LiquidGlassFilter />
         <VisitLogger />
         <I18nProvider locale={locale}>{children}</I18nProvider>
       </body>

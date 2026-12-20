@@ -3,6 +3,7 @@ import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getI18n } from "@/lib/i18n-server";
 import { LanguageSwitch } from "@/components/i18n";
 import { logoutAction } from "./actions";
+import { AdminNavLinks } from "./nav-links";
 import styles from "./admin.module.css";
 
 const sections = [
@@ -15,12 +16,16 @@ const sections = [
 ] as const;
 
 export async function AdminNavigation() {
-  const [adminPath, {t}] = await Promise.all([getRequestAdminPath(), getI18n()]);
+  const [adminPath, { t }] = await Promise.all([getRequestAdminPath(), getI18n()]);
+  const items = sections.map(([page, zh, en]) => ({
+    href: `${adminPath}/${page}`,
+    label: t(zh, en),
+  }));
   return (
     <header className={styles.topbar}>
       <Link href="/" className={styles.brand}>{t("跑付平台管理台", "Paofu Admin")}</Link>
       <nav className={styles.nav} aria-label={t("管理导航", "Admin navigation")}>
-        {sections.map(([page,zh,en]) => <Link key={page} href={`${adminPath}/${page}`} className={styles.navLink}>{t(zh,en)}</Link>)}
+        <AdminNavLinks items={items} />
         <form action={logoutAction}>
           <button className={styles.navButton} type="submit">{t("退出登录", "Sign out")}</button>
         </form>

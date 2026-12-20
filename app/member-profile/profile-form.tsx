@@ -14,6 +14,9 @@ type FormProps = {
   saveAction: (previous: ProfileResult, form: FormData) => Promise<ProfileResult>;
 };
 
+const bscPattern = /^0x[0-9a-fA-F]{40}$/;
+const tronPattern = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+
 function QrField({ channel, profile, maxBytes }: Pick<FormProps, "profile" | "maxBytes"> & { channel: QrChannel }) {
   const { t } = useI18n();
   const label = channel === "alipay" ? t("支付宝收款码", "Alipay QR code") : t("微信收款码", "WeChat Pay QR code");
@@ -82,7 +85,19 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
   const bsc = useRef<HTMLInputElement>(null);
   const tron = useRef<HTMLInputElement>(null);
   const [missingAddress, setMissingAddress] = useState(false);
+  const [bscDraft, setBscDraft] = useState(profile.bscAddress);
+  const [tronDraft, setTronDraft] = useState(profile.tronAddress);
   const description = missingAddress ? "address-error" : "address-requirement";
+
+  useEffect(() => {
+    setBscDraft(profile.bscAddress);
+    setTronDraft(profile.tronAddress);
+  }, [profile.revision, profile.bscAddress, profile.tronAddress]);
+
+  const bscTrim = bscDraft.trim();
+  const tronTrim = tronDraft.trim();
+  const bscValid = bscTrim.length > 0 && bscPattern.test(bscTrim);
+  const tronValid = tronTrim.length > 0 && tronPattern.test(tronTrim);
 
   return (
     <form action={action} autoComplete="off" aria-busy={pending} onReset={(event) => event.preventDefault()}
@@ -99,15 +114,37 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
       <fieldset key={profile.revision} className={styles.fields} disabled={pending}>
         <input type="hidden" name="revision" value={profile.revision} />
         {onboarding && <input type="hidden" name="binanceUid" value={profile.binanceUid} />}
-        <label>{t("BSC 收款地址", "BSC payout address")}
+        <label>
+          <span className={styles.labelRow}>
+            <span>{t("BSC 收款地址", "BSC payout address")}</span>
+            {bscValid ? (
+              <em className={styles.validBadge}>✓ {t("格式有效", "Valid")}</em>
+            ) : bscTrim.length > 0 ? (
+              <em className={styles.hintBadge}>{t(`0x 开头 42 位（${bscTrim.length}/42）`, `42 chars from 0x (${bscTrim.length}/42)`)}</em>
+            ) : (
+              <em className={styles.chainBadge}>BEP-20</em>
+            )}
+          </span>
           <input ref={bsc} name="bscAddress" defaultValue={profile.bscAddress} maxLength={80} autoCapitalize="none" spellCheck={false}
-            aria-describedby={description} aria-invalid={missingAddress} onInput={() => setMissingAddress(false)}
+            aria-describedby={description} aria-invalid={missingAddress}
+            onInput={(e) => { setMissingAddress(false); setBscDraft(e.currentTarget.value); }}
             pattern="0x[0-9a-fA-F]{40}" title={t("请输入 0x 开头的 42 位 BSC 地址", "Enter a 42-character BSC address starting with 0x")} placeholder={t("0x 开头的 42 位地址", "42 characters starting with 0x")} />
         </label>
-        {onboarding && <span className={styles.or} aria-hidden="true">{t("或", "or")}</span>}
-        <label>{t("Tron 收款地址", "Tron payout address")}
+        {onboarding && <span className={styles.or} aria-hidden="true">{t("或同时填写", "or")}</span>}
+        <label>
+          <span className={styles.labelRow}>
+            <span>{t("Tron 收款地址", "Tron payout address")}</span>
+            {tronValid ? (
+              <em className={styles.validBadge}>✓ {t("格式有效", "Valid")}</em>
+            ) : tronTrim.length > 0 ? (
+              <em className={styles.hintBadge}>{t(`T 开头 34 位（${tronTrim.length}/34）`, `34 chars from T (${tronTrim.length}/34)`)}</em>
+            ) : (
+              <em className={styles.chainBadge}>TRC-20</em>
+            )}
+          </span>
           <input ref={tron} name="tronAddress" defaultValue={profile.tronAddress} maxLength={80} autoCapitalize="none" spellCheck={false}
-            aria-describedby={description} aria-invalid={missingAddress} onInput={() => setMissingAddress(false)}
+            aria-describedby={description} aria-invalid={missingAddress}
+            onInput={(e) => { setMissingAddress(false); setTronDraft(e.currentTarget.value); }}
             pattern="T[1-9A-HJ-NP-Za-km-z]{33}" title={t("请输入 T 开头的 34 位 Tron 地址", "Enter a 34-character Tron address starting with T")} placeholder={t("T 开头的 34 位地址", "34 characters starting with T")} />
         </label>
         {missingAddress && <span id="address-error" role="alert" className={styles.error}>

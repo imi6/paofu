@@ -1,6 +1,6 @@
 .page { --pad: clamp(14px, 2.5vw, 20px); color: var(--sp-slate-900); }
 .page :where(h1, h2, p, ol) { margin: 0; }
-.page h1 { font-size: 22px; font-weight: 600; line-height: 1.35; letter-spacing: -0.025em; }
+.page h1 { font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.35; letter-spacing: -0.02em; }
 .page h2 { font-size: 14.5px; font-weight: 500; line-height: 1.45; letter-spacing: -0.005em; }
 
 /* status.openai.com/history breadcrumb */
@@ -45,7 +45,7 @@
 .surface {
   border-radius: var(--radius-card);
   border: 1px solid var(--color-line);
-  background: #fff;
+  background: var(--color-surface);
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
@@ -63,23 +63,23 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-column: 1 / -1;
-  padding: 2px;
+  padding: 3px;
   gap: 2px;
   border: 1px solid var(--color-line);
-  border-radius: 7px;
-  background: #fff;
+  border-radius: 999px;
+  background: var(--sp-slate-50);
 }
 
 .kinds button, .followed, .select, .search input {
   min-width: 0;
   border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
-  background: #fff;
+  border-radius: 999px;
+  background: var(--color-surface);
   color: var(--sp-slate-900);
   font-size: 13px;
   min-height: 38px;
-  padding: 0 10px;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  padding: 0 13px;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 
 .kinds button {
@@ -87,15 +87,16 @@
   color: var(--sp-slate-600);
   border: none;
   min-height: 32px;
-  padding-inline: 6px;
-  border-radius: 5px;
+  padding-inline: 10px;
+  border-radius: 999px;
 }
 .kinds button:hover { color: var(--sp-slate-900); }
 .kinds span { font-size: 12px; color: var(--sp-slate-400); margin-left: 2px; }
 .kinds [aria-pressed="true"] {
-  background: var(--sp-slate-100);
-  color: var(--sp-slate-900);
-  font-weight: 500;
+  background: var(--color-surface);
+  color: var(--brand-forest);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(30 27 24 / 7%), 0 0 0 1px rgb(30 27 24 / 4%);
 }
 .kinds [aria-pressed="true"] span { color: var(--sp-slate-600); }
 
@@ -116,9 +117,9 @@
   font-weight: 500;
 }
 .followed:hover, .followed[aria-pressed="true"] {
-  color: var(--sp-slate-900);
-  border-color: var(--sp-slate-900);
-  background: var(--sp-slate-50);
+  color: var(--brand-forest);
+  border-color: var(--brand-forest);
+  background: var(--sp-operational-soft);
 }
 .followed[aria-pressed="true"] svg { fill: currentColor; }
 

@@ -1,7 +1,7 @@
 .panel {
   min-width: 0;
-  padding: clamp(16px, 3vw, 20px);
-  background: #fff;
+  padding: clamp(18px, 3vw, 24px);
+  background: var(--color-surface);
   color: var(--sp-slate-900);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
@@ -13,7 +13,8 @@
 
 .heading {
   margin: 0;
-  font-size: 16px;
+  font-family: var(--font-display);
+  font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.4;
@@ -42,27 +43,63 @@
 .fields select {
   min-width: 0;
   width: 100%;
-  height: 40px;
+  height: 38px;
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-control);
-  padding: 0 10px;
+  padding: 0 11px;
   background: #fff;
   color: var(--sp-slate-900);
   font-size: 14px;
   font-weight: 400;
   text-overflow: ellipsis;
-  transition: border-color 140ms ease;
+  transition: border-color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui);
 }
 
 .fields input:focus,
 .fields select:focus {
-  border-color: var(--sp-slate-900);
+  border-color: var(--brand-forest);
+  box-shadow: 0 0 0 3px rgb(20 25 35 / 9%);
   outline: none;
 }
 
 .panel :is(input, select, button):focus-visible {
   outline: 2px solid var(--sp-slate-900);
   outline-offset: 2px;
+}
+
+/* Humane usage quick presets */
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.presetsLabel {
+  font-size: 12px;
+  color: var(--sp-slate-500);
+  margin-right: 2px;
+}
+.presetBtn {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--sp-slate-600);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 130ms var(--ease-ui), border-color 130ms var(--ease-ui), color 130ms var(--ease-ui);
+}
+.presetBtn:hover {
+  background: var(--sp-slate-50);
+  border-color: var(--sp-slate-300);
+  color: var(--sp-slate-900);
+}
+.presetBtn[aria-pressed="true"] {
+  background: var(--brand-forest);
+  border-color: var(--brand-forest);
+  color: #ffffff;
 }
 
 .note,
@@ -99,7 +136,7 @@
 }
 
 .result {
-  padding: 14px 16px;
+  padding: 15px 16px;
   color: var(--sp-slate-600);
   background: var(--sp-slate-50);
   border: 1px solid var(--color-line);
@@ -111,26 +148,61 @@
   display: block;
   color: var(--sp-slate-900);
   font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 650;
+  letter-spacing: -0.028em;
   line-height: 1.3;
 }
 
 .result strong {
   margin-top: 4px;
   color: var(--sp-operational-ink);
-  font-size: clamp(18px, 5cqw, 24px);
+  font-size: clamp(19px, 5cqw, 24px);
 }
 
-.result:lang(en) > div { display: flex; flex-direction: column; justify-content: space-between; }
+.resultFoot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  margin-top: 2px;
+  border-top: 1px solid var(--color-line);
+  font-size: 12px;
+  color: var(--sp-slate-500);
+}
+
+.copyResult {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--sp-slate-900);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+}
+.copyResult:hover { background: var(--sp-slate-100); }
+.copyResult[data-copied="true"] {
+  border-color: var(--sp-operational);
+  background: var(--sp-operational-soft);
+  color: var(--sp-operational-ink);
+}
+
+.result:lang(en) > div:not(.resultFoot) { display: flex; flex-direction: column; justify-content: space-between; }
 .error { grid-column: 1 / -1; margin: 0; color: var(--sp-outage-ink); }
 
-/* Compact 7-day vertical pill bars (status.openai.com inspired) */
+/* Compact 7-day vertical pill bars with instant status.openai.com hover tooltip */
 .mini {
+  position: relative;
   display: inline-grid;
   justify-items: center;
   gap: 4px;
-  width: 96px;
+  width: 98px;
   max-width: 100%;
 }
 
@@ -139,29 +211,70 @@
   color: var(--sp-slate-400);
 }
 
+.miniTooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--sp-slate-900);
+  color: #fff;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgb(10 10 14 / 22%);
+}
+.miniTooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top-color: var(--sp-slate-900);
+}
+.miniTooltip small { font-size: 11px; color: var(--sp-slate-300); }
+.miniTooltip strong { font-size: 12px; font-weight: 600; color: #fff; }
+
 .miniBars {
   display: inline-flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 3px;
-  height: 22px;
+  gap: 2px;
+  height: 24px;
   width: 100%;
 }
 
-.pill {
+.pillHit {
   flex: 1 1 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-inline: 1px;
+}
+
+.pill {
+  width: 100%;
   max-width: 8px;
-  min-height: 5px;
-  border-radius: 2px;
+  min-height: 6px;
+  border-radius: 999px;
   background: var(--sp-operational);
-  transition: background-color 140ms ease, transform 140ms ease;
+  transition: background-color 150ms var(--ease-ui), transform 150ms var(--ease-ui), opacity 150ms var(--ease-ui);
 }
 
 .pill[data-tone="up"] { background: var(--sp-operational-hover); }
 .pill[data-tone="down"] { background: var(--sp-degraded); }
 .pill[data-tone="empty"] { background: var(--sp-slate-100); }
-
-.mini:hover .pill { transform: scaleY(1.06); transform-origin: bottom; }
+.pill[data-hovered="true"] {
+  transform: scaleY(1.12);
+  transform-origin: bottom;
+  filter: brightness(0.92);
+}
 
 .miniCaption {
   font-size: 11px;
@@ -186,7 +299,7 @@
 
 .readout {
   margin-top: 12px;
-  padding: 10px 12px;
+  padding: 10px 13px;
   border-radius: var(--radius-control);
   background: var(--sp-slate-50);
   border: 1px solid var(--color-line-subtle);
@@ -212,7 +325,7 @@
   background: transparent;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui);
 }
 
 .barCol:hover {
@@ -222,6 +335,7 @@
 .barCol[aria-pressed="true"] {
   background: var(--sp-slate-50);
   border-color: var(--color-line-strong);
+  box-shadow: 0 1px 2px rgb(16 16 20 / 4%);
 }
 
 .barStage {
@@ -233,11 +347,11 @@
 }
 
 .pillLarge {
-  width: min(22px, 68%);
-  min-height: 10px;
-  border-radius: 3px;
+  width: min(20px, 64%);
+  min-height: 12px;
+  border-radius: 999px;
   background: var(--sp-operational);
-  transition: background-color 150ms cubic-bezier(.4, 0, .2, 1), height 180ms ease;
+  transition: background-color 160ms cubic-bezier(.4, 0, .2, 1), height 200ms ease;
 }
 
 .pillLarge[data-tone="up"] { background: var(--sp-operational-hover); }

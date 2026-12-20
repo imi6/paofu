@@ -5,6 +5,7 @@ import { useI18n } from "@/components/i18n";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { estimate } from "@/lib/money";
 import type { MarketStation, PricePoint } from "@/lib/portal-types";
+import { Icon } from "./portal-icons";
 import { SelectDropdown } from "./select-dropdown";
 import styles from "./market-tools.module.css";
 
@@ -15,13 +16,21 @@ type CalculatorProps = {
   quoteId?: string;
 };
 
+const usagePresets = ["50", "100", "200", "500", "1000"] as const;
+
 export function Calculator({ stations, rate, stationId, quoteId }: CalculatorProps) {
   const { locale, t } = useI18n();
   const title = t("收益试算", "Earnings calculator");
   const [choice, setChoice] = useState({ stationId, quoteId });
   const [usage, setUsage] = useState("100");
   const [customRate, setCustomRate] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   useEffect(() => setChoice({ stationId, quoteId }), [stationId, quoteId]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   const available = stations.filter(s => s.quotes.length > 0);
   const station = available.find(s => choice.stationId
@@ -30,6 +39,20 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
   const quote = station?.quotes.find(q => q.id === choice.quoteId) ?? station?.quotes[0];
   const exchange = customRate ?? rate;
   const result = quote && estimate(quote.amount, usage, exchange);
+
+  async function copySummary() {
+    if (!station || !quote || !result) return;
+    const tier = displayTier(quote.label || "统一价", locale);
+    const unit = displayUnit(quote.unitText, locale);
+    const text = t(
+      `${station.name} · ${tier} · ${usage} ${unit} × ¥${quote.amount}/${unit} = ¥${result.cny}（约 ${result.usdt} USDT，参考汇率 ${exchange}）`,
+      `${station.name} · ${tier} · ${usage} ${unit} × ¥${quote.amount}/${unit} = ¥${result.cny} (~${result.usdt} USDT @ ${exchange})`,
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch { /* ignore clipboard refusal */ }
+  }
 
   return (
     <section className={styles.panel} aria-label={title}>
@@ -69,6 +92,20 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
               <input inputMode="decimal" maxLength={32} value={exchange} onChange={e => setCustomRate(e.target.value)} />
             </label>
           </div>
+          <div className={styles.presets} role="group" aria-label={t("常用用量快捷填充", "Quick usage presets")}>
+            <span className={styles.presetsLabel}>{t("快捷用量", "Quick fill")}</span>
+            {usagePresets.map(preset => (
+              <button
+                key={preset}
+                type="button"
+                className={styles.presetBtn}
+                aria-pressed={usage.trim() === preset}
+                onClick={() => setUsage(preset)}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
           <div className={styles.rateNote}>
             <span>{t(`参考汇率 ${rate}，修改仅用于本次试算。`, `Reference rate: ${rate}. Changes apply only to this calculation.`)}</span>
             {customRate !== null && <button type="button" onClick={() => setCustomRate(null)}>{t("恢复默认", "Reset to default")}</button>}
@@ -78,6 +115,13 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
               <>
                 <div>{t("预估收益（CNY）", "Estimated earnings (CNY)")}<strong>¥{result.cny}</strong></div>
                 <div>{t("约合（USDT）", "Approx. value (USDT)")}<strong>{result.usdt}</strong></div>
+                <div className={styles.resultFoot}>
+                  <span>{t(`按 ¥${quote.amount}/${displayUnit(quote.unitText, locale)} 试算`, `Based on ¥${quote.amount}/${displayUnit(quote.unitText, locale)}`)}</span>
+                  <button type="button" className={styles.copyResult} data-copied={copied ? "true" : "false"} onClick={() => void copySummary()}>
+                    <Icon name={copied ? "check" : "copy"} size={13} />
+                    {copied ? t("已复制", "Copied") : t("复制试算", "Copy estimate")}
+                  </button>
+                </div>
               </>
             ) : (
               <p className={styles.error}>
@@ -119,6 +163,7 @@ export function TrendChart({ points, unit, compact = false }: TrendProps) {
   const { locale, t } = useI18n();
   const title = t("七日走势", "7-day activity");
   const [selected, setSelected] = useState<string>();
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const days = points.slice(-7);
   const known = days.filter((p): p is PricePoint & { amount: number } => p.amount !== null && Number.isFinite(p.amount));
   const latest = known.at(-1);
@@ -157,16 +202,41 @@ export function TrendChart({ points, unit, compact = false }: TrendProps) {
     return 0.42 + ((amount - low) / (high - low)) * 0.58;
   };
 
-  /* status.openai.com signature vertical pill bars */
+  /* status.openai.com signature vertical pill bars with instant hover popover */
   if (compact) {
     const summary = [title, state, ...known.map(p => `${displayDate(p.date)} ${describe(p)}`)].filter(Boolean).join(t("，", "; "));
+    const hoveredDay = hoveredIdx !== null ? days[hoveredIdx] : null;
     return (
-      <span role="img" aria-label={summary} title={summary} className={styles.mini}>
+      <span
+        role="img"
+        aria-label={summary}
+        className={styles.mini}
+        onMouseLeave={() => setHoveredIdx(null)}
+      >
+        {hoveredDay && (
+          <span className={styles.miniTooltip} aria-hidden="true">
+            <small>{hoveredDay.date.slice(5).replace("-", "/")}</small>
+            <strong>{describe(hoveredDay)}</strong>
+          </span>
+        )}
         <span className={styles.miniBars} aria-hidden="true">
           {days.map((p, i) => {
             const tone = barTone(days, i);
             const height = `${Math.round(barRatio(p.amount) * 100)}%`;
-            return <span key={p.date} className={styles.pill} data-tone={tone} style={{ height }} />;
+            return (
+              <span
+                key={p.date}
+                className={styles.pillHit}
+                onMouseEnter={() => setHoveredIdx(i)}
+              >
+                <span
+                  className={styles.pill}
+                  data-tone={tone}
+                  data-hovered={hoveredIdx === i ? "true" : "false"}
+                  style={{ height }}
+                />
+              </span>
+            );
           })}
         </span>
         <span className={styles.miniCaption} data-tone={stateTone}>{state}</span>

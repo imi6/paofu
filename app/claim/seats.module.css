@@ -6,15 +6,15 @@
   border-bottom: 1px solid var(--color-line);
 }
 .heading h1, .panel h2, .row h3, .dialog h2 { margin: 0; letter-spacing: -0.02em; }
-.heading h1 { font-size: 22px; font-weight: 600; color: var(--sp-slate-900); }
+.heading h1 { font-family: var(--font-display); font-size: 24px; font-weight: 600; color: var(--sp-slate-900); }
 .heading p, .panel p, .dialog p { margin: 5px 0 0; color: var(--sp-slate-600); font-size: 13.5px; line-height: 1.65; }
 
 .grid, .side { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .login { max-width: 460px; margin: clamp(16px, 5vw, 56px) auto; }
 
 .panel {
-  padding: clamp(16px, 2.2vw, 22px);
-  background: #fff;
+  padding: clamp(18px, 2.4vw, 24px);
+  background: var(--color-surface);
   border-radius: var(--radius-card);
   border: 1px solid var(--color-line);
   box-shadow: var(--shadow-card);

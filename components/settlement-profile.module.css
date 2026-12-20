@@ -1,9 +1,9 @@
 .card {
   min-width: 0;
-  padding: clamp(16px, 2.5vw, 22px);
+  padding: clamp(20px, 2.8vw, 26px);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
-  background: #fff;
+  background: var(--color-surface);
   color: var(--sp-slate-900);
   box-shadow: var(--shadow-card);
   font-size: 14px;
@@ -11,13 +11,59 @@
 }
 
 .onboarding {
-  width: min(100%, 500px);
-  margin: clamp(16px, 5vw, 56px) auto;
-  padding: clamp(16px, 4vw, 28px);
+  width: min(100%, 540px);
+  margin: clamp(16px, 5vw, 48px) auto;
+  padding: clamp(24px, 4vw, 34px);
+  border-radius: 22px;
 }
+
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0 0 22px;
+  padding: 0 0 18px;
+  border-bottom: 1px solid var(--color-line-subtle);
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sp-slate-500);
+  text-align: center;
+}
+.stepper li {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+.stepper span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--sp-slate-50);
+  border: 1px solid var(--color-line);
+  color: var(--sp-slate-500);
+}
+.stepper li[data-state="done"] { color: var(--sp-operational-ink); }
+.stepper li[data-state="done"] span {
+  background: var(--sp-operational-soft);
+  border-color: var(--sp-operational);
+  color: var(--sp-operational-ink);
+}
+.stepper li[data-state="active"] { color: var(--sp-slate-900); font-weight: 600; }
+.stepper li[data-state="active"] span {
+  background: var(--brand-forest);
+  border-color: var(--brand-forest);
+  color: #ffffff;
+}
+
 .onboarding h1 {
   margin: 0 0 8px;
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -32,20 +78,61 @@
 .optional {
   margin: 4px 0 0;
   padding-top: 16px;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--color-line-subtle);
   font-size: 14px;
   font-weight: 600;
 }
 .card p { margin: 4px 0; color: var(--sp-slate-600); font-size: 13px; line-height: 1.65; }
-.card .notice { margin: 16px 0 0; font-size: 12.5px; }
-.onboarding .notice { padding-top: 16px; border-top: 1px solid var(--color-line-subtle); }
-.or { display: flex; gap: 12px; align-items: center; color: var(--color-muted); font-size: 13px; }
-.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--color-line); }
+.card .notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--sp-slate-50);
+  border: 1px solid var(--color-line-subtle);
+  color: var(--sp-slate-600);
+  font-size: 12.5px;
+}
+.card .notice svg { margin-top: 3px; color: var(--sp-slate-400); flex: none; }
+
+.or { display: flex; gap: 12px; align-items: center; color: var(--sp-slate-400); font-size: 12px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--color-line-subtle); }
 
 .fields, .fields > label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .fields { gap: 14px; margin: 16px 0; padding: 0; border: 0; }
-.onboarding .fields { margin: 20px 0; gap: 12px; }
+.onboarding .fields { margin: 20px 0; gap: 14px; }
 .fields > label { gap: 6px; font-size: 13.5px; font-weight: 500; color: var(--sp-slate-700); }
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chainBadge, .validBadge, .hintBadge {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.chainBadge {
+  color: var(--sp-slate-500);
+  background: var(--sp-slate-50);
+  border: 1px solid var(--color-line);
+}
+.validBadge {
+  color: var(--sp-operational-ink);
+  background: var(--sp-operational-soft);
+}
+.hintBadge {
+  color: var(--sp-degraded-ink);
+  background: var(--sp-degraded-soft);
+}
+
 .fields > label > input {
   width: 100%;
   min-width: 0;
@@ -57,9 +144,19 @@
   font: inherit;
   font-size: 14px;
   font-weight: 400;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.fields > label > input:focus { border-color: var(--color-ink); }
-.fields > label > input[aria-invalid="true"], .fields > label > input:user-invalid { border-color: var(--color-danger); }
+.fields > label > input::placeholder {
+  font-family: inherit;
+  color: var(--sp-slate-400);
+  font-size: 13px;
+}
+.fields > label > input:focus {
+  border-color: var(--brand-forest);
+  box-shadow: 0 0 0 3px rgb(20 25 35 / 9%);
+  outline: none;
+}
+.fields > label > input[aria-invalid="true"], .fields > label > input:user-invalid { border-color: var(--sp-outage); }
 .fields:disabled { opacity: 0.7; }
 
 .uploads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 12px; }
@@ -96,23 +193,24 @@
 
 .footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .footer button {
-  min-height: 38px;
-  padding: 0 16px;
-  border: 1px solid var(--sp-slate-900);
-  border-radius: var(--radius-control);
-  color: #fff;
-  background: var(--color-primary);
+  min-height: 40px;
+  padding: 0 22px;
+  border: 1px solid var(--brand-forest-deep);
+  border-radius: 999px;
+  color: #ffffff;
+  background: var(--brand-forest);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 6px 16px -10px rgb(15 20 34 / 36%);
   font-size: 13.5px;
   font-weight: 500;
 }
-.onboarding .footer button { width: 100%; min-height: 44px; font-size: 14px; }
-.footer button:enabled:hover { background: var(--color-primary-hover); }
-.footer button:enabled:active { background: var(--color-ink); }
+.onboarding .footer button { width: 100%; min-height: 46px; font-size: 14px; }
+.footer button:enabled:hover { background: var(--brand-forest-hover); }
+.footer button:enabled:active { background: var(--brand-forest-deep); }
 .picker input:enabled:hover + span, .cancel:enabled:hover { background: var(--color-line-subtle); border-color: var(--sp-slate-400); }
 .picker input:enabled:active + span, .cancel:enabled:active { background: var(--color-line); }
 @media (prefers-reduced-motion: no-preference) {
   .card button, .picker input + span, .fields > label > input {
-    transition: background-color 140ms ease-out, border-color 140ms ease-out;
+    transition: background-color 140ms ease-out, border-color 140ms ease-out, box-shadow 140ms ease-out;
   }
 }
 .card button:disabled, .picker input:disabled ~ span { opacity: 0.52; }

@@ -1,26 +1,34 @@
 .page {
   min-height: 100vh;
-  background: #fff;
+  background: var(--color-paper);
   color: var(--sp-slate-900);
 }
 
 .shell {
-  width: min(1120px, calc(100% - 40px));
+  width: min(1200px, calc(100% - 36px));
   margin: 0 auto;
   padding: 20px 0 64px;
 }
 
 .topbar {
+  position: sticky;
+  top: 12px;
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   margin-bottom: 24px;
-  padding: 12px 16px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: #fff;
-  box-shadow: var(--shadow-card);
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--liquid-rim-side, #868e99) 52%, var(--color-line));
+  border-radius: 20px;
+  background: var(--liquid-veil-quiet, var(--color-surface));
+  box-shadow:
+    inset 0 1px 0 var(--liquid-rim-light, rgb(255 255 255 / 90%)),
+    inset 0 -1px 0 rgb(15 20 34 / 8%),
+    0 18px 40px -28px var(--liquid-contact-shadow, rgb(15 20 34 / 16%));
+  backdrop-filter: blur(var(--liquid-quiet-blur, 14px)) saturate(var(--liquid-saturation, 1.12));
+  -webkit-backdrop-filter: blur(var(--liquid-quiet-blur, 14px)) saturate(var(--liquid-saturation, 1.12));
 }
 
 .topbar + .heading {
@@ -32,9 +40,9 @@
   flex: none;
   white-space: nowrap;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   color: var(--sp-slate-900);
-  font-size: 15.5px;
+  font-size: 14.5px;
   font-weight: 600;
   letter-spacing: -0.02em;
   text-decoration: none;
@@ -42,12 +50,12 @@
 
 .brand::before {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   place-items: center;
-  border-radius: 7px;
-  color: #fff;
-  background: var(--sp-slate-900);
+  border-radius: 10px;
+  color: #ffffff;
+  background: linear-gradient(180deg, #232b3d 0%, #0f131c 100%);
   content: "跑";
   font-size: 13px;
   font-weight: 600;
@@ -57,31 +65,42 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
 }
 
 .navLink,
 .navButton {
   display: inline-flex;
   align-items: center;
-  min-height: 34px;
-  padding: 0 10px;
+  min-height: 32px;
+  padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   background: transparent;
   color: var(--sp-slate-600);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
 .navLink:hover,
 .navButton:hover {
   background: var(--sp-slate-50);
   color: var(--sp-slate-900);
+}
+
+.navLink[aria-current="page"] {
+  background: var(--brand-forest);
+  color: #ffffff;
+  font-weight: 500;
+}
+.navLink[aria-current="page"]:hover {
+  background: var(--brand-forest-hover);
+  color: #ffffff;
 }
 
 .heading {
@@ -96,10 +115,11 @@
 
 .heading h1 {
   margin: 0;
-  font-size: clamp(22px, 3vw, 26px);
+  font-family: var(--font-display);
+  font-size: clamp(23px, 3vw, 28px);
   font-weight: 600;
   color: var(--sp-slate-900);
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 
 .muted {
@@ -111,10 +131,10 @@
 
 .card {
   margin: 16px 0;
-  padding: clamp(16px, 2.5vw, 22px);
+  padding: clamp(18px, 2.6vw, 26px);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
-  background: #fff;
+  background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
 
@@ -124,6 +144,48 @@
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--sp-slate-900);
+}
+
+.card h3 {
+  margin: 20px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line-subtle);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sp-slate-900);
+}
+
+.statusBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.statusPillOk {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--sp-operational-soft);
+  color: var(--sp-operational-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.statusPillOff {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--sp-slate-50);
+  color: var(--sp-slate-600);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .tableHeading {
@@ -554,31 +616,32 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 0 14px;
+  min-height: 38px;
+  padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   font: inherit;
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .button {
-  background: var(--color-primary);
-  border-color: var(--sp-slate-900);
-  color: #fff;
+  background: var(--brand-forest);
+  border-color: var(--brand-forest-deep);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 6px 16px -10px rgb(15 20 34 / 36%);
+  color: #ffffff;
 }
 
 .button:hover {
-  background: var(--color-primary-hover);
+  background: var(--brand-forest-hover);
 }
 
 .buttonSecondary {
   border-color: var(--color-line-strong);
-  background: #fff;
+  background: var(--color-surface);
   color: var(--sp-slate-900);
 }
 
@@ -796,25 +859,26 @@
   place-items: center;
   box-sizing: border-box;
   padding: 24px;
-  background: #fff;
+  background: var(--color-paper);
   color: var(--sp-slate-900);
 }
 
 .loginCard {
-  width: min(400px, 100%);
+  width: min(420px, 100%);
   box-sizing: border-box;
-  padding: 26px;
+  padding: 30px;
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: #fff;
+  border-radius: 22px;
+  background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
 
 .loginCard h1 {
   margin: 0;
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 
 .loginCard .field {

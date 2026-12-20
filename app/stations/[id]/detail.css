@@ -63,15 +63,15 @@
 }
 
 .sd-quotes button {
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  padding: 12px 14px;
+  border-radius: 14px;
+  padding: 14px 16px;
   text-align: left;
   display: grid;
   gap: 4px;
   align-content: start;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .sd-quotes button:hover {
@@ -141,17 +141,18 @@
 }
 
 .detail-primary-button {
-  border: 1px solid var(--sp-slate-900);
-  color: #fff;
+  border: 1px solid var(--brand-forest-deep);
+  color: #fffefc;
   font-weight: 500;
   font-size: 13.5px;
-  background: var(--color-primary);
-  padding: 0 14px;
-  border-radius: var(--radius-control);
+  background: linear-gradient(180deg, #244a3f 0%, #17342b 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), 0 2px 6px -1px rgb(23 52 43 / 22%);
+  padding: 0 18px;
+  border-radius: 999px;
   min-height: 38px;
-  transition: background-color 140ms ease;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
 }
-.detail-primary-button:hover { background: var(--color-primary-hover); }
+.detail-primary-button:hover { background: linear-gradient(180deg, #2c594c 0%, #1e4237 100%); }
 .detail-copy-fallback { display: block; width: 100%; margin-top: 10px; min-height: 140px; }
 .sd-column:first-child > section:not(:first-child) { order: 3; }
 

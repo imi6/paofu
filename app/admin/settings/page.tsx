@@ -40,13 +40,25 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
 
         <section className={styles.card}>
-          <h2>{t("Telegram 与 AgentData 运行配置", "Telegram and AgentData runtime settings")}</h2>
-          <p className={styles.muted}>
-            {t(
-              "保存后应用会立即读取新配置，无需重启。敏感字段只显示配置状态，留空会保留原值。",
-              "Changes are read immediately without restarting the application. Secret values are never shown. Leave a secret blank to keep the current value.",
-            )}
-          </p>
+          <div className={styles.tableHeading}>
+            <div>
+              <h2>{t("Telegram 与 AgentData 运行配置", "Telegram and AgentData runtime settings")}</h2>
+              <p className={styles.muted}>
+                {t(
+                  "保存后应用会立即读取新配置，无需重启。敏感字段只显示配置状态，留空会保留原值。",
+                  "Changes are read immediately without restarting the application. Secret values are never shown. Leave a secret blank to keep the current value.",
+                )}
+              </p>
+            </div>
+            <div className={styles.statusBadges}>
+              <span className={runtime.telegramBotUsername && runtime.telegramPublicUrl ? styles.statusPillOk : styles.statusPillOff}>
+                Telegram · {runtime.telegramBotUsername && runtime.telegramPublicUrl ? t("已配置", "Configured") : t("未配置", "Off")}
+              </span>
+              <span className={runtime.agentdataSupplierConfigured && runtime.agentdataUsageField ? styles.statusPillOk : styles.statusPillOff}>
+                AgentData · {runtime.agentdataSupplierConfigured && runtime.agentdataUsageField ? t("已配置", "Configured") : t("未配置", "Off")}
+              </span>
+            </div>
+          </div>
           {params.runtimeError && <p className={styles.error} role="alert">{localizeMessage(params.runtimeError, locale)}</p>}
           {params.runtimeSaved && <p className={styles.notice} role="status">{t("运行配置已保存并立即生效。", "Runtime settings saved and active immediately.")}</p>}
           <form action={saveRuntimeSettingsAction}>
@@ -161,11 +173,23 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         </section>
 
         <section className={styles.card}>
-          <h2>{t("登录安全设置", "Sign-in security")}</h2>
-          <p className={styles.muted}>{t(
-            "首次可先用管理员账号和密码登录，再在这里配置安全验证。Turnstile 私钥和验证器密钥会加密保存。",
-            "For the first sign-in, use the administrator username and password, then configure the security checks here. Turnstile secret and authenticator keys are encrypted at rest.",
-          )}</p>
+          <div className={styles.tableHeading}>
+            <div>
+              <h2>{t("登录安全设置", "Sign-in security")}</h2>
+              <p className={styles.muted}>{t(
+                "首次可先用管理员账号和密码登录，再在这里配置安全验证。Turnstile 私钥和验证器密钥会加密保存。",
+                "For the first sign-in, use the administrator username and password, then configure the security checks here. Turnstile secret and authenticator keys are encrypted at rest.",
+              )}</p>
+            </div>
+            <div className={styles.statusBadges}>
+              <span className={security.turnstileConfigured ? styles.statusPillOk : styles.statusPillOff}>
+                Turnstile · {security.turnstileConfigured ? t("已启用", "On") : t("未启用", "Off")}
+              </span>
+              <span className={security.adminTotpConfigured ? styles.statusPillOk : styles.statusPillOff}>
+                {t("管理员 2FA", "Admin 2FA")} · {security.adminTotpConfigured ? t("已启用", "On") : t("未配置", "Off")}
+              </span>
+            </div>
+          </div>
           {params.securityError && <p className={styles.error} role="alert">{localizeMessage(params.securityError, locale)}</p>}
           {params.securitySaved && <p className={styles.notice} role="status">{t("安全设置已保存。", "Security settings saved.")}</p>}
           {params.securityRequired && <p className={styles.notice} role="status">{t("请先配置管理员验证器，完成后才能使用其他后台功能。Turnstile 可按需启用。", "Configure the admin authenticator before using other admin features. Turnstile is optional.")}</p>}

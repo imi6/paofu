@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState, type ReactNode } from "react";
+import { SelectDropdown } from "@/components/select-dropdown";
 import { displayTier, displayUnit, i18n, localizeMessage, type Locale } from "@/lib/i18n";
 import type { MeterChoice } from "@/lib/usage-types";
 import styles from "../admin.module.css";
@@ -32,28 +33,52 @@ interface BindingProps {
 export function BindingForm({ locale, choices, autoUnit }: BindingProps) {
   const { t } = i18n(locale);
   const [source, setSource] = useState("manual");
+  const [choice, setChoice] = useState("");
   const manual = source === "manual";
   const available = manual ? choices : choices.filter(q => q.unitText === autoUnit);
+
+  const sourceOptions = [
+    { value: "manual", label: t("手工录入 · 北京时间", "Manual · Beijing time") },
+    { value: "agentdata", label: t("自动同步 · 每分钟", "Automatic · Every minute"), disabled: !autoUnit },
+  ];
+
+  const choiceOptions = [
+    {
+      value: "",
+      label: available.length ? t("请选择已分配的报价", "Select an assigned quote") : t("暂无单位匹配的报价", "No quotes with matching units"),
+      disabled: true,
+    },
+    ...available.map(q => ({
+      value: JSON.stringify([q.memberId, q.stationId, q.quoteId]),
+      label: `${q.memberName} · ${q.memberId.slice(0, 8)} · ${q.stationName} · ${displayTier(q.quoteLabel, locale)} · ¥${q.amount}/${displayUnit(q.unitText, locale)}`,
+    })),
+  ];
+
   return (
     <UsageForm locale={locale}>
       <input type="hidden" name="action" value="create" />
       <div className={styles.grid}>
         <label className={`${styles.field} ${styles.label}`}>
           {t("读数来源", "Reading source")}
-          <select name="source" className={styles.select} value={source} onChange={event => setSource(event.target.value)}>
-            <option value="manual">{t("手工录入 · 北京时间", "Manual · Beijing time")}</option>
-            <option value="agentdata" disabled={!autoUnit}>{t("自动同步 · 每分钟", "Automatic · Every minute")}</option>
-          </select>
+          <SelectDropdown
+            name="source"
+            ariaLabel={t("读数来源", "Reading source")}
+            value={source}
+            options={sourceOptions}
+            onChange={next => { setSource(next); setChoice(""); }}
+          />
         </label>
         <label className={`${styles.field} ${styles.label}`}>
           {t("会员 · 号台 · 报价", "Member · Platform · Quote")}
-          <select key={source} name="choice" className={styles.select} required defaultValue="">
-            <option value="" disabled>{available.length ? t("请选择已分配的报价", "Select an assigned quote") : t("暂无单位匹配的报价", "No quotes with matching units")}</option>
-            {available.map(q => {
-              const key = JSON.stringify([q.memberId, q.stationId, q.quoteId]);
-              return <option key={key} value={key}>{q.memberName} · {q.memberId.slice(0, 8)} · {q.stationName} · {displayTier(q.quoteLabel, locale)} · ¥{q.amount}/{displayUnit(q.unitText, locale)}</option>;
-            })}
-          </select>
+          <SelectDropdown
+            key={source}
+            name="choice"
+            ariaLabel={t("会员 · 号台 · 报价", "Member · Platform · Quote")}
+            required
+            value={choice}
+            options={choiceOptions}
+            onChange={setChoice}
+          />
         </label>
         <div>
           <label className={`${styles.field} ${styles.label}`}>

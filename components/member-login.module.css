@@ -1,20 +1,20 @@
 .panel {
-  width: min(100%, 426px);
+  width: min(100%, 440px);
   min-width: 0;
   margin: 12px auto;
-  padding: clamp(18px, 4vw, 26px);
-  background: #fff;
+  padding: clamp(22px, 4vw, 30px);
+  background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
+  border-radius: 22px;
   box-shadow: var(--shadow-card);
   color: var(--sp-slate-900);
   text-align: left;
-  line-height: 1.55;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
 .panel, .stack, .panel label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.panel h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.35; }
+.panel h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.35; }
 .factorTitle { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
 .verification { min-width: 0; max-width: 100%; overflow-x: auto; }
 .verification > .help { margin-top: 4px; text-align: center; }
@@ -33,7 +33,7 @@
   font-weight: 400;
   transition: border-color 140ms ease;
 }
-.panel input:focus { border-color: var(--sp-slate-900); outline: none; }
+.panel input:focus { border-color: var(--brand-forest); box-shadow: 0 0 0 3px rgb(20 25 35 / 9%); outline: none; }
 .panel input::placeholder { font-size: 13px; color: var(--sp-slate-400); }
 .panel input[name="code"] { font-size: 19px; font-variant-numeric: tabular-nums; letter-spacing: 0.2em; }
 .panel input[type="password"][name="code"] { font-size: 16px; letter-spacing: 0.06em; }
@@ -92,7 +92,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: 42px;
   white-space: normal;
   text-align: center;
   background: transparent;
@@ -101,31 +101,32 @@
   font-size: 13.5px;
   font-weight: 500;
   padding: 0;
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   text-decoration: none;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 
 .primary {
-  background: var(--color-primary);
-  border: 1px solid var(--sp-slate-900);
-  color: #fff;
+  background: var(--brand-forest);
+  border: 1px solid var(--brand-forest-deep);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 6px 16px -10px rgb(15 20 34 / 36%);
+  color: #ffffff;
   width: 100%;
-  padding: 8px 14px;
+  padding: 9px 18px;
 }
-.primary:hover { background: var(--color-primary-hover); }
+.primary:hover { background: var(--brand-forest-hover); }
 
 .secondary {
   border: 1px solid var(--color-line-strong);
-  background: #fff;
-  padding: 8px 14px;
+  background: var(--color-surface);
+  padding: 9px 18px;
 }
 .secondary:hover { background: var(--sp-slate-50); border-color: var(--sp-slate-300); }
 
 .logout {
   border: 1px solid var(--color-line-strong);
-  background: #fff;
-  padding: 0 14px;
+  background: var(--color-surface);
+  padding: 0 16px;
   min-height: 36px;
 }
 .logout:hover { background: var(--sp-slate-50); border-color: var(--sp-slate-300); }
