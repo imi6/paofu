@@ -142,9 +142,9 @@ export async function saveRate(value: string): Promise<void> {
   const current = await storedRate();
   if (current === rate) return;
   const result = await getDatabase().prepare(`
-    INSERT INTO market_settings (id, reference_rate) VALUES (1, ?) AS incoming
+    INSERT INTO market_settings (id, reference_rate) VALUES (1, ?)
     ON DUPLICATE KEY UPDATE reference_rate = IF(
-      market_settings.reference_rate = ?, incoming.reference_rate, market_settings.reference_rate
+      market_settings.reference_rate = ?, VALUES(reference_rate), market_settings.reference_rate
     )
   `).run(rate, current);
   if (!result.changes && await storedRate() !== rate) throw new VersionConflictError();

@@ -79,7 +79,7 @@ async function revokeAccess(memberId: string) {
     WHERE telegram_id = ?`).all<{ browser_hash: string }>(member.telegram_id);
   for (const { browser_hash } of challenges) {
     const current = await db.prepare(`SELECT 1 FROM member_telegram_challenges
-      WHERE browser_hash = ? AND telegram_id = ? FOR UPDATE NOWAIT`).get(browser_hash, member.telegram_id);
+      WHERE browser_hash = ? AND telegram_id = ? FOR UPDATE`).get(browser_hash, member.telegram_id);
     if (current) await db.prepare("DELETE FROM member_telegram_challenges WHERE browser_hash = ?").run(browser_hash);
   }
 }
@@ -93,8 +93,8 @@ export async function beginEnrollment(memberId: string): Promise<{ secret: strin
     const expiresAt = now + enrollmentMs;
     // Replacing a pending secret must never reset failures or an existing cooldown.
     await getDatabase().prepare(`INSERT INTO member_mfa (member_id, secret_box, expires_at, starts)
-      VALUES (?, ?, ?, ?) AS incoming ON DUPLICATE KEY UPDATE
-      secret_box = incoming.secret_box, expires_at = incoming.expires_at, starts = incoming.starts`)
+      VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE
+      secret_box = VALUES(secret_box), expires_at = VALUES(expires_at), starts = VALUES(starts)`)
       .run(memberId, seal(secret, context(memberId)), expiresAt, starts);
     return { secret, uri: totpUri(secret, memberId), expiresAt };
   });

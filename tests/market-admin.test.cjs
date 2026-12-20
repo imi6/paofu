@@ -11,13 +11,13 @@ test.beforeEach(async () => {
   await resetDatabase();
   const at = new Date().toISOString();
   const addStation = db.prepare(`
-    INSERT INTO stations (id, name, publication_status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, publication_status, created_at, updated_at)
+    VALUES (?, ?, '[]', '[]', '[]', '', '[]', '', '', '', '', '', ?, ?, ?)
   `);
   await addStation.run("live", "公开号台", "published", at, at);
   await addStation.run("hidden", "未公开号台", "draft", at, at);
   await addStation.run("old", "已归档号台", "archived", at, at);
-  await db.prepare("INSERT INTO station_quotes (id, station_id, amount) VALUES ('test-price', 'live', '1.90')").run();
+  await db.prepare("INSERT INTO station_quotes (id, station_id, amount, note) VALUES ('test-price', 'live', '1.90', '')").run();
 });
 const quotes = () => db.prepare("SELECT * FROM station_quotes WHERE station_id = 'live'").all();
 

@@ -119,9 +119,9 @@ export async function deskReply(name: string, chatId: number, origin: string | n
     }
     const nonce = randomBytes(16).toString("base64url");
     await db.prepare(`INSERT INTO telegram_opening_choices (owner_hash, nonce, station_id, station_name, member_id, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?) AS incoming
-      ON DUPLICATE KEY UPDATE nonce = incoming.nonce, station_id = incoming.station_id,
-        station_name = incoming.station_name, member_id = incoming.member_id, expires_at = incoming.expires_at`)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE nonce = VALUES(nonce), station_id = VALUES(station_id),
+        station_name = VALUES(station_name), member_id = VALUES(member_id), expires_at = VALUES(expires_at)`)
       .run(owner, nonce, station.id, station.name, member?.id ?? null, Date.now() + 300000);
     const intro = member ? t("使用当前已绑定会员提交申请。", "Apply with your linked membership.")
       : t("确认后将创建本站 TG 会员并提交申请。已有网页账号？请先绑定，避免重复开户。", "Confirm to create a site membership and apply. Already a member? Link your existing account first.");

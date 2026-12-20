@@ -9,8 +9,8 @@ export async function getBotLocale(telegramId: string, fallback: Locale): Promis
 }
 
 export async function setBotLocale(telegramId: string, locale: Locale): Promise<void> {
-  await getDatabase().prepare(`INSERT INTO telegram_bot_locales (telegram_id, locale) VALUES (?, ?) AS incoming
-    ON DUPLICATE KEY UPDATE locale = incoming.locale`).run(telegramId, locale);
+  await getDatabase().prepare(`INSERT INTO telegram_bot_locales (telegram_id, locale) VALUES (?, ?)
+    ON DUPLICATE KEY UPDATE locale = VALUES(locale)`).run(telegramId, locale);
 }
 
 function send(chatId: number, text: string, reply_markup: object) {

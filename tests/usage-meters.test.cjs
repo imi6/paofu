@@ -23,11 +23,10 @@ test.beforeEach(async t => {
   t.after(() => assert.equal(http.mock.callCount(), 0));
   await db.exec(`INSERT INTO members (id, name, telegram_id, last_active_at) VALUES
     ('alice','Alice','1001',''), ('bob','Bob','1002',''), ('visitor','Visitor','1003','')`);
-  await db.exec(`INSERT INTO stations (id, name, service_types, model_tags, collection_status,
-      publication_status, created_at, updated_at) VALUES
-    ('desk','示例台','["coding"]','["Star"]','collecting','published','','')`);
-  await db.exec(`INSERT INTO station_quotes (id, station_id, label, amount, unit_text, sort_order) VALUES
-    ('pro','desk','标准','1.9','刀',1), ('other','desk','其他','3','刀',2)`);
+  await db.exec(`INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, collection_status, publication_status, created_at, updated_at) VALUES
+    ('desk','示例台','["coding"]','["Star"]','[]','', '[]','','','','','', 'collecting', 'published','','')`);
+  await db.exec(`INSERT INTO station_quotes (id, station_id, label, amount, unit_text, note, sort_order) VALUES
+    ('pro','desk','标准','1.9','刀','',1), ('other','desk','其他','3','刀','',2)`);
   await db.exec(`INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at) VALUES
     ('A1','','alice','desk','示例台',''), ('B1','','bob','desk','示例台','')`);
 });

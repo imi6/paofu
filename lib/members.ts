@@ -231,10 +231,10 @@ async function admit(buckets: [string, number][]) {
   await db.prepare("DELETE FROM member_attempts WHERE expires_at <= ? ORDER BY expires_at LIMIT 128").run(now);
   return db.transaction(async () => {
     const take = db.prepare(`
-      INSERT INTO member_attempts (bucket, attempts, expires_at) VALUES (?, 1, ?) AS incoming
+      INSERT INTO member_attempts (bucket, attempts, expires_at) VALUES (?, 1, ?)
       ON DUPLICATE KEY UPDATE
         attempts = IF(member_attempts.expires_at <= ?, 1, LEAST(member_attempts.attempts + 1, ?)),
-        expires_at = IF(member_attempts.expires_at <= ?, incoming.expires_at, member_attempts.expires_at)
+        expires_at = IF(member_attempts.expires_at <= ?, VALUES(expires_at), member_attempts.expires_at)
     `);
     let bucket = "";
     for (const [key, limit] of buckets) {

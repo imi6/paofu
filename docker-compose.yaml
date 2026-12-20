@@ -14,6 +14,7 @@ services:
       TRUST_PROXY: "false"
       MEMBER_REGISTRATION: "false"
       MYSQL_HOST: "127.0.0.1" # 示例地址，换成容器可访问的宝塔MySQL IP或域名
+      MYSQL_PORT: "3306"
       MYSQL_DATABASE: paofu
       MYSQL_USER: paofu_app
       MYSQL_PASSWORD: "填写应用数据库账号密码"

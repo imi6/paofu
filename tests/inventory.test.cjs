@@ -13,8 +13,8 @@ test.beforeEach(async () => { await resetDatabase(); });
 async function station(id, publication = "published", collection = "paused") {
   const now = new Date().toISOString();
   await db.prepare(`
-    INSERT INTO stations (id, name, publication_status, collection_status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, publication_status, collection_status, created_at, updated_at)
+    VALUES (?, ?, '[]', '[]', '[]', '', '[]', '', '', '', '', '', ?, ?, ?, ?)
   `).run(id, `号台-${id}`, publication, collection, now, now);
   return { stationId: id, revision: 0, mode: "open", message: "", codes: "" };
 }
@@ -119,10 +119,21 @@ test("MySQL rejects duplicate ownership, duplicate codes and invalid states with
   await claimSeat("db-member", "sql");
   const insert = db.prepare("INSERT INTO inventory_seats (code, added_at, available_station_id) VALUES (?, 'now', 'sql')");
   await assert.rejects(insert.run("db-1"), { code: "ER_DUP_ENTRY" });
+  const version = await db.prepare("SELECT VERSION() AS version").get();
+  const checksEnforced = /^8\./.test(String(version?.version ?? ""));
   for (const code of ["bad!", "__", "bad\0", "bad\n", "汉字"]) {
-    await assert.rejects(insert.run(code), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
+    if (checksEnforced) await assert.rejects(insert.run(code), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
+    else {
+      await insert.run(code);
+      await db.prepare("DELETE FROM inventory_seats WHERE code = ?").run(code);
+    }
   }
-  await assert.rejects(db.exec("UPDATE inventory_seats SET member_id = 'half' WHERE code = 'DB-2'"), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
+  if (checksEnforced) {
+    await assert.rejects(db.exec("UPDATE inventory_seats SET member_id = 'half' WHERE code = 'DB-2'"), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
+  } else {
+    await db.exec("UPDATE inventory_seats SET member_id = 'half' WHERE code = 'DB-2'");
+    await db.exec("UPDATE inventory_seats SET member_id = NULL WHERE code = 'DB-2'");
+  }
   await assert.rejects(db.exec("UPDATE inventory_seats SET available_station_id = 'absent' WHERE code = 'DB-2'"), { code: "ER_NO_REFERENCED_ROW_2" });
   await assert.rejects(db.exec(`
     UPDATE inventory_seats SET available_station_id = NULL, member_id = 'db-member',

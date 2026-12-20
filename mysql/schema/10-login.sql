@@ -6,4 +6,4 @@ CREATE TABLE IF NOT EXISTS member_mfa_challenges (
   failures TINYINT UNSIGNED NOT NULL DEFAULT 0,
   INDEX member_mfa_challenges_expiry (expires_at),
   FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

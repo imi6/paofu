@@ -6,4 +6,4 @@ CREATE TABLE IF NOT EXISTS admin_security_settings (
   admin_totp_secret_box VARBINARY(2048),
   updated_at VARCHAR(32) NOT NULL,
   CHECK (id = 1)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS telegram_subscriptions (
   member_id VARCHAR(128) NOT NULL PRIMARY KEY,
   recipient_hash CHAR(64) NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS telegram_notification_outbox (
   seq BIGINT NOT NULL AUTO_INCREMENT UNIQUE,
@@ -12,4 +12,4 @@ CREATE TABLE IF NOT EXISTS telegram_notification_outbox (
   attempts INT NOT NULL DEFAULT 0,
   KEY telegram_notification_due (due_at, seq),
   KEY telegram_notification_member (member_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

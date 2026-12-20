@@ -2,7 +2,7 @@
 // Node >= 24.7. Use a standalone SQLite backup, not the live application's WAL files.
 const { existsSync, realpathSync, statSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const { connectionOptions, schemaVersion } = require('../lib/mysql-config.cjs');
+const { connectionOptions, schemaVersion, isSupportedMysqlVersion } = require('../lib/mysql-config.cjs');
 const { protectPassword, protectSettlement, protectReceipt } = require('./protect-data.cjs');
 
 // 53f0085, parents first. Modules were initialized lazily, so whole tables may
@@ -78,8 +78,8 @@ async function inspectTarget(conn) {
   const [[state]] = await conn.query(`SELECT VERSION() AS server_version, @@foreign_key_checks AS fks,
     @@unique_checks AS uniques_enabled, @@max_allowed_packet AS packet,
     COUNT(*) AS applied, MAX(version) AS latest FROM schema_migrations`);
-  if (!/^8\.4\./.test(state.server_version) || schemaVersion < 13 || state.applied !== schemaVersion || state.latest !== schemaVersion) {
-    throw new ImportError('请先在 MySQL 8.4 上完成当前版本的建表迁移');
+  if (!isSupportedMysqlVersion(state.server_version) || schemaVersion < 13 || state.applied !== schemaVersion || state.latest !== schemaVersion) {
+    throw new ImportError('请先在 MySQL 5.7 或 8.x 上完成当前版本的建表迁移');
   }
   if (!Number(state.fks) || !Number(state.uniques_enabled)) throw new ImportError('目标库必须启用外键和唯一性检查');
   const [metadata] = await conn.query(`SELECT c.TABLE_NAME AS tbl, t.ENGINE AS engine, c.COLUMN_NAME AS col,

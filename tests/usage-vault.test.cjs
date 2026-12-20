@@ -19,10 +19,10 @@ test.beforeEach(async t => {
   t.mock.method(Date, 'now', () => Date.parse('2026-05-02T04:00:00Z'));
   await checkSecurity();
   await db.exec(`INSERT INTO members (id,name,telegram_id,last_active_at) VALUES ('alice','Alice','101','')`);
-  await db.exec(`INSERT INTO stations (id,name,publication_status,created_at,updated_at) VALUES ('s','Desk','published','','')`);
+  await db.exec(`INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url,publication_status,created_at,updated_at) VALUES ('s','Desk','[]','[]','[]','','[]','','','','','','published','','')`);
   await db.exec(`INSERT INTO inventory_seats (code,added_at,member_id,claimed_station_id,claimed_station_name,claimed_at)
     VALUES ('A1','','alice','s','Desk','')`);
-  const quote = db.prepare(`INSERT INTO station_quotes (id,station_id,label,amount,unit_text) VALUES (?,'s',?,'2.5','积分')`);
+  const quote = db.prepare(`INSERT INTO station_quotes (id,station_id,label,amount,unit_text,note) VALUES (?,'s',?,'2.5','积分','')`);
   for (let i = 1; i <= 9; i++) await quote.run(`q${i}`, `报价${i}`);
 });
 

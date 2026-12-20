@@ -14,8 +14,13 @@
   fi
   MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket --socket=/var/run/mysqld/mysqld.sock --user=root --database=paofu <<SQL
 CREATE USER 'paofu_app'@'localhost' IDENTIFIED BY '$PAOFU_APP_PASSWORD';
+CREATE USER 'paofu_app'@'127.0.0.1' IDENTIFIED BY '$PAOFU_APP_PASSWORD';
 CREATE USER 'paofu_migrate'@'localhost' IDENTIFIED BY '$PAOFU_MIGRATION_PASSWORD';
-GRANT SELECT, INSERT, UPDATE, DELETE ON paofu.* TO 'paofu_app'@'localhost';
+CREATE USER 'paofu_migrate'@'127.0.0.1' IDENTIFIED BY '$PAOFU_MIGRATION_PASSWORD';
+-- 应用启动时会自动执行建表和升级，应用账号需要具备迁移所需的 DDL 权限。
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, REFERENCES, ALTER ON paofu.* TO 'paofu_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, REFERENCES, ALTER ON paofu.* TO 'paofu_app'@'127.0.0.1';
 GRANT SELECT, INSERT, CREATE, INDEX, REFERENCES, ALTER ON paofu.* TO 'paofu_migrate'@'localhost';
+GRANT SELECT, INSERT, CREATE, INDEX, REFERENCES, ALTER ON paofu.* TO 'paofu_migrate'@'127.0.0.1';
 SQL
 )

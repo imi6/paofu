@@ -56,8 +56,8 @@ export async function setNotifications(memberId: string, enabled: boolean): Prom
     if (id) {
       const hash = digest(id);
       if (row?.recipient_hash === hash) return;
-      await db.prepare(`INSERT INTO telegram_subscriptions (member_id, recipient_hash) VALUES (?, ?) AS incoming
-        ON DUPLICATE KEY UPDATE recipient_hash = incoming.recipient_hash`).run(memberId, hash);
+      await db.prepare(`INSERT INTO telegram_subscriptions (member_id, recipient_hash) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE recipient_hash = VALUES(recipient_hash)`).run(memberId, hash);
     } else {
       await db.prepare("DELETE FROM telegram_subscriptions WHERE member_id = ?").run(memberId);
     }
@@ -98,7 +98,7 @@ export async function flushTelegramNotifications(limit = 10, fetchImpl: typeof f
   if (!config || !Number.isFinite(limit) || limit < 1 || getDatabase().inTransaction) return;
   const db = getDatabase();
   const next = db.prepare(`SELECT event_key, member_id, kind, attempts FROM telegram_notification_outbox
-    WHERE due_at <= ? ORDER BY due_at, seq LIMIT 1 FOR UPDATE SKIP LOCKED`);
+    WHERE due_at <= ? ORDER BY due_at, seq LIMIT 1 FOR UPDATE`);
   const claim = db.prepare(`UPDATE telegram_notification_outbox SET attempts = attempts + 1, due_at = ?
     WHERE event_key = ?`);
   const stillClaimed = db.prepare(`SELECT 1 FROM telegram_notification_outbox

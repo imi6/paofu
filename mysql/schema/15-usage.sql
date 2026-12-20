@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS usage_meters (
   CHECK ((state = 'review') = (issue IS NOT NULL)),
   CHECK (current_units BETWEEN 0 AND 9999999999999 AND offset_units >= 0),
   CHECK (first_day <= current_day AND revision >= 1)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS usage_days (
   meter_id VARCHAR(36) NOT NULL,
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS usage_days (
   FOREIGN KEY (meter_id) REFERENCES usage_meters(id),
   FOREIGN KEY (bill_id) REFERENCES billing_records(id),
   CHECK (closed IN (0, 1) AND (bill_id IS NULL OR closed = 1))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS usage_readings (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS usage_readings (
   UNIQUE KEY uq_meter_reading (meter_id, revision),
   FOREIGN KEY (meter_id) REFERENCES usage_meters(id),
   CHECK (counter_units IS NULL OR counter_units >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS usage_segments (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -79,4 +79,4 @@ CREATE TABLE IF NOT EXISTS usage_segments (
   KEY idx_usage_day (meter_id, day_key, id),
   FOREIGN KEY (meter_id,day_key) REFERENCES usage_days(meter_id,day_key),
   CHECK (from_units >= 0 AND to_units >= from_units AND end_ms >= start_ms)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -37,9 +37,23 @@ export class Database {
       // The promise wrapper is new for each checkout, its physical connection is stable.
       const socket = connection.connection;
       if (!this.ready.has(socket)) {
-        await connection.query(`SET SESSION transaction_isolation='READ-COMMITTED', time_zone='+00:00',
-          innodb_lock_wait_timeout=8, max_execution_time=15000,
+        const unknownVariable = (error: unknown) =>
+          (error as { code?: unknown })?.code === "ER_UNKNOWN_SYSTEM_VARIABLE";
+        try {
+          await connection.query("SET SESSION transaction_isolation='READ-COMMITTED'");
+        } catch (error) {
+          // MySQL 5.7 的早期小版本只暴露 tx_isolation，使用旧名称重试一次。
+          if (!unknownVariable(error)) throw error;
+          await connection.query("SET SESSION tx_isolation='READ-COMMITTED'");
+        }
+        await connection.query(`SET SESSION time_zone='+00:00', innodb_lock_wait_timeout=8,
           sql_mode='STRICT_TRANS_TABLES,ONLY_FULL_GROUP_BY,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'`);
+        try {
+          await connection.query("SET SESSION max_execution_time=15000");
+        } catch (error) {
+          // max_execution_time 在较早的 5.7 小版本中不存在，客户端执行超时仍会生效。
+          if (!unknownVariable(error)) throw error;
+        }
         this.ready.add(socket);
       }
       return connection;

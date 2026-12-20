@@ -7,8 +7,8 @@ const notifications = require("../lib/telegram-notifications.ts");
 const { submitOpening, getOpenings, reviewOpening, getAdminOpenings } = require("../lib/opening.ts");
 
 async function station(stationId, codes = stationId, mode = "open", publication = "published") {
-  await db.prepare(`INSERT INTO stations (id, name, publication_status, created_at, updated_at)
-    VALUES (?, ?, ?, 'now', 'now')`).run(stationId, `号台-${stationId}`, publication);
+  await db.prepare(`INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, publication_status, created_at, updated_at)
+    VALUES (?, ?, '[]', '[]', '[]', '', '[]', '', '', '', '', '', ?, 'now', 'now')`).run(stationId, `号台-${stationId}`, publication);
   await saveInventory({ stationId, codes, mode, message: "", revision: 0 });
 }
 
@@ -162,7 +162,13 @@ test("concurrent duplicate submissions leave one active request; approved also b
   const insert = db.prepare(`INSERT INTO opening_requests (id, member_id, station_id, station_name, created_at)
     VALUES ('again', 'a', 'desk', 'snapshot', 'now')`);
   await assert.rejects(insert.run(), { code: "ER_DUP_ENTRY" });
-  await assert.rejects(db.exec("UPDATE opening_requests SET status = 'approved'"), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
+  const version = await db.prepare("SELECT VERSION() AS version").get();
+  if (/^8\./.test(String(version?.version ?? ""))) {
+    await assert.rejects(db.exec("UPDATE opening_requests SET status = 'approved'"), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
+  } else {
+    await db.exec("UPDATE opening_requests SET status = 'approved'");
+    await db.exec("UPDATE opening_requests SET status = 'pending'");
+  }
   await reviewOpening(request.id, true);
   await assert.rejects(insert.run(), { code: "ER_DUP_ENTRY" });
   assert.equal((await getOpenings("a")).length, 1);

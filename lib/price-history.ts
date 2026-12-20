@@ -9,7 +9,14 @@ type Adjustment = Required<Pick<MarketEvent, "stationId" | "stationName" | "labe
   sequenceId: number | string;
   effectiveMs: number;
 };
-type HistoryRow = { quoteId: string; dayIndex: number; amount: string | null } | ({ quoteId: null } & Adjustment);
+type PriceHistoryRow = {
+  stationId: string;
+  label: string;
+  unitText: string;
+  effectiveMs: number | string;
+  amount: string | null;
+  sequenceId: number | string;
+};
 
 const DAY = 86_400_000;
 const BEIJING_OFFSET = 8 * 3_600_000;
@@ -152,56 +159,50 @@ export async function getPriceHistory(
 ): Promise<{ events: MarketEvent[]; trends: Record<string, PricePoint[]> }> {
   if (!stations.length) return { events: [], trends: {} };
   const days = beijingDays(now.getTime());
-  const quotes = stations.flatMap(station => station.quotes.map(quote => [
-    station.id, quote.id, quote.label.trim(), quote.unitText.trim(),
-  ]));
-
-  // One statement gives both branches the same visibility snapshot at READ COMMITTED.
-  // Each endpoint looks back beyond the window if necessary. Only real adjustments
-  // enter the bounded feed, including for visible stations with no current quotes.
-  const rows = await db.prepare(`
-    SELECT q.quote_id AS quoteId, d.day_no - 1 AS dayIndex, (
-      SELECT h.amount FROM public_price_history h
-      WHERE h.station_id = s.id AND h.label = q.label AND h.unit_text = q.unit_text
-        AND h.effective_ms <= d.cutoff_ms
-      ORDER BY h.effective_ms DESC, h.id DESC LIMIT 1
-    ) AS amount,
-      NULL AS sequenceId, NULL AS stationId, NULL AS stationName, NULL AS label,
-      NULL AS unit, NULL AS \`before\`, NULL AS \`after\`, NULL AS effectiveMs
-    FROM JSON_TABLE(CAST(? AS JSON), '$[*]' COLUMNS (
-      station_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$[0]',
-      quote_id VARCHAR(128) CHARACTER SET utf8mb4 PATH '$[1]',
-      label VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$[2]',
-      unit_text VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$[3]'
-    )) AS q
-    JOIN stations s ON s.id = q.station_id
-    CROSS JOIN JSON_TABLE(CAST(? AS JSON), '$[*]' COLUMNS (day_no FOR ORDINALITY, cutoff_ms BIGINT PATH '$')) AS d
-    WHERE s.publication_status = 'published'
-    UNION ALL
-    (
-      SELECT NULL, NULL, NULL, ${eventColumns}
-      FROM public_price_history h ${publicEvent}
-        AND h.station_id IN (
-          SELECT wanted.station_id FROM JSON_TABLE(CAST(? AS JSON), '$[*]' COLUMNS (
-            station_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$'
-          )) AS wanted
-        )
-      ORDER BY h.effective_ms DESC, h.id DESC LIMIT ${EVENT_LIMIT}
-    )
-    ORDER BY effectiveMs DESC, sequenceId DESC
-  `).all<HistoryRow>(JSON.stringify(quotes), JSON.stringify(days.map(day => day.cutoff)),
-    now.getTime(), JSON.stringify(stations.map(station => station.id)));
   const trends = new Map<string, PricePoint[]>();
-  const events: MarketEvent[] = [];
-  for (const row of rows) {
-    if (row.quoteId === null) {
-      events.push(asEvent(row));
-      continue;
+  const stationIds = stations.map(station => station.id);
+  const stationPlaceholders = stationIds.map(() => "?").join(",");
+
+  // MySQL 5.7 不支持该 JSON 表函数。使用普通参数读取站点历史，
+  // 再在 TypeScript 中计算每个报价最近七天的快照。
+  // 两个查询使用同一个连接和事务，减少调价恰好发生在查询之间造成的差异。
+  return db.transaction(async () => {
+    const history = await db.prepare(`
+      SELECT h.station_id AS stationId, h.label, h.unit_text AS unitText,
+        h.effective_ms AS effectiveMs, h.amount, h.id AS sequenceId
+      FROM public_price_history h JOIN stations s ON s.id = h.station_id
+      WHERE s.publication_status = 'published' AND h.station_id IN (${stationPlaceholders})
+        AND h.effective_ms <= ?
+      ORDER BY h.station_id, h.label, h.unit_text, h.effective_ms, h.id
+    `).all<PriceHistoryRow>(...stationIds, now.getTime());
+    const historyByQuote = new Map<string, PriceHistoryRow[]>();
+    for (const row of history) {
+      const key = JSON.stringify([row.stationId, row.label, row.unitText]);
+      const list = historyByQuote.get(key) ?? [];
+      list.push(row);
+      historyByQuote.set(key, list);
     }
-    const { quoteId, dayIndex, amount } = row;
-    const series = trends.get(quoteId) ?? [];
-    series[dayIndex] = { date: days[dayIndex].date, amount: amount === null ? null : Number(amount) };
-    trends.set(quoteId, series);
-  }
-  return { events, trends: Object.fromEntries(trends) };
+    for (const station of stations) for (const quote of station.quotes) {
+      const label = quote.label.trim();
+      const unitText = quote.unitText.trim();
+      const records = historyByQuote.get(JSON.stringify([station.id, label, unitText])) ?? [];
+      const series: PricePoint[] = [];
+      for (const [dayIndex, day] of days.entries()) {
+        let amount: string | null = null;
+        for (const record of records) {
+          if (Number(record.effectiveMs) > day.cutoff) break;
+          amount = record.amount;
+        }
+        series[dayIndex] = { date: day.date, amount: amount === null ? null : Number(amount) };
+      }
+      trends.set(quote.id, series);
+    }
+
+    const events = await db.prepare(`
+      SELECT ${eventColumns} FROM public_price_history h ${publicEvent}
+        AND h.station_id IN (${stationPlaceholders})
+      ORDER BY h.effective_ms DESC, h.id DESC LIMIT ${EVENT_LIMIT}
+    `).all<Adjustment>(now.getTime(), ...stationIds).then(rows => rows.map(asEvent));
+    return { events, trends: Object.fromEntries(trends) };
+  });
 }

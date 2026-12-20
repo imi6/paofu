@@ -53,7 +53,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     SELECT s.id, s.name, s.publication_status AS publicationStatus,
       COALESCE(i.revision, 0) AS revision, ${stockFields}
     FROM stations s LEFT JOIN station_inventory i ON i.station_id = s.id
-    ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_0900_as_ci, s.id
+    ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id
   `).all<InventoryStation>();
 }
 
@@ -146,9 +146,9 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     }
     const now = new Date().toISOString();
     await db.prepare(`
-      INSERT INTO station_inventory (station_id, mode, message, updated_at) VALUES (?, ?, ?, ?) AS incoming
-      ON DUPLICATE KEY UPDATE mode = incoming.mode, message = incoming.message,
-        updated_at = incoming.updated_at, revision = station_inventory.revision + 1
+      INSERT INTO station_inventory (station_id, mode, message, updated_at) VALUES (?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE mode = VALUES(mode), message = VALUES(message),
+        updated_at = VALUES(updated_at), revision = station_inventory.revision + 1
     `).run(stationId, mode, message, now);
     await insertBatch(stationId, codes, now);
     return codes.length;

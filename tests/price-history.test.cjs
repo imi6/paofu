@@ -17,10 +17,10 @@ async function save(before, after, at) {
   return db.transaction(async () => {
     if (after) {
       await db.prepare(`
-        INSERT INTO stations (id, name, publication_status, public_updated_at, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?) AS incoming
-        ON DUPLICATE KEY UPDATE publication_status = incoming.publication_status, name = incoming.name,
-          public_updated_at = incoming.public_updated_at, updated_at = incoming.updated_at
+        INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, publication_status, public_updated_at, created_at, updated_at)
+        VALUES (?, ?, '[]', '[]', '[]', '', '[]', '', '', '', '', '', ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE publication_status = VALUES(publication_status), name = VALUES(name),
+          public_updated_at = VALUES(public_updated_at), updated_at = VALUES(updated_at)
       `).run(after.id, after.name, after.publicationStatus, at, at, at);
     }
     await recordPriceHistory(db, before, after, at);
@@ -31,16 +31,16 @@ async function save(before, after, at) {
 
 test('首次接入只使用公开快照，缺乏证据的日期留空；重复初始化不重写已知价格', async () => {
   const add = db.prepare(`
-    INSERT INTO stations (id, name, publication_status, public_updated_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, publication_status, public_updated_at, created_at, updated_at)
+        VALUES (?, ?, '[]', '[]', '[]', '', '[]', '', '', '', '', '', ?, ?, ?, ?)
   `);
   const at = now.toISOString();
   await add.run('s', '号台 s', 'published', '2024-02-28T16:00:00Z', at, at);
   await add.run('b', '号台 b', 'published', '2023-01-01T00:00:00Z', at, at);
   await add.run('c', '草稿', 'draft', '2024-01-01T00:00:00Z', at, at);
   await db.prepare(`
-    INSERT INTO station_quotes (id, station_id, label, amount, unit_text) VALUES
-      ('a','s','Pro','1.5','刀'), ('a2','s','Team','2','刀'), ('b','b','Pro','6','刀'), ('c','c','私有','999','刀')
+    INSERT INTO station_quotes (id, station_id, label, amount, unit_text, note) VALUES
+      ('a','s','Pro','1.5','刀', ''), ('a2','s','Team','2','刀', ''), ('b','b','Pro','6','刀', ''), ('c','c','私有','999','刀', '')
   `).run();
   await Promise.all([initPriceHistory(db), initPriceHistory(db)]);
   await db.prepare("UPDATE station_quotes SET amount = '5' WHERE id = 'a'").run();
@@ -157,10 +157,10 @@ test('仅返回所选号台动态；大小写不同的报价分别计价，移�
 
 test('缺少公开时间时只从回填时刻起计价，忽略无效金额和空单位', async t => {
   const at = now.toISOString();
-  await db.prepare(`INSERT INTO stations (id, publication_status, created_at, updated_at)
-    VALUES ('s', 'published', ?, ?)`).run(at, at);
-  await db.prepare(`INSERT INTO station_quotes (id, station_id, label, amount, unit_text) VALUES
-    ('q', 's', 'Pro', '1.25', '刀'), ('z', 's', 'Zero', '0', '刀'), ('u', 's', 'Unit', '1', ' ')`).run();
+  await db.prepare(`INSERT INTO stations (id, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, publication_status, created_at, updated_at)
+    VALUES ('s', '[]', '[]', '[]', '', '[]', '', '', '', '', '', 'published', ?, ?)`).run(at, at);
+  await db.prepare(`INSERT INTO station_quotes (id, station_id, label, amount, unit_text, note) VALUES
+    ('q', 's', 'Pro', '1.25', '刀', ''), ('z', 's', 'Zero', '0', '刀', ''), ('u', 's', 'Unit', '1', ' ', '')`).run();
   t.mock.method(Date, 'now', () => now.getTime());
   await initPriceHistory(db);
   const result = await read(station([quote('q', '1.25')]));

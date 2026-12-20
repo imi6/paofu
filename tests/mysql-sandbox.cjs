@@ -28,7 +28,7 @@ async function createSandbox() {
     } finally { await conn.end(); }
   }
   try {
-    await conn.query(`CREATE DATABASE ${name} CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin`);
+    await conn.query(`CREATE DATABASE ${name} CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`);
     created = true;
     await conn.query(`USE ${name}`);
     await migrate(conn);

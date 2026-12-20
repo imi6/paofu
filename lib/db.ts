@@ -324,7 +324,7 @@ async function readStations(mode: "public" | "admin" | "locked", id?: string): P
     ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
     ORDER BY CASE s.collection_status
         WHEN 'collecting' THEN 0 WHEN 'full' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
-      s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_0900_as_ci, s.id, q.sort_order, q.id
+      s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id, q.sort_order, q.id
     ${mode === "locked" ? "FOR UPDATE" : ""}
   `).all(...(id === undefined ? [] : [id]));
   const stations = new Map<string, PublicStation>();

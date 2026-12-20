@@ -19,6 +19,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql: ["5.7", "8.4"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,7 +33,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - name: 使用隔离 MySQL 8.4 运行回归测试
+      - name: 使用隔离 MySQL ${{ matrix.mysql }} 运行回归测试
         shell: bash
         run: |
           set -euo pipefail
@@ -37,7 +41,7 @@ jobs:
           export TEST_MYSQL_PASSWORD="$(openssl rand -hex 32)"
           echo "::add-mask::$MYSQL_ROOT_PASSWORD"
           echo "::add-mask::$TEST_MYSQL_PASSWORD"
-          docker run -d --name paofu-test -p 127.0.0.1:33306:3306 -e MYSQL_ROOT_PASSWORD -e MYSQL_ROOT_HOST=localhost mysql:8.4 --mysqlx=0 --local-infile=0
+          docker run -d --name paofu-test -p 127.0.0.1:33306:3306 -e MYSQL_ROOT_PASSWORD -e MYSQL_ROOT_HOST=localhost mysql:${{ matrix.mysql }} --local-infile=0
           trap 'docker rm -f paofu-test >/dev/null' EXIT
           for i in {1..60}; do
             if docker exec paofu-test sh -c 'test "$(cat /proc/1/comm)" = mysqld && MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SELECT 1"' >/dev/null 2>&1; then break; fi
@@ -47,8 +51,6 @@ jobs:
           CREATE USER 'paofutest'@'%' IDENTIFIED BY '$TEST_MYSQL_PASSWORD';
           GRANT ALL ON \`paofutest%\`.* TO 'paofutest'@'%';
           SQL
-          export TEST_MYSQL_PUBLIC_KEY_FILE="$RUNNER_TEMP/mysql-test-public.pem"
-          docker cp paofu-test:/var/lib/mysql/public_key.pem "$TEST_MYSQL_PUBLIC_KEY_FILE"
           unset MYSQL_ROOT_PASSWORD
           TEST_MYSQL_HOST=127.0.0.1 TEST_MYSQL_PORT=33306 TEST_MYSQL_USER=paofutest npm test
 

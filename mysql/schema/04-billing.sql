@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS billing_records (
      AND (verified_at IS NULL) = (usdt IS NULL)),
   CHECK ((paid_at IS NULL AND receipt IS NULL) OR
          (paid_at IS NOT NULL AND verified_at IS NOT NULL AND receipt IS NOT NULL AND CHAR_LENGTH(TRIM(receipt)) > 0))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS settlement_profiles (
   member_id VARCHAR(128) NOT NULL PRIMARY KEY,
@@ -40,4 +40,4 @@ CREATE TABLE IF NOT EXISTS settlement_profiles (
   wechat MEDIUMBLOB,
   revision VARCHAR(128) NOT NULL,
   FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

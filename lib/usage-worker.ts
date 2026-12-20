@@ -10,7 +10,7 @@ export async function pollDueMeters(): Promise<number> {
   const due = await db.transaction(async () => {
     const rows = await db.prepare(`SELECT id,revision FROM usage_meters WHERE source='agentdata' AND next_poll_ms <= ?
       AND state <> 'closed' AND (issue IS NULL OR issue IN ('fetch','stale','config'))
-      ORDER BY next_poll_ms,id LIMIT 8 FOR UPDATE SKIP LOCKED`).all<{ id: string; revision: number }>(now);
+      ORDER BY next_poll_ms,id LIMIT 8 FOR UPDATE`).all<{ id: string; revision: number }>(now);
     if (rows.length) {
       await db.prepare(`UPDATE usage_meters SET next_poll_ms=? WHERE id IN (${rows.map(() => '?').join(',')})`)
         .run(now + 60_000, ...rows.map(row => row.id));

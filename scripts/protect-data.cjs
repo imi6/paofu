@@ -1,6 +1,6 @@
 'use strict';
-// Node.js / MySQL 8.4. Run offline after the schema migrations, before resuming writers.
-const { connectionOptions, schemaVersion } = require('../lib/mysql-config.cjs');
+// Node.js / MySQL 5.7 或 8.x。完成建表迁移后、恢复写入前离线执行。
+const { connectionOptions, schemaVersion, isSupportedMysqlVersion } = require('../lib/mysql-config.cjs');
 
 const usage = 'node scripts/protect-data.cjs [--apply]';
 const revoke = ['member_sessions', 'admin_sessions', 'member_telegram_challenges', 'member_mfa_challenges'];
@@ -45,9 +45,9 @@ async function inspect(conn) {
   const [[state]] = await conn.query(`SELECT VERSION() AS server_version, @@foreign_key_checks AS fks,
     @@unique_checks AS uniques_enabled, @@max_allowed_packet AS packet,
     COUNT(*) AS applied, MIN(version) AS first_version, MAX(version) AS latest FROM schema_migrations`);
-  if (!/^8\.4\./.test(state.server_version) || schemaVersion < 13 || state.applied !== schemaVersion ||
+  if (!isSupportedMysqlVersion(state.server_version) || schemaVersion < 13 || state.applied !== schemaVersion ||
       state.first_version !== 1 || state.latest !== schemaVersion || !Number(state.fks) || !Number(state.uniques_enabled)) {
-    throw new ProtectionError('请先在 MySQL 8.4 完成当前版本建表迁移并启用外键、唯一性检查');
+    throw new ProtectionError('请先在 MySQL 5.7 或 8.x 完成当前版本建表迁移并启用外键、唯一性检查');
   }
   const [rows] = await conn.query(`SELECT TABLE_NAME AS tbl FROM information_schema.TABLES
     WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'`);

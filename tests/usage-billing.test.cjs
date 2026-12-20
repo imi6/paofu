@@ -23,10 +23,10 @@ beforeEach(async (t) => {
   t.mock.method(Date, "now", () => now);
   await db.exec(`INSERT INTO members (id, name, telegram_id, last_active_at) VALUES
     ('alice', 'Alice', '1001', ''), ('bob', 'Bob', '1002', '')`);
-  await db.exec(`INSERT INTO stations (id, name, publication_status, created_at, updated_at)
-    VALUES ('desk', '示例台', 'published', '', '')`);
-  await db.exec(`INSERT INTO station_quotes (id, station_id, label, amount, unit_text) VALUES
-    ('q', 'desk', 'Pro', '2', '刀'), ('other', 'desk', 'Plus', '2', '刀')`);
+  await db.exec(`INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, publication_status, created_at, updated_at)
+    VALUES ('desk', '示例台', '[]', '[]', '[]', '', '[]', '', '', '', '', '', 'published', '', '')`);
+  await db.exec(`INSERT INTO station_quotes (id, station_id, label, amount, unit_text, note) VALUES
+    ('q', 'desk', 'Pro', '2', '刀', ''), ('other', 'desk', 'Plus', '2', '刀', '')`);
   await db.exec(`INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at) VALUES
     ('A1', '', 'alice', 'desk', '示例台', ''), ('B1', '', 'bob', 'desk', '示例台', '')`);
   await db.exec("INSERT INTO market_settings (id, reference_rate) VALUES (1, '7')");

@@ -7,11 +7,11 @@ CREATE TABLE IF NOT EXISTS station_inventory (
   CONSTRAINT fk_inventory_station FOREIGN KEY (station_id) REFERENCES stations(id) ON DELETE CASCADE,
   CHECK (mode IN ('open', 'paused', 'legacy')),
   CHECK (revision > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS inventory_seats (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  code VARCHAR(32) COLLATE utf8mb4_0900_as_ci NOT NULL,
+  code VARCHAR(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   added_at VARCHAR(32) NOT NULL,
   available_station_id VARCHAR(128),
   member_id VARCHAR(128),
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS inventory_seats (
   KEY idx_inventory_history (claimed_at DESC, id DESC),
   CONSTRAINT fk_inventory_available FOREIGN KEY (available_station_id)
     REFERENCES station_inventory(station_id) ON DELETE CASCADE,
-  CHECK (REGEXP_LIKE(code, '[A-Za-z0-9]', 'c') AND NOT REGEXP_LIKE(code, '[^A-Za-z0-9_-]', 'c')),
+  CHECK (code REGEXP '[A-Za-z0-9]' AND code NOT REGEXP '[^A-Za-z0-9_-]'),
   CHECK (
     (available_station_id IS NOT NULL AND member_id IS NULL AND claimed_station_id IS NULL
       AND claimed_station_name IS NULL AND claimed_at IS NULL)
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS inventory_seats (
     (available_station_id IS NULL AND member_id IS NOT NULL AND CHAR_LENGTH(TRIM(member_id)) > 0
       AND claimed_station_id IS NOT NULL AND claimed_station_name IS NOT NULL AND claimed_at IS NOT NULL)
   )
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS opening_requests (
   id VARCHAR(128) NOT NULL PRIMARY KEY,
@@ -50,4 +50,4 @@ CREATE TABLE IF NOT EXISTS opening_requests (
   KEY idx_opening_created (created_at DESC, seq DESC),
   CHECK (status IN ('pending', 'approved', 'rejected')),
   CHECK ((status = 'pending') = (reviewed_at IS NULL))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

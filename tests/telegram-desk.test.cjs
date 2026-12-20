@@ -19,8 +19,8 @@ test.beforeEach(async t => {
   await resetDatabase();
   await db.exec(`INSERT INTO members (id, name, local_login, password_salt, password_hash, last_active_at)
     VALUES ('existing', 'Existing', 'existing', 'fixture', 'fixture', 'now')`);
-  await db.exec(`INSERT INTO stations (id, name, publication_status, created_at, updated_at)
-    VALUES ('desk', '测试线路', 'published', 'now', 'now')`);
+  await db.exec(`INSERT INTO stations (id, name, service_types, model_tags, platform_tags, model_description, account_tags, requirement_text, public_note, internal_note, source_text, website_url, publication_status, created_at, updated_at)
+    VALUES ('desk', '测试线路', '[]', '[]', '[]', '', '[]', '', '', '', '', '', 'published', 'now', 'now')`);
   await saveInventory({ stationId: 'desk', codes: 'SEAT-ONE\nSEAT-TWO', mode: 'open', message: '', revision: 0 });
   process.env.TELEGRAM_BOT_USERNAME = 'OfflinePortalBot';
   process.env.TELEGRAM_PUBLIC_URL = origin;

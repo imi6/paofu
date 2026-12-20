@@ -56,7 +56,7 @@ const choiceQuery = `SELECT m.id AS memberId, ${memberLabel} AS memberName, s.id
 export async function getMeterChoices(): Promise<MeterChoice[]> {
   const choices = await getDatabase().prepare(`${choiceQuery} AND NOT EXISTS (
     SELECT 1 FROM usage_meters u WHERE u.member_id=m.id AND u.station_id=s.id AND u.state<>'closed'
-    AND (u.quote_id=q.id OR u.quote_label COLLATE utf8mb4_0900_as_ci=q.label))
+    AND (u.quote_id=q.id OR u.quote_label COLLATE utf8mb4_unicode_ci=q.label))
     ORDER BY m.name, s.name, q.sort_order, q.id`).all<MeterChoice>();
   return choices.filter(q => { try { checkedPrice(q.amount); return true; } catch { return false; } });
 }
@@ -92,7 +92,7 @@ export async function createMeter(input: MeterInput, actor: string): Promise<str
     if (tiers.length > 20) throw new Error();
   } catch { throw new DataValidationError("阶梯须按阈值递增，每行填写“阈值=单价”，最多 20 行。"); }
   const db = getDatabase();
-  const find = (lock: boolean) => db.prepare(`${choiceQuery} AND m.id=? AND s.id=? AND q.id=?${lock ? ' FOR SHARE' : ''}`)
+  const find = (lock: boolean) => db.prepare(`${choiceQuery} AND m.id=? AND s.id=? AND q.id=?${lock ? ' LOCK IN SHARE MODE' : ''}`)
     .get<MeterChoice>(memberId, stationId, quoteId);
   const quote = await find(false);
   if (!quote) throw new DataValidationError(noQuote);
@@ -108,16 +108,16 @@ export async function createMeter(input: MeterInput, actor: string): Promise<str
   const box = seal(account, accountContext(id));
   return db.transaction(async () => {
     if (!await db.prepare("SELECT id FROM members WHERE id=? FOR UPDATE").get(memberId)) throw new DataValidationError(noQuote);
-    await db.prepare("SELECT id FROM stations WHERE id=? FOR SHARE").get(stationId);
+    await db.prepare("SELECT id FROM stations WHERE id=? LOCK IN SHARE MODE").get(stationId);
     const current = await find(true);
     if (!current || current.quoteLabel !== quote.quoteLabel || current.amount !== quote.amount || current.unitText !== quote.unitText) {
       throw new VersionConflictError();
     }
     if (await db.prepare(`SELECT 1 FROM billing_records WHERE member_id=? AND station_id=? AND end_date>=?
-        AND (quote_id=? OR quote_label COLLATE utf8mb4_0900_as_ci=?) LIMIT 1`)
+        AND (quote_id=? OR quote_label COLLATE utf8mb4_unicode_ci=?) LIMIT 1`)
       .get(memberId,stationId,read.day,quoteId,quote.quoteLabel) ||
       await db.prepare(`SELECT 1 FROM usage_meters WHERE (state<>'closed' OR current_day>=?) AND
-        (account_hash=? OR (member_id=? AND station_id=? AND (quote_id=? OR quote_label COLLATE utf8mb4_0900_as_ci=?))) LIMIT 1 FOR UPDATE`)
+        (account_hash=? OR (member_id=? AND station_id=? AND (quote_id=? OR quote_label COLLATE utf8mb4_unicode_ci=?))) LIMIT 1 FOR UPDATE`)
         .get(read.day,hash,memberId,stationId,quoteId,quote.quoteLabel)) throw new DataValidationError(conflict);
     ensureFresh(read, zone);
     try {
@@ -361,15 +361,25 @@ export async function listMeters(memberId?: string): Promise<MeterView[]> {
   }
   if (!rows.length) return [];
   type DayRow = Segment & { meterId:string; closed:number; billId:string|null; startMs:number|null };
-  const details = await db.prepare(`WITH selected AS (
-    SELECT d.*, ROW_NUMBER() OVER (PARTITION BY d.meter_id ORDER BY d.day_key DESC) AS position_no
-    FROM usage_days d JOIN usage_meters m ON m.id=d.meter_id ${memberOnly ? 'WHERE m.member_id=?' : ''})
+  // MySQL 5.7 没有 CTE 和窗口函数。按计量器、日期倒序读取，
+  // 再在 TypeScript 中计算日期排名。同一天可能有多个分段，因此每个日期只排名一次。
+  const details = await db.prepare(`
     SELECT d.meter_id AS meterId,d.day_key AS day,d.closed,d.bill_id AS billId,s.start_ms AS startMs,s.end_ms AS endMs,
       s.from_units AS fromUnits,s.to_units AS toUnits,s.amount,s.reason
-    FROM selected d LEFT JOIN usage_segments s ON s.meter_id=d.meter_id AND s.day_key=d.day_key
-    WHERE d.position_no<=7 OR d.bill_id IS NULL ORDER BY d.meter_id,d.day_key DESC,s.id`)
+    FROM usage_days d JOIN usage_meters m ON m.id=d.meter_id
+      LEFT JOIN usage_segments s ON s.meter_id=d.meter_id AND s.day_key=d.day_key
+    ${memberOnly ? 'WHERE m.member_id=?' : ''}
+    ORDER BY d.meter_id,d.day_key DESC,s.id`)
     .all<DayRow>(...(memberOnly ? [memberId] : []));
+  const dayRanks = new Map<string, number>();
+  const seenDays = new Set<string>();
   for (const {meterId,closed,billId,...part} of details) {
+    const dayKey = `${meterId}\0${part.day}`;
+    if (!seenDays.has(dayKey)) {
+      seenDays.add(dayKey);
+      dayRanks.set(meterId, (dayRanks.get(meterId) ?? 0) + 1);
+    }
+    if ((dayRanks.get(meterId) ?? 0) > 7 && billId !== null) continue;
     const view = views.get(meterId);
     if (!view) continue;
     let day = view.days.at(-1);

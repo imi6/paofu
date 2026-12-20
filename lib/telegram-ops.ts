@@ -33,8 +33,8 @@ export async function handleTelegramUpdate(
       reply = body;
     }
     // Take the shared activity lock last, after any member/challenge locks used by sign-in.
-    await db.prepare(`INSERT INTO telegram_activity (bot, last_update) VALUES (?, ?) AS incoming
-      ON DUPLICATE KEY UPDATE last_update = GREATEST(COALESCE(telegram_activity.last_update, 0), incoming.last_update)`)
+    await db.prepare(`INSERT INTO telegram_activity (bot, last_update) VALUES (?, ?)
+      ON DUPLICATE KEY UPDATE last_update = GREATEST(COALESCE(telegram_activity.last_update, 0), VALUES(last_update))`)
       .run(bot, now);
     return reply;
   });
@@ -47,8 +47,8 @@ export async function recordTelegramLogin(username: string): Promise<void> {
   await db.transaction(async () => {
     const now = Date.now();
     await db.prepare("INSERT INTO telegram_receipts (bot, outcome, `at`) VALUES (?, 'login', ?)").run(bot, now);
-    await db.prepare(`INSERT INTO telegram_activity (bot, last_login) VALUES (?, ?) AS incoming
-      ON DUPLICATE KEY UPDATE last_login = GREATEST(COALESCE(telegram_activity.last_login, 0), incoming.last_login)`)
+    await db.prepare(`INSERT INTO telegram_activity (bot, last_login) VALUES (?, ?)
+      ON DUPLICATE KEY UPDATE last_login = GREATEST(COALESCE(telegram_activity.last_login, 0), VALUES(last_login))`)
       .run(bot, now);
   });
 }

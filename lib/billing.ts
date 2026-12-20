@@ -69,13 +69,13 @@ async function currentQuote(memberId: string, quoteKey: string) {
   if (typeof key?.stationId !== "string" || typeof key.quoteId !== "string") throw new DataValidationError(changed);
   const db = getDatabase();
   // Match the editor's lock order: station before its quotes and seats.
-  const station = await db.prepare("SELECT id AS stationId, name AS stationName FROM stations WHERE id = ? FOR SHARE")
+  const station = await db.prepare("SELECT id AS stationId, name AS stationName FROM stations WHERE id = ? LOCK IN SHARE MODE")
     .get<Pick<BillingQuote, "stationId" | "stationName">>(key.stationId);
   if (!station) throw new DataValidationError(changed);
   const row = await db.prepare(`
     SELECT q.id AS quoteId, q.label AS quoteLabel, q.unit_text AS unitText, q.amount
     FROM station_quotes q JOIN inventory_seats i ON i.claimed_station_id = q.station_id
-    WHERE q.station_id = ? AND q.id = ? AND i.member_id = ? FOR SHARE
+    WHERE q.station_id = ? AND q.id = ? AND i.member_id = ? LOCK IN SHARE MODE
   `).get<Pick<BillingQuote, "quoteId" | "quoteLabel" | "unitText" | "amount">>(station.stationId, key.quoteId, memberId);
   if (!row) throw new DataValidationError(changed);
   const quote = billingQuote({ ...station, ...row }, await lockedBillingRate());
@@ -85,7 +85,7 @@ async function currentQuote(memberId: string, quoteKey: string) {
 
 // Both billing paths freeze the rate in the transaction that writes the bill.
 export async function lockedBillingRate() {
-  await getDatabase().prepare("SELECT id FROM market_settings WHERE id = 1 FOR SHARE").get();
+  await getDatabase().prepare("SELECT id FROM market_settings WHERE id = 1 LOCK IN SHARE MODE").get();
   return getRate();
 }
 
@@ -128,7 +128,7 @@ export async function assertNoManualBill(memberId: string, quote: Pick<BillingQu
   startDate: string, endDate: string) {
   const duplicate = await getDatabase().prepare(`
     SELECT 1 FROM billing_records b WHERE b.member_id = ? AND b.station_id = ?
-      AND (b.quote_id = ? OR b.quote_label COLLATE utf8mb4_0900_as_ci = ?)
+      AND (b.quote_id = ? OR b.quote_label COLLATE utf8mb4_unicode_ci = ?)
       AND b.start_date <= ? AND b.end_date >= ?
       AND NOT EXISTS (SELECT 1 FROM usage_days d WHERE d.bill_id = b.id) LIMIT 1
   `).get(memberId, quote.stationId, quote.quoteId, quote.quoteLabel, endDate, startDate);
@@ -168,7 +168,7 @@ export async function createBill(input: {
     // Active and review meters reserve all future days, including gaps not yet materialized.
     const metered = await db.prepare(`
       SELECT 1 FROM usage_meters WHERE member_id = ? AND station_id = ?
-        AND (quote_id = ? OR quote_label COLLATE utf8mb4_0900_as_ci = ?)
+        AND (quote_id = ? OR quote_label COLLATE utf8mb4_unicode_ci = ?)
         AND first_day <= ? AND (state <> 'closed' OR current_day >= ?) LIMIT 1
     `).get(memberId, quote.stationId, quote.quoteId, quote.quoteLabel, endDate, startDate);
     if (metered) throw new DataValidationError("该账期与计量区间重叠，请核对计量记录。");
