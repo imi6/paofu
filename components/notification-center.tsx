@@ -302,6 +302,7 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
       <button
         ref={triggerRef}
         type="button"
+        data-tour="notifications"
         className={styles.trigger}
         aria-label={triggerLabel}
         aria-expanded={open}

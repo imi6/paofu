@@ -7,6 +7,7 @@ import type { Market } from "@/lib/portal-types";
 import { FollowMenu } from "./follows";
 import { Calculator } from "./market-tools";
 import { NotificationCenter } from "./notification-center";
+import { OnboardingTour, triggerOnboardingTour } from "./onboarding-tour";
 import { BrandMark, Icon } from "./portal-icons";
 import { LanguageSwitch, useI18n } from "./i18n";
 import { displayContent } from "@/lib/i18n";
@@ -181,8 +182,22 @@ export function PortalFrame({ children, initial, memberName }: { children: React
               </a>
             )}
             <button type="button" onClick={() => calculate()}>{t("收益试算", "Earnings calculator")}</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (pathname === "/" || pathname === "/platforms") {
+                  triggerOnboardingTour();
+                } else {
+                  try { window.localStorage.removeItem("pf:tour-done:v1"); } catch { /* ignore */ }
+                  router.push("/");
+                }
+              }}
+            >
+              {t("新手引导", "Guide")}
+            </button>
           </div>
         </footer>
+        <OnboardingTour />
         <nav aria-label={t("底部导航", "Bottom navigation")} className="pf-mobile-dock">
           {pages.map(([path, title, compact, icon, enTitle, enCompact]) => {
             const label = t(title, enTitle);

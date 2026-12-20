@@ -698,7 +698,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   return (
     <div className="pf-catalog" lang={locale}>
       {/* Elevated Liquid Glass Command Hero Centerpiece */}
-      <section className="pf-status-card pf-hero-status pf-liquid-surface" data-tone={heroTone} aria-label={t("系统行情概览", "Platform status overview")}>
+      <section className="pf-status-card pf-hero-status pf-liquid-surface" data-tone={heroTone} data-tour="hero" aria-label={t("系统行情概览", "Platform status overview")}>
         <div className="pf-status-head pf-hero-head">
           <div className="pf-hero-lead">
             <span className="pf-hero-badge">
@@ -740,7 +740,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                 <Icon name="poster" size={14} />
                 <span>{t("生成海报", "Poster")}</span>
               </button>
-              <Link href="/claim" className="pf-btn">
+              <Link href="/claim" className="pf-btn" data-tour="claim-entry">
                 <Icon name="ticket" size={14} />
                 {t("自助领号", "Claim a seat")}
               </Link>
@@ -829,7 +829,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
               </div>
             </div>
 
-            <div className="pf-toolbar">
+            <div className="pf-toolbar" data-tour="catalog-controls">
               <div className="pf-tabs" role="group" aria-label={t("显示范围", "Show platforms")}>
                 {tabs.map(([value, text, count]) => (
                   <button key={value} aria-pressed={filters.view === value} onClick={() => update({ view: value })}>

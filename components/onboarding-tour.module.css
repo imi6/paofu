@@ -1,0 +1,188 @@
+/* First-Visit Spotlight Mask Onboarding Tour */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  pointer-events: auto;
+}
+
+.veilCatcher {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+}
+
+.veilFull {
+  position: fixed;
+  inset: 0;
+  background: rgb(9 13 22 / 56%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* Cutout spotlight aperture using massive outer shadow + crisp luminous optical ring */
+.spotlight {
+  position: fixed;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 92%),
+    0 0 0 6px rgb(16 185 129 / 26%),
+    0 0 0 9999px rgb(9 13 22 / 58%);
+  transition:
+    top 280ms cubic-bezier(0.22, 0.85, 0.28, 1),
+    left 280ms cubic-bezier(0.22, 0.85, 0.28, 1),
+    width 280ms cubic-bezier(0.22, 0.85, 0.28, 1),
+    height 280ms cubic-bezier(0.22, 0.85, 0.28, 1),
+    border-radius 240ms ease;
+}
+
+.card {
+  position: fixed;
+  z-index: 185;
+  border-radius: 22px;
+  padding: 16px 18px 16px;
+  display: grid;
+  gap: 13px;
+  color: var(--sp-slate-900);
+  transition:
+    top 260ms cubic-bezier(0.22, 0.85, 0.28, 1),
+    left 260ms cubic-bezier(0.22, 0.85, 0.28, 1);
+}
+
+.cardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.progressWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--sp-slate-100);
+  color: var(--sp-slate-700);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--sp-slate-200);
+  transition: width 200ms var(--ease-ui), background-color 200ms var(--ease-ui);
+}
+
+.dot[data-state="active"] {
+  width: 18px;
+  background: var(--brand-forest);
+}
+
+.dot[data-state="done"] {
+  background: var(--sp-operational);
+}
+
+.skipBtn {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sp-slate-500);
+  transition: color 140ms var(--ease-ui), background-color 140ms var(--ease-ui);
+}
+
+.skipBtn:hover {
+  color: var(--sp-slate-900);
+  background: var(--liquid-control);
+}
+
+.cardBody {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.iconBox {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--liquid-control);
+  border: 1px solid var(--color-line);
+  color: var(--brand-forest);
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 1px 0 var(--liquid-rim-light);
+}
+
+.textWrap {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.textWrap h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  line-height: 1.3;
+  color: var(--sp-slate-900);
+}
+
+.textWrap p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.62;
+  color: var(--sp-slate-600);
+}
+
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--color-line) 80%, transparent);
+}
+
+.hint {
+  font-size: 11.5px;
+  color: var(--sp-slate-400);
+}
+
+.navBtn,
+.primaryBtn {
+  min-height: 36px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card {
+    animation: tourCardIn 200ms cubic-bezier(0.2, 0.85, 0.25, 1);
+  }
+  @keyframes tourCardIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+}
