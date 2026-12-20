@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ExternalResult } from "@/components/external-result";
 import { StationMark } from "@/components/station-mark";
-import { formatKnifeUsd } from "@/lib/knife-usd";
-import type { BindingKnifeSummary, BindingView } from "@/lib/binding-types";
+import { bindingReasonText, type BindingView } from "@/lib/binding-types";
+import type { ExternalSummary } from "@/lib/external-summary";
 import { bindingAction } from "./binding-actions";
 import css from "./binding.module.css";
 
@@ -13,120 +14,169 @@ type Props = {
   english: boolean;
   stations: { id: string; name: string }[];
   selected?: string;
-  requests: Pick<BindingView, "id" | "stationId" | "stationName" | "masked" | "status">[] | null;
+  requests: BindingView[] | null;
+  initial: ExternalSummary | null;
 };
 
-export function BindingForm({ memberId, english, stations, selected, requests }: Props) {
+type QueryState = {
+  summary: ExternalSummary | null;
+  previous: boolean;
+  error?: string;
+  warning?: string;
+  proof?: string;
+};
+
+export function BindingForm(props: Props) {
+  return <MemberForm key={props.memberId} {...props} />;
+}
+
+function MemberForm({ memberId, english, stations, selected, requests, initial }: Props) {
   const t = (zh: string, en: string) => english ? en : zh;
   const router = useRouter();
+  const account = useRef<HTMLInputElement>(null);
   const [refreshing, startRefresh] = useTransition();
   const [working, setWorking] = useState<string | null>(null);
+  const [query, setQuery] = useState<QueryState>({ summary: initial, previous: !!initial });
+  const [stationId, setStationId] = useState(selected ?? "");
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
-  const [summary, setSummary] = useState<BindingKnifeSummary | null>(null);
+  const [sessionError, setSessionError] = useState("");
   const busy = working !== null || refreshing;
   const refresh = () => startRefresh(() => router.refresh());
-  const format = t("限 1–128 位英文字母、数字、下划线或短横线。", "Use 1–128 letters (A–Z, a–z), digits, underscores or hyphens.");
+  const active = new Set(requests?.filter(r => r.status !== "rejected").map(r => r.stationId));
+  const available = stations.filter(s => !active.has(s.id));
+  const chosen = available.some(s => s.id === stationId) ? stationId : "";
   const statusLabels = {
     pending: t("待人工核实", "Pending review"),
     approved: t("已绑定", "Linked"),
     rejected: t("未通过", "Rejected"),
   };
 
+  function invalidateQuery() {
+    if (query.summary && !query.previous) setQuery({ summary: query.summary, previous: true });
+  }
+
+  function reapply(request: BindingView) {
+    invalidateQuery();
+    setStationId(request.stationId);
+    setNotice({ error: false, text: t(`已预选号台「${request.stationName}」，请重新查询本人账号后再申请。`, `Selected ${request.stationName}. Check your own account again to reapply.`) });
+    account.current?.form?.reset();
+    account.current?.focus();
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const form = event.currentTarget;
     const data = new FormData(form);
-    const submitting = data.get("action") === "submit";
-    if (submitting) {
-      if (!/^[A-Za-z0-9_-]{1,128}$/.test(String(data.get("accountId") ?? ""))) {
-        setNotice({ error: true, text: format });
-        return;
-      }
-      const password = String(data.get("password") ?? "");
-      if (!password || password.length > 256 || /[\u0000-\u001f\u007f]/.test(password)) {
-        setNotice({ error: true, text: t("请填写有效的 APIHub 密码。", "Enter a valid APIHub password.") });
-        return;
-      }
-    }
-    setWorking(submitting ? "submit" : `cancel:${data.get("id")}`);
+    const action = data.get("action");
+    if (action === "query") {
+      setQuery({ summary: query.summary, previous: !!query.summary });
+    } else if (action === "submit") {
+      if (!requests || !query.proof || !chosen || data.get("stationId") !== chosen) return;
+      data.set("proof", query.proof);
+    } else if (action !== "cancel") return;
+
+    setWorking(action === "cancel" ? `cancel:${data.get("id")}` : action);
     setNotice(null);
-    setSummary(null);
     try {
       const result = await bindingAction(memberId, data);
-      if (!result.ok || result.error) {
-        setNotice({ error: true, text: result.error || t("操作未完成，请刷新重试。", "Request failed. Refresh and try again.") });
+      if (!result.ok && result.sessionChanged) {
+        setSessionError(result.error);
+        setQuery({ summary: null, previous: false });
+        refresh();
+        return;
+      }
+      if (action === "query") {
+        if (result.ok && result.summary) {
+          form.reset();
+          setQuery({ summary: result.summary, previous: false, warning: result.warning, proof: result.proof });
+        } else {
+          setQuery({ summary: query.summary, previous: !!query.summary,
+            error: result.ok ? t("未收到查询结果，请重试。", "No result received. Please try again.") : result.error });
+        }
+        return;
+      }
+      if (!result.ok) {
+        setNotice({ error: true, text: result.error });
       } else {
-        if (submitting) form.reset();
-        setSummary(submitting ? result.summary ?? null : null);
-        setNotice({ error: false, text: submitting
-          ? t("已查询并提交绑定申请，请等待管理员人工核实。", "Query complete and linking request sent. An administrator will review it.")
+        if (action === "submit") setQuery({ ...query, proof: undefined });
+        setNotice({ error: false, text: action === "submit"
+          ? t("已提交绑定申请，请等待管理员人工核实。", "Linking request sent. An administrator will review it.")
           : t("申请已取消。", "Request cancelled.") });
       }
+      refresh();
     } catch {
-      setNotice({ error: true, text: t("未能确认操作结果，请刷新核对申请状态。", "Could not confirm the result. Refresh to check your request.") });
+      if (action === "query") {
+        setQuery({ summary: query.summary, previous: !!query.summary,
+          error: t("暂时无法查询 APIHub，请稍后重试。", "Could not query APIHub. Please try again later.") });
+      } else {
+        setNotice({ error: true, text: t("未能确认操作结果，请刷新核对申请状态。", "Could not confirm the result. Refresh to check your request.") });
+        refresh();
+      }
     } finally {
       setWorking(null);
-      refresh();
     }
   }
 
-  const timeFormat = new Intl.DateTimeFormat(english ? "en" : "zh-CN", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
-  });
+  const retry = <button type="button" className="pf-btn pf-secondary" onClick={refresh} disabled={busy}>
+    {refreshing ? t("刷新中…", "Refreshing…") : t("重试", "Retry")}
+  </button>;
+  if (sessionError) return <div className={css.retry}><p role="alert">{sessionError}</p>{retry}</div>;
 
-  if (requests === null) return <div className={css.retry}>
-    <p role="alert">{t("暂时无法读取绑定申请。", "Could not load your linking requests.")}</p>
-    <button type="button" className="pf-btn pf-secondary" onClick={refresh} disabled={busy}>
-      {refreshing ? t("刷新中…", "Refreshing…") : t("重试", "Retry")}
-    </button>
-  </div>;
+  return <div lang={english ? "en" : "zh-CN"}>
+    <div className={css.queryLayout}>
+      <form id="member-apihub-query" method="post" onSubmit={handleSubmit} onChange={invalidateQuery}
+        autoComplete="off" aria-label={t("查询本人 APIHub 账单", "Check your own APIHub bills")}>
+        <p id="account-hint">{t("仅限查询本人的 APIHub 账号。密码仅用于本次只读查询，不会保存。查询不会自动提交绑定申请。", "Use only your own APIHub account. Your password is used for this read-only query and is not saved. Checking your balance does not request linking.")}</p>
+        <input type="hidden" name="action" value="query" />
+        <div className={css.queryFields}>
+          <label>{t("APIHub 账号", "APIHub account")}
+            <input ref={account} type="text" name="accountId" required maxLength={128}
+              aria-describedby="account-hint" autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy} />
+          </label>
+          <label>{t("APIHub 密码", "APIHub password")}
+            <input type="password" name="password" required maxLength={256}
+              aria-describedby="account-hint" autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy} />
+          </label>
+          <button type="submit" className="pf-btn pf-primary" disabled={busy}>
+            {working === "query" ? t("查询中…", "Checking…") : t("查询未结算金额", "Check unsettled USD")}
+          </button>
+        </div>
+      </form>
+      <ExternalResult provider="apihub" english={english} summary={query.summary} previous={query.previous}
+        pending={working === "query"} error={query.error} warning={query.warning} />
+    </div>
 
-  return <div aria-busy={busy}>
-    {stations.length ? <form method="post" onSubmit={handleSubmit} autoComplete="off">
-      <p id="account-hint">{t("填写 APIHub 账号和密码后提交：系统会立即查询并显示该账号当前未结算刀数，同时创建绑定申请供管理员审核。密码加密保存，仅管理员审核时可查看；本页不会显示已保存的密码。", "Enter your APIHub account and password and submit: the account’s current unsettled knife USD is queried and shown immediately, and a linking request is created for administrator review. The password is stored encrypted and visible only to administrators during review; saved passwords are never shown on this page.")} {format}</p>
-      <div className={css.fields}>
+    {query.proof && requests && available.length > 0 && <div className={css.linkPanel}>
+      <form className={css.bindRow} method="post" onSubmit={handleSubmit} aria-label={t("申请绑定（可选）", "Request linking (optional)")}>
         <input type="hidden" name="action" value="submit" />
         <label>{t("号台", "Platform")}
-          <select name="stationId" required defaultValue={selected ?? ""} disabled={busy}>
+          <select name="stationId" required value={chosen} onChange={event => setStationId(event.target.value)}
+            aria-describedby="binding-hint" disabled={busy}>
             <option value="" disabled>{t("请选择号台", "Choose a platform")}</option>
-            {stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {available.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>
-        <label>{t("APIHub 账号", "APIHub account")}
-          <input type="text" name="accountId" required minLength={1} maxLength={128} pattern={"[A-Za-z0-9_\\-]{1,128}"}
-            aria-describedby="account-hint" title={format} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy} />
-        </label>
-        <label>{t("APIHub 密码", "APIHub password")}
-          <input type="password" name="password" required maxLength={256}
-            aria-describedby="account-hint" autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy} />
-        </label>
-        <button type="submit" className="pf-btn pf-primary" disabled={busy}>
-          {working === "submit" ? t("正在查询并提交…", "Querying and submitting…") : t("查询未结算并提交绑定", "Get unsettled USD and request linking")}
+        <button type="submit" className="pf-btn pf-primary" disabled={busy || !chosen}>
+          {working === "submit" ? t("提交中…", "Submitting…") : t("提交绑定申请", "Submit linking request")}
         </button>
-      </div>
-    </form> : <p>{t("暂无已发布的号台，暂不能申请绑定。", "No published platforms are available for linking yet.")}</p>}
+        <p id="binding-hint">{t("绑定为可选操作。本次查询凭证 10 分钟内有效，过期请重新查询。申请由管理员人工核实，无需再次提交密码。", "Linking is optional. This confirmation is valid for 10 minutes. Check again if it expires. An administrator reviews your request without your password.")}</p>
+      </form>
+    </div>}
+    {!stations.length ? <p>{t("暂无已发布的号台，仍可单独查询。", "No published platforms yet. You can still check your balance.")}</p>
+      : requests && !available.length && <p>{t("所有号台均已绑定或正在审核，无需重复申请。", "All platforms are linked or under review. No further request is needed.")}</p>}
     {notice && <p role={notice.error ? "alert" : "status"} className={css.notice}>{notice.text}</p>}
-    {summary && <section className={css.result} aria-label={t("APIHub 未结算查询结果", "APIHub unsettled query result")}>
-      <p className={css.resultLabel}>{t("APIHub 未结算刀数", "APIHub unsettled knife USD")}</p>
-      <strong className={css.resultAmount}>{formatKnifeUsd(summary.unsettledUsd)}</strong>
-      <dl className={css.resultBreakdown}>
-        <div><dt>{t("总供应刀数", "Total supplied")}</dt><dd>{formatKnifeUsd(summary.totalUsd)}</dd></div>
-        <div><dt>{t("已结算刀数", "Settled")}</dt><dd>{formatKnifeUsd(summary.settledUsd)}</dd></div>
-      </dl>
-      <p className={css.resultMeta}>
-        {t(`${summary.entryCount} 笔账目`, `${summary.entryCount} ${summary.entryCount === 1 ? "entry" : "entries"}`)}
-        {" · "}{t("查询时间（北京时间）", "Queried (Beijing time)")}{" "}
-        <time dateTime={summary.fetchedAt}>{timeFormat.format(new Date(summary.fetchedAt))}</time>
-      </p>
-    </section>}
-    <h3 className={css.heading}>{t("我的绑定申请", "My linking requests")}</h3>
-    {!requests.length ? <p>{t("暂无绑定申请。", "No linking requests yet.")}</p> : <ul className={css.list}>
+
+    <h3 id="applications" className={css.heading}>{t("我的绑定申请", "My linking requests")}</h3>
+    {requests === null ? <div className={css.retry}>
+      <p role="alert">{t("暂时无法读取绑定申请，仍可单独查询。", "Could not load linking requests. You can still check your balance.")}</p>
+      {retry}
+    </div> : !requests.length ? <p>{t("暂无绑定申请。", "No linking requests yet.")}</p> : <ul className={css.list}>
       {requests.map(r => <li key={r.id}>
-        <div className={css.account} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <div className={css.account}>
           <StationMark stationId={r.stationId} name={r.stationName} size={18} />
           <strong>{r.stationName}</strong> <bdi>{r.masked}</bdi>
+          {r.status === "rejected" && <p>{t("拒绝原因：", "Reason: ")}{bindingReasonText(r.rejectionReason, english)}</p>}
         </div>
         <span className={css.status} data-status={r.status}>{statusLabels[r.status]}</span>
         {r.status === "pending" && <form method="post" onSubmit={handleSubmit}>
@@ -137,6 +187,11 @@ export function BindingForm({ memberId, english, stations, selected, requests }:
             {working === `cancel:${r.id}` ? t("取消中…", "Cancelling…") : t("取消申请", "Cancel request")}
           </button>
         </form>}
+        {r.status === "rejected" && available.some(s => s.id === r.stationId) && <button type="button"
+          className="pf-btn pf-secondary" disabled={busy} onClick={() => reapply(r)} aria-controls="member-apihub-query"
+          aria-label={t(`重新申请：${r.stationName} ${r.masked}`, `Reapply: ${r.stationName} ${r.masked}`)}>
+          {t("重新申请", "Reapply")}
+        </button>}
       </li>)}
     </ul>}
   </div>;

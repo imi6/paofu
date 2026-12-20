@@ -13,10 +13,9 @@
   height: auto;
   margin: 12px auto;
   padding: 10px;
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0;
   background: #fff;
-  box-shadow: var(--shadow-card);
 }
 .key, .codes, .field { font-size: 13.5px; color: var(--sp-slate-900); }
 .key summary { cursor: pointer; font-weight: 500; color: var(--sp-slate-700); }
@@ -47,8 +46,8 @@
   height: 30px;
   padding: 0 10px;
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
-  background: #fff;
+  border-radius: 0;
+  background: var(--color-surface);
   color: var(--sp-slate-900);
   font-size: 12px;
   font-weight: 500;

@@ -7,6 +7,7 @@ import { Turnstile } from "@/components/turnstile";
 import { localizeMessage } from "@/lib/i18n";
 import type { PublicRegistration } from "@/lib/registration-types";
 import styles from "@/components/member-login.module.css";
+import { emailView, recordSend, type EmailProgress } from "./email-progress";
 
 const steps = [
   { state: "waiting", zh: "打开机器人", en: "Open bot" },
@@ -54,9 +55,11 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
   const verifyEmail = register && registration.emailMode === "verified";
   const emailInput = useRef<HTMLInputElement>(null);
   const emailCodeInput = useRef<HTMLInputElement>(null);
-  const [emailProof, setEmailProof] = useState<{ email: string; ref: string } | null>(null);
-  const [resendAt, setResendAt] = useState(0);
-  const [resendSeconds, setResendSeconds] = useState(0);
+  const [progress, setProgress] = useState<EmailProgress[]>([]);
+  const [emailValue, setEmailValue] = useState("");
+  const [emailNow, setEmailNow] = useState(0);
+  const focusAfterSend = useRef(false);
+  const { emailProof, resendSeconds } = emailView(progress, emailValue, emailNow);
   const emailHelp = useId();
   const minPasswordLength = register ? 15 : 10;
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -87,17 +90,25 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
   useEffect(() => { setTurnstileToken(""); }, [locale, siteKey]);
 
   useEffect(() => {
-    if (!resendAt) return;
-    const timer = window.setInterval(() => {
-      const left = remaining(resendAt);
-      setResendSeconds(left);
-      if (!left) window.clearInterval(timer);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [resendAt]);
+    if (!progress.length) return;
+    const tick = () => {
+      const now = Date.now();
+      setEmailNow(now);
+      if (progress.some(item => item.expiresAt <= now)) {
+        setProgress(items => items.filter(item => item.expiresAt > now));
+      }
+    };
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [progress]);
 
   useEffect(() => {
-    if (emailProof) emailCodeInput.current?.focus();
+    if (emailProof && focusAfterSend.current) emailCodeInput.current?.focus();
+    focusAfterSend.current = false;
   }, [emailProof]);
 
   const finish = useCallback((message: string) => {
@@ -141,7 +152,8 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
       setError(poll && state !== "code" ? pollError : networkError);
     };
     const timeoutMs = action === "emailCode" ? 40_000 : 12_000;
-    const deadline = Date.now() + timeoutMs;
+    const started = Date.now();
+    const deadline = started + timeoutMs;
     const timeout = window.setTimeout(failed, timeoutMs);
     try {
       const response = await fetch("/member-auth", {
@@ -154,13 +166,15 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
       if (pending.current !== request) return;
       if (Date.now() >= deadline) return failed();
       if (action === "emailCode") {
-        if (emailInput.current?.value.trim() !== fields.email) return;
+        if (emailInput.current?.value !== fields.email) return;
         if (result.error) return setError(result.error);
         if (!response.ok || result.state !== "emailSent" || typeof result.emailRef !== "string" || !result.emailRef) return failed();
         const delay = Number.isInteger(result.retryAfter) && result.retryAfter > 0 ? result.retryAfter : 60;
-        setEmailProof({ email: fields.email, ref: result.emailRef });
-        setResendAt(Date.now() + delay * 1000);
-        setResendSeconds(delay);
+        const now = Date.now();
+        focusAfterSend.current = true;
+        setEmailValue(fields.email);
+        setEmailNow(now);
+        setProgress(items => recordSend(items, fields.email, result.emailRef, delay, started, now));
         return;
       }
       if (action === "cancelMfa") return finish(result.error || "");
@@ -241,15 +255,17 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
   function switchMode(toRegister: boolean) {
     if (busy || register === toRegister) return;
     setRegister(toRegister);
-    setEmailProof(null);
+    setProgress([]);
+    setEmailValue("");
     setError("");
     setRetry(false);
   }
 
   function sendEmailCode() {
     const input = emailInput.current;
-    if (!verifyEmail || busy || needsToken || resendSeconds || !input?.reportValidity()) return;
-    void submit("emailCode", { email: input.value.trim() });
+    if (!verifyEmail || busy || needsToken || !input?.reportValidity()) return;
+    if (emailView(progress, input.value, Date.now()).resendSeconds) return;
+    void submit("emailCode", { email: input.value });
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -265,9 +281,12 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
       if (needsToken) return;
       const credentials = { name: String(data.get("name")), password: String(data.get("password")) };
       if (register) {
-        const email = String(data.get("email") ?? "").trim();
-        if (verifyEmail && emailProof?.email !== email) {
-          setEmailProof(null);
+        const raw = String(data.get("email") ?? "");
+        const email = verifyEmail ? raw : raw.trim();
+        const now = Date.now();
+        if (verifyEmail && (!emailProof || emailView(progress, email, now).emailProof !== emailProof)) {
+          setEmailValue(email);
+          setEmailNow(now);
           return;
         }
         void submit("register", {
@@ -434,7 +453,13 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
                     <input ref={emailInput} type="email" name="email" autoComplete="email" autoCapitalize="none"
                       spellCheck={false} maxLength={254} required={registration.emailMode !== "optional"} readOnly={!!busy}
                       aria-describedby={registration.allowDomains.length ? emailHelp : undefined}
-                      onChange={() => { setEmailProof(null); setError(""); }} />
+                      onChange={event => {
+                        if (verifyEmail) {
+                          setEmailValue(event.currentTarget.value);
+                          setEmailNow(Date.now());
+                        }
+                        setError("");
+                      }} />
                   </label>
                   {registration.allowDomains.length > 0 && (
                     <p id={emailHelp} className={styles.help}>

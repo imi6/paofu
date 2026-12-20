@@ -1,8 +1,9 @@
 "use server";
 
-import { BykeyError, readBykeyBills, type BykeyKnifeSummary } from "@/lib/bykey";
+import { BykeyError, readBykeyBills } from "@/lib/bykey";
 import { getI18n } from "@/lib/i18n-server";
-import { saveMemberBykeyCredentials } from "@/lib/member-bykey-store";
+import { displaySummary, type ExternalSummary } from "@/lib/external-summary";
+import { rememberReading } from "@/lib/member-query-result";
 import { currentMember } from "@/lib/members";
 import { YesCaptchaConfigError, type YesCaptchaConfig } from "@/lib/yescaptcha-config";
 import { getYesCaptchaConfig } from "@/lib/yescaptcha-settings";
@@ -10,13 +11,9 @@ import { getYesCaptchaConfig } from "@/lib/yescaptcha-settings";
 const cooldownMs = 15_000;
 const recentQueries = new Map<string, number>();
 
-export type MemberBykeySummary = Pick<
-  BykeyKnifeSummary, "username" | "totalUsd" | "settledUsd" | "unsettledUsd" | "entryCount" | "fetchedAt"
->;
-
 export type MemberBykeyResult =
-  | { ok: true; result: MemberBykeySummary }
-  | { ok: false; message: string };
+  | { ok: true; result: ExternalSummary; warning?: string }
+  | { ok: false; message: string; sessionChanged?: boolean };
 
 function bykeyMemberError(code: BykeyError["code"], t: (zh: string, en: string) => string): string {
   switch (code) {
@@ -49,7 +46,7 @@ export async function queryMemberBykeyAction(
   try {
     const member = await currentMember();
     if (!member || !member.id.trim() || member.id !== expectedMemberId) {
-      return { ok: false, message: t("登录信息有变化，请刷新页面并确认当前会员。", "Your session has changed. Refresh and check your account.") };
+      return { ok: false, sessionChanged: true, message: t("登录信息有变化，请刷新页面并确认当前会员。", "Your session has changed. Refresh and check your account.") };
     }
     if (!(form instanceof FormData)) {
       return { ok: false, message: t("查询信息无效，请检查后重试。", "Invalid query details. Check the form and try again.") };
@@ -90,22 +87,8 @@ export async function queryMemberBykeyAction(
 
     recentQueries.set(member.id, now + cooldownMs);
     const result = await readBykeyBills(username, password, config);
-    try {
-      await saveMemberBykeyCredentials(member.id, result.username, password);
-    } catch {
-      return { ok: false, message: t("量序账号密码保存失败，请稍后重试。", "Could not save the encrypted Liangxu credentials. Try again later.") };
-    }
-    return {
-      ok: true,
-      result: {
-        username: result.username,
-        totalUsd: result.totalUsd,
-        settledUsd: result.settledUsd,
-        unsettledUsd: result.unsettledUsd,
-        entryCount: result.entryCount,
-        fetchedAt: result.fetchedAt,
-      },
-    };
+    const summary = displaySummary("bykey", result);
+    return { ok: true, result: summary, ...await rememberReading(member.id, summary, t) };
   } catch (error) {
     if (error instanceof BykeyError) return { ok: false, message: bykeyMemberError(error.code, t) };
     return { ok: false, message: t("量序查询失败，请稍后重试。", "The Liangxu query failed. Try again later.") };

@@ -1,16 +1,16 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { encapsulate, generateKeyPairSync } = require('node:crypto');
+const { encapsulate, generateKeyPairSync, randomBytes } = require('node:crypto');
 const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { db, resetDatabase } = require('./mysql-fixture.cjs');
 const headers = require('next/headers');
-const { activeKeyId, envelopeKeyId, open, vaultMode } = require('../lib/field-vault.cjs');
+const { activeKeyId, envelopeKeyId, open, seal, vaultMode } = require('../lib/field-vault.cjs');
 const { checkSecurity } = require('../lib/security-startup.ts');
 const { currentMember, localAccess, logoutMember } = require('../lib/members.ts');
-const { submitBinding, reviewBinding } = require('../lib/station-bindings.ts');
+const { submitBinding, reviewBinding, memberBindings, adminBindings } = require('../lib/station-bindings.ts');
 
 function enablePQ(t) {
   const dir = mkdtempSync(join(process.env.PI_SCRATCH_DIR || tmpdir(), 'pq-member-'));
@@ -36,6 +36,11 @@ async function snapshot(memberId, bindingId, mode) {
     JOIN field_vault_binding v ON v.id=1
     WHERE m.id=? AND b.id=? AND b.status='approved'`).get(memberId, bindingId);
   assert.ok(row);
+  for (const views of [await memberBindings(memberId), (await adminBindings(1, 'approved')).records]) {
+    assert.deepEqual(views.map(view => view.id), [bindingId]);
+    assert.equal('password' in views[0], false);
+    assert.equal('rejectionReason' in views[0], false);
+  }
   for (const box of [row.probe, row.email_cipher, row.account_box, row.password_box]) {
     assert.equal(box.toString('latin1', 0, 4), mode);
     assert.equal(envelopeKeyId(box), activeKeyId());
@@ -61,7 +66,6 @@ test('PFV2 → PFV3 重封装会员密文，保留密码、邮箱和已批准号
   const ip = '127.0.0.1';
   const email = 'member+original@example.test';
   const accountId = 'Desk-42';
-  const apiHubPassword = 'Synthetic APIHub pass 42';
   const register = (name, address) => localAccess('register', name, password, ip, { email: address });
   assert.equal(await register('Alice', email), null);
   const { id } = await currentMember();
@@ -69,10 +73,18 @@ test('PFV2 → PFV3 重封装会员密文，保留密码、邮箱和已批准号
     model_description, account_tags, requirement_text, public_note, internal_note, source_text,
     website_url, publication_status, created_at, updated_at)
     VALUES ('desk', '测试号台', '[]', '[]', '[]', '', '[]', '', '', '', '', '', 'published', 'now', 'now')`);
-  const bindingId = await submitBinding(id, 'desk', accountId, apiHubPassword);
+  const bindingId = await submitBinding(id, 'desk', accountId);
   await reviewBinding(bindingId, true, 'test-reviewer');
   await logoutMember();
+  assert.deepEqual(await db.prepare('SELECT binding_id FROM station_binding_secrets').all(), []);
+
+  // Only this fixture adds a legacy field; its bytes are unrelated to member login.
+  const legacyBytes = randomBytes(32);
+  const passwordContext = JSON.stringify(['station-binding-password', bindingId]);
+  await db.prepare('INSERT INTO station_binding_secrets (binding_id,password_box) VALUES (?,?)')
+    .run(bindingId, seal(legacyBytes, passwordContext));
   const before = await snapshot(id, bindingId, 'PFV2');
+  assert.deepEqual(open(before.password_box, passwordContext), legacyBytes);
 
   enablePQ(t);
   await require('../scripts/rekey.cjs').rekey({ apply: true });
@@ -88,10 +100,9 @@ test('PFV2 → PFV3 重封装会员密文，保留密码、邮箱和已批准号
   // Login only uses indexes; also verify the original unmasked values in their field contexts.
   const emailContext = JSON.stringify(['member-email', id, before.email_hash]);
   const accountContext = JSON.stringify(['station-binding', bindingId, id, 'desk']);
-  const passwordContext = JSON.stringify(['station-binding-password', bindingId]);
   assert.deepEqual(open(after.email_cipher, emailContext), Buffer.from(email));
   assert.deepEqual(open(after.account_box, accountContext), Buffer.from(accountId));
-  assert.deepEqual(open(after.password_box, passwordContext), Buffer.from(apiHubPassword));
+  assert.deepEqual(open(after.password_box, passwordContext), legacyBytes);
 
   for (const login of ['alice', email, `#${accountId.toLowerCase()}`]) {
     assert.equal(await currentMember(), null);
@@ -105,6 +116,6 @@ test('PFV2 → PFV3 重封装会员密文，保留密码、邮箱和已批准号
   assert.equal(await register('Bob', 'bob@example.test'), null);
   const other = await currentMember();
   assert.notEqual(other.id, id);
-  await assert.rejects(submitBinding(other.id, 'desk', accountId.toUpperCase(), apiHubPassword), /已有绑定/);
+  await assert.rejects(submitBinding(other.id, 'desk', accountId.toUpperCase()), /已有绑定/);
   assert.equal(globalThis.fetch.mock.callCount(), 0);
 });

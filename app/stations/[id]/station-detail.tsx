@@ -323,7 +323,7 @@ export function StationDetail({ id }: { id: string }) {
             {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
             {s.stock.updatedAt && <p>{t("库存更新于", "Stock updated")} {beijing(s.stock.updatedAt, locale)} · {t("北京时间", "Beijing time")}</p>}
             <div className="sd-controls">
-              <Link className="pf-btn pf-secondary" href={`/claim?station=${encodeURIComponent(s.id)}#bind`}>{t("已有账号，前往绑定", "Already have an account? Link it")}</Link>
+              <Link className="pf-btn pf-secondary" href={`/unsettled?station=${encodeURIComponent(s.id)}#apihub`}>{t("APIHub 绑定与查询", "Link or check APIHub")}</Link>
               <Link className="pf-textlink" href="/me">{t("我的账号", "My account")} <InlineIcon name="arrow" /></Link>
             </div>
           </section>

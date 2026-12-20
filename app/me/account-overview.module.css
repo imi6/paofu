@@ -1,0 +1,96 @@
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 18px;
+  margin-bottom: 18px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.card {
+  min-width: 0;
+  padding: clamp(16px, 2vw, 22px);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.card:first-child {
+  display: flex;
+  flex-direction: column;
+  border-top: 3px solid var(--sp-operational);
+  background: var(--color-surface);
+}
+
+.heading, .platform {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.card h2, .card h3, .metrics dd, .platform strong {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.overview a {
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 600;
+  padding-block: 5px;
+}
+
+.overview a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.due {
+  margin-block: auto;
+  padding-block: 14px;
+  color: var(--color-accent);
+  font: 600 clamp(32px, 3.6vw, 44px)/1.15 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+}
+
+.metrics dd { margin-top: 3px; font-size: 18px; }
+.note { margin: 3px 0 12px; }
+.error { margin: 12px 0 0; color: var(--color-danger); }
+
+.platform {
+  border-top: 1px solid var(--color-line);
+  padding-top: 10px;
+  font-size: 12px;
+}
+
+.platform + .platform { margin-top: 10px; }
+.platform > div { min-width: 0; flex: 1 1 9rem; }
+.platform > div:first-child { flex: 1.5 1 12rem; }
+.platform h3 { font-size: 14px; }
+.platform h3 span { color: var(--color-muted); font-size: 12px; font-weight: 400; }
+.platform strong { display: block; }
+
+@media (max-width: 860px) {
+  .overview { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+
+@media (max-width: 520px) {
+  .platform > div:first-child { flex-basis: 100%; }
+  .platform a { margin-left: auto; }
+}

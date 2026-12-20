@@ -45,20 +45,19 @@
   width: 100%;
   height: 38px;
   border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
+  border-radius: 0;
   padding: 0 11px;
-  background: #fff;
+  background: var(--color-surface);
   color: var(--sp-slate-900);
   font-size: 14px;
   font-weight: 400;
   text-overflow: ellipsis;
-  transition: border-color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui);
+  transition: border-color 140ms var(--ease-ui);
 }
 
 .fields input:focus,
 .fields select:focus {
-  border-color: var(--brand-forest);
-  box-shadow: 0 0 0 3px rgb(20 25 35 / 9%);
+  border-color: var(--sp-slate-900);
   outline: none;
 }
 
@@ -81,11 +80,11 @@
   margin-right: 2px;
 }
 .presetBtn {
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  background: #fff;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0;
+  background: var(--color-surface);
   color: var(--sp-slate-600);
   font-size: 12px;
   font-weight: 500;
@@ -179,7 +178,7 @@
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--color-line-strong);
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--color-surface);
   color: var(--sp-slate-900);
   font-size: 12px;
@@ -222,7 +221,7 @@
   align-items: baseline;
   gap: 6px;
   padding: 5px 9px;
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--sp-slate-900);
   color: #fff;
   white-space: nowrap;
@@ -262,7 +261,7 @@
   width: 100%;
   max-width: 8px;
   min-height: 6px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--sp-operational);
   transition: background-color 150ms var(--ease-ui), transform 150ms var(--ease-ui), opacity 150ms var(--ease-ui);
 }
@@ -287,7 +286,7 @@
 
 /* Seven-day detail. The grid and SVG share the same seven column centres. */
 .trend {
-  --trend-blue: #2864df;
+  --trend-blue: var(--major-movie);
   padding: clamp(12px, 2vw, 20px);
   font-size: 12px;
   color: var(--sp-slate-600);
@@ -346,7 +345,7 @@
 .day {
   min-width: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
   background-color: transparent;
   padding: calc(var(--plot-top) + var(--plot-height) + 28px) 0 4px;
   font-size: clamp(9px, 4.4cqw, 12px);
@@ -355,11 +354,11 @@
   color: var(--sp-slate-600);
 }
 .day[data-active="true"] {
-  background-color: rgb(40 100 223 / 8%);
+  background-color: var(--sp-maintenance-soft);
   color: var(--sp-maintenance-ink);
   font-weight: 600;
 }
-.day:active { background-color: rgb(40 100 223 / 14%); }
+.day:active { background-color: var(--sp-maintenance-soft); }
 .panel .day:focus-visible {
   outline-color: var(--trend-blue);
   outline-offset: -2px;

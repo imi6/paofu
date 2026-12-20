@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { MemberLogin } from "@/components/member-login";
+import { PortalShell } from "@/components/portal-shell";
+import { getSnapshots } from "@/lib/external-snapshots";
+import { displayContent } from "@/lib/i18n";
+import { getI18n } from "@/lib/i18n-server";
+import { getMarket } from "@/lib/market";
+import { currentMember, memberDestination } from "@/lib/members";
+import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
+import { memberBindings } from "@/lib/station-bindings";
+import { BindingForm } from "../claim/binding-form";
+import { BykeyQueryForm } from "../claim/bykey-query-form";
+import styles from "../claim/binding.module.css";
+import seats from "../claim/seats.module.css";
+
+export const dynamic = "force-dynamic";
+export async function generateMetadata() {
+  const { t } = await getI18n();
+  return { title: t("未结算查询 · 跑付平台", "Unsettled balances · Paofu"), robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+}
+
+export default async function UnsettledPage({ searchParams }: { searchParams: Promise<{ station?: string }> }) {
+  const [member, { locale, t }, query] = await Promise.all([currentMember(), getI18n(), searchParams]);
+  const station = typeof query.station === "string" && /^[\w-]{1,128}$/.test(query.station) ? query.station : "";
+  const next = memberDestination(station ? `/unsettled?station=${station}` : "/unsettled");
+  const title = t("未结算查询", "Unsettled balances");
+  if (!member) return <PortalShell member={null}>
+    <div className={seats.heading}><h1>{title}</h1><p>{t("请先登录本站，再查看自己的查询记录。", "Sign in to view your saved balances.")}</p></div>
+    <div className={seats.login}><MemberLogin next={next} /></div>
+  </PortalShell>;
+  if (!hasPayoutAddress(await getSettlementProfile(member.id))) redirect(`/me?next=${encodeURIComponent(next)}`);
+
+  const [history, requests, market] = await Promise.all([
+    getSnapshots(member.id).catch(() => null), memberBindings(member.id).catch(() => null), getMarket(),
+  ]);
+  const stations = market.stations.map(s => ({ id: s.id, name: displayContent(s.name, locale) }));
+  const selected = stations.find(s => s.id === station)?.id;
+  const english = locale === "en";
+  return <PortalShell member={member}>
+    <div className={seats.heading}>
+      <div>
+        <h1>{title}</h1>
+        <p>{t("外站未结算刀数不等于本站应付金额。每个平台只保留最近一次成功查询的脱敏摘要。", "External USD balances are not site payouts. Only the most recent masked summary for each service is kept.")}</p>
+      </div>
+      <div className={seats.buttons}>
+        <Link className="pf-btn pf-secondary" href="/me#accounts">{t("账号管理", "Manage accounts")}</Link>
+        <Link className="pf-btn pf-secondary" href="/bills">{t("本站账单", "Site bills")}</Link>
+      </div>
+    </div>
+    <nav className={styles.jump} aria-label={t("查询平台", "Balance providers")}>
+      <a href="#apihub">APIHub</a><a href="#bykey">{t("量序云", "Liangxu")}</a>
+      <a href="#applications">{t("我的绑定申请", "Link requests")}</a>
+    </nav>
+    {!history && <p role="alert">{t("历史摘要暂时无法读取，仍可重新查询。", "Saved results are unavailable. You can still run a new lookup.")}</p>}
+    {station && !selected && <p role="status">{t("原号台已下架或不存在，申请绑定时请选择其他号台。", "The requested platform is no longer available. Choose another when linking.")}</p>}
+    <section id="apihub" className={`${seats.panel} ${styles.section}`} aria-labelledby="api-title" tabIndex={-1}>
+      <h2 id="api-title">APIHub</h2>
+      <BindingForm key={`api:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+        requests={requests} initial={history?.find(row => row.provider === "apihub") ?? null} />
+    </section>
+    <section id="bykey" className={`${seats.panel} ${styles.section}`} aria-labelledby="bykey-title" tabIndex={-1}>
+      <h2 id="bykey-title">{t("量序云", "Liangxu")}</h2>
+      <BykeyQueryForm key={`bykey:${member.id}`} memberId={member.id} english={english}
+        initial={history?.find(row => row.provider === "bykey") ?? null} />
+    </section>
+  </PortalShell>;
+}

@@ -17,8 +17,8 @@
 .error button {
   padding: 6px 12px;
   border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
-  background: #fff;
+  border-radius: 0;
+  background: var(--color-surface);
   color: var(--sp-slate-900);
   font: inherit;
   cursor: pointer;

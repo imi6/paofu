@@ -227,7 +227,8 @@ export async function checkMemberMfa(code: string) {
 
 export function memberDestination(next: string) {
   return next === "/me" || next === "/me?bind=1#telegram" || next === "/bills" || next === "/claim" ||
-    /^\/claim\?station=[A-Za-z0-9_-]{1,128}$/.test(next) ? next : "/me";
+    /^\/claim\?station=[A-Za-z0-9_-]{1,128}$/.test(next) ||
+    /^\/unsettled(?:\?station=[A-Za-z0-9_-]{1,128})?(?:#(?:apihub|bykey))?$/.test(next) ? next : "/me";
 }
 
 export function telegramConfig() {

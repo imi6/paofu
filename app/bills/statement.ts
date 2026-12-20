@@ -1,6 +1,6 @@
-import { formatCny, getMemberBills, type Bill } from "@/lib/billing";
+import { formatCny, getMemberBills, validBillingDate, type Bill } from "@/lib/billing";
 import { billStatus, displayContent, displayTier, displayUnit, translate, type Locale } from "@/lib/i18n";
-import { formatUnits } from "@/lib/usage-math";
+import { dayAt, formatUnits } from "@/lib/usage-math";
 import type { MeterView } from "@/lib/usage-types";
 
 export function meterDays(meter: MeterView) {
@@ -35,20 +35,30 @@ export interface BillFilters {
   station?: string;
   status?: string;
   month?: string;
+  date?: string;
 }
 
 export async function getStatement(memberId: string, filters: BillFilters) {
-  const all = (await getMemberBills(memberId)).filter(bill => bill.memberId === memberId);
+  return buildStatement(memberId, await getMemberBills(memberId), filters, Date.now());
+}
+
+export function buildStatement(memberId: string, rows: Bill[], filters: BillFilters, now: number) {
+  const all = rows.filter(bill => bill.memberId === memberId);
+  const yesterday = dayAt(now - 86_400_000, "Asia/Shanghai");
+  const yesterdayDue = unpaidOnDate(all, yesterday);
   const stations = new Map(all.map((bill) => [bill.stationId, bill.stationName]));
   const station = typeof filters.station === "string" ? filters.station : "";
   const status = typeof filters.status === "string" ? filters.status : "";
-  const month = typeof filters.month === "string" ? filters.month : "";
-  const bills = all.filter((bill) =>
+  // Old links can contain both fields. A valid day takes precedence over the month.
+  const date = typeof filters.date === "string" && validBillingDate(filters.date) ? filters.date : "";
+  const month = !date && typeof filters.month === "string" && validBillingDate(`${filters.month}-01`) ? filters.month : "";
+  const bills = billsOnDate(all, date).filter((bill) =>
     (!station || station === bill.stationId) && (!status || status === bill.status) &&
     (!month || (bill.startDate.slice(0, 7) <= month && bill.endDate.slice(0, 7) >= month)),
   );
-  const query = new URLSearchParams({ station, status, month }).toString();
-  return { bills, stations, station, status, month, query };
+  const params = new URLSearchParams({ station, status, month });
+  if (date) params.set("date", date);
+  return { bills, stations, station, status, month, date, query: params.toString(), yesterday, yesterdayDue };
 }
 
 function sumDecimals(values: string[]) {

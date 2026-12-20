@@ -1,20 +1,22 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
+import { Icon } from "@/components/portal-icons";
 import { PortalShell } from "@/components/portal-shell";
 import { StationMark } from "@/components/station-mark";
-import { billPeriod, billStatusLabels, billTime, formatCny, validBillingDate, type Bill } from "@/lib/billing";
+import { billPeriod, billStatusLabels, billTime, formatCny, type Bill } from "@/lib/billing";
 import { billStatus, displayContent, displayTier, displayUnit, translate, type Locale } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getMarket } from "@/lib/market";
 import { currentMember } from "@/lib/members";
 import { securityEvent } from "@/lib/security-events";
-import { dayAt, formatUnits } from "@/lib/usage-math";
+import { formatUnits } from "@/lib/usage-math";
 import { listMeters } from "@/lib/usage-meters";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { BillsDateExport, BillsFilterForm, BillsRefreshButton } from "./bill-controls";
 import { ReadingTime, SegmentDetails } from "./segments";
-import { billPrice, billsOnDate, getStatement, meterDays, statementCsv, statementTotals, unpaidOnDate, type BillFilters } from "./statement";
+import { billPrice, getStatement, meterDays, statementCsv, statementTotals, type BillFilters } from "./statement";
 import styles from "./bills.module.css";
 
 export const dynamic = "force-dynamic";
@@ -123,7 +125,7 @@ function BillRow({ bill, locale }: { bill: Bill; locale: Locale }) {
   );
 }
 
-export default async function BillsPage({ searchParams }: { searchParams: Promise<BillFilters & { date?: string }> }) {
+export default async function BillsPage({ searchParams }: { searchParams: Promise<BillFilters> }) {
   const marketPromise = getMarket();
   const [member, { locale, t }, filters] = await Promise.all([currentMember(), getI18n(), searchParams]);
   if (!member) {
@@ -142,11 +144,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
   await marketPromise;
 
-  const { stations, station, status, month, query } = statement;
-  const yesterday = dayAt(Date.now() - 86_400_000, "Asia/Shanghai");
-  const date = typeof filters.date === "string" && validBillingDate(filters.date) ? filters.date : "";
-  const bills = billsOnDate(statement.bills, date);
-  const yesterdayDue = unpaidOnDate(statement.bills, yesterday);
+  const { bills, stations, station, status, month, date, query, yesterday, yesterdayDue } = statement;
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
@@ -166,8 +164,8 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     "use server";
     const viewer = await currentMember();
     if (viewer?.id !== memberId || !hasPayoutAddress(await getSettlementProfile(viewer.id))) return null;
-    const fresh = await getStatement(viewer.id, { month, station, status });
-    const csv = statementCsv(billsOnDate(fresh.bills, date), locale);
+    const fresh = await getStatement(viewer.id, { date, month, station, status });
+    const csv = statementCsv(fresh.bills, locale);
     await securityEvent("member.export", viewer.id);
     return csv;
   }
@@ -176,9 +174,15 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     <PortalShell member={member}>
       <BillsAutoRefresh signedIn>
         <header className={styles.head}>
-          <div>
+          <div className={styles.intro}>
             <h1>{t("我的账单", "My Bills")}</h1>
             <p>{member.name} · {t("只显示你的账单。计量账单按各段单价结算，汇率在出账时锁定。", "Only your bills are shown. Metered usage uses each segment’s price and the exchange rate locked at billing.")}</p>
+          </div>
+          <div className={styles.lookup}>
+            <Link href="/unsettled" prefetch={false} className={`${styles.secondary} ${styles.actionBtn}`} aria-describedby="lookup-note">
+              <Icon name="search" size={14} />{t("未结算查询", "Unsettled balance lookup")}
+            </Link>
+            <p id="lookup-note">{t("外站未结算金额不等于本站应付金额。", "External balances are distinct from amounts due here.")}</p>
           </div>
           <div className={styles.tools}>
             <BillsRefreshButton month={month} station={station} status={status} date={date} />
@@ -187,12 +191,19 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             )}
           </div>
         </header>
-        <section className={styles.summary} aria-label={t("当前筛选汇总", "Summary of filtered bills")}>
+        <section className={styles.yesterday} aria-labelledby="yesterday-heading">
           <div>
-            <span>{t("昨日待结算", "Unsettled yesterday")} · {billCount(yesterdayDue.count)}</span>
+            <h2 id="yesterday-heading">{t("昨日待结算", "Unsettled yesterday")} <span>{billCount(yesterdayDue.count)}</span></h2>
             <strong className={styles.accent}>¥{yesterdayDue.cny}</strong>
             <span>{yesterday} · {t("北京时间", "Beijing time")}</span>
           </div>
+          <div>
+            <p>{t("统计你在本站所有号台中账期覆盖昨日的账单，不受当前筛选影响。", "Includes your bills covering yesterday across all platforms on this site, regardless of filters.")}</p>
+            <p>{t("笔数含待核和已核待付。待核只计笔数，已核待付按整单金额计入。", "The count includes pending and verified unpaid bills. Only verified unpaid bills contribute their full amount.")}</p>
+          </div>
+        </section>
+        <section className={styles.summary} aria-labelledby="filtered-heading">
+          <h2 id="filtered-heading">{t("当前筛选汇总", "Filtered totals")} <span>{billCount(bills.length)}</span></h2>
           <div>
             <span>{t("已登记付款金额", "Payments recorded")} · {billCount(paid.count)}</span>
             <strong>{paid.count ? `¥${paid.cny}` : "—"}</strong>
@@ -223,10 +234,10 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
         <section className={styles.panel}>
           <div className={styles.head}>
             <h2>{t("对账明细", "Bill details")} <span>{t(`共 ${bills.length} 笔`, `${billCount(bills.length)} total`)}</span></h2>
-            <span>{t("按当前筛选汇总和导出 · 北京时间", "Totals and exports reflect the current filters · Beijing time")}</span>
+            <span>{t("明细和 CSV 按当前筛选显示 · 北京时间", "Details and CSV reflect the current filters · Beijing time")}</span>
           </div>
           <BillsFilterForm
-            key={`${query}&date=${date}`}
+            key={query}
             date={date}
             yesterday={yesterday}
             month={month}

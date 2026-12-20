@@ -1,14 +1,12 @@
 .dialog {
   width: min(560px, calc(100vw - 24px));
   max-height: 90dvh;
-  border-radius: 24px;
+  border-radius: 0;
   overflow: hidden;
 }
 
 .dialog::backdrop {
-  background: rgb(11 15 26 / 48%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgb(16 16 16 / 58%);
 }
 
 /* A filtered dialog is a containing block for its fixed-position lightbox. */
@@ -26,7 +24,7 @@
 .panel {
   display: grid;
   gap: 14px;
-  padding: 18px 20px 18px;
+  padding: 20px 22px 20px;
   max-height: 90dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -37,14 +35,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-line-subtle);
 }
 
 .head h2 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--sp-slate-900);
 }
 
@@ -66,7 +66,8 @@
   padding: 10px 14px;
   color: var(--color-warning);
   background: var(--color-warning-soft);
-  border-radius: 12px;
+  border-left: 3px solid var(--major-game);
+  border-radius: 0;
   font-size: 13px;
   line-height: 1.5;
 }
@@ -88,21 +89,20 @@
 
 .groupRow button {
   flex: none;
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--color-line);
+  border-radius: 0;
+  border: 1px solid var(--color-line-strong);
   background: var(--color-surface);
   color: var(--sp-slate-600);
   font-size: 12.5px;
-  font-weight: 500;
-  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui), transform 110ms var(--ease-press);
+  font-weight: 600;
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
 }
-.groupRow button:active { transform: scale(0.95); }
 .groupRow button:hover {
-  background: var(--sp-slate-50);
+  background: var(--color-surface-subtle);
   color: var(--sp-slate-900);
-  border-color: var(--sp-slate-300);
+  border-color: var(--sp-slate-900);
 }
 .groupRow button[aria-pressed="true"] {
   background: var(--brand-forest);
@@ -123,54 +123,54 @@
 
 .segmented {
   display: inline-flex;
-  padding: 3px;
-  gap: 2px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--liquid-rim-side) 48%, var(--color-line));
-  background: var(--liquid-control);
-  box-shadow: inset 0 2px 5px rgb(15 20 34 / 6%), inset 0 -1px 0 var(--liquid-rim-soft);
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-subtle);
 }
 
 .segmented button {
-  min-height: 30px;
-  padding: 0 11px;
+  min-height: 32px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 0;
   background: transparent;
   color: var(--sp-slate-600);
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui), transform 110ms var(--ease-press);
+  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
 }
-.segmented button:active { transform: scale(0.96); }
+.segmented button + button {
+  border-left: 1px solid var(--color-line);
+}
 .segmented button:hover {
   color: var(--sp-slate-900);
 }
 .segmented button[aria-pressed="true"] {
-  background: var(--color-surface);
-  color: var(--sp-slate-900);
+  background: var(--brand-forest);
+  color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 1px 3px rgb(15 20 34 / 8%), 0 0 0 1px rgb(15 20 34 / 4%);
 }
 
 .stage {
   position: relative;
-  border-radius: 18px;
-  border: 1px solid var(--color-line);
-  background: var(--sp-slate-50);
-  padding: 6px;
+  border-radius: 0;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-paper);
+  padding: 8px;
   overflow: hidden;
   transition: background-color 180ms var(--ease-ui), border-color 180ms var(--ease-ui);
 }
 .stage[data-theme="dark"] {
-  background: #07080b;
-  border-color: rgb(255 255 255 / 12%);
+  background: #121212;
+  border-color: #333333;
 }
 
 .previewWrap {
   position: relative;
-  border-radius: 12px;
+  border-radius: 0;
   overflow: hidden;
 }
 
@@ -187,12 +187,11 @@
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 12px;
-  transition: opacity 180ms var(--ease-ui), transform 220ms var(--ease-spring);
+  border-radius: 0;
+  transition: opacity 180ms var(--ease-ui);
 }
 .stage[data-updating="true"] .previewImg {
   opacity: 0.62;
-  transform: scale(0.992);
 }
 
 .zoomBadge {
@@ -204,20 +203,16 @@
   gap: 5px;
   min-height: 32px;
   padding: 0 12px;
-  border: 1px solid rgb(255 255 255 / 18%);
-  border-radius: 999px;
-  background: rgb(17 22 34 / 78%);
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 0;
+  background: #1a1a1a;
   color: #ffffff;
   font-size: 12px;
   font-weight: 500;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 8px 20px -8px rgb(0 0 0 / 45%);
-  transition: background-color 140ms var(--ease-ui), transform 140ms var(--ease-ui);
+  transition: background-color 140ms var(--ease-ui);
 }
 .zoomBadge:hover {
-  background: rgb(17 22 34 / 92%);
-  transform: translateY(-1px);
+  background: #333333;
 }
 
 .loading {
@@ -244,7 +239,7 @@
 
 .copyBtn[data-copied="true"] {
   background: var(--sp-operational-soft);
-  border-color: rgb(16 185 129 / 35%);
+  border-color: var(--sp-operational);
   color: var(--sp-operational-ink);
 }
 
@@ -260,9 +255,7 @@
   position: fixed;
   inset: 0;
   z-index: 210;
-  background: rgb(8 11 19 / 88%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgb(14 14 14 / 92%);
   display: flex;
   flex-direction: column;
 }
@@ -284,9 +277,9 @@
   gap: 6px;
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 16%);
-  background: rgb(255 255 255 / 10%);
+  border-radius: 0;
+  border: 1px solid rgb(255 255 255 / 26%);
+  background: #1a1a1a;
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 500;
@@ -298,7 +291,7 @@
 }
 .lightboxBtn:hover,
 .lightboxClose:hover {
-  background: rgb(255 255 255 / 20%);
+  background: #333333;
 }
 
 .lightboxScroll {
@@ -316,7 +309,7 @@
   width: auto;
   height: auto;
   object-fit: contain;
-  border-radius: 16px;
+  border-radius: 0;
   cursor: zoom-in;
   box-shadow: 0 24px 64px rgb(0 0 0 / 50%);
 }
@@ -326,7 +319,7 @@
   width: min(920px, 160vw);
   max-width: none;
   height: auto;
-  border-radius: 16px;
+  border-radius: 0;
   cursor: zoom-out;
   box-shadow: 0 24px 64px rgb(0 0 0 / 50%);
 }
@@ -341,23 +334,17 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .dialog[open] {
-    animation: posterArrive 220ms var(--ease-spring);
+    animation: posterArrive 180ms var(--ease-ui);
   }
   .lightbox {
-    animation: lightboxArrive 180ms var(--ease-spring);
+    animation: lightboxArrive 160ms var(--ease-ui);
   }
   @keyframes posterArrive {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 12px, 0) scale(0.965);
-    }
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0) scale(1);
-    }
+    from { opacity: 0; transform: translate3d(0, 10px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
   @keyframes lightboxArrive {
-    from { opacity: 0; transform: scale(0.98); }
-    to { opacity: 1; transform: scale(1); }
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 }

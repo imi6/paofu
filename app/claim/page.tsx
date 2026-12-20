@@ -13,11 +13,6 @@ import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import type { MarketStation } from "@/lib/portal-types";
 import { formatStationPackage } from "@/lib/station-package";
 import { getI18n } from "@/lib/i18n-server";
-import { memberBindings } from "@/lib/station-bindings";
-import { accountPage } from "@/lib/binding-types";
-import { BindingForm } from "./binding-form";
-import { BykeyQueryForm } from "./bykey-query-form";
-import binding from "./binding.module.css";
 import { ClaimButton, CopySeat, RefreshSeats } from "./controls";
 import css from "./seats.module.css";
 
@@ -38,14 +33,19 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     const next = typeof query.station === "string" ? memberDestination(`/claim?station=${query.station}`) : "/claim";
     redirect(`/me?next=${encodeURIComponent(next)}`);
   }
-  const requests = user ? await memberBindings(user.id).catch(() => null) : null;
   const target = stations.find(s => s.id === query.station);
+  const apiHubHref = target ? `/unsettled?station=${encodeURIComponent(target.id)}#apihub` : "/unsettled#apihub";
   const ordered = target ? [target,...stations.filter(s => s !== target)] : stations;
   const own = new Map(assignments.map(a => [a.stationId, a]));
   const claimed = ordered.filter(s => own.has(s.id));
   const unclaimed = ordered.filter(s => !own.has(s.id));
   const available = unclaimed.filter(s => canClaim(s.stock));
   const unavailable = unclaimed.filter(s => !canClaim(s.stock));
+  const emptyMessage = !stations.length
+    ? t("暂无已发布的号台，请稍后再来。", "No platforms have been published yet. Check back later.")
+    : !unclaimed.length
+      ? t("你已全部领取，每个已发布的号台都有你的席位。", "You’ve claimed a seat on every published platform.")
+      : t("未领取的号台暂时缺货或未开放新领号，请查看各号台的原因。", "The remaining platforms are out of stock or closed to new claims. See each platform for details.");
 
   function renderStation(s: MarketStation) {
     const assigned = own.get(s.id);
@@ -54,7 +54,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     const name = displayContent(s.name, locale);
     const updated = !assigned && s.stock.updatedAt ? beijing(s.stock.updatedAt, locale) : null;
     const models = s.models.map(m => displayContent(m.name, locale)).join(t("、", ", ")) || displayContent(s.modelDescription, locale);
-    return <article className={css.row} key={s.id} data-current={s === target}>
+    return <article id={s === target ? "claim-selected" : undefined} tabIndex={s === target ? -1 : undefined} className={css.row} key={s.id} data-current={s === target}>
       <div className={css.stationInfo}>
         <h3>
           <Link href={`/stations/${id}`}>
@@ -87,7 +87,10 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       <div>
         <h1>{t("自助领号", "Claim a Seat")}</h1>
         <p>{t("每人每台限领一个本站席位，领取后可在「我的账号」查看。", "You can claim one seat per platform. Find your seats in My Account.")}</p>
-        <a className="pf-textlink" href="#bind">{t("已有账号，前往绑定", "Already have an account? Link it")} <InlineIcon name="arrow" /></a>
+        <nav className={css.jumps} aria-label={t("已有账号", "Existing accounts")}>
+          <Link id="bind" className="pf-textlink" href={apiHubHref}>{t("APIHub 绑定与查询", "Link or check APIHub")} <InlineIcon name="arrow" /></Link>
+          <Link id="liangxu" className="pf-textlink" href="/unsettled#bykey">{t("查询量序云未结算", "Check Liangxu unsettled USD")} <InlineIcon name="arrow" /></Link>
+        </nav>
       </div>
       <RefreshSeats/>
     </div>
@@ -95,12 +98,22 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       <div className={css.side}>
         <section className={css.panel} aria-label={t("号台库存", "Platform availability")}>
           <h2>{t("可领取", "Available platforms")} <span>{t(`${available.length} 个可领`, `${available.length} available`)}</span></h2>
-          {query.station && !target && <p role="status">{t("所选的号台已下架或不存在，请选择其他号台。", "The selected platform was removed or doesn't exist. Choose another platform.")}</p>}
-          {!stations.length ? <p>{t("暂无已发布的号台，请稍后再来。", "No platforms have been published yet. Check back later.")}</p>
-            : !available.length && <p>{t("暂无可领取的席位。", "No seats are available to claim right now.")}</p>}
+          {query.station && !target && <p id="claim-selected" tabIndex={-1} role="status">{t("所选的号台已下架或不存在，请选择其他号台。", "The selected platform was removed or doesn't exist. Choose another platform.")}</p>}
+          {!available.length && <>
+            <p role="status">{emptyMessage}</p>
+            <div className={css.jumps}>
+              {unavailable.length > 0 && <a className="pf-textlink" href="#claim-unavailable">{t("查看不可领原因", "See why platforms are unavailable")}</a>}
+              {claimed.length > 0 && <a className="pf-textlink" href="#claim-codes">{t("查看已领编号", "View claimed seat IDs")}</a>}
+              {own.size > claimed.length && <Link className="pf-textlink" href="/me">{t("查看全部席位", "View all my seats")}</Link>}
+            </div>
+          </>}
           {available.map(renderStation)}
         </section>
-        {claimed.length > 0 && <section className={css.panel}>
+        {unavailable.length > 0 && <details className={`${css.panel} ${css.unavailable}`} open={!available.length || (!!target && unavailable.includes(target))}>
+          <summary id="claim-unavailable">{t(`暂不可领取 · ${unavailable.length} 个号台`, `Temporarily unavailable · ${unavailable.length} ${unavailable.length === 1 ? "platform" : "platforms"}`)}</summary>
+          {unavailable.map(renderStation)}
+        </details>}
+        {claimed.length > 0 && <section id="claim-codes" tabIndex={-1} className={css.panel}>
           <h2>{t("已领取", "Already claimed")}</h2>
           {claimed.map(renderStation)}
         </section>}
@@ -118,36 +131,6 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         </section>
       </div>
     </div>
-    <section id="bind" className={`${css.panel} ${binding.section}`} aria-labelledby="bind-title" tabIndex={-1}>
-      <h2 id="bind-title">{t("绑定已有 APIHub 账号", "Link an existing APIHub account")}</h2>
-      <p>{t("即使已有本站席位或号台暂无库存，也可申请绑定。请填写 APIHub 账号和密码，申请由管理员人工核实，不占用领号库存。", "You can apply even if you already have a seat or the platform is out of stock. Enter your APIHub account and password; an administrator reviews each request manually. Linking uses no seats.")}</p>
-      <a href={accountPage} target="_blank" rel="noopener noreferrer" className="pf-textlink">
-        {t("另页打开 APIHub", "Open APIHub in a new tab")} <InlineIcon name="upRight" />
-      </a>
-      {user ? <BindingForm
-        key={user.id}
-        memberId={user.id}
-        english={locale.startsWith("en")}
-        stations={ordered.map(s => ({id: s.id, name: displayContent(s.name, locale)}))}
-        selected={target?.id}
-        requests={requests?.map(({id, stationId, stationName, masked, status}) => ({id, stationId, stationName, masked, status})) ?? null}
-      /> : <p>
-        {t("申请绑定 APIHub 账号前，请先登录本站，在个人中心绑定冷钱包、币安 ID 或欧易 ID。", "Before linking an APIHub account, sign in and add a cold wallet, Binance ID or OKX ID in My Account.")} {" "}
-        <a href="#login" className="pf-textlink">{t("登录本站", "Sign in here")} <InlineIcon name="arrow" /></a>
-      </p>}
-    </section>
-    <section id="liangxu" className={`${css.panel} ${binding.section}`} aria-labelledby="liangxu-title" tabIndex={-1}>
-      <h2 id="liangxu-title">{t("查询量序云未结算", "Check Liangxu unsettled USD")}</h2>
-      <p>{t("登录后填写量序账号密码，通过 Cloudflare 过盾后读取量序「我的账单」，直接显示该账号当前未结算刀数。", "After signing in, enter your Liangxu username and password to pass the Cloudflare challenge, read “My bills” and see the account’s current unsettled knife USD.")}</p>
-      {user ? <BykeyQueryForm key={user.id} memberId={user.id} english={locale.startsWith("en")} /> : <p>
-        {t("查询量序云未结算前，请先登录本站。", "Sign in to this site before checking Liangxu unsettled USD.")} {" "}
-        <a href="#login" className="pf-textlink">{t("登录本站", "Sign in here")} <InlineIcon name="arrow" /></a>
-      </p>}
-    </section>
-    {unavailable.length > 0 && <details className={`${css.panel} ${css.unavailable}`} open={!!target && unavailable.includes(target)}>
-      <summary>{t(`暂不可领取 · ${unavailable.length} 个号台`, `Temporarily unavailable · ${unavailable.length} ${unavailable.length === 1 ? "platform" : "platforms"}`)}</summary>
-      {unavailable.map(renderStation)}
-    </details>}
     <p>{t("管理员释放席位后，可在这里重新领取；如需更换账号请联系管理员。", "Once an administrator releases your seat, you can claim one here again. To switch accounts, contact an administrator.")}</p>
   </PortalShell>;
 }

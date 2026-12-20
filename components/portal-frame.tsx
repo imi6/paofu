@@ -29,9 +29,9 @@ import { ThemeToggle } from "./theme-toggle";
 import { displayContent } from "@/lib/i18n";
 
 const pages = [
-  ["/", "行情首页", "行情", "home", "Status", "Status"],
-  ["/platforms", "号台大厅", "大厅", "grid", "Platforms", "Browse"],
-  ["/updates", "价格记录", "价格", "pulse", "Price history", "Prices"],
+  ["/", "行情首页", "首页", "home", "Status", "Home"],
+  ["/platforms", "号台大厅", "号台", "grid", "Platforms", "Platforms"],
+  ["/updates", "价格记录", "价格记录", "pulse", "Price history", "Price history"],
   ["/claim", "自助领号", "领号", "ticket", "Claim a seat", "Claim"],
   ["/me", "我的账号", "账号", "user", "Account", "Account"],
   ["/bills", "我的账单", "账单", "bill", "Bills", "Bills"],
@@ -137,6 +137,7 @@ function matchesPath(currentPath: string, tabPath: string): boolean {
   return (
     currentPath === tabPath ||
     (tabPath !== "/" && currentPath.startsWith(`${tabPath}/`)) ||
+    (tabPath === "/bills" && currentPath === "/unsettled") ||
     (tabPath === "/platforms" && currentPath.startsWith("/stations/"))
   );
 }
@@ -177,12 +178,13 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
     return () => request.current?.abort();
   }, [initial]);
 
-  // Update scrolled elevation directly on the header DOM node so scrolling never triggers React re-renders.
+  // Update scrolled border directly on the header DOM node with hysteresis so scrolling never jitters.
   useEffect(() => {
-    let lastScrolled: boolean | null = null;
+    let lastScrolled = false;
     const syncScroll = () => {
-      const next = window.scrollY > 14;
-      if (next !== lastScrolled && headerRef.current) {
+      const y = window.scrollY;
+      const next = lastScrolled ? y > 8 : y > 24;
+      if (headerRef.current && (next !== lastScrolled || !headerRef.current.dataset.scrolled)) {
         lastScrolled = next;
         headerRef.current.dataset.scrolled = next ? "true" : "false";
       }
@@ -422,43 +424,73 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
             {children}
           </div>
         </main>
-        <footer className="pf-width pf-foot">
-          <span className="pf-foot-meta">
-            <span className="pf-live-dot" aria-hidden="true" />
-            <span>
-              {displayContent(settings.siteName, locale)} · {t("北京时间", "Beijing time")} · {t("今日访客", "Visitors today")} {market.todayVisitorCount.toLocaleString(locale)}
-            </span>
-          </span>
-          <div>
-            <Link href="/partner">{t("号台合作", "Partner with us")}</Link>
-            {settings.channelUrl && (
-              <a href={settings.channelUrl} target="_blank" rel="noopener noreferrer">
-                {t("关注频道", "Follow channel")} <Icon name="upRight" size={13} />
-              </a>
-            )}
-            {settings.contactUrl && (
-              <a href={settings.contactUrl} target="_blank" rel="noopener noreferrer">
-                {t("联系咨询", "Contact us")}
-              </a>
-            )}
-            <button type="button" onClick={() => calculate()}>{t("收益试算", "Earnings calculator")}</button>
-            <button
-              type="button"
-              onClick={() => {
-                if (pathname === "/" || pathname === "/platforms") {
-                  triggerOnboardingTour();
-                } else {
-                  try { window.localStorage.removeItem("pf:tour-done:v1"); } catch { /* ignore */ }
-                  startNavFeedback("/");
-                  router.push("/");
-                }
-              }}
-            >
-              <SiteIcon iconKey="question" size={14} className="pf-icon" />
-              {t("新手引导", "Guide")}
-            </button>
+        <div className="pf-foot-stage">
+          <div className="pf-width">
+            <div className="pf-foot-ledge" aria-hidden="true" />
+            <footer className="pf-foot">
+              <div className="pf-foot-grid">
+                <div className="pf-foot-col">
+                  <span className="pf-foot-heading">{t("站内导航", "NAVIGATION")}</span>
+                  <div className="pf-foot-links">
+                    <Link href="/">{t("行情首页", "Status")}</Link>
+                    <Link href="/platforms">{t("号台大厅", "Platforms")}</Link>
+                    <Link href="/updates">{t("价格记录", "Price history")}</Link>
+                    <Link href="/claim">{t("自助领号", "Claim a seat")}</Link>
+                    <Link href="/tools">{t("工具箱", "Toolbox")}</Link>
+                  </div>
+                </div>
+                <div className="pf-foot-col">
+                  <span className="pf-foot-heading">{t("服务与协作", "SERVICES & INFO")}</span>
+                  <div className="pf-foot-links">
+                    <Link href="/partner">{t("号台合作", "Partner with us")}</Link>
+                    {settings.channelUrl && (
+                      <a href={settings.channelUrl} target="_blank" rel="noopener noreferrer">
+                        {t("关注频道", "Follow channel")} <Icon name="upRight" size={13} />
+                      </a>
+                    )}
+                    {settings.contactUrl && (
+                      <a href={settings.contactUrl} target="_blank" rel="noopener noreferrer">
+                        {t("联系咨询", "Contact us")}
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (pathname === "/" || pathname === "/platforms") {
+                          triggerOnboardingTour();
+                        } else {
+                          try { window.localStorage.removeItem("pf:tour-done:v1"); } catch { /* ignore */ }
+                          startNavFeedback("/");
+                          router.push("/");
+                        }
+                      }}
+                    >
+                      <SiteIcon iconKey="question" size={14} className="pf-icon" />
+                      {t("新手引导", "Guide")}
+                    </button>
+                  </div>
+                </div>
+                <div className="pf-foot-col">
+                  <button type="button" className="pf-btn pf-foot-cta" onClick={() => calculate()}>
+                    <span>{t("收益试算器", "Earnings calculator")}</span>
+                    <Icon name="arrow" size={14} />
+                  </button>
+                </div>
+              </div>
+              <div className="pf-foot-bottom">
+                <span className="pf-foot-meta">
+                  <span className="pf-live-dot" aria-hidden="true" />
+                  <span>
+                    {displayContent(settings.siteName, locale)} · {t("北京时间", "Beijing time")} · {t("今日访客", "Visitors today")} {market.todayVisitorCount.toLocaleString(locale)}
+                  </span>
+                </span>
+                <span className="pf-foot-stamp">
+                  {displayContent(settings.siteName, locale)} · LIVE TELEMETRY ARCHIVE
+                </span>
+              </div>
+            </footer>
           </div>
-        </footer>
+        </div>
         <OnboardingTour />
         <nav
           ref={mobileDockRef}
@@ -472,15 +504,14 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
             style={mobilePillStyle}
             aria-hidden="true"
           />
-          {pages.map(([path, title, compact, icon, enTitle, enCompact]) => {
-            const label = t(title, enTitle);
+          {pages.map(([path, , compact, icon, , enCompact]) => {
             const short = t(compact, enCompact);
             const active = matchesPath(effectivePath, path);
             return (
               <Link
                 key={path}
                 href={path}
-                aria-label={label}
+                aria-label={short}
                 aria-current={active ? "page" : undefined}
                 onTouchStart={() => prefetchRoute(path)}
                 onPointerEnter={() => prefetchRoute(path)}

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { adminAccessRedirect } from "@/lib/admin-access";
+import { rejectionReasons } from "@/lib/binding-types";
 import { DataValidationError } from "@/lib/db";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { reviewBinding } from "@/lib/station-bindings";
@@ -20,10 +21,13 @@ export async function reviewBindingAction(form: FormData): Promise<AdminActionRe
       (decision !== "approve" && decision !== "reject") || form.getAll("decision").length !== 1) return invalid;
   const approve = decision === "approve";
   if (approve && (form.get("confirmed") !== "on" || form.getAll("confirmed").length !== 1)) return invalid;
+  const reasons = form.getAll("reason");
+  const reason = rejectionReasons.find(value => value === reasons[0]);
+  if (reasons.length > 1 || (!approve && !reason)) return invalid;
 
   const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
   try {
-    await reviewBinding(id.trim(), approve, actor);
+    await reviewBinding(id.trim(), approve, actor, approve ? undefined : reason);
   } catch (error) {
     if (error instanceof DataValidationError) return invalid;
     return { error: "failed", redirectTo: `${path}?binding=failed` };
@@ -31,6 +35,7 @@ export async function reviewBindingAction(form: FormData): Promise<AdminActionRe
 
   revalidatePath("/claim");
   revalidatePath("/me");
+  revalidatePath("/unsettled");
   revalidatePath("/admin/openings");
   revalidatePath(path);
   return { redirectTo: `${path}?binding=${approve ? "approved" : "rejected"}` };

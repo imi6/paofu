@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAdminPath } from "./lib/admin-path";
 
 const internalAdminPath = "/admin";
-const privatePages = ["/me", "/claim", "/bills", "/member-auth", "/member-profile", "/api/telegram"];
+const privatePages = ["/me", "/claim", "/bills", "/unsettled", "/member-auth", "/member-profile", "/api/telegram"];
 
 function policy() {
   const dev = process.env.NODE_ENV === "development";

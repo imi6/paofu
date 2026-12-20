@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { ApiHubKnifeError, readApiHubKnife } from "@/lib/apihub-knife";
-import type { BindingKnifeSummary } from "@/lib/binding-types";
+import { bindingProof, verifiedAccount } from "@/lib/binding-proof";
+import { DataValidationError } from "@/lib/db";
+import { displaySummary, type ExternalSummary } from "@/lib/external-summary";
+import { rememberReading } from "@/lib/member-query-result";
 import { currentMember } from "@/lib/members";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
@@ -19,43 +22,59 @@ const apiHubErrors: Record<ApiHubKnifeError["code"], string> = {
   invalidResponse: "APIHub 返回的数据不完整，暂时无法确认未结算刀数。",
 };
 
-export type BindingActionResult = { error?: string; ok?: boolean; summary?: BindingKnifeSummary };
+export type BindingActionResult =
+  | { error: string; ok?: false; sessionChanged?: boolean }
+  | { ok: true; summary?: undefined }
+  | { ok: true; summary: ExternalSummary; proof?: string; warning?: string };
 
 export async function bindingAction(expectedMemberId: string, form: FormData): Promise<BindingActionResult> {
   const { locale, t } = await getI18n();
   try {
     const member = await currentMember();
     if (!member || !member.id.trim() || member.id !== expectedMemberId) {
-      return { error: t("登录信息有变化，请刷新页面并确认当前会员。", "Your session has changed. Refresh and check your account.") };
+      return { sessionChanged: true, error: t("登录信息有变化，请刷新页面并确认当前会员。", "Your session has changed. Refresh and check your account.") };
     }
 
     const invalid = { error: t("绑定信息无效，请检查后重试。", "Invalid binding details. Check the form and try again.") };
+    if (!(form instanceof FormData)) return invalid;
     const action = form.get("action");
-    if (action !== "submit" && action !== "cancel") return invalid;
-    const allowed = action === "submit" ? ["action", "stationId", "accountId", "password"] : ["action", "id"];
+    if (action !== "query" && action !== "submit" && action !== "cancel") return invalid;
+    const allowed = action === "query" ? ["action", "accountId", "password"]
+      : action === "submit" ? ["action", "stationId", "proof"] : ["action", "id"];
     for (const key of form.keys()) {
       if (!allowed.includes(key) || form.getAll(key).length !== 1) return invalid;
     }
-
-    let summary: BindingKnifeSummary | undefined;
-    if (action === "submit") {
-      const stationId = form.get("stationId");
-      const accountId = form.get("accountId");
-      const password = form.get("password");
-      if (typeof stationId !== "string" || !stationId.trim() || typeof accountId !== "string" || !accountId.trim() ||
-          typeof password !== "string" || !password) return invalid;
-      if (!hasPayoutAddress(await getSettlementProfile(member.id))) {
-        return { error: t("请先在个人中心绑定收款方式。", "Add a payout method in My Account first.") };
-      }
+    if (allowed.some(key => typeof form.get(key) !== "string" || !form.get(key))) return invalid;
+    if (action !== "cancel" && !hasPayoutAddress(await getSettlementProfile(member.id))) {
+      return { error: t("请先在个人中心绑定收款方式。", "Add a payout method in My Account first.") };
+    }
+    if (action === "query") {
+      const account = String(form.get("accountId")).trim();
       try {
-        summary = await readApiHubKnife(accountId.trim(), password);
+        const reading = await readApiHubKnife(account, form.get("password"));
+        const summary = displaySummary("apihub", reading);
+        const history = await rememberReading(member.id, summary, t);
+        try {
+          return { ok: true, summary, ...history, proof: bindingProof(member.id, reading.username) };
+        } catch {
+          return { ok: true, summary, warning: t("金额已查到，本次暂不能申请绑定。", "Amount retrieved. Linking is temporarily unavailable.") };
+        }
       } catch (error) {
         if (error instanceof ApiHubKnifeError) {
           return { error: localizeMessage(apiHubErrors[error.code], locale) };
         }
         return { error: t("APIHub 查询失败，请稍后重试。", "The APIHub query failed. Try again later.") };
       }
-      await submitBinding(member.id, stationId.trim(), accountId.trim(), password);
+    }
+    if (action === "submit") {
+      const account = verifiedAccount(member.id, String(form.get("proof")));
+      if (!account) return { error: t("绑定确认已失效，请重新查询后再申请。", "The confirmation expired. Check the balance again before linking.") };
+      try {
+        await submitBinding(member.id, String(form.get("stationId")).trim(), account);
+      } catch (error) {
+        if (!(error instanceof DataValidationError)) throw error;
+        return { error: t("未提交绑定。请检查号台是否可用、账号是否已绑定或正在审核。", "Link not requested. Check that the platform is available and the account is not already linked or under review.") };
+      }
     } else {
       const id = form.get("id");
       if (typeof id !== "string" || !id.trim()) return invalid;
@@ -63,10 +82,11 @@ export async function bindingAction(expectedMemberId: string, form: FormData): P
     }
 
     revalidatePath("/claim");
+    revalidatePath("/unsettled");
     revalidatePath("/me");
     revalidatePath("/admin/openings");
     revalidatePath((await getRequestAdminPath()) + "/openings");
-    return summary ? { ok: true, summary } : { ok: true };
+    return { ok: true };
   } catch {
     return { error: t("绑定操作失败，请稍后重试。", "Could not update the binding. Please try again later.") };
   }

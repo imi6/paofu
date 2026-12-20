@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { InlineIcon } from "@/components/portal-icons";
+import { Icon, InlineIcon } from "@/components/portal-icons";
 import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/portal-shell";
 import { StationMark } from "@/components/station-mark";
@@ -14,7 +14,7 @@ import { SettlementProfile } from "@/components/settlement-profile";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { getAssignments } from "@/lib/inventory";
 import { memberBindings } from "@/lib/station-bindings";
-import type { BindingStatus, BindingView } from "@/lib/binding-types";
+import { bindingReasonText, type BindingStatus, type BindingView } from "@/lib/binding-types";
 import { getMarket } from "@/lib/market";
 import { currentMember, memberDestination } from "@/lib/members";
 import { memberEmailViews } from "@/lib/member-email";
@@ -23,6 +23,10 @@ import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import { getTelegramAccountConfig } from "@/lib/runtime-settings";
+import { AccountOverview } from "./account-overview";
+import { AccountTodos } from "./account-todos";
+import { AccountPrivacy } from "./account-privacy";
+import account from "./account.module.css";
 import { SeatList } from "./seat-list";
 import css from "../claim/seats.module.css";
 
@@ -43,10 +47,6 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   // LoginForm uses location.replace(next). A fragment-only navigation would not reload the session.
   if (!member && query.bind === "1") redirect(`/me?next=${encodeURIComponent(bindDestination)}#telegram`);
   const binding = next === bindDestination;
-  const bindingLoginHint = t(
-    "绑定审核通过后，本地会员可用 #账号标识 和本站密码登录；绑定申请中填写的 APIHub 密码仅用于管理员审核，与本登录密码无关。",
-    "Once the link is approved, local members can sign in with #AccountID and their password for this site. The APIHub password entered for linking is used only for administrator review and is not your sign-in password.",
-  );
   if (!member) {
     const [siteKey, bindingPolicy] = await Promise.all([turnstileSiteKey(), binding ? getRegistrationPolicy() : null, marketPromise]);
     return <PortalShell member={null}>
@@ -54,7 +54,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
         <div>
           <h1>{t("我的账号", "My Account")}</h1>
           <p>{t("登录后查看已领取的号台、维护收款信息并核对账单。", "Sign in to see your seats, manage payout details and review your bills.")}</p>
-          {!binding && <p>{bindingLoginHint}</p>}
+          {!binding && <p>{t("绑定通过后，本站会员可用 #账号标识 和本站密码登录。", "After approval, site members can sign in with #AccountID and their site password.")}</p>}
         </div>
       </div>
       <div className={css.login}>
@@ -88,7 +88,18 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
     </PortalShell>;
   }
   const currentStations = new Set(market.stations.filter(s => s.collectionStatus !== "paused").map(s => s.id));
+  const seatRows = seats.map(({id, stationId, stationName, claimedAt, code}) => ({
+    id, stationId, stationName, claimedAt, code, historical: !currentStations.has(stationId),
+  }));
+  const historicalCount = seatRows.filter(seat => seat.historical).length;
+  const currentCount = seatRows.length - historicalCount;
+  const payoutMethod = profile?.payoutMethod && {
+    wallet: t("冷钱包", "Cold wallet"),
+    binance: t("币安 ID", "Binance ID"),
+    okx: t("欧易 ID", "OKX ID"),
+  }[profile.payoutMethod];
   const bindings: BindingView[] = profile ? await memberBindings(member.id) : [];
+  const activeStations = new Set(bindings.filter(item => item.status !== "rejected").map(item => item.stationId));
   const bindingStatus: Record<BindingStatus, string> = {
     pending: t("待审核", "Pending review"),
     approved: t("已通过", "Approved"),
@@ -96,56 +107,71 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   };
   return <PortalShell member={member}>
     <div className={css.heading}>
-      <div>
+      <div className={account.identity}>
         <h1>{t("我的账号", "My Account")}</h1>
         <p>{`${member.name} · ${member.telegramId ? t("Telegram 会员", "Telegram member") : t("本站会员", "Site member")}`}{emailStatus}</p>
       </div>
       <MemberLogout/>
     </div>
-    <div className={css.grid}>
-      <div className={css.side}>
-        <section className={css.panel}>
-          <h2>{t("已领号台", "My Platforms")} <span>{t(`${seats.length} 个席位`, `${seats.length} ${seats.length === 1 ? "seat" : "seats"}`)}</span></h2>
-          <SeatList key={member.id} seats={seats.map(({id, stationId, stationName, claimedAt, code}) => ({
-            id, stationId, stationName, claimedAt, code, historical: !currentStations.has(stationId),
-          }))}/>
-          <div className={css.buttons}>
-            <Link className="pf-btn" href="/claim">{t("自助领号", "Claim a Seat")}</Link>
-            <Link className="pf-btn pf-secondary" href="/claim#bind">{t("已有账号，前往绑定", "Already have an account? Link it")}</Link>
-            <Link className="pf-btn pf-secondary" href="/bills">{t("查看账单", "View Bills")}</Link>
-          </div>
-        </section>
-        {bindings.length > 0 && <section className={css.panel}>
-          <h2>{t("号台账号绑定", "Linked platform accounts")}</h2>
-          {bindings.map(item => (
-            <article key={item.id} className={css.row}>
-              <div>
-                <h3 style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                  <StationMark stationId={item.stationId} name={item.stationName} size={22} />
-                  <span>{displayContent(item.stationName, locale)}</span>
-                </h3>
-                <p>{item.masked}</p>
+    <div className={css.side}>
+      <AccountOverview memberId={member.id} english={locale === "en"}/>
+      <nav className={account.actions} aria-label={t("快捷操作", "Quick actions")}>
+        <Link className="pf-btn" href="/claim"><Icon name="ticket"/>{t("自助领号", "Claim a Seat")}</Link>
+        <a className="pf-btn pf-secondary" href="#accounts"><Icon name="user"/>{t("账号管理", "Manage Accounts")}</a>
+        <Link className="pf-btn pf-secondary" href="/bills"><Icon name="bill"/>{t("我的账单", "My Bills")}</Link>
+      </nav>
+      <AccountTodos bindings={bindings} english={locale === "en"}/>
+      <div className={css.grid}>
+        <div className={css.side}>
+          <section className={`${css.panel} ${account.seats}`}>
+            <h2 className={account.counts}>
+              {t("已领席位", "My Seats")}
+              <span>{t(`当前 ${currentCount}`, `Current ${currentCount}`)}</span>
+              <span>{t(`历史 ${historicalCount}`, `Past ${historicalCount}`)}</span>
+            </h2>
+            <SeatList key={member.id} seats={seatRows}/>
+          </section>
+          <section id="accounts" className={css.side} aria-labelledby="accounts-title">
+            <div className={`${css.panel} ${account.bindings}`}>
+              <div className={account.title}>
+                <h2 id="accounts-title">{t("账号管理", "Manage Accounts")}</h2>
+                <Link className="pf-textlink" href="/unsettled#apihub">
+                  {t("管理绑定", "Manage links")} <InlineIcon name="arrow"/>
+                </Link>
               </div>
-              <small>{bindingStatus[item.status]}</small>
-            </article>
-          ))}
-          <p>{bindingLoginHint}</p>
-          <div className={css.buttons}>
-            <Link className="pf-textlink" href="/claim#bind">{t("管理绑定", "Manage linked accounts")} <InlineIcon name="arrow" /></Link>
-          </div>
-        </section>}
-        {profile && <SettlementProfile memberId={member.id} profile={profile} onboarding={false} next={next}/>}
-      </div>
-      <div className={css.side}>
-        <TelegramPanel key={member.id} memberId={member.id} initial={telegramStatus}/>
-        {mfa && <MfaPanel key={mfa.kind === "ready" ? mfa.ref : mfa.kind} memberId={member.id} initial={mfa}/>}
-        <section className={css.panel}>
-          <h2>{t("常用入口", "Quick links")}</h2>
-          <p>{t("关注列表保存在当前浏览器，换设备后不会同步。", "Your watchlist is saved in this browser and won't sync across devices.")}</p>
-          <div className={css.buttons}>
-            <Link href="/updates?followed=1" className="pf-textlink">{t("关注动态", "Updates from platforms you follow")} <InlineIcon name="arrow" /></Link>
-            <Link href="/platforms" className="pf-textlink">{t("号台大厅", "Browse platforms")} <InlineIcon name="arrow" /></Link>
-          </div>
+              {!bindings.length && <p>{t("暂无 APIHub 账号绑定记录。", "No APIHub accounts linked yet.")}</p>}
+              {bindings.map(item => (
+                <article key={item.id} className={css.row}>
+                  <div className={account.station}>
+                    <h3>
+                      <StationMark stationId={item.stationId} name={item.stationName} size={22}/>
+                      <span>{displayContent(item.stationName, locale)}</span>
+                    </h3>
+                    <p>{item.masked}</p>
+                  </div>
+                  <small data-status={item.status}>{bindingStatus[item.status]}</small>
+                  {item.status === "rejected" && <div className={account.rejection}>
+                    <p>{t("拒绝原因：", "Reason: ")}{bindingReasonText(item.rejectionReason, locale === "en")}</p>
+                    {!activeStations.has(item.stationId) && <Link className="pf-textlink" href={`/unsettled?station=${encodeURIComponent(item.stationId)}#apihub`}>
+                      {t("重新申请", "Reapply")} <InlineIcon name="arrow"/>
+                    </Link>}
+                  </div>}
+                </article>
+              ))}
+              <div className={account.settings}>
+                {payoutMethod && <a href="#settlement-profile" className="pf-textlink">
+                  {t(`当前收款方式：${payoutMethod}`, `Current payout method: ${payoutMethod}`)} <InlineIcon name="arrow"/>
+                </a>}
+                <a href="#security" className="pf-textlink"><Icon name="shield"/>{t("账号安全", "Account security")} <InlineIcon name="arrow"/></a>
+              </div>
+            </div>
+            <AccountPrivacy memberId={member.id} english={locale === "en"}/>
+          </section>
+          {profile && <SettlementProfile memberId={member.id} profile={profile} onboarding={false} next={next}/>}
+        </div>
+        <section id="security" className={css.side} aria-label={t("账号安全", "Account security")}>
+          {mfa && <MfaPanel key={mfa.kind === "ready" ? mfa.ref : mfa.kind} memberId={member.id} initial={mfa}/>}
+          <TelegramPanel key={member.id} memberId={member.id} initial={telegramStatus}/>
         </section>
       </div>
     </div>

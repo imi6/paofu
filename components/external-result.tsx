@@ -1,0 +1,66 @@
+import type { ExternalProvider, ExternalSummary } from "@/lib/external-summary";
+import { formatKnifeUsd } from "@/lib/knife-usd";
+import styles from "./external-result.module.css";
+
+const beijing = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+export function ExternalResult({ provider, summary, english, pending, error, warning, previous }: {
+  provider: ExternalProvider;
+  summary: ExternalSummary | null;
+  english: boolean;
+  pending: boolean;
+  error?: string;
+  warning?: string;
+  previous: boolean;
+}) {
+  const t = (zh: string, en: string) => english ? en : zh;
+  const data = summary?.provider === provider ? summary : null;
+  const platform = provider === "apihub" ? "APIHub" : t("量序云", "Liangxu");
+  const scope = provider === "apihub"
+    ? t("全部号台合计，不重复计算展开明细", "All platforms combined, excluding expanded detail rows")
+    : t("全产品有效账单", "Valid bills across all products");
+  const stale = data && (previous || pending || !!error);
+
+  return (
+    <section className={styles.card} lang={english ? "en" : "zh-CN"} aria-label={`${platform} ${t("账单汇总", "billing summary")}`}>
+      <div className={styles.row}>
+        <strong>{platform}</strong>
+        {data && <div>{t("账号", "Account")} <bdi>{data.masked}</bdi></div>}
+      </div>
+      <div>{scope}</div>
+      <div role="status" aria-atomic="true">
+        {pending ? t("更新中…", "Updating…") : error ? (
+          <div className={styles.error}>{t("查询失败：", "Query failed: ")}{error}</div>
+        ) : !data ? t("尚未查询", "Not queried yet") : null}
+        {stale && <div className={styles.notice}>
+          {pending || error ? t("以下为上次成功记录，并非本次查询结果。", "Showing the last successful result, not the current query.")
+            : t("上次成功查询 · 非实时金额", "Last successful lookup · Not live")}
+        </div>}
+        {!pending && warning && <div className={styles.notice}>{warning}</div>}
+        {data && <div className={styles.row}>
+          <div>{data.entryCount === 0 ? t("查询范围内无账目", "No entries in this scope")
+            : t(`${data.entryCount} 条账目`, `${data.entryCount} ${data.entryCount === 1 ? "entry" : "entries"}`)}</div>
+          <div>{t("更新时间（北京时间）", "Updated (Beijing time)")} <time dateTime={data.fetchedAt}>{beijing.format(new Date(data.fetchedAt))}</time></div>
+        </div>}
+      </div>
+      {data && <dl className={styles.amounts}>
+        <div className={styles.primary}>
+          <dt>{t("未结算金额", "Unsettled")} (USD)</dt>
+          <dd>{formatKnifeUsd(data.unsettledUsd)}</dd>
+        </div>
+        <div>
+          <dt>{t("总额", "Total")}</dt>
+          <dd>{formatKnifeUsd(data.totalUsd)}</dd>
+        </div>
+        <div>
+          <dt>{t("已结算", "Settled")}</dt>
+          <dd>{formatKnifeUsd(data.settledUsd)}</dd>
+        </div>
+      </dl>}
+    </section>
+  );
+}

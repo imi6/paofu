@@ -34,26 +34,37 @@ export function ClaimButton({id, name, memberId, memberName}: {id:string;name:st
   const { locale, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
+  const [uncertain, setUncertain] = useState(false);
+  const checkResult = useRef<HTMLButtonElement>(null);
   const [busy, start] = useTransition();
   const [code, setCode] = useState("");
   const [ready, setReady] = useState(false);
   useEffect(() => { setReady(true); }, []);
+  useEffect(() => {
+    if (uncertain && !busy) checkResult.current?.focus();
+  }, [uncertain, busy]);
   if (code) return <CopySeat code={code}/>;
   return <>
-    <button type="button" className="pf-btn" disabled={!ready || busy} onClick={() => {setError("");dialog.current?.showModal();}}>{t("领取席位", "Claim seat")}<Icon name="arrow" size={16}/></button>
-    <dialog className={`pf-dialog ${css.dialog}`} ref={dialog} aria-label={t("确认领取席位", "Confirm seat claim")} onCancel={e => {if (busy) e.preventDefault();}}>
-      <h2>{t(`确认领取「${name}」？`, `Claim a seat on ${name}?`)}</h2>
-      <p>{t("编号将绑定到会员 ", "This seat ID will be linked to ")}<strong>{memberName}</strong>{t("。每人每个号台限领一次，确认后不能自行更换。", ". You can claim only one seat per platform and cannot change it yourself after confirming.")}</p>
+    <button type="button" className="pf-btn" disabled={!ready || busy} onClick={() => {setError("");dialog.current?.showModal();}}>{uncertain ? t("查看领取结果", "Check claim result") : t("领取席位", "Claim seat")}<Icon name="arrow" size={16}/></button>
+    <dialog className={`pf-dialog ${css.dialog}`} ref={dialog} aria-label={uncertain ? t("查看领取结果", "Check claim result") : t("确认领取席位", "Confirm seat claim")} onCancel={e => {if (busy) e.preventDefault();}}>
+      <h2>{uncertain ? t(`「${name}」领取结果待确认`, `Claim pending verification: ${name}`) : t(`确认领取「${name}」？`, `Claim a seat on ${name}?`)}</h2>
+      {uncertain ? <p className={css.error} role="alert">{t("网络异常，暂时无法确认是否领取成功。刷新后查看该号台是否显示编号，不会再次提交领取。", "A network error prevented us from confirming your claim. Refresh to check for a seat ID on this platform. This won’t submit another claim.")}</p>
+        : <p>{t("编号将绑定到会员 ", "This seat ID will be linked to ")}<strong>{memberName}</strong>{t("。每人每个号台限领一次，确认后不能自行更换。", ". You can claim only one seat per platform and cannot change it yourself after confirming.")}</p>}
       {error && <p className={css.error} role="alert">{error}</p>}
       <div className={css.buttons}>
-        <button className="pf-btn pf-secondary" disabled={busy} onClick={() => dialog.current?.close()}>{t("取消", "Cancel")}</button>
-        <button className="pf-btn" disabled={busy} onClick={() => start(async () => {
+        <button type="button" className="pf-btn pf-secondary" disabled={busy} onClick={() => dialog.current?.close()}>{uncertain ? t("关闭", "Close") : t("取消", "Cancel")}</button>
+        {uncertain ? <button type="button" ref={checkResult} className="pf-btn" disabled={busy} onClick={() => {
+          // Force a fresh GET even if this platform is already selected.
+          window.location.replace(`/claim?station=${encodeURIComponent(id)}&check=${Date.now()}#claim-selected`);
+        }}>{t("刷新并查看结果", "Refresh and check result")}</button>
+        : <button type="button" className="pf-btn" disabled={busy} onClick={() => start(async () => {
+          setError("");
           try {
             const result = await claimAction(id, memberId);
             if (result.code) { dialog.current?.close(); setCode(result.code); }
             else setError(result.error ? localizeMessage(result.error, locale) : t("请刷新后重试。", "Refresh and try again."));
-          } catch { setError(t("网络异常。请刷新库存查看是否已经领取，重试不会重复分配。", "Network error. Refresh availability to see if you received a seat. Retrying won't assign a second seat.")); }
-        })}>{busy ? t("正在分配…", "Assigning…") : t("确认领取", "Confirm claim")}</button>
+          } catch { setUncertain(true); }
+        })}>{busy ? t("正在分配…", "Assigning…") : t("确认领取", "Confirm claim")}</button>}
       </div>
     </dialog>
   </>;

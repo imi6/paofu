@@ -79,6 +79,14 @@ const vaultTables = [
     },
   },
   {
+    table: 'member_query_snapshots',
+    pk: 'id',
+    extra: ['member_id', 'provider'],
+    columns: {
+      snapshot_box: row => JSON.stringify(['member-query', row.id, row.member_id, row.provider]),
+    },
+  },
+  {
     table: 'station_bindings',
     pk: 'id',
     extra: ['member_id', 'station_id'],

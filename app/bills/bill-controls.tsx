@@ -135,11 +135,11 @@ export function BillsFilterForm({
     >
       <label>
         {t("具体日期", "Specific date")}
-        <input type="date" lang={locale} name="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })} />
+        <input type="date" lang={locale} name="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value, month: "" })} />
       </label>
       <label>
         {t("账期覆盖月份", "Billing month")}
-        <input type="month" lang={locale} name="month" value={draft.month} onChange={e => setDraft({ ...draft, month: e.target.value })} />
+        <input type="month" lang={locale} name="month" value={draft.month} onChange={e => setDraft({ ...draft, month: e.target.value, date: "" })} />
       </label>
       <label>
         {t("号台", "Platform")}
@@ -166,11 +166,11 @@ export function BillsFilterForm({
       <div className={styles.shortcuts}>
         <div className={styles.tools}>
           <button type="button" className={styles.secondary} disabled={isPending} aria-pressed={draft.date === yesterday}
-            onClick={() => navigateWithParams({ ...draft, date: yesterday })}>
+            onClick={() => navigateWithParams({ ...draft, date: yesterday, month: "" })}>
             {t("昨日", "Yesterday")}
           </button>
-          <button type="button" className={styles.secondary} disabled={isPending} aria-pressed={!draft.date}
-            onClick={() => navigateWithParams({ ...draft, date: "" })}>
+          <button type="button" className={styles.secondary} disabled={isPending} aria-pressed={!draft.date && !draft.month}
+            onClick={() => navigateWithParams({ ...draft, date: "", month: "" })}>
             {t("全部日期", "All dates")}
           </button>
           <button type="button" className={styles.secondary} disabled={isPending} aria-pressed={pendingOnly}

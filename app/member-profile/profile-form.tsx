@@ -57,10 +57,11 @@ function PayoutField({ name, value, onChange, missingAddress, label, badge, plac
   );
 }
 
-function PayoutFields({ profile, onboarding }: Pick<FormProps, "profile" | "onboarding">) {
+function PayoutFields({ profile, onboarding, method, setMethod }: Pick<FormProps, "profile" | "onboarding"> & {
+  method: SettlementInfo["payoutMethod"];
+  setMethod: (method: PayoutMethod) => void;
+}) {
   const { t } = useI18n();
-  const [method, setMethod] = useState<PayoutMethod>(profile.payoutMethod ||
-    (payoutPatterns.binanceUid.test(profile.binanceUid) ? "binance" : "wallet"));
   // Keep drafts across switches, but mount only the fields that belong in FormData.
   const [draft, setDraft] = useState({
     bscAddress: profile.bscAddress,
@@ -83,18 +84,19 @@ function PayoutFields({ profile, onboarding }: Pick<FormProps, "profile" | "onbo
   };
 
   return <>
-    <fieldset className={styles.methodGroup} aria-label={t("收款方式", "Payout method")}
-      aria-describedby={onboarding ? undefined : "payout-replacement"}>
+    <fieldset className={styles.methodGroup} aria-describedby={onboarding ? undefined : "payout-replacement"}>
+      <legend>{t("请选择一种收款方式", "Choose a payout method")}</legend>
       <div className={styles.methods}>
         {([
-          ["wallet", t("冷钱包", "Cold wallet")],
-          ["binance", t("币安 ID", "Binance ID")],
-          ["okx", t("欧易 ID", "OKX ID")],
-        ] as const).map(([value, label]) => (
+          ["wallet", t("冷钱包", "Cold wallet"), t("BSC 或 Tron 地址，至少填一个", "At least one BSC or Tron address")],
+          ["binance", t("币安 ID", "Binance ID"), t("币安 UID（1–20 位数字）", "Binance UID (1–20 digits)")],
+          ["okx", t("欧易 ID", "OKX ID"), t("欧易 ID（1–20 位数字），用户名选填", "OKX ID (1–20 digits), optional username")],
+        ] as const).map(([value, label, details]) => (
           <label key={value}>
             <input type="radio" name="payoutMethod" value={value} required
+              aria-labelledby={`${value}-title`} aria-describedby={`${value}-details`}
               checked={method === value} onChange={() => setMethod(value)} />
-            <span>{label}</span>
+            <span><strong id={`${value}-title`}>{label}</strong><small id={`${value}-details`}>{details}</small></span>
           </label>
         ))}
       </div>
@@ -171,7 +173,10 @@ async function compactQr(file: File, budget: number) {
   }
 }
 
-function QrField({ channel, profile, maxBytes }: Pick<FormProps, "profile" | "maxBytes"> & { channel: QrChannel }) {
+function QrField({ channel, profile, maxBytes, onEdit }: Pick<FormProps, "profile" | "maxBytes"> & {
+  channel: QrChannel;
+  onEdit: (channel: QrChannel) => void;
+}) {
   const { t } = useI18n();
   const { label, ...errors } = qrText(channel, maxBytes, t);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -185,6 +190,7 @@ function QrField({ channel, profile, maxBytes }: Pick<FormProps, "profile" | "ma
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
 
   function pickImage(input: HTMLInputElement) {
+    onEdit(channel);
     const image = input.files?.[0];
     const error = image ? checkQr(image, maxBytes) : "";
     if (error) input.value = "";
@@ -233,7 +239,8 @@ function QrField({ channel, profile, maxBytes }: Pick<FormProps, "profile" | "ma
       }}>{t("取消选择", "Clear selection")}</button>}
       {stored && !preview && (
         <label className={styles.remove}>
-          <input type="checkbox" name={`remove-${channel}`} value="1" checked={remove} onChange={(event) => setRemove(event.target.checked)} />
+          <input type="checkbox" name={`remove-${channel}`} value="1" checked={remove}
+            onChange={(event) => { onEdit(channel); setRemove(event.target.checked); }} />
           {t(`删除${label}`, `Remove ${label}`)}
         </label>
       )}
@@ -242,7 +249,7 @@ function QrField({ channel, profile, maxBytes }: Pick<FormProps, "profile" | "ma
 }
 
 export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormProps) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   async function saveWithQr(previous: ProfileResult, form: FormData): Promise<ProfileResult> {
     const uploads = (["alipay", "wechat"] as const).flatMap(channel => {
       const file = form.get(channel);
@@ -253,14 +260,14 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
     uploads.sort((a, b) => a.file.size - b.file.size);
     for (const [index, { channel, file }] of uploads.entries()) {
       const error = checkQr(file, maxBytes);
-      if (error) return { ok: false, message: qrText(channel, maxBytes, t)[error] };
+      if (error) return { ok: false, message: qrText(channel, maxBytes, t)[error], qrError: { channel, reason: error } };
       const share = budget / (uploads.length - index);
       if (file.size <= share) {
         budget -= file.size;
         continue;
       }
       const compressed = await compactQr(file, share).catch(() => null);
-      if (!compressed) return { ok: false, message: qrText(channel, maxBytes, t).invalid };
+      if (!compressed) return { ok: false, message: qrText(channel, maxBytes, t).invalid, qrError: { channel, reason: "invalid" } };
       form.set(channel, compressed, `${channel}.jpg`);
       budget -= compressed.size;
     }
@@ -268,36 +275,55 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
   }
 
   const [result, action, pending] = useActionState(onboarding ? saveAction : saveWithQr, null);
-  const [edited, setEdited] = useState(false);
+  // Reset the choice, drafts and files together only when the saved revision changes.
+  return <ProfileEditor key={profile.revision} profile={profile} onboarding={onboarding} maxBytes={maxBytes}
+    action={action} pending={pending} result={result} />;
+}
+
+function ProfileEditor({ profile, onboarding, maxBytes, action, pending, result }: Omit<FormProps, "saveAction"> & {
+  action: (form: FormData) => void;
+  pending: boolean;
+  result: ProfileResult;
+}) {
+  const { locale, t } = useI18n();
+  const [method, setMethod] = useState<SettlementInfo["payoutMethod"]>(() => {
+    if (onboarding) return "";
+    if (profile.payoutMethod) return profile.payoutMethod;
+    if (payoutPatterns.binanceUid.test(profile.binanceUid)) return "binance";
+    return profile.bscAddress || profile.tronAddress ? "wallet" : "";
+  });
+  const [dismissed, setDismissed] = useState(false);
+  function editQr(channel: QrChannel) {
+    if (result?.qrError?.channel === channel) setDismissed(true);
+  }
 
   return (
     <form action={action} autoComplete="off" aria-busy={pending} onReset={(event) => event.preventDefault()}
-      onChange={() => setEdited(true)}
+      onChange={() => { if (result?.ok) setDismissed(true); }}
       onSubmit={(event) => {
-        if (pending) event.preventDefault();
-        else setEdited(false);
+        if (pending || !method) event.preventDefault();
+        else setDismissed(false);
       }}>
-      {/* Remount only after a successful write; failed submissions keep the draft and files. */}
-      <fieldset key={profile.revision} className={styles.fields} disabled={pending}>
+      <fieldset className={styles.fields} disabled={pending}>
         <input type="hidden" name="revision" value={profile.revision} />
-        <PayoutFields profile={profile} onboarding={onboarding} />
-        {!onboarding && <>
+        <PayoutFields profile={profile} onboarding={onboarding} method={method} setMethod={setMethod} />
+        {!onboarding && method && <>
           <h3 className={styles.optional}>{t("收款码（选填）", "Payout QR codes (optional)")}</h3>
           <p>{t(
             `PNG、JPG、WebP，≤${maxBytes / 1024 / 1024} MB。点击图片可放大，较大的图片会自动压缩。替换或删除将在保存后生效。`,
             `PNG, JPG or WebP, up to ${maxBytes / 1024 / 1024} MB each. Select an image to enlarge it. Large images are compressed automatically. Replacements and removals take effect when you save.`,
           )}</p>
           <div className={styles.uploads}>
-            <QrField channel="alipay" profile={profile} maxBytes={maxBytes} />
-            <QrField channel="wechat" profile={profile} maxBytes={maxBytes} />
+            <QrField channel="alipay" profile={profile} maxBytes={maxBytes} onEdit={editQr} />
+            <QrField channel="wechat" profile={profile} maxBytes={maxBytes} onEdit={editQr} />
           </div>
         </>}
       </fieldset>
       <div className={styles.footer}>
-        <button type="submit" disabled={pending}>
+        <button type="submit" disabled={pending || !method}>
           {pending ? t("保存中…", "Saving…") : onboarding ? t("绑定并继续", "Link and continue") : t("保存收款信息", "Save payout details")}
         </button>
-        {!pending && !edited && result && <span role={result.ok ? "status" : "alert"} className={result.ok ? styles.success : styles.error}>
+        {!pending && !dismissed && result && <span role={result.ok ? "status" : "alert"} className={result.ok ? styles.success : styles.error}>
           {result.qrError ? qrText(result.qrError.channel, maxBytes, t)[result.qrError.reason] : localizeMessage(result.message, locale)}
         </span>}
       </div>

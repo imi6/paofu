@@ -24,8 +24,8 @@ export function Guide() {
     {
       title: t("绑定收款方式", "Add a payout method"),
       description: t(
-        "领号前，请在「我的账号」绑定冷钱包、币安 ID 或欧易 ID。冷钱包至少填写一个 BSC 或 Tron 地址。已有有效币安 UID 无需重填。",
-        "Before claiming a seat, add a cold wallet, Binance ID or OKX ID in My Account. For a cold wallet, enter a BSC or Tron address. A valid Binance UID on file still works.",
+        "首次设置收款方式时，在「我的账号」先三选一：冷钱包、币安 ID 或欧易 ID，再完成绑定。冷钱包至少填一个 BSC 或 Tron 地址。已有有效币安 UID 无需重填。",
+        "In My Account, choose one payout method to set up first: cold wallet, Binance ID or OKX ID. For a wallet, add at least one BSC or Tron address. No need to re-enter a valid Binance UID.",
       ),
       href: "/me", action: t("去绑定收款方式", "Add a payout method"),
     },
@@ -36,7 +36,10 @@ export function Guide() {
     },
     {
       title: t("查看账单", "Review your bills"),
-      description: t("进入「我的账单」，按号台核对用量、结算金额和付款状态。", "Open Bills to check usage, settlement amounts and payment status for each platform."),
+      description: t(
+        "「我的账单」显示本站用量、结算金额和付款状态。要查号台未结算金额，请单独打开「未结算查询」（/unsettled）。绑定号台账号可选，后台只核实账号归属。",
+        "My Bills shows usage, settlement amounts and payment status on this site. For a platform’s outstanding balance, open Unsettled (/unsettled) separately. Linking a platform account is optional. Staff only verify account ownership.",
+      ),
       href: "/bills", action: t("去查看账单", "View bills"),
     },
   ];

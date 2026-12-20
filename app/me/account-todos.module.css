@@ -1,0 +1,33 @@
+.todos {
+  min-width: 0;
+  padding: 4px 16px;
+  border: 1px solid var(--color-line-strong);
+  border-left: 3px solid var(--sp-slate-900);
+  border-radius: 0;
+  background: var(--color-surface);
+  color: var(--sp-slate-900);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.row + .row { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.row strong { color: var(--sp-slate-600); font-size: 13px; }
+.row a {
+  padding-block: 10px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .row strong { width: 100%; padding-top: 8px; }
+  .row a { padding-block: 12px; }
+}

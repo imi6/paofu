@@ -1,7 +1,7 @@
 const fallbackAdminPath = "/manage";
 const reservedPaths = [
   "/admin", "/api", "/_next", "/stations", "/robots.txt", "/favicon.ico", "/platforms",
-  "/updates", "/partner", "/claim", "/me", "/bills", "/tools", "/member-auth", "/member-profile",
+  "/updates", "/partner", "/claim", "/me", "/bills", "/unsettled", "/tools", "/member-auth", "/member-profile",
 ];
 
 export function isValidAdminPath(configuredPath: string): boolean {

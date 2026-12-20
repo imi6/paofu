@@ -6,6 +6,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useI18n } from "@/components/i18n";
 import { beijing, price } from "@/lib/catalog";
 import { displayContent, displayTier, localizeEvent } from "@/lib/i18n";
+import {
+  announcementKey, FOLLOWING_LIMIT, mergeSeenIds, notificationScope, notificationUnread,
+  parseSeenIds, SEEN_STORAGE_KEY, TIMELINE_LIMIT,
+} from "@/lib/notification-read";
 import type { Market, MarketEvent } from "@/lib/portal-types";
 import { useFollows } from "./follows";
 import { Icon, NotificationTabIcon } from "./portal-icons";
@@ -14,30 +18,11 @@ import styles from "./notification-center.module.css";
 
 type NotificationTab = "notice" | "timeline" | "following";
 
-const SEEN_STORAGE_KEY = "pf:notif-seen-ids:v1";
-
-function readSeenIds(): Set<string> {
-  if (typeof window === "undefined") return new Set();
+function readSeenIds() {
   try {
-    const raw = window.localStorage.getItem(SEEN_STORAGE_KEY);
-    const parsed: unknown = JSON.parse(raw ?? "[]");
-    if (Array.isArray(parsed)) {
-      return new Set(parsed.filter((item): item is string => typeof item === "string" && item.length > 0));
-    }
+    return parseSeenIds(window.localStorage.getItem(SEEN_STORAGE_KEY));
   } catch {
-    /* Ignore malformed storage */
-  }
-  return new Set();
-}
-
-function writeSeenIds(ids: Set<string>) {
-  if (typeof window === "undefined") return;
-  try {
-    // Keep the most recent 120 keys so storage stays compact forever.
-    const list = Array.from(ids).slice(-120);
-    window.localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    /* Storage unavailable */
+    return null; // Storage unavailable: keep the in-memory state.
   }
 }
 
@@ -88,62 +73,59 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
   const [mounted, setMounted] = useState(false);
   const [nowMs, setNowMs] = useState(0);
   const [seenIds, setSeenIds] = useState<Set<string>>(() => new Set());
-  const [sessionUnread, setSessionUnread] = useState<Set<string>>(() => new Set());
+  const [expandedNotice, setExpandedNotice] = useState("");
   const [pos, setPos] = useState<{ top: number; left: number; width: number }>({
     top: 64,
     left: 12,
     width: 380,
   });
 
-  const bulletin = settings.announcement?.trim()
-    ? displayContent(settings.announcement, locale).trim()
-    : "";
-
-  const noticeKey = useMemo(() => {
-    if (!bulletin) return "";
-    return `notice:${settings.updatedAt || ""}:${settings.announcement.slice(0, 64)}`;
-  }, [bulletin, settings.announcement, settings.updatedAt]);
+  const noticeKey = announcementKey(settings.announcement, settings.updatedAt);
+  const bulletin = noticeKey ? displayContent(settings.announcement, locale).trim() : "";
+  const noticeOpen = !!noticeKey && expandedNotice === noticeKey;
 
   const defaultTab: NotificationTab = bulletin ? "notice" : "timeline";
   const [activeTab, setActiveTab] = useState<NotificationTab>(defaultTab);
 
   useEffect(() => {
     setMounted(true);
-    setSeenIds(readSeenIds());
     setNowMs(Date.now());
+    const sync = () => {
+      const stored = readSeenIds();
+      if (stored) setSeenIds(stored);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SEEN_STORAGE_KEY || event.key === null) sync();
+    };
+    sync();
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", sync);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", sync);
+    };
   }, []);
 
-  const recentEvents = useMemo(() => events.slice(0, 24), [events]);
+  const scope = useMemo(() => notificationScope(events, followedIds, noticeKey), [events, followedIds, noticeKey]);
+  const unread = useMemo(() => notificationUnread(scope, seenIds), [scope, seenIds]);
+  const unreadCount = mounted ? unread.keys.size : 0;
+  const tabs = [
+    { id: "notice", label: t("公告", "Notice"), count: Number(unread.notice) },
+    { id: "timeline", label: t("动态", "Timeline"), count: unread.timeline },
+    { id: "following", label: t("关注", "Following"), count: unread.following },
+  ] as const;
 
-  const followedEvents = useMemo(() => {
-    if (!followedIds.length) return [];
-    const set = new Set(followedIds);
-    return events.filter(item => set.has(item.stationId)).slice(0, 20);
-  }, [events, followedIds]);
+  function markRead(keys: Iterable<string>) {
+    const next = mergeSeenIds(seenIds, readSeenIds() ?? new Set<string>(), scope.keys, keys);
+    setSeenIds(next);
+    try {
+      window.localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify([...next]));
+    } catch { /* Keep the read in memory even if persistence fails. */ }
+  }
 
-  const allItemKeys = useMemo(() => {
-    const keys: string[] = [];
-    if (noticeKey) keys.push(noticeKey);
-    for (const item of recentEvents) keys.push(`ev:${item.id}`);
-    return keys;
-  }, [noticeKey, recentEvents]);
-
-  const unreadKeys = useMemo(() => {
-    if (!mounted) return [];
-    return allItemKeys.filter(key => !seenIds.has(key));
-  }, [mounted, allItemKeys, seenIds]);
-
-  const unreadCount = unreadKeys.length;
-
-  const markAllRead = useCallback(() => {
-    if (!allItemKeys.length) return;
-    setSeenIds(prev => {
-      const next = new Set(prev);
-      for (const key of allItemKeys) next.add(key);
-      writeSeenIds(next);
-      return next;
-    });
-  }, [allItemKeys]);
+  function markOneRead(key: string) {
+    if (unread.keys.has(key)) markRead([key]);
+  }
 
   const computePosition = useCallback(() => {
     const btn = triggerRef.current;
@@ -161,6 +143,7 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
   useLayoutEffect(() => {
     if (!open) return;
     computePosition();
+    popoverRef.current?.focus({ preventScroll: true });
   }, [open, computePosition]);
 
   useEffect(() => {
@@ -193,30 +176,25 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
   }, [open, computePosition]);
 
   function toggleOpen() {
-    setOpen(prev => {
-      const next = !prev;
-      if (next) {
-        setNowMs(Date.now());
-        setSessionUnread(new Set(unreadKeys));
-        if (!bulletin && activeTab === "notice") {
-          setActiveTab("timeline");
-        }
-        markAllRead();
-      }
-      return next;
-    });
+    if (!open) {
+      setNowMs(Date.now());
+      setExpandedNotice("");
+      if (!bulletin && activeTab === "notice") setActiveTab("timeline");
+    }
+    setOpen(!open);
   }
 
   function closePopover() {
     setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
   }
 
   const triggerLabel = unreadCount > 0
     ? t(`通知中心（${unreadCount} 条未读）`, `Notifications (${unreadCount} unread)`)
     : t("通知中心", "Notifications");
 
-  const renderEventList = (items: MarketEvent[], emptyKind: "timeline" | "following") => {
-    if (!items.length) {
+  const renderEventList = (items: Map<string, MarketEvent>, emptyKind: "timeline" | "following") => {
+    if (!items.size) {
       return (
         <div className={styles.empty} role="status">
           <span className={styles.emptyIcon}>
@@ -248,10 +226,10 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
     return (
       <div className={styles.scrollArea}>
         <ul className={styles.list}>
-          {items.map(raw => {
+          {[...items].map(([key, raw]) => {
             const event = localizeEvent(raw, locale);
             const tone = eventDotTone(raw);
-            const isNew = sessionUnread.has(`ev:${raw.id}`);
+            const isUnread = unread.keys.has(key);
             const rel = nowMs ? relativeTimeLabel(raw.publishedAt, locale, nowMs) : "";
             const abs = beijing(raw.publishedAt, locale);
             const href = emptyKind === "following"
@@ -260,7 +238,17 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
 
             return (
               <li key={raw.id} className={styles.item}>
-                <Link href={href} className={styles.itemLink} onClick={closePopover}>
+                <Link
+                  href={href}
+                  className={styles.itemLink}
+                  onClick={() => {
+                    markOneRead(key);
+                    closePopover();
+                  }}
+                  onAuxClick={event => {
+                    if (event.button === 1) markOneRead(key);
+                  }}
+                >
                   <span className={styles.dot} data-tone={tone} aria-hidden="true" />
                   <div className={styles.itemBody}>
                     <div className={styles.itemBadges}>
@@ -271,7 +259,7 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
                         <StationMark stationId={raw.stationId} name={raw.stationName} size={16} />
                         <span>{raw.stationName}</span>
                       </span>
-                      {isNew && <span className={styles.newPill}>{t("新", "New")}</span>}
+                      {isUnread && <span className={styles.newPill}>{t("未读", "Unread")}</span>}
                     </div>
                     <div className={styles.itemTitle}>
                       {raw.kind === "price" && raw.before && raw.after ? (
@@ -329,17 +317,27 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
           ref={popoverRef}
           id={panelId}
           role="dialog"
+          tabIndex={-1}
           aria-label={t("系统通知与动态", "System notices & updates")}
           className={`pf-glass-popover ${styles.popover}`}
-          style={{ top: pos.top, left: pos.left, width: pos.width }}
+          style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: `calc(100dvh - ${pos.top + 12}px)` }}
         >
           <div className={styles.header}>
             <div className={styles.headerText}>
-              <h2 className={styles.title}>{t("系统公告与动态", "System Notices")}</h2>
-              <p className={styles.subtitle}>
-                {t("平台最新公告、调价动态与关注提醒", "Latest platform announcements, rate changes & watchlist")}
+              <h2 className={styles.title}>{t("系统公告与动态", "Notifications")}</h2>
+              <p className={styles.subtitle} role="status">
+                {unreadCount ? t(`${unreadCount} 条未读`, `${unreadCount} unread`) : t("全部已读", "All read")}
               </p>
             </div>
+            <button
+              type="button"
+              className={styles.markRead}
+              disabled={!unreadCount}
+              aria-describedby={`${panelId}-scope`}
+              onClick={() => markRead(unread.keys)}
+            >
+              {t("全部标为已读", "Mark all as read")}
+            </button>
             <button
               type="button"
               className={styles.closeIcon}
@@ -348,54 +346,70 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
             >
               <Icon name="close" size={15} />
             </button>
+            <p className={styles.scope} id={`${panelId}-scope`}>
+              {t(
+                `仅含置顶公告、全站最新 ${TIMELINE_LIMIT} 条及关注最新 ${FOLLOWING_LIMIT} 条动态，重复动态只计一次。`,
+                `Only the pinned notice, latest ${TIMELINE_LIMIT} sitewide and latest ${FOLLOWING_LIMIT} followed updates. Overlaps count once.`,
+              )}
+            </p>
           </div>
 
           <div className={styles.tabs} role="tablist" aria-label={t("通知分类", "Notification categories")}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "notice"}
-              className={styles.tab}
-              onClick={() => setActiveTab("notice")}
-            >
-              <NotificationTabIcon iconKey="tab-notice" />
-              <span>{t("公告", "Notice")}</span>
-              {bulletin && <i className={styles.tabDot} aria-hidden="true" />}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "timeline"}
-              className={styles.tab}
-              onClick={() => setActiveTab("timeline")}
-            >
-              <NotificationTabIcon iconKey="tab-timeline" />
-              <span>{t("动态", "Timeline")}</span>
-              {recentEvents.length > 0 && <em className={styles.tabCount}>{recentEvents.length}</em>}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "following"}
-              className={styles.tab}
-              onClick={() => setActiveTab("following")}
-            >
-              <NotificationTabIcon iconKey="tab-following" />
-              <span>{t("关注", "Following")}</span>
-              {followedEvents.length > 0 && <em className={styles.tabCount}>{followedEvents.length}</em>}
-            </button>
+            {tabs.map(({ id, label, count }, index) => (
+              <button
+                key={id}
+                id={`${panelId}-${id}`}
+                type="button"
+                role="tab"
+                aria-controls={`${panelId}-content`}
+                aria-selected={activeTab === id}
+                aria-label={count ? t(`${label}（${count} 条未读）`, `${label} (${count} unread)`) : label}
+                tabIndex={activeTab === id ? 0 : -1}
+                className={styles.tab}
+                onClick={() => setActiveTab(id)}
+                onKeyDown={event => {
+                  let next: number;
+                  switch (event.key) {
+                    case "ArrowRight": next = (index + 1) % tabs.length; break;
+                    case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+                    case "Home": next = 0; break;
+                    case "End": next = tabs.length - 1; break;
+                    default: return;
+                  }
+                  event.preventDefault();
+                  setActiveTab(tabs[next].id);
+                  document.getElementById(`${panelId}-${tabs[next].id}`)?.focus();
+                }}
+              >
+                <NotificationTabIcon iconKey={`tab-${id}`} />
+                <span>{label}</span>
+                {count > 0 && (id === "notice"
+                  ? <i className={styles.tabDot} aria-hidden="true" />
+                  : <em className={styles.tabCount} aria-hidden="true">{count}</em>)}
+              </button>
+            ))}
           </div>
 
-          <div key={activeTab} className={styles.body} role="tabpanel">
+          <div key={activeTab} className={styles.body} role="tabpanel" id={`${panelId}-content`} aria-labelledby={`${panelId}-${activeTab}`}>
             {activeTab === "notice" && (
               bulletin ? (
                 <div className={styles.scrollArea}>
                   <div className={styles.noticeCard}>
-                    <div className={styles.noticeTop}>
+                    <button
+                      type="button"
+                      className={styles.noticeTop}
+                      aria-expanded={noticeOpen}
+                      aria-controls={`${panelId}-bulletin`}
+                      onClick={() => {
+                        if (!noticeOpen) markOneRead(noticeKey);
+                        setExpandedNotice(noticeOpen ? "" : noticeKey);
+                      }}
+                    >
                       <span className={styles.pinnedBadge}>
-                        <span className={styles.dot} data-tone="notice" aria-hidden="true" />
+                        {unread.notice && <span className={styles.dot} data-tone="notice" aria-hidden="true" />}
                         {t("置顶公告", "Pinned notice")}
                       </span>
+                      {unread.notice && <span className={styles.newPill}>{t("未读", "Unread")}</span>}
                       {settings.updatedAt && (
                         <span className={styles.itemTime}>
                           {nowMs && relativeTimeLabel(settings.updatedAt, locale, nowMs)
@@ -404,8 +418,11 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
                           {beijing(settings.updatedAt, locale)}
                         </span>
                       )}
-                    </div>
-                    <div className={styles.noticeContent}>{bulletin}</div>
+                      <span className={styles.noticeAction}>
+                        {noticeOpen ? t("收起公告", "Collapse notice") : t("查看公告", "Open notice")}
+                      </span>
+                    </button>
+                    <div id={`${panelId}-bulletin`} hidden={!noticeOpen} className={styles.noticeContent}>{bulletin}</div>
                   </div>
                 </div>
               ) : (
@@ -419,8 +436,8 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
               )
             )}
 
-            {activeTab === "timeline" && renderEventList(recentEvents, "timeline")}
-            {activeTab === "following" && renderEventList(followedEvents, "following")}
+            {activeTab === "timeline" && renderEventList(scope.timeline, "timeline")}
+            {activeTab === "following" && renderEventList(scope.following, "following")}
           </div>
 
           <div className={styles.footer}>

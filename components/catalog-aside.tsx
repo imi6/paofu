@@ -32,9 +32,12 @@ export function CatalogAside({ availableCount, totalSeats }: { availableCount: n
           <div><dt>{t("全站可领取席位", "Available seats")}</dt><dd>{totalSeats.toLocaleString(locale)}</dd></div>
         </dl>
         <div className="pf-aside-head">
-          <h2>{t("近期动态", "Recent updates")}</h2>
-          <Link className="pf-textlink" href="/updates">
-            {t("查看全部", "View all")} <Icon name="right" size={13} />
+          <div className="pf-aside-titlewrap">
+            <span className="pf-section-kicker">NEWS</span>
+            <h2>{t("近期动态", "Recent updates")}</h2>
+          </div>
+          <Link className="pf-textlink pf-view-all" href="/updates">
+            {t("VIEW ALL", "VIEW ALL")} <Icon name="arrow" size={13} />
           </Link>
         </div>
         {recent.length ? (
@@ -75,12 +78,13 @@ export function CatalogAside({ availableCount, totalSeats }: { availableCount: n
 
       <div className="pf-estimator">
         <div className="pf-estimator-head">
-          <span className="pf-estimator-icon"><Icon name="calculator" size={16} /></span>
+          <span className="pf-section-kicker">CALCULATOR</span>
           <h2>{t("收益试算", "Earnings calculator")}</h2>
         </div>
         <p>{t("按当前公开单价、套餐与参考汇率预估人民币与 USDT 应结金额。", "Estimate CNY and USDT payouts using live rates and reference exchange rate.")}</p>
-        <button className="pf-btn" type="button" onClick={() => calculate()}>
-          {t("打开试算器", "Open calculator")} <Icon name="arrow" size={14} />
+        <button className="pf-kougei-cta" type="button" onClick={() => calculate()}>
+          <span>{t("打开试算器", "Open calculator")}</span>
+          <Icon name="arrow" size={15} />
         </button>
       </div>
 

@@ -15,13 +15,13 @@
 
 .sd-hero { margin-bottom: 20px; }
 .sd-hero-status {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--sp-slate-600);
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 72%);
-  border: 1px solid rgb(22 22 24 / 10%);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sp-slate-700);
+  padding: 2px 8px;
+  border-radius: 0;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-line-strong);
 }
 .sd-hero-meta { color: var(--sp-slate-600); font-size: 13.5px; }
 .sd-hero-time { color: var(--sp-slate-500); font-size: 12.5px; }
@@ -78,7 +78,7 @@
   grid-template-columns: minmax(0, 1fr);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 14px;
+  border-radius: 0;
   padding: 14px 16px;
   text-align: left;
   display: grid;
@@ -88,13 +88,14 @@
 }
 
 .sd-quote:hover {
-  border-color: var(--sp-slate-300);
-  background: var(--sp-slate-50);
+  border-color: var(--sp-slate-700);
+  background: var(--color-surface-subtle);
 }
 
 .sd-quote[data-selected="true"] {
   background: var(--sp-maintenance-soft);
-  border-color: var(--sp-maintenance);
+  border-color: var(--major-movie);
+  border-left: 3px solid var(--major-movie);
 }
 .sd-quote button, .sd-days button {
   background: none;
@@ -112,8 +113,8 @@
 .sd-tier { text-align: left; justify-content: space-between; font-weight: 600; }
 .sd-tier[aria-pressed="true"], .sd-price button:hover { color: var(--sp-maintenance-ink); }
 /* The card selects the tier; the separate price control opens its basis. */
-.sd-tier::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
-.sd-tier:active::after { background: rgb(59 130 246 / 8%); }
+.sd-tier::after { content: ""; position: absolute; inset: 0; border-radius: 0; }
+.sd-tier:active::after { background: rgb(2 123 189 / 8%); }
 .sd-tier:focus-visible { outline: none; }
 .sd-tier:focus-visible::after { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 .sd-price { flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
@@ -196,9 +197,10 @@
 .detail-copy-fallback {
   min-height: 38px;
   padding: 6px 11px;
-  background: #fff;
+  background: var(--color-surface);
+  color: var(--sp-slate-900);
   border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
+  border-radius: 0;
   min-width: 0;
   max-width: 100%;
   flex: 1 1 140px;
@@ -224,8 +226,8 @@
 }
 .sd-event + .sd-event { border-top: 1px solid var(--color-line-subtle); border-top-left-radius: 0; border-top-right-radius: 0; }
 .sd-event:hover { background: var(--sp-slate-50); }
-.sd-event-bar { width: 3px; border-radius: 2px; background: var(--sp-operational); align-self: stretch; }
-.sd-event[data-kind="notice"] .sd-event-bar { background: var(--sp-degraded); }
+.sd-event-bar { width: 3px; border-radius: 0; background: var(--sp-operational); align-self: stretch; }
+.sd-event[data-kind="notice"] .sd-event-bar { background: var(--major-game); }
 .sd-event strong { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; color: var(--sp-slate-900); }
 .sd-event p {
   display: -webkit-box;
@@ -236,18 +238,17 @@
 }
 
 .detail-primary-button {
-  border: 1px solid var(--brand-forest-deep);
-  color: #fffefc;
-  font-weight: 500;
+  border: 1px solid var(--brand-forest);
+  color: #ffffff;
+  font-weight: 600;
   font-size: 13.5px;
-  background: linear-gradient(180deg, #244a3f 0%, #17342b 100%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), 0 2px 6px -1px rgb(23 52 43 / 22%);
+  background: var(--brand-forest);
   padding: 0 18px;
-  border-radius: 999px;
+  border-radius: 0;
   min-height: 38px;
-  transition: background-color 150ms ease, box-shadow 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
-.detail-primary-button:hover { background: linear-gradient(180deg, #2c594c 0%, #1e4237 100%); }
+.detail-primary-button:hover { background: var(--brand-forest-hover); border-color: var(--brand-forest-hover); }
 .detail-copy-fallback { display: block; width: 100%; margin-top: 10px; min-height: 140px; }
 .sd-column:first-child > section:not(:first-child) { order: 3; }
 

@@ -30,13 +30,12 @@ export function StationMark({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = Boolean(resolvedUrl && failedUrl !== resolvedUrl);
 
-  const radius = Math.max(5, Math.min(13, Math.round(size * 0.29)));
   const glyphSize = Math.max(12, Math.round(size * 0.56));
   const fontSize = Math.max(10, Math.round(size * 0.44));
   const boxStyle: CSSProperties = {
     width: size,
     height: size,
-    borderRadius: radius,
+    borderRadius: 0,
     fontSize,
   };
   const cls = className ? `${styles.mark} ${className}` : styles.mark;

@@ -1,0 +1,69 @@
+.card {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 0;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.row strong {
+  color: var(--color-ink);
+  font-size: 16px;
+}
+
+.row bdi, .amounts dd {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--color-ink);
+}
+
+.card [role="status"] { margin-top: 8px; }
+
+.notice, .error {
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border-inline-start: 2px solid currentColor;
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.error {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(40%, 124px)), 1fr));
+  gap: 10px 16px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-line);
+}
+
+.amounts dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.primary { grid-column: 1 / -1; }
+
+.primary dd {
+  color: var(--color-accent);
+  font-size: clamp(24px, 5vw, 30px);
+  letter-spacing: -0.035em;
+}

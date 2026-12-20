@@ -400,41 +400,59 @@ test("旧地址不会自动绑定；主动确认冷钱包后可领号，保留�
   assert.deepEqual(await getSettlementProfile("a"), saved);
 });
 
-test("申请绑定已有账号时未选收款方式则拦截，仅填欧易 ID 后可提交", async (t) => {
+test("会员先查 APIHub，重复绑定失败不遮住金额；提交绑定只引用本人本次查询，不再传密码", async (t) => {
   const { bindingAction } = require("../app/claim/binding-actions.ts");
+  const api = require("../lib/apihub-knife.ts");
+  const snapshots = require("../lib/external-snapshots.ts");
   mockOwner(t);
   t.mock.method(require("../lib/i18n-server.ts"), "getI18n", async () => require("../lib/i18n.ts").i18n("zh-CN"));
   t.mock.method(require("../lib/request-admin-path.ts"), "getRequestAdminPath", async () => "/admin");
-  const { ApiHubKnifeError } = require("../lib/apihub-knife.ts");
-  const summary = {
+  const read = t.mock.method(api, "readApiHubKnife", async () => ({
     username: "fixture-account", totalUsd: "12.3400", settledUsd: "2.0000", unsettledUsd: "10.3400",
-    entryCount: 3, fetchedAt: "2026-12-21T03:04:05.000Z",
-  };
-  const read = t.mock.method(require("../lib/apihub-knife.ts"), "readApiHubKnife", async () => summary);
-  const submit = t.mock.method(require("../lib/station-bindings.ts"), "submitBinding", async () => {});
-  const missing = new FormData();
-  missing.set("action", "submit");
-  missing.set("stationId", "desk-A");
-  missing.set("accountId", "fixture-account");
-  assert.deepEqual(await bindingAction("a", missing), { error: "绑定信息无效，请检查后重试。" });
+    entryCount: 3, fetchedAt: new Date().toISOString(),
+  }));
+  const save = t.mock.method(snapshots, "saveSnapshot", async () => {});
+  const submit = t.mock.method(require("../lib/station-bindings.ts"), "submitBinding", async () => "new-id");
   const data = new FormData();
-  data.set("action", "submit");
-  data.set("stationId", "desk-A");
+  data.set("action", "query");
   data.set("accountId", "fixture-account");
   data.set("password", "fixture-pass word");
   assert.deepEqual(await bindingAction("a", data), { error: "请先在个人中心绑定收款方式。" });
-  assert.equal(submit.mock.callCount(), 0);
   assert.equal(read.mock.callCount(), 0);
   await saveSettlementProfile("a", form(okx));
-  read.mock.mockImplementationOnce(async () => { throw new ApiHubKnifeError("auth"); });
+  read.mock.mockImplementationOnce(async () => { throw new api.ApiHubKnifeError("auth"); });
   assert.deepEqual(await bindingAction("a", data), { error: "APIHub 账号或密码不正确。" });
-  assert.equal(submit.mock.callCount(), 0);
+  assert.equal(save.mock.callCount(), 0);
   const result = await bindingAction("a", data);
-  assert.deepEqual(result, { ok: true, summary });
-  assert.equal(JSON.stringify(result).includes("fixture-pass word"), false);
+  assert.equal(result.ok, true);
+  assert.equal(result.summary.masked, "fi***nt");
+  assert.equal(result.summary.unsettledUsd, "10.3400");
+  assert.doesNotMatch(JSON.stringify(result), /fixture-pass|fixture-account/);
+  assert.deepEqual(save.mock.calls[0].arguments, ["a", result.summary]);
   assert.deepEqual(read.mock.calls[1].arguments, ["fixture-account", "fixture-pass word"]);
-  assert.deepEqual(submit.mock.calls[0].arguments, ["a", "desk-A", "fixture-account", "fixture-pass word"]);
+  assert.equal(submit.mock.callCount(), 0);
+  const binding = new FormData();
+  binding.set("action", "submit");
+  binding.set("stationId", "desk-A");
+  assert.ok((await bindingAction("a", binding)).error);
+  binding.set("proof", result.proof);
+  binding.set("password", "must not be accepted");
+  assert.ok((await bindingAction("a", binding)).error);
+  binding.delete("password");
+  assert.ok((await bindingAction("b", binding)).error);
+  assert.equal(submit.mock.callCount(), 0);
+  assert.deepEqual(await bindingAction("a", binding), { ok: true });
+  assert.deepEqual(submit.mock.calls[0].arguments, ["a", "desk-A", "fixture-account"]);
+  submit.mock.mockImplementationOnce(async () => { throw new (require("../lib/db.ts").DataValidationError)("duplicate"); });
+  assert.ok((await bindingAction("a", binding)).error);
+  assert.equal(read.mock.callCount(), 2);
+  save.mock.mockImplementationOnce(async () => { throw Error("private failure"); });
+  const fresh = await bindingAction("a", data);
+  assert.equal(fresh.summary.unsettledUsd, "10.3400");
+  assert.ok(fresh.warning && !fresh.warning.includes("private"));
+  assert.equal(submit.mock.callCount(), 2);
 });
+
 test("旧表单补填币安 ID 时保留旧地址和收款码，后续旧表单仍不得清空 ID", async (t) => {
   const previous = await legacyProfile({ bscAddress });
   assert.equal(hasPayoutAddress(previous), false);
