@@ -100,10 +100,10 @@ export async function flushTelegramNotifications(limit = 10, fetchImpl: typeof f
   const db = getDatabase();
   const candidates = db.prepare(`SELECT event_key, member_id, kind, attempts, due_at
     FROM telegram_notification_outbox WHERE due_at <= ? ORDER BY due_at, seq LIMIT 25`);
-  const lockCandidate = db.prepare(`SELECT event_key, member_id, kind, attempts, due_at
-    FROM telegram_notification_outbox WHERE event_key = ? FOR UPDATE`);
   const claim = db.prepare(`UPDATE telegram_notification_outbox SET attempts = attempts + 1, due_at = ?
-    WHERE event_key = ?`);
+    WHERE event_key = ? AND due_at <= ?`);
+  const claimedRow = db.prepare(`SELECT event_key, member_id, kind, attempts, due_at
+    FROM telegram_notification_outbox WHERE event_key = ?`);
   const stillClaimed = db.prepare(`SELECT 1 FROM telegram_notification_outbox
     WHERE event_key = ? AND attempts = ? AND due_at = ? FOR UPDATE`);
   const finish = db.prepare(`UPDATE telegram_notification_outbox SET member_id = NULL, kind = NULL, due_at = NULL
@@ -123,11 +123,12 @@ export async function flushTelegramNotifications(limit = 10, fetchImpl: typeof f
         const claimed = await db.transaction(async () => {
           await db.exec("SET SESSION innodb_lock_wait_timeout=1");
           try {
-            const row = await lockCandidate.get<CandidateJob>(candidate.event_key);
-            if (!row || Number(row.due_at) > Date.now()) return;
             const lease = Date.now() + 60_000;
-            await claim.run(lease, row.event_key);
-            return { ...row, attempts: Number(row.attempts) + 1, lease };
+            const result = await claim.run(lease, candidate.event_key, Date.now());
+            if (!result.changes) return;
+            const row = await claimedRow.get<CandidateJob>(candidate.event_key);
+            if (!row) return;
+            return { ...row, attempts: Number(row.attempts), lease };
           } finally {
             await db.exec("SET SESSION innodb_lock_wait_timeout=8");
           }
