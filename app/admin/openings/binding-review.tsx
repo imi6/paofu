@@ -17,7 +17,7 @@ export function BindingReview({ accountId }: Pick<AdminBinding, "accountId">) {
       <label>
         <input type="checkbox" name="confirmed" value="on" required checked={confirmed}
           onChange={(event) => setConfirmed(event.currentTarget.checked)} />
-        {t("已核实标识及归属", "ID and ownership verified")}
+        {t("已核实账号、密码及归属", "Account, password and ownership verified")}
       </label>
       <div className={styles.rowActions}>
         <button type="submit" name="decision" value="approve" className={styles.smallButton} disabled={!confirmed}>

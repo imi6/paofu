@@ -8,6 +8,7 @@ const invalid = "绑定申请无效或已处理，请刷新后重试。";
 const duplicate = "已有绑定或待处理申请，请核对后再试。";
 const accountPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const accountIndex = (value: string) => fingerprint("station-binding:apihub", value.toLowerCase());
+const passwordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 const context = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 
 function checkId(id: string) {
@@ -28,17 +29,21 @@ async function lockTarget(memberId: string, stationId: string) {
   return station;
 }
 
-// Only an identifier is accepted. Approval is a separate, manual ownership check.
-export async function submitBinding(memberId: string, stationId: string, accountId: string): Promise<string> {
+// An account and its password are accepted for administrator review. Passwords are sealed separately.
+export async function submitBinding(memberId: string, stationId: string, accountId: string, password: string): Promise<string> {
   checkId(memberId);
   checkId(stationId);
   if (typeof accountId !== "string" || !accountPattern.test(accountId) || !/[a-z0-9]/i.test(accountId) ||
       /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16})/i.test(accountId)) {
-    throw new DataValidationError("请仅填写账号标识，不要填写密码或密钥。");
+    throw new DataValidationError("请填写有效的 APIHub 账号。");
+  }
+  if (typeof password !== "string" || !password || password.length > 256 || /\p{Cc}/u.test(password)) {
+    throw new DataValidationError("请填写有效的 APIHub 密码。");
   }
   const id = randomUUID();
   const hash = accountIndex(accountId);
   const box = seal(accountId, context(id, memberId, stationId));
+  const passwordBox = seal(password, passwordContext(id));
   const db = getDatabase();
   return db.transaction(async () => {
     const station = await lockTarget(memberId, stationId);
@@ -49,9 +54,24 @@ export async function submitBinding(memberId: string, stationId: string, account
       await db.prepare(`INSERT INTO station_bindings
         (id,member_id,station_id,station_name,account_hash,account_box,created_at) VALUES (?,?,?,?,?,?,?)`)
         .run(id, memberId, stationId, station.name, hash, box, new Date().toISOString());
+      await db.prepare("INSERT INTO station_binding_secrets (binding_id,password_box) VALUES (?,?)")
+        .run(id, passwordBox);
     } catch (error) { checkConflict(error); }
     return id;
   });
+}
+
+type Row = Omit<AdminBinding, "masked" | "accountId" | "password" | "memberName"> & { box: Buffer; passwordBox?: Buffer | null };
+const columns = `b.id, b.member_id AS memberId, b.station_id AS stationId, b.station_name AS stationName,
+  b.status, b.created_at AS createdAt, b.reviewed_at AS reviewedAt, b.account_box AS box, s.password_box AS passwordBox`;
+
+function openText(box: Buffer, contextValue: string) {
+  const bytes = open(box, contextValue);
+  try { return bytes.toString("utf8"); } finally { bytes.fill(0); }
+}
+
+function identifier(row: Row) {
+  return openText(row.box, context(row.id, row.memberId, row.stationId));
 }
 
 export async function cancelBinding(memberId: string, id: string) {
@@ -100,15 +120,6 @@ export async function reviewBinding(id: string, approve: boolean, actor: string)
   }
 }
 
-type Row = Omit<AdminBinding, "masked" | "accountId" | "memberName"> & { box: Buffer };
-const columns = `b.id, b.member_id AS memberId, b.station_id AS stationId, b.station_name AS stationName,
-  b.status, b.created_at AS createdAt, b.reviewed_at AS reviewedAt, b.account_box AS box`;
-
-function identifier(row: Row) {
-  const bytes = open(row.box, context(row.id, row.memberId, row.stationId));
-  try { return bytes.toString("utf8"); } finally { bytes.fill(0); }
-}
-
 function memberView(row: Row, account: string): BindingView {
   const { id, stationId, stationName, status, createdAt, reviewedAt } = row;
   const masked = account.length < 5 ? "***" : `${account.slice(0, 2)}***${account.slice(-2)}`;
@@ -118,6 +129,7 @@ function memberView(row: Row, account: string): BindingView {
 export async function memberBindings(memberId: string): Promise<BindingView[]> {
   checkId(memberId);
   const rows = await getDatabase().prepare(`SELECT ${columns} FROM station_bindings b
+    LEFT JOIN station_binding_secrets s ON s.binding_id=b.id
     WHERE b.member_id=? ORDER BY b.created_at DESC,b.id DESC`).all<Row>(memberId);
   return rows.map(row => memberView(row, identifier(row)));
 }
@@ -127,12 +139,14 @@ export async function adminBindings(page: number, status: BindingStatus | "all")
     throw new DataValidationError(invalid);
   }
   const rows = await getDatabase().prepare(`SELECT ${columns},m.name AS memberName FROM station_bindings b
+    LEFT JOIN station_binding_secrets s ON s.binding_id=b.id
     JOIN members m ON m.id=b.member_id ${status === "all" ? "" : "WHERE b.status=?"}
     ORDER BY b.created_at DESC,b.id DESC LIMIT 51 OFFSET ?`)
     .all<Row & { memberName: string }>(...(status === "all" ? [] : [status]), String((page - 1) * 50));
   const records = rows.slice(0, 50).map((row): AdminBinding => {
     const accountId = identifier(row);
-    return { ...memberView(row, accountId), memberId: row.memberId, memberName: row.memberName, accountId };
+    const password = row.passwordBox ? openText(row.passwordBox, passwordContext(row.id)) : null;
+    return { ...memberView(row, accountId), memberId: row.memberId, memberName: row.memberName, accountId, password };
   });
   return { records, hasMore: rows.length > 50 };
 }

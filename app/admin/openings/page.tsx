@@ -51,7 +51,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
   });
   const columns = {
     member: t("会员", "Member"), station: t("号台", "Platform"),
-    account: t("APIHub 账号标识", "APIHub account ID"), submitted: t("申请时间", "Submitted"),
+    account: t("APIHub 账号 / 密码", "APIHub account / password"), submitted: t("申请时间", "Submitted"),
     status: t("状态 / 审核时间", "Status / Reviewed"), actions: t("操作", "Actions"),
   };
 
@@ -114,8 +114,8 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
         )}</p>}
         {params.binding === "rejected" && <p className={styles.notice} role="status">{t("已拒绝绑定申请。", "Binding request rejected.")}</p>}
         {params.binding === "invalid" && <p className={styles.error} role="alert">{t(
-          "无法审核绑定。请核对申请状态，批准前须确认已核实账号标识及归属。",
-          "Cannot review this binding. Check the request status and confirm the account ID and ownership before approval.",
+          "无法审核绑定。请核对申请状态，批准前须确认已核实账号、密码及归属。",
+          "Cannot review this binding. Check the request status and confirm the account, password and ownership before approval.",
         )}</p>}
         {params.binding === "failed" && <p className={styles.error} role="alert">{t("绑定审核失败，请稍后重试。", "Binding review failed. Please try again later.")}</p>}
         <section className={styles.card}>
@@ -176,8 +176,8 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
             <a className={bindingStyles.external} href={accountPage} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
               {t("APIHub 用户列表", "APIHub users")} <InlineIcon name="upRight" />
             </a>
-            {t("：仅手动核实非敏感账号标识及归属，不自动向外站发送数据。切勿索取或接收密码。",
-              ": Manually verify the non-sensitive account ID and ownership. No data is sent automatically. Never ask for or accept passwords.")}
+            {t("：账号密码经字段保险库加密保存，仅管理员审核时可查看，不自动向外站发送数据。请人工核实账号及归属。",
+              ": The account and password are stored encrypted in the field vault and are visible only to administrators for review. No data is sent automatically. Verify the account and ownership manually.")}
           </p>
           <p className={styles.muted}>{t(
             "批准绑定不消耗席位库存。批准后请在用量计量页确认授权数据源。",
@@ -197,6 +197,9 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
                     <td data-label={columns.account}>
                       <bdi>{record.accountId}</bdi>
                       {record.masked !== record.accountId && <small>{record.masked}</small>}
+                      {record.password !== null
+                        ? <details className={bindingStyles.secret}><summary>{t("查看密码", "Show password")}</summary><bdi>{record.password}</bdi></details>
+                        : <small>{t("旧申请未保存密码", "No password stored for this legacy request")}</small>}
                     </td>
                     <td data-label={columns.submitted}>{timestamp(record.createdAt)}</td>
                     <td data-label={columns.status}>

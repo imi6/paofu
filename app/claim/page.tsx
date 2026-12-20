@@ -119,9 +119,9 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     </div>
     <section id="bind" className={`${css.panel} ${binding.section}`} aria-labelledby="bind-title" tabIndex={-1}>
       <h2 id="bind-title">{t("绑定已有 APIHub 账号", "Link an existing APIHub account")}</h2>
-      <p>{t("即使已有本站席位或号台暂无库存，也可申请绑定。申请由管理员人工核实，不占用领号库存。", "You can apply even if you already have a seat or the platform is out of stock. An administrator reviews each request manually. Linking uses no seats.")}</p>
+      <p>{t("即使已有本站席位或号台暂无库存，也可申请绑定。请填写 APIHub 账号和密码，申请由管理员人工核实，不占用领号库存。", "You can apply even if you already have a seat or the platform is out of stock. Enter your APIHub account and password; an administrator reviews each request manually. Linking uses no seats.")}</p>
       <a href={accountPage} target="_blank" rel="noopener noreferrer" className="pf-textlink">
-        {t("另页登录 APIHub 核对账号标识", "Sign in to APIHub to check your account ID (new tab)")} <InlineIcon name="upRight" />
+        {t("另页打开 APIHub", "Open APIHub in a new tab")} <InlineIcon name="upRight" />
       </a>
       {user ? <BindingForm
         key={user.id}

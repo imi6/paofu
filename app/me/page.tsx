@@ -43,8 +43,8 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   if (!member && query.bind === "1") redirect(`/me?next=${encodeURIComponent(bindDestination)}#telegram`);
   const binding = next === bindDestination;
   const bindingLoginHint = t(
-    "绑定审核通过后，本地会员可用 #账号标识 和本站密码登录。请勿输入外部平台的密码。",
-    "Once the link is approved, local members can sign in with #AccountID and their password for this site. Never enter a password from another platform.",
+    "绑定审核通过后，本地会员可用 #账号标识 和本站密码登录；绑定申请中填写的 APIHub 密码仅用于管理员审核，与本登录密码无关。",
+    "Once the link is approved, local members can sign in with #AccountID and their password for this site. The APIHub password entered for linking is used only for administrator review and is not your sign-in password.",
   );
   if (!member) {
     const [siteKey, bindingPolicy] = await Promise.all([turnstileSiteKey(), binding ? getRegistrationPolicy() : null, marketPromise]);

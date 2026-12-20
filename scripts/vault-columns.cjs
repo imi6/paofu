@@ -86,6 +86,15 @@ const vaultTables = [
       account_box: row => JSON.stringify(['station-binding', row.id, row.member_id, row.station_id]),
     },
   },
+
+  {
+    table: 'station_binding_secrets',
+    pk: 'binding_id',
+    extra: [],
+    columns: {
+      password_box: row => JSON.stringify(['station-binding-password', row.binding_id]),
+    },
+  },
 ];
 
 module.exports = { vaultTables };

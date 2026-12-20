@@ -47,6 +47,23 @@
   color: var(--sp-slate-600);
 }
 
+.secret {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.secret summary {
+  cursor: pointer;
+  color: var(--sp-slate-600);
+}
+
+.secret bdi {
+  display: block;
+  margin-top: 4px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
 .review {
   margin: 0;
   padding: 0;

@@ -2,11 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { db, resetDatabase } = require("./mysql-fixture.cjs");
 const { DataValidationError } = require("../lib/db.ts");
-const { activeKeyId, envelopeKeyId } = require("../lib/field-vault.cjs");
+const { activeKeyId, envelopeKeyId, open } = require("../lib/field-vault.cjs");
 const { claimSeat, getAssignments, getStocks, saveInventory } = require("../lib/inventory.ts");
 const {
-  submitBinding, cancelBinding, reviewBinding, memberBindings, adminBindings,
+  submitBinding: rawSubmitBinding, cancelBinding, reviewBinding, memberBindings, adminBindings,
 } = require("../lib/station-bindings.ts");
+const testPassword = "Synthetic_Test_Pass_1!";
+const submitBinding = (memberId, stationId, accountId, password = testPassword) =>
+  rawSubmitBinding(memberId, stationId, accountId, password);
 
 async function station(stationId, { publication = "published", mode = "open", codes = "" } = {}) {
   await db.prepare(`INSERT INTO stations (id, name, service_types, model_tags, platform_tags,
@@ -63,14 +66,18 @@ test("同一会员可分别绑定 legacy 和零库存号台，账号长度允许
   assert.equal(stocks.empty.available, 0);
 });
 
-test("拒绝账号密码对、非法字符、空值和超长账号，不留下申请", async () => {
+test("拒绝非法账号、空值和超长账号，也不接受缺失或无效密码，不留下申请", async () => {
   for (const invalid of [
     "alice:Pass123", "alice|Pass123", "alice\nPass123", "alice@example.test", "a b", "a\0b",
     "中文", "", "   ", "x".repeat(129),
   ]) {
     await assert.rejects(submitBinding("a", "desk", invalid), DataValidationError);
   }
+  for (const invalidPassword of ["", "line\nbreak", "tab\tpassword", "x".repeat(257), null, 42]) {
+    await assert.rejects(submitBinding("a", "desk", "Valid_01", invalidPassword), DataValidationError);
+  }
   assert.deepEqual(await db.prepare("SELECT id FROM station_bindings").all(), []);
+  assert.deepEqual(await db.prepare("SELECT binding_id FROM station_binding_secrets").all(), []);
 });
 
 test("仅申请人能撤销待审申请；撤销和拒绝后原账号均可重提，旧申请不可再批准", async () => {
@@ -79,6 +86,7 @@ test("仅申请人能撤销待审申请；撤销和拒绝后原账号均可重�
   await assert.rejects(cancelBinding("b", cancelled), DataValidationError);
   assert.deepEqual((await memberBindings("a")).map(r => r.id), [cancelled]);
   await cancelBinding("a", cancelled);
+  assert.equal(await db.prepare("SELECT 1 FROM station_binding_secrets WHERE binding_id=?").get(cancelled), undefined);
   assert.deepEqual(await memberBindings("a"), []);
   const rejected = await submit();
   assert.notEqual(rejected, cancelled);
@@ -108,13 +116,17 @@ test("同一会员每站只能有一条待审或已批准申请，换账号也�
   assert.deepEqual((await memberBindings("a")).map(r => r.status), ["approved"]);
 });
 
-test("会员只见本人脱敏记录，管理员可核实原账号；绑定、席位和日志不落明文", async () => {
+test("会员只见本人脱敏记录，管理员可核实账号和密码；数据库不落明文", async () => {
   const accountId = "Hub_Private739-Az";
-  const id = await submitBinding("a", "desk", accountId);
+  const password = "  Hub Pass 739  ";
+  const id = await submitBinding("a", "desk", accountId, password);
   assert.equal(typeof id, "string");
   assert.ok(id.length > 0);
   const stored = await db.prepare("SELECT * FROM station_bindings WHERE id = ?").get(id);
+  const secret = await db.prepare("SELECT * FROM station_binding_secrets WHERE binding_id = ?").get(id);
   assert.equal(envelopeKeyId(stored.account_box), activeKeyId());
+  assert.equal(envelopeKeyId(secret.password_box), activeKeyId());
+  assert.deepEqual(open(secret.password_box, JSON.stringify(["station-binding-password", id])), Buffer.from(password));
   assert.match(stored.account_hash, /^[a-f0-9]{64}$/i);
   assert.deepEqual(await memberBindings("b"), []);
   const views = await memberBindings("a");
@@ -127,20 +139,24 @@ test("会员只见本人脱敏记录，管理员可核实原账号；绑定、�
   }]);
   const page = await adminBindings(1, "pending");
   assert.equal(page.hasMore, false);
-  assert.deepEqual(page.records, [{ ...views[0], memberId: "a", memberName: "Alice", accountId }]);
+  assert.deepEqual(page.records, [{ ...views[0], memberId: "a", memberName: "Alice", accountId, password }]);
   await reviewBinding(id, true, "reviewer");
   const approved = await memberBindings("a");
   assert.ok(approved[0].reviewedAt);
   assert.deepEqual(approved, [{ ...views[0], status: "approved", reviewedAt: approved[0].reviewedAt }]);
   const rows = [
     stored,
+    secret,
     ...await db.prepare("SELECT * FROM station_bindings").all(),
+    ...await db.prepare("SELECT * FROM station_binding_secrets").all(),
     ...await db.prepare("SELECT * FROM inventory_seats").all(),
     ...await db.prepare("SELECT * FROM change_logs").all(),
   ];
   for (const row of rows) {
     for (const [column, value] of Object.entries(row)) {
-      assert.equal(String(value).toLowerCase().includes(accountId.toLowerCase()), false, `${column} 包含明文账号`);
+      const text = String(value).toLowerCase();
+      assert.equal(text.includes(accountId.toLowerCase()), false, `${column} 包含明文账号`);
+      assert.equal(text.includes(password.toLowerCase()), false, `${column} 包含明文密码`);
     }
   }
 });

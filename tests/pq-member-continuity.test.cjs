@@ -30,12 +30,13 @@ function enablePQ(t) {
 async function snapshot(memberId, bindingId, mode) {
   assert.equal(vaultMode(), mode);
   const row = await db.prepare(`SELECT v.probe, m.password_salt, m.password_hash,
-      e.email_hash, e.email_cipher, b.account_hash, b.account_box
+      e.email_hash, e.email_cipher, b.account_hash, b.account_box, s.password_box
     FROM members m JOIN member_emails e ON e.member_id=m.id
-    JOIN station_bindings b ON b.member_id=m.id JOIN field_vault_binding v ON v.id=1
+    JOIN station_bindings b ON b.member_id=m.id JOIN station_binding_secrets s ON s.binding_id=b.id
+    JOIN field_vault_binding v ON v.id=1
     WHERE m.id=? AND b.id=? AND b.status='approved'`).get(memberId, bindingId);
   assert.ok(row);
-  for (const box of [row.probe, row.email_cipher, row.account_box]) {
+  for (const box of [row.probe, row.email_cipher, row.account_box, row.password_box]) {
     assert.equal(box.toString('latin1', 0, 4), mode);
     assert.equal(envelopeKeyId(box), activeKeyId());
   }
@@ -60,6 +61,7 @@ test('PFV2 → PFV3 重封装会员密文，保留密码、邮箱和已批准号
   const ip = '127.0.0.1';
   const email = 'member+original@example.test';
   const accountId = 'Desk-42';
+  const apiHubPassword = 'Synthetic APIHub pass 42';
   const register = (name, address) => localAccess('register', name, password, ip, { email: address });
   assert.equal(await register('Alice', email), null);
   const { id } = await currentMember();
@@ -67,7 +69,7 @@ test('PFV2 → PFV3 重封装会员密文，保留密码、邮箱和已批准号
     model_description, account_tags, requirement_text, public_note, internal_note, source_text,
     website_url, publication_status, created_at, updated_at)
     VALUES ('desk', '测试号台', '[]', '[]', '[]', '', '[]', '', '', '', '', '', 'published', 'now', 'now')`);
-  const bindingId = await submitBinding(id, 'desk', accountId);
+  const bindingId = await submitBinding(id, 'desk', accountId, apiHubPassword);
   await reviewBinding(bindingId, true, 'test-reviewer');
   await logoutMember();
   const before = await snapshot(id, bindingId, 'PFV2');
@@ -80,14 +82,16 @@ test('PFV2 → PFV3 重封装会员密文，保留密码、邮箱和已批准号
   for (const key of ['password_salt', 'password_hash', 'email_hash', 'account_hash']) {
     assert.equal(after[key], before[key], key);
   }
-  for (const key of ['probe', 'email_cipher', 'account_box']) {
+  for (const key of ['probe', 'email_cipher', 'account_box', 'password_box']) {
     assert.notDeepEqual(after[key], before[key], key);
   }
   // Login only uses indexes; also verify the original unmasked values in their field contexts.
   const emailContext = JSON.stringify(['member-email', id, before.email_hash]);
   const accountContext = JSON.stringify(['station-binding', bindingId, id, 'desk']);
+  const passwordContext = JSON.stringify(['station-binding-password', bindingId]);
   assert.deepEqual(open(after.email_cipher, emailContext), Buffer.from(email));
   assert.deepEqual(open(after.account_box, accountContext), Buffer.from(accountId));
+  assert.deepEqual(open(after.password_box, passwordContext), Buffer.from(apiHubPassword));
 
   for (const login of ['alice', email, `#${accountId.toLowerCase()}`]) {
     assert.equal(await currentMember(), null);
@@ -101,6 +105,6 @@ test('PFV2 → PFV3 重封装会员密文，保留密码、邮箱和已批准号
   assert.equal(await register('Bob', 'bob@example.test'), null);
   const other = await currentMember();
   assert.notEqual(other.id, id);
-  await assert.rejects(submitBinding(other.id, 'desk', accountId.toUpperCase()), /已有绑定/);
+  await assert.rejects(submitBinding(other.id, 'desk', accountId.toUpperCase(), apiHubPassword), /已有绑定/);
   assert.equal(globalThis.fetch.mock.callCount(), 0);
 });

@@ -405,18 +405,36 @@ test("申请绑定已有账号时未选收款方式则拦截，仅填欧易 ID �
   mockOwner(t);
   t.mock.method(require("../lib/i18n-server.ts"), "getI18n", async () => require("../lib/i18n.ts").i18n("zh-CN"));
   t.mock.method(require("../lib/request-admin-path.ts"), "getRequestAdminPath", async () => "/admin");
+  const { ApiHubKnifeError } = require("../lib/apihub-knife.ts");
+  const summary = {
+    username: "fixture-account", totalUsd: "12.3400", settledUsd: "2.0000", unsettledUsd: "10.3400",
+    entryCount: 3, fetchedAt: "2026-12-21T03:04:05.000Z",
+  };
+  const read = t.mock.method(require("../lib/apihub-knife.ts"), "readApiHubKnife", async () => summary);
   const submit = t.mock.method(require("../lib/station-bindings.ts"), "submitBinding", async () => {});
+  const missing = new FormData();
+  missing.set("action", "submit");
+  missing.set("stationId", "desk-A");
+  missing.set("accountId", "fixture-account");
+  assert.deepEqual(await bindingAction("a", missing), { error: "绑定信息无效，请检查后重试。" });
   const data = new FormData();
   data.set("action", "submit");
   data.set("stationId", "desk-A");
   data.set("accountId", "fixture-account");
+  data.set("password", "fixture-pass word");
   assert.deepEqual(await bindingAction("a", data), { error: "请先在个人中心绑定收款方式。" });
   assert.equal(submit.mock.callCount(), 0);
+  assert.equal(read.mock.callCount(), 0);
   await saveSettlementProfile("a", form(okx));
-  assert.deepEqual(await bindingAction("a", data), { ok: true });
-  assert.deepEqual(submit.mock.calls[0].arguments, ["a", "desk-A", "fixture-account"]);
+  read.mock.mockImplementationOnce(async () => { throw new ApiHubKnifeError("auth"); });
+  assert.deepEqual(await bindingAction("a", data), { error: "APIHub 账号或密码不正确。" });
+  assert.equal(submit.mock.callCount(), 0);
+  const result = await bindingAction("a", data);
+  assert.deepEqual(result, { ok: true, summary });
+  assert.equal(JSON.stringify(result).includes("fixture-pass word"), false);
+  assert.deepEqual(read.mock.calls[1].arguments, ["fixture-account", "fixture-pass word"]);
+  assert.deepEqual(submit.mock.calls[0].arguments, ["a", "desk-A", "fixture-account", "fixture-pass word"]);
 });
-
 test("旧表单补填币安 ID 时保留旧地址和收款码，后续旧表单仍不得清空 ID", async (t) => {
   const previous = await legacyProfile({ bscAddress });
   assert.equal(hasPayoutAddress(previous), false);

@@ -31,7 +31,7 @@ export async function checkSecurity() {
   const protectedRows = async () => {
     for (const table of [
       "settlement_vault", "usage_meters", "member_mfa", "member_mfa_recovery",
-      "admin_totp_steps", "billing_receipt_vault", "station_bindings",
+      "admin_totp_steps", "billing_receipt_vault", "station_bindings", "station_binding_secrets",
       "member_emails", "member_email_codes", "member_attempts",
     ]) {
       if (await db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) return true;
