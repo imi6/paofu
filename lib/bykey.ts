@@ -181,7 +181,12 @@ export function summarizeBykeyBills(payload: BykeyTransportResult): Omit<BykeyKn
     if (typeof product !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(product) || !Array.isArray(payload.bills[product])) invalidResponse();
     for (const raw of payload.bills[product]) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) invalidResponse();
-      const amounts = billAmounts(raw as Record<string, unknown>);
+      const item = raw as Record<string, unknown>;
+      if (Object.hasOwn(item, "is_subtree_detail") && item.is_subtree_detail !== null && item.is_subtree_detail !== undefined) {
+        if (typeof item.is_subtree_detail !== "boolean") invalidBillShape();
+        if (item.is_subtree_detail) continue;
+      }
+      const amounts = billAmounts(item);
       if (!amounts) continue;
       total += amounts.total;
       settled += amounts.settled;

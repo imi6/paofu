@@ -106,7 +106,8 @@ def main():
         if "application/json" not in content_type:
             fail("challenge" if response.status_code in (401, 403) else "invalid")
         try:
-            value = response.json()
+            # Keep original decimal tokens as strings for exact downstream summing.
+            value = json.loads(response.content.decode("utf-8"), parse_float=str)
         except Exception:
             fail("invalid")
         if not isinstance(value, dict):
@@ -149,6 +150,7 @@ def main():
         rows = []
         page = 1
         page_size = 100
+        declared_total = None
         while page <= MAX_PAGES:
             path = f"/api/me/bills?page={page}&pageSize={page_size}&product={quote(product)}"
             response, content_type = request("GET", path, headers={"Accept": "application/json"})
@@ -167,18 +169,29 @@ def main():
             if len(rows) > MAX_BILLS:
                 fail("invalid")
             total = body.get("total")
-            if isinstance(total, int) and total >= 0:
-                if len(rows) >= total:
+            if total is not None:
+                if isinstance(total, bool) or not isinstance(total, int) or total < 0 or total > MAX_BILLS:
+                    fail("invalid")
+                declared_total = total
+                if len(rows) > declared_total:
+                    fail("invalid")
+                if len(rows) == declared_total:
                     break
-            else:
-                declared_size = body.get("pageSize")
-                effective_size = declared_size if isinstance(declared_size, int) and declared_size > 0 else page_size
-                if len(items) < effective_size:
-                    break
+            declared_size = body.get("pageSize")
+            if declared_size is not None:
+                if isinstance(declared_size, bool) or not isinstance(declared_size, int) or declared_size <= 0 or declared_size > 1000:
+                    fail("invalid")
+                page_size = declared_size
             if not items:
+                if declared_total is not None:
+                    fail("invalid")
+                break
+            if declared_total is None and len(items) < page_size:
                 break
             page += 1
         if page > MAX_PAGES:
+            fail("invalid")
+        if declared_total is not None and len(rows) != declared_total:
             fail("invalid")
         bills[product] = rows
 

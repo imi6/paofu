@@ -56,6 +56,13 @@ test("summarizes Liangxu bills conservatively across explicit and status-based s
   assert.deepEqual(summarizeBykeyBills({
     products: ["antigravity"], bills: { antigravity: [{ totalUsd: "3.0001", status: "待结算" }, { amountUsd: "0.2", status: "已支付" }] },
   }), { totalUsd: "3.2001", settledUsd: "0.2000", unsettledUsd: "3.0001", entryCount: 2, products: ["antigravity"] });
+  assert.deepEqual(summarizeBykeyBills({
+    products: ["antigravity"], bills: { antigravity: [
+      { knife_usd: "4.5000", settled_knife_usd: "1.5000" },
+      { knife_usd: "999", settled_knife_usd: "0", is_subtree_detail: true },
+      { knife_usd: "1.0000", settled_knife_usd: "0", is_subtree_detail: false },
+    ] },
+  }), { totalUsd: "5.5000", settledUsd: "1.5000", unsettledUsd: "4.0000", entryCount: 2, products: ["antigravity"] });
 });
 
 test("rejects unknown, incomplete or contradictory bill data instead of reporting a false zero", async () => {
@@ -69,6 +76,7 @@ test("rejects unknown, incomplete or contradictory bill data instead of reportin
     { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", status: "settled", settledUsd: "0.5" }] } },
     { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", settledUsd: "0.5", paidAt: 123 }] } },
     { products: ["antigravity"], bills: { antigravity: [{ amountUsd: "1", paidAt: 123 }] } },
+    { products: ["antigravity"], bills: { antigravity: [{ knife_usd: "1", is_subtree_detail: "yes" }] } },
   ]) {
     await assert.rejects(async () => summarizeBykeyBills(bad), error => error instanceof BykeyError && error.code === "invalidBillShape");
   }
