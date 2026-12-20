@@ -7,9 +7,11 @@ export async function checkSecurity() {
   const db = getDatabase();
   const legacy = await db.prepare(`SELECT 1 WHERE
     EXISTS(SELECT 1 FROM settlement_profiles) OR
-    EXISTS(SELECT 1 FROM members WHERE password_hash IS NOT NULL AND password_hash NOT REGEXP '^p1:[0-9a-f]{64}$') OR
+    EXISTS(SELECT 1 FROM members WHERE password_hash IS NOT NULL AND NOT (
+      CHAR_LENGTH(password_hash) = 67 AND password_hash REGEXP '^p1:[0-9a-f]+$')) OR
     EXISTS(SELECT 1 FROM billing_records b LEFT JOIN billing_receipt_vault v ON v.bill_id=b.id
-           WHERE b.receipt IS NOT NULL AND (v.bill_id IS NULL OR b.receipt NOT REGEXP '^br1:[0-9a-f]{64}$'))`).get();
+           WHERE b.receipt IS NOT NULL AND (v.bill_id IS NULL OR NOT (
+             CHAR_LENGTH(b.receipt) = 68 AND b.receipt REGEXP '^br1:[0-9a-f]+$'))`).get();
   if (legacy) throw new Error("Legacy sensitive data detected. Stop writers and run db:protect before starting the site.");
   const protectedRows = async () => db.prepare(`SELECT 1 WHERE
     EXISTS(SELECT 1 FROM settlement_vault) OR

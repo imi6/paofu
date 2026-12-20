@@ -12,6 +12,7 @@ const messages = {
 };
 type Kind = keyof typeof messages;
 type Job = { event_key: string; member_id: string; kind: Kind; attempts: number };
+type CandidateJob = Job & { due_at: number | string };
 type Binding = { telegram_id: string | null; recipient_hash: string | null };
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -97,8 +98,10 @@ export async function flushTelegramNotifications(limit = 10, fetchImpl: typeof f
   const config = configuration();
   if (!config || !Number.isFinite(limit) || limit < 1 || getDatabase().inTransaction) return;
   const db = getDatabase();
-  const next = db.prepare(`SELECT event_key, member_id, kind, attempts FROM telegram_notification_outbox
-    WHERE due_at <= ? ORDER BY due_at, seq LIMIT 1 FOR UPDATE`);
+  const candidates = db.prepare(`SELECT event_key, member_id, kind, attempts, due_at
+    FROM telegram_notification_outbox WHERE due_at <= ? ORDER BY due_at, seq LIMIT 25`);
+  const lockCandidate = db.prepare(`SELECT event_key, member_id, kind, attempts, due_at
+    FROM telegram_notification_outbox WHERE event_key = ? FOR UPDATE`);
   const claim = db.prepare(`UPDATE telegram_notification_outbox SET attempts = attempts + 1, due_at = ?
     WHERE event_key = ?`);
   const stillClaimed = db.prepare(`SELECT 1 FROM telegram_notification_outbox
@@ -107,16 +110,37 @@ export async function flushTelegramNotifications(limit = 10, fetchImpl: typeof f
     WHERE event_key = ? AND attempts = ? AND due_at = ?`);
   const retry = db.prepare(`UPDATE telegram_notification_outbox SET due_at = ?
     WHERE event_key = ? AND attempts = ? AND due_at = ?`);
+  const blocked = new Set<string>();
 
   for (let i = 0; i < Math.min(25, Math.floor(limit)); i++) {
-    // Commit the outbox-only claim before acquiring any member/subscription locks.
-    const job = await db.transaction(async () => {
-      const row = await next.get<Job>(Date.now());
-      if (!row) return;
-      const lease = Date.now() + 60_000;
-      await claim.run(lease, row.event_key);
-      return { ...row, attempts: row.attempts + 1, lease };
-    });
+    const rows = (await candidates.all<CandidateJob>(Date.now()))
+      .filter(row => !blocked.has(row.event_key));
+    let job: (Job & { lease: number }) | undefined;
+    for (const candidate of rows) {
+      try {
+        // MySQL 5.7 没有 SKIP LOCKED。短暂降低锁等待时间，逐条尝试锁定，
+        // 被其他事务占用的任务直接跳过，继续处理后面的任务。
+        const claimed = await db.transaction(async () => {
+          await db.exec("SET SESSION innodb_lock_wait_timeout=1");
+          try {
+            const row = await lockCandidate.get<CandidateJob>(candidate.event_key);
+            if (!row || Number(row.due_at) > Date.now()) return;
+            const lease = Date.now() + 60_000;
+            await claim.run(lease, row.event_key);
+            return { ...row, attempts: Number(row.attempts) + 1, lease };
+          } finally {
+            await db.exec("SET SESSION innodb_lock_wait_timeout=8");
+          }
+        });
+        if (claimed) {
+          job = claimed;
+          break;
+        }
+      } catch (error) {
+        if ((error as { code?: unknown })?.code !== "ER_LOCK_WAIT_TIMEOUT") throw error;
+        blocked.add(candidate.event_key);
+      }
+    }
     if (!job) break;
     const owner = [job.event_key, job.attempts, job.lease] as const;
     // Use the same lock order as setNotifications. No transaction spans HTTP.

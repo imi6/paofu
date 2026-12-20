@@ -167,6 +167,11 @@ export async function getPriceHistory(
   // 再在 TypeScript 中计算每个报价最近七天的快照。
   // 两个查询使用同一个连接和事务，减少调价恰好发生在查询之间造成的差异。
   return db.transaction(async () => {
+    const publishedRows = await db.prepare(`
+      SELECT id FROM stations
+      WHERE publication_status = 'published' AND id IN (${stationPlaceholders})
+    `).all<{ id: string }>(...stationIds);
+    const publishedStationIds = new Set(publishedRows.map(row => row.id));
     const history = await db.prepare(`
       SELECT h.station_id AS stationId, h.label, h.unit_text AS unitText,
         h.effective_ms AS effectiveMs, h.amount, h.id AS sequenceId
@@ -182,20 +187,23 @@ export async function getPriceHistory(
       list.push(row);
       historyByQuote.set(key, list);
     }
-    for (const station of stations) for (const quote of station.quotes) {
-      const label = quote.label.trim();
-      const unitText = quote.unitText.trim();
-      const records = historyByQuote.get(JSON.stringify([station.id, label, unitText])) ?? [];
-      const series: PricePoint[] = [];
-      for (const [dayIndex, day] of days.entries()) {
-        let amount: string | null = null;
-        for (const record of records) {
-          if (Number(record.effectiveMs) > day.cutoff) break;
-          amount = record.amount;
+    for (const station of stations) {
+      if (!publishedStationIds.has(station.id)) continue;
+      for (const quote of station.quotes) {
+        const label = quote.label.trim();
+        const unitText = quote.unitText.trim();
+        const records = historyByQuote.get(JSON.stringify([station.id, label, unitText])) ?? [];
+        const series: PricePoint[] = [];
+        for (const [dayIndex, day] of days.entries()) {
+          let amount: string | null = null;
+          for (const record of records) {
+            if (Number(record.effectiveMs) > day.cutoff) break;
+            amount = record.amount;
+          }
+          series[dayIndex] = { date: day.date, amount: amount === null ? null : Number(amount) };
         }
-        series[dayIndex] = { date: day.date, amount: amount === null ? null : Number(amount) };
+        trends.set(quote.id, series);
       }
-      trends.set(quote.id, series);
     }
 
     const events = await db.prepare(`
