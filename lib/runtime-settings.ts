@@ -58,6 +58,13 @@ export type TelegramRuntimeConfig = {
   notifyToken: string | null;
 };
 
+// 会员登录、绑定和 MFA 只需要机器人账号与回调密钥。
+// 公网地址仅用于 webhook 和通知，不应阻断这些已有的账号功能。
+export type TelegramAccountConfig = {
+  username: string;
+  secret: string;
+};
+
 export type AgentDataRuntimeConfig = {
   token: string;
   field: string;
@@ -148,6 +155,18 @@ export async function getTelegramRuntimeConfig(): Promise<TelegramRuntimeConfig 
     webhookUrl: parsed.webhookUrl ?? `${parsed.origin}/api/telegram/webhook`,
     notifyToken,
   };
+}
+
+export async function getTelegramAccountConfig(): Promise<TelegramAccountConfig | null> {
+  const settings = await getRuntimeSettings();
+  const parsed = readTelegramConfig({
+    ...process.env,
+    TELEGRAM_PUBLIC_URL: settings.telegramPublicUrl,
+    TELEGRAM_BOT_USERNAME: settings.telegramBotUsername,
+    TELEGRAM_WEBHOOK_SECRET: settings.telegramWebhookSecret,
+  });
+  if (!parsed.username || !parsed.secret) return null;
+  return { username: parsed.username, secret: parsed.secret };
 }
 
 export async function getRuntimeSettingsSummary(): Promise<RuntimeSettingsSummary> {

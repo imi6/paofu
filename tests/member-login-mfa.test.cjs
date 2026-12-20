@@ -20,6 +20,7 @@ let jar, now;
 test.beforeEach(async (t) => {
   await resetDatabase();
   process.env.MEMBER_REGISTRATION = "true";
+  process.env.TELEGRAM_PUBLIC_URL = origin;
   process.env.TELEGRAM_BOT_USERNAME = "@example_member_bot";
   process.env.TELEGRAM_WEBHOOK_SECRET = secret;
   now = Date.now();

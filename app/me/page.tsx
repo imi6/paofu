@@ -18,7 +18,7 @@ import { beijing } from "@/lib/catalog";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { turnstileSiteKey } from "@/lib/turnstile";
-import { getTelegramRuntimeConfig } from "@/lib/runtime-settings";
+import { getTelegramAccountConfig } from "@/lib/runtime-settings";
 import { CopySeat } from "../claim/controls";
 import css from "../claim/seats.module.css";
 
@@ -33,7 +33,7 @@ const bindDestination = "/me?bind=1#telegram";
 export default async function MemberPage({searchParams}: {searchParams: Promise<{next?:string; bind?:string}>}) {
   const marketPromise = getMarket();
   const [member, query, {locale, t}, telegram] = await Promise.all([
-    currentMember(), searchParams, getI18n(), getTelegramRuntimeConfig(),
+    currentMember(), searchParams, getI18n(), getTelegramAccountConfig(),
   ]);
   const next = memberDestination(typeof query.next === "string" ? query.next : "/me");
   // LoginForm uses location.replace(next). A fragment-only navigation would not reload the session.

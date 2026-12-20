@@ -4,7 +4,7 @@ import {
   cancelMemberLink, currentMember, finishMemberLink, memberLinkStatus, startMemberLink,
 } from "@/lib/members";
 import { notificationsConfiguredLive, notificationsEnabled, setNotifications } from "@/lib/telegram-notifications";
-import { getTelegramRuntimeConfig } from "@/lib/runtime-settings";
+import { getTelegramAccountConfig } from "@/lib/runtime-settings";
 
 export type TelegramCommand =
   | { action: "status"; ref?: string }
@@ -36,7 +36,7 @@ export async function telegramAction(expectedId: string, command: TelegramComman
       return await linked(id, telegramId);
     }
 
-    const config = await getTelegramRuntimeConfig();
+    const config = await getTelegramAccountConfig();
     if (!config) return { kind: "disabled" };
     if (command.action === "start") {
       const { url, ref, expiresAt } = await startMemberLink(id);
