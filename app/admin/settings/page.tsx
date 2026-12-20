@@ -14,6 +14,9 @@ import { saveAdminSecurityAction } from "./security-actions";
 import { saveRuntimeSettingsAction } from "./runtime-actions";
 import { SettingsSubmitButton } from "./submit-button";
 import { IconSettings } from "./icon-settings";
+import { RegistrationSettings } from "./registration-settings";
+import { getRegistrationPolicy } from "@/lib/registration-settings";
+import { registrationMailReady } from "@/lib/registration-mail";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -24,8 +27,8 @@ interface SettingsPageProps {
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
   const { locale, t } = await getI18n();
-  const [settings, security, runtime, params] = await Promise.all([
-    getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), searchParams,
+  const [settings, security, runtime, registration, params] = await Promise.all([
+    getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(), searchParams,
   ]);
 
   return (
@@ -35,11 +38,13 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <div className={styles.heading}>
           <div>
             <h1>{t("站点设置", "Site settings")}</h1>
-            <p className={styles.muted}>{t("管理全站图标、网站介绍、公告和联系入口。", "Manage site icons, the site introduction, announcements and contact links.")}</p>
+            <p className={styles.muted}>{t("管理会员登录与注册、全站图标、网站介绍和公告。", "Manage member access, registration, site icons, the site introduction and announcements.")}</p>
           </div>
         </div>
         {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
         {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
+
+        <RegistrationSettings policy={registration} mailReady={registrationMailReady()} />
 
         <IconSettings />
 

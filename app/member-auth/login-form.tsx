@@ -5,6 +5,7 @@ import { useI18n } from "@/components/i18n";
 import { InlineIcon } from "@/components/portal-icons";
 import { Turnstile } from "@/components/turnstile";
 import { localizeMessage } from "@/lib/i18n";
+import type { PublicRegistration } from "@/lib/registration-types";
 import styles from "@/components/member-login.module.css";
 
 const steps = [
@@ -31,16 +32,32 @@ type Challenge = {
   state: (typeof steps)[number]["state"];
   telegramId?: string;
 };
-type Action = "login" | "register" | "start" | "status" | "cancel" | "mfa" | "cancelMfa";
-type LoginProps = { next: string; bot?: string; local: boolean; siteKey?: string | null };
+type Action = "login" | "register" | "emailCode" | "start" | "status" | "cancel" | "mfa" | "cancelMfa";
+type LoginProps = {
+  next: string;
+  bot?: string;
+  local: boolean;
+  siteKey?: string | null;
+  registration?: PublicRegistration;
+  initialRegister?: boolean;
+};
 
 function remaining(expiresAt: number) {
   return Math.max(0, Math.min(300, Math.ceil((expiresAt - Date.now()) / 1000)));
 }
 
-export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
+export function LoginForm({ next, bot, local, siteKey, registration, initialRegister = false }: LoginProps) {
   const { locale, t } = useI18n();
-  const [register, setRegister] = useState(false);
+  const canRegister = local && !!registration?.localEnabled && registration.registrationOpen;
+  const [wantsRegister, setRegister] = useState(canRegister && initialRegister);
+  const register = canRegister && wantsRegister;
+  const verifyEmail = register && registration.emailMode === "verified";
+  const emailInput = useRef<HTMLInputElement>(null);
+  const emailCodeInput = useRef<HTMLInputElement>(null);
+  const [emailProof, setEmailProof] = useState<{ email: string; ref: string } | null>(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [resendSeconds, setResendSeconds] = useState(0);
+  const emailHelp = useId();
   const minPasswordLength = register ? 15 : 10;
   const [turnstileToken, setTurnstileToken] = useState("");
   const [resetKey, setResetKey] = useState(0);
@@ -69,6 +86,20 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
   useEffect(() => stopRequest, [stopRequest]);
   useEffect(() => { setTurnstileToken(""); }, [locale, siteKey]);
 
+  useEffect(() => {
+    if (!resendAt) return;
+    const timer = window.setInterval(() => {
+      const left = remaining(resendAt);
+      setResendSeconds(left);
+      if (!left) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
+
+  useEffect(() => {
+    if (emailProof) emailCodeInput.current?.focus();
+  }, [emailProof]);
+
   const finish = useCallback((message: string) => {
     stopPolling.current?.();
     stopRequest();
@@ -80,7 +111,7 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
   }, [factor, stopRequest]);
 
   const submit = useCallback(async (action: Action, fields: Record<string, string> = {}) => {
-    const initial = action === "login" || action === "register" || action === "start";
+    const initial = action === "login" || action === "register" || action === "emailCode" || action === "start";
     if (initial && needsToken) return;
     const poll = action === "status" && !fields.code;
     // A user action may replace a background check, never the other way around.
@@ -91,6 +122,11 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
     if (expiresAt && !remaining(expiresAt)) return finish(expired);
     const request = { controller: new AbortController(), poll };
     pending.current = request;
+    // Consume the captured token now. A late response must not reset a newer widget.
+    if (initial && siteKey) {
+      setTurnstileToken("");
+      setResetKey((key) => key + 1);
+    }
     if (!poll) {
       setBusy(action);
       if (action === "login" || action === "register") setRetry(false);
@@ -104,8 +140,9 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
       setBusy(null);
       setError(poll && state !== "code" ? pollError : networkError);
     };
-    const deadline = Date.now() + 12000;
-    const timeout = window.setTimeout(failed, 12000);
+    const timeoutMs = action === "emailCode" ? 40_000 : 12_000;
+    const deadline = Date.now() + timeoutMs;
+    const timeout = window.setTimeout(failed, timeoutMs);
     try {
       const response = await fetch("/member-auth", {
         method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
@@ -116,6 +153,16 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
       const result = await response.json();
       if (pending.current !== request) return;
       if (Date.now() >= deadline) return failed();
+      if (action === "emailCode") {
+        if (emailInput.current?.value.trim() !== fields.email) return;
+        if (result.error) return setError(result.error);
+        if (!response.ok || result.state !== "emailSent" || typeof result.emailRef !== "string" || !result.emailRef) return failed();
+        const delay = Number.isInteger(result.retryAfter) && result.retryAfter > 0 ? result.retryAfter : 60;
+        setEmailProof({ email: fields.email, ref: result.emailRef });
+        setResendAt(Date.now() + delay * 1000);
+        setResendSeconds(delay);
+        return;
+      }
       if (action === "cancelMfa") return finish(result.error || "");
       if (result.state === "mfa") {
         // Detach timers and focus listeners before React commits the next screen.
@@ -155,11 +202,6 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
       failed();
     } finally {
       window.clearTimeout(timeout);
-      // A submitted token is single-use, even if the response never arrived.
-      if (initial && siteKey) {
-        setTurnstileToken("");
-        setResetKey((key) => key + 1);
-      }
       if (pending.current === request) {
         pending.current = null;
         if (!poll) setBusy(null);
@@ -196,6 +238,20 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
     return stop;
   }, [expiresAt, finish, ref, state, submit]);
 
+  function switchMode(toRegister: boolean) {
+    if (busy || register === toRegister) return;
+    setRegister(toRegister);
+    setEmailProof(null);
+    setError("");
+    setRetry(false);
+  }
+
+  function sendEmailCode() {
+    const input = emailInput.current;
+    if (!verifyEmail || busy || needsToken || resendSeconds || !input?.reportValidity()) return;
+    void submit("emailCode", { email: input.value.trim() });
+  }
+
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -207,7 +263,20 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
       void submit("status", { ref: challenge.ref, code: String(data.get("code")) });
     } else {
       if (needsToken) return;
-      void submit(register ? "register" : "login", { name: String(data.get("name")), password: String(data.get("password")) });
+      const credentials = { name: String(data.get("name")), password: String(data.get("password")) };
+      if (register) {
+        const email = String(data.get("email") ?? "").trim();
+        if (verifyEmail && emailProof?.email !== email) {
+          setEmailProof(null);
+          return;
+        }
+        void submit("register", {
+          ...credentials, email, emailRef: verifyEmail ? emailProof?.ref ?? "" : "",
+          emailCode: String(data.get("emailCode") ?? ""),
+        });
+      } else {
+        void submit("login", credentials);
+      }
     }
     form.querySelector<HTMLInputElement>("input[type=password],input[name=code]")!.value = "";
   }
@@ -219,7 +288,17 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
   const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   return (
     <>
-      {bot && !factor && (
+      {canRegister && !factor && !challenge && (
+        <div className={styles.modes} role="group" aria-label={t("会员账号", "Member account")}>
+          <button type="button" aria-pressed={!register} disabled={!!busy} onClick={() => switchMode(false)}>
+            {t("会员登录", "Member sign-in")}
+          </button>
+          <button type="button" aria-pressed={register} disabled={!!busy} onClick={() => switchMode(true)}>
+            {t("注册会员", "Register")}
+          </button>
+        </div>
+      )}
+      {bot && !factor && !register && (
         <ol className={styles.steps} aria-label={t("Telegram 登录步骤", "Telegram sign-in steps")}>
           {steps.map((step, index) => (
             <li key={step.state} aria-current={index === current ? "step" : undefined} data-complete={index < current}>
@@ -320,7 +399,7 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
               {needsToken && !busy && <p className={styles.help} role="status">{t("请先完成人机验证再继续。", "Complete the security check to continue.")}</p>}
             </div>
           )}
-          {bot && (
+          {bot && !register && (
             <div>
               <button className={styles.primary} disabled={!!busy || needsToken} onClick={() => submit("start")}>
                 {busy === "start" ? t("正在发起登录…", "Starting sign-in…") : retry
@@ -334,9 +413,12 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
           )}
           {local && (
             <form className={styles.stack} action="/member-auth" method="post" onSubmit={onSubmit} autoComplete="off" key={String(register)}>
-              {bot && <div className={styles.separator}>{t("或使用本站会员名", "Or use your site username")}</div>}
-              <label>{t("本站会员名", "Site username")}
-                <input name="name" autoComplete="off" minLength={3} maxLength={24} required placeholder={t("3–24 个汉字、字母、数字、_ 或 -", "3–24: Chinese characters, letters, digits, _ or -")} />
+              {bot && !register && <div className={styles.separator}>{t("或使用本站账号", "Or use your site account")}</div>}
+              <label>{register ? t("本站会员名", "Site username") : t("会员名或邮箱", "Username or email")}
+                <input name="name" autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={3}
+                  maxLength={register ? 24 : 254} required placeholder={register
+                    ? t("3–24 个汉字、字母、数字、_ 或 -", "3–24: Chinese characters, letters, digits, _ or -")
+                    : t("输入会员名或邮箱地址", "Enter your username or email")} />
               </label>
               <label>{t("本站密码", "Site password")}
                 <input type="password" name="password" autoComplete="off" minLength={minPasswordLength} maxLength={128} required aria-describedby={passwordHelp} />
@@ -345,9 +427,43 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
                 `密码须为 ${minPasswordLength}–128 个字符。请勿使用管理员或其他网站的账号和密码。`,
                 `Use ${minPasswordLength}–128 characters. Do not use an administrator’s credentials or reuse credentials from another site.`,
               )}</p>
-              <button className={styles.primary} disabled={!!busy || needsToken}>{register ? t("注册并登录", "Register and sign in") : t("登录", "Sign in")}</button>
-              <button className={styles.link} type="button" disabled={!!busy} onClick={() => { setRegister(!register); setError(""); setRetry(false); }}>
-                {register ? t("已有会员名？返回登录", "Already a member? Sign in") : t("还没有会员名？注册本站会员", "New here? Register for an account")}
+              {register && (
+                <div className={styles.email}>
+                  <label>{registration.emailMode === "optional" ? t("邮箱（选填）", "Email (optional)") : t("邮箱", "Email")}
+                    <input ref={emailInput} type="email" name="email" autoComplete="email" autoCapitalize="none"
+                      spellCheck={false} maxLength={254} required={registration.emailMode !== "optional"} readOnly={!!busy}
+                      aria-describedby={registration.allowDomains.length ? emailHelp : undefined}
+                      onChange={() => { setEmailProof(null); setError(""); }} />
+                  </label>
+                  {registration.allowDomains.length > 0 && (
+                    <p id={emailHelp} className={styles.help}>
+                      {t("允许的邮箱后缀：", "Allowed email domains: ")}
+                      {registration.allowDomains.map((domain) => `@${domain}`).join(t("、", ", "))}
+                    </p>
+                  )}
+                  {verifyEmail && (
+                    <>
+                      <div className={styles.emailCode}>
+                        <label>{t("6 位邮箱验证码", "6-digit email code")}
+                          <input key={emailProof?.ref ?? ""} ref={emailCodeInput} name="emailCode" inputMode="numeric"
+                            autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={!emailProof} readOnly={!!busy} />
+                        </label>
+                        <button className={styles.secondary} type="button" onClick={sendEmailCode} disabled={!!busy || needsToken || resendSeconds > 0}>
+                          {busy === "emailCode" ? t("发送中…", "Sending…") : resendSeconds > 0
+                            ? t(`${resendSeconds} 秒后重发`, `Resend in ${resendSeconds}s`)
+                            : emailProof ? t("重新发送", "Resend code") : t("发送验证码", "Send code")}
+                        </button>
+                      </div>
+                      {emailProof && <p className={styles.sent} role="status">
+                        {t("验证码已发送，请查看邮箱。", "Code sent. Check your inbox.")}
+                      </p>}
+                    </>
+                  )}
+                </div>
+              )}
+              <button className={styles.primary} disabled={!!busy || needsToken || (verifyEmail && !emailProof)}>
+                {busy === "register" ? t("正在注册…", "Registering…") : busy === "login" ? t("正在登录…", "Signing in…")
+                  : register ? t("注册并登录", "Register and sign in") : t("登录", "Sign in")}
               </button>
             </form>
           )}

@@ -104,7 +104,12 @@ function matchesPath(currentPath: string, tabPath: string): boolean {
   );
 }
 
-export function PortalFrame({ children, initial, memberName }: { children: ReactNode; initial: Market; memberName: string | null }) {
+export function PortalFrame({ children, initial, memberName, showRegister }: {
+  children: ReactNode;
+  initial: Market;
+  memberName: string | null;
+  showRegister: boolean;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const { locale, t } = useI18n();
@@ -366,6 +371,11 @@ export function PortalFrame({ children, initial, memberName }: { children: React
                 <Icon name="user" size={15} />
                 <span>{memberName || t("登录", "Sign in")}</span>
               </Link>
+              {showRegister && (
+                <Link href="/me?register=1" prefetch={false} className="pf-btn pf-secondary pf-register">
+                  {t("注册", "Register")}
+                </Link>
+              )}
             </div>
           </div>
         </header>

@@ -677,6 +677,8 @@ body[data-liquid-refraction="solid"] :is(.pf-liquid-surface, .pf-glass-popover, 
 
 .pf-signin span { max-width: 5.5em; }
 .pf-signin { padding-inline: 14px; }
+.pf-navwrap:has(.pf-register) .pf-brand { flex-shrink: 1; }
+.pf-navtools:has(.pf-register) :is(.pf-signin, .pf-register) { padding-inline: 10px; }
 .pf-navtools { flex: none; gap: 6px; }
 .pf-nav-divider {
   display: none;
@@ -1158,7 +1160,7 @@ body[data-liquid-refraction="solid"] :is(.pf-liquid-surface, .pf-glass-popover, 
     background: transparent;
     box-shadow: none;
   }
-  .pf-signin { min-height: 36px; padding-inline: 15px; font-size: 13px; }
+  .pf-signin, .pf-register { min-height: 36px; padding-inline: 15px; font-size: 13px; }
   .pf-btn { min-height: 38px; }
   .pf-iconbtn { width: 34px; min-height: 34px; }
   .pf-language button { min-height: 36px; min-width: 36px; }
@@ -1172,7 +1174,8 @@ body[data-liquid-refraction="solid"] :is(.pf-liquid-surface, .pf-glass-popover, 
   .pf-language svg { display: none; }
   .pf-language button { min-width: 34px; min-height: 34px; padding-inline: 7px; font-size: 12px; }
   .pf-navwrap, .pf-navtools { gap: 4px; }
-  .pf-signin { min-height: 34px; padding-inline: 10px; font-size: 12px; }
+  .pf-signin, .pf-register { min-height: 34px; padding-inline: 10px; font-size: 12px; }
+  .pf-navtools:has(.pf-register) :is(.pf-signin, .pf-register) { padding-inline: 7px; }
   .pf-signin span { max-width: 4.2em; }
   .pf-signin .pf-icon { display: none; }
   :lang(en) .pf-mobile-dock small { font-size: 10.5px; }

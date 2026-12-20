@@ -12,7 +12,13 @@ services:
       SESSION_SECRET: "请替换成随机生成的32字节以上密钥"
       ADMIN_PATH: /manage
       TRUST_PROXY: "false"
-      MEMBER_REGISTRATION: "false"
+      MEMBER_REGISTRATION: "${MEMBER_REGISTRATION:-false}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_SECURE: # 未设置时不传入，由应用按端口判断。
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
       MYSQL_HOST: "127.0.0.1" # 示例地址，换成容器可访问的宝塔MySQL IP或域名
       MYSQL_PORT: "3306"
       MYSQL_DATABASE: paofu

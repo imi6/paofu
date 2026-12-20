@@ -11,6 +11,12 @@ import { securityEvent } from "./security-events";
 import { readTelegramConfig } from "./telegram-config.cjs";
 import { recordTelegramLogin } from "./telegram-ops";
 import { getTelegramAccountConfig } from "./runtime-settings";
+import { parseEmail } from "./email-policy";
+import { attachMemberEmail, emailHash } from "./member-email";
+import { registrationEmail } from "./registration";
+import { consumeRegistrationCode } from "./registration-codes";
+import { getRegistrationPolicy } from "./registration-settings";
+import type { EmailIdentity, EmailProof } from "./registration-types";
 
 type CookieStore = Awaited<ReturnType<typeof cookies>>;
 const secure = process.env.NODE_ENV === "production";
@@ -24,7 +30,8 @@ const cookieOptions = { httpOnly: true, secure, path: "/", sameSite: "lax" } as 
 const expired = "本次登录已失效，请重新发起。";
 const limited = "操作过于频繁，请在 15 分钟后重试。";
 const telegramOff = "本站尚未配置 Telegram，暂时无法使用 Telegram 登录。";
-const invalidLogin = "会员名或密码不正确。";
+const invalidLogin = "会员名、邮箱或密码不正确。";
+const invalidEmailCode = "邮箱验证码无效或已过期，请重新获取。";
 const taken = "这个会员名已被使用，请换一个或直接登录。";
 const exhausted = "验证码错误次数过多，请重新发起登录。";
 
@@ -180,7 +187,7 @@ export async function checkMemberMfa(code: string) {
       .get<MfaChallenge>(challenge);
     if (!row || row.member_id !== owner.member_id) return { error: expired };
     const runtimeTelegram = row.telegram_username === null ? null : await getTelegramAccountConfig();
-    const available = row.telegram_username === null ? localMembersEnabled() : runtimeTelegram?.username === row.telegram_username;
+    const available = row.telegram_username === null ? (await getRegistrationPolicy()).localEnabled : runtimeTelegram?.username === row.telegram_username;
     if (!available || row.expires_at <= Date.now() || row.failures >= 5 || !await isMfaEnabled(row.member_id)) {
       await forgetMfa(challenge);
       return { error: expired };
@@ -211,10 +218,6 @@ export async function checkMemberMfa(code: string) {
 export function memberDestination(next: string) {
   return next === "/me" || next === "/me?bind=1#telegram" || next === "/bills" || next === "/claim" ||
     /^\/claim\?station=[A-Za-z0-9_-]{1,128}$/.test(next) ? next : "/me";
-}
-
-export function localMembersEnabled() {
-  return process.env.MEMBER_REGISTRATION === "true";
 }
 
 export function telegramConfig() {
@@ -259,21 +262,41 @@ function passwordKey(password: string, salt: string): Promise<Buffer> {
   });
 }
 
-export async function localAccess(action: "register" | "login", name: string, password: string, ip: string): Promise<string | null | { state: "mfa" }> {
+export async function localAccess(
+  action: "register" | "login", name: string, password: string, ip: string, proof: EmailProof = {},
+): Promise<string | null | { state: "mfa" }> {
   const jar = await cookies();
   await cancelMfa(jar);
   if (jar.has(challengeCookie)) {
     await forgetChallenge(cookieHash(jar, challengeCookie));
     jar.set(challengeCookie, "", { ...cookieOptions, maxAge: 0 });
   }
-  if (!localMembersEnabled()) return "本站未开放本地会员注册和登录。";
+  const policy = await getRegistrationPolicy();
+  if (!policy.localEnabled) return "本站未开放本地会员注册和登录。";
   name = name.trim();
-  if (!/^[\p{Script=Han}a-zA-Z0-9_-]{3,24}$/u.test(name)) return "会员名须为 3–24 个汉字、字母、数字、下划线或短横线。";
+  const byEmail = action === "login" && name.includes("@");
+  if (!byEmail && !/^[\p{Script=Han}a-zA-Z0-9_-]{3,24}$/u.test(name)) return "会员名须为 3–24 个汉字、字母、数字、下划线或短横线。";
+  let email: EmailIdentity | null;
+  try {
+    email = action === "register" ? registrationEmail(policy, proof.email) : byEmail ? parseEmail(name) : null;
+  } catch (error) {
+    if (error instanceof DataValidationError) return byEmail ? invalidLogin : error.message;
+    throw error;
+  }
   // Older registrations used UTF-16 length with a 10-unit minimum. Never lock those users out.
   const length = Array.from(password).length;
   if (action === "register" && (length < 15 || length > 128 || !password.trim())) return "请使用 15–128 位本站专用密码。";
   if (action === "login" && (password.length < 10 || length > 128 || !password.trim())) return invalidLogin;
-  const login = name.toLowerCase();
+  // Both identifiers must reserve the same account bucket before expensive password work.
+  let login = name.toLowerCase();
+  if (byEmail && email) {
+    const digest = emailHash(email);
+    const owner = await getDatabase().prepare(`SELECT m.local_login FROM member_emails e
+      JOIN members m ON m.id = e.member_id WHERE e.email_hash = ?`)
+      .get<{ local_login: string }>(digest);
+    // Nonexistent addresses still perform the normal dummy password check.
+    login = owner?.local_login ?? `:email:${digest}`;
+  }
   const account = `login:name:${login}`;
   // Snapshot the incoming session before any potentially slow reservation or password work.
   const db = getDatabase();
@@ -298,7 +321,16 @@ export async function localAccess(action: "register" | "login", name: string, pa
 
   try {
     const step = await db.transaction(async () => {
+      // The admin may have changed the rules while scrypt was running.
+      const current = await getRegistrationPolicy(action === "register");
+      if (!current.localEnabled) throw new DataValidationError("本站未开放本地会员注册和登录。");
       if (action === "register") {
+        if (current.revision !== policy.revision) registrationEmail(current, proof.email);
+        if (current.emailMode === "verified" && (!email ||
+            !await consumeRegistrationCode(email, proof.emailRef ?? "", proof.emailCode ?? ""))) {
+          // Commit a failed code attempt, but never create a member or session.
+          return null;
+        }
         await db.prepare("DELETE FROM member_attempts WHERE bucket = ?").run(hash(account));
       } else {
         // Don't erase newer reservations that arrived while this password was being checked.
@@ -315,6 +347,7 @@ export async function localAccess(action: "register" | "login", name: string, pa
           if ((error as { code?: string }).code === "ER_DUP_ENTRY") throw new DataValidationError(taken);
           throw error;
         }
+        if (email) await attachMemberEmail(id, email, current.emailMode === "verified");
       } else {
         const unchanged = await db.prepare(`SELECT id FROM members
           WHERE id = ? AND local_login = ? AND password_salt = ? AND password_hash = ? FOR UPDATE`)
@@ -325,6 +358,7 @@ export async function localAccess(action: "register" | "login", name: string, pa
       if (rotating && !revoked) throw new DataValidationError(expired);
       return firstFactor(id);
     });
+    if (!step) return invalidEmailCode;
     await publishLogin(jar, step);
     return step.state === "mfa" ? { state: "mfa" } : null;
   } catch (error) {

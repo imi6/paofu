@@ -40,6 +40,44 @@
 .panel input[name="code"]::placeholder { letter-spacing: normal; }
 .panel :is(input, button, a):focus-visible { outline: 2px solid var(--sp-slate-900); outline-offset: 2px; }
 
+.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--sp-slate-50);
+  border: 1px solid var(--color-line);
+}
+.modes button {
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--sp-slate-600);
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.modes button:enabled:hover { color: var(--sp-slate-900); }
+.modes button[aria-pressed="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  box-shadow: 0 1px 3px rgb(20 25 35 / 8%);
+  font-weight: 600;
+  color: var(--sp-slate-900);
+}
+.modes button:enabled:active, .emailCode button:enabled:active { background: var(--sp-slate-100); }
+
+.email { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.emailCode { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.emailCode label { flex: 2 1 136px; min-width: 0; }
+.emailCode input { font-size: 16px; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; }
+.emailCode input:disabled { background: var(--sp-slate-50); }
+.emailCode .secondary { flex: 1 1 116px; min-width: 0; padding-inline: 8px; font-variant-numeric: tabular-nums; }
+.sent { margin: 0; font-size: 12.5px; color: var(--sp-operational-ink); }
+
 .steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

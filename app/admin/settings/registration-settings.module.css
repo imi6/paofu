@@ -1,0 +1,27 @@
+.card { overflow-wrap: anywhere; }
+.card > div:first-child { flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; }
+.card form > fieldset { margin: 0; }
+.card .modes { margin: 12px 0; }
+.card .domains { gap: 12px; align-items: end; }
+.domains > div { margin: 0; }
+.domains textarea { min-height: 64px; min-width: 0; }
+
+.card label:has(input:enabled) { cursor: pointer; }
+.card label:has(input:disabled) { cursor: not-allowed; }
+.modes input:disabled + span { color: var(--color-muted); background: var(--color-surface-subtle); border-style: dashed; }
+.modes label:hover input:enabled + span { border-color: var(--sp-slate-700); }
+.modes label:active input:enabled + span,
+.card button:enabled:active { transform: translateY(1px); }
+
+.card :is(textarea, button, input[type="checkbox"]):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.success { color: var(--sp-operational-ink); font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card button, .card textarea, .modes label span { transition: none; }
+  .modes label:active input:enabled + span,
+  .card button:enabled:active { transform: none; }
+}

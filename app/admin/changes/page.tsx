@@ -39,6 +39,12 @@ const changeFieldLabels: Record<string, [string, string]> = {
   channelUrl: ["频道链接", "Channel URL"],
   contactUrl: ["联系链接", "Contact URL"],
   siteUrl: ["网站地址", "Site URL"],
+  localEnabled: ["本地会员账号", "Local member accounts"],
+  registrationOpen: ["开放注册", "Registration open"],
+  emailMode: ["邮箱验证模式", "Email verification mode"],
+  allowDomains: ["允许注册的邮箱域名", "Allowed email domains"],
+  denyDomains: ["禁止注册的邮箱域名", "Blocked email domains"],
+  blockDisposable: ["屏蔽临时邮箱", "Block disposable email addresses"],
 };
 
 const actionLabels = new Map([
@@ -84,6 +90,7 @@ const actionLabels = new Map([
   ["保存站点设置", "Site settings saved"],
   ["修改站点设置", "Site settings edited"],
   ["更新站点设置", "Site settings updated"],
+  ["更新会员注册设置", "Member registration settings updated"],
   ["更新站点图标", "Site icon updated"],
   ["恢复默认图标", "Default icon restored"],
 ]);
@@ -211,7 +218,10 @@ export default async function ChangesPage() {
               <time dateTime={entry.createdAt}>{dateFormat.format(new Date(entry.createdAt))}</time>
               <div>
                 <strong>{entry.stationName === "站点设置" && entry.action.includes("站点设置")
-                  ? t("站点设置", "Site settings") : entry.stationName === "站点图标" ? t("站点图标", "Site icons") : entry.stationName}</strong>
+                  ? t("站点设置", "Site settings")
+                  : entry.stationName === "会员注册设置" && entry.action === "更新会员注册设置"
+                    ? t("会员注册设置", "Member registration settings")
+                    : entry.stationName === "站点图标" ? t("站点图标", "Site icons") : entry.stationName}</strong>
                 {" · "}{t(entry.action, actionLabels.get(entry.action) ?? entry.action)}
                 <p className={styles.changeSummary}>{formatChangeSummary(entry, i18n)}</p>
               </div>

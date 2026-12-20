@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { hasAdminSession } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
 import { getAssignments } from "@/lib/inventory";
+import { memberEmailViews } from "@/lib/member-email";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { AdminNavigation } from "../nav";
@@ -29,10 +30,24 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const pages = Math.max(1, Math.ceil(rows.length / perPage));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(first(params.page))) || 1));
   const visible = rows.slice((page - 1) * perPage, page * perPage);
+  const emails = await memberEmailViews(visible.map((member) => member.id));
   const query = new URLSearchParams(filters).toString();
   const pageUrl = (n: number) => `${path}?${query}&page=${n}`;
   const selected = visible.find((member) => member.id === first(params.seats));
   const seats = selected ? await getAssignments(selected.id) : [];
+
+  function renderEmail(memberId: string) {
+    const email = emails.get(memberId);
+    if (!email?.masked.trim()) return labels.empty;
+    return (
+      <>
+        <bdi>{email.masked}</bdi>{" "}
+        <span className={`${styles.status} ${email.verified ? styles.publicationpublished : styles.publicationdraft}`}>
+          {email.verified ? t("已验证", "Verified") : t("未验证", "Unverified")}
+        </span>
+      </>
+    );
+  }
 
   return (
     <main className={styles.page}>
@@ -119,7 +134,11 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                 <tbody>
                   {visible.map((member) => (
                     <tr key={member.id}>
-                      <td><strong>{member.name}</strong><p className={styles.muted}>{member.id}</p></td>
+                      <td>
+                        <strong>{member.name}</strong>
+                        <p className={styles.muted}>{member.id}</p>
+                        <p className={styles.muted}>{t("邮箱：", "Email: ")}{renderEmail(member.id)}</p>
+                      </td>
                       <td><span className={`${styles.status} ${member.telegram ? styles.publicationpublished : styles.publicationdraft}`}>
                         {member.telegram ? `${labels.linked} ${member.telegram}` : labels.unlinked}
                       </span></td>

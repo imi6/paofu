@@ -1,4 +1,6 @@
 import { clientAddress, readLimitedText } from "@/lib/request-body";
+import { DataValidationError } from "@/lib/db";
+import { requestRegistrationCode } from "@/lib/registration";
 import { cancelMfa, checkMemberMfa, checkTelegram, localAccess, logoutMember, startTelegram } from "@/lib/members";
 import { securityEvent } from "@/lib/security-events";
 import { verifyTurnstile } from "@/lib/turnstile";
@@ -34,9 +36,12 @@ export async function POST(request: Request) {
   let body;
   try { body = JSON.parse(text); } catch { return badRequest(); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return badRequest();
-  const { action, name, password, ref, code, turnstileToken } = body;
+  const { action, name, password, ref, code, turnstileToken, email, emailRef, emailCode } = body;
   const ip = clientAddress(headers);
-  if (action === "register" || action === "login" || action === "start") {
+  if (action === "register" || action === "login" || action === "start" || action === "emailCode") {
+    if (action === "emailCode" && typeof email !== "string") return badRequest();
+    if ((action === "register" || action === "emailCode") &&
+        [email, emailRef, emailCode].some(field => field !== undefined && typeof field !== "string")) return badRequest();
     if (!await verifyTurnstile(turnstileToken, "member_auth", ip).catch(() => false)) {
       await securityEvent("cf.reject", "member_auth");
       return json({ error: "人机验证未通过，请重试。" }, 403);
@@ -46,8 +51,18 @@ export async function POST(request: Request) {
       if ("error" in result) await securityEvent("member.reject", "telegram");
       return json(result);
     }
+    if (action === "emailCode") {
+      try {
+        const result = await requestRegistrationCode(email, ip);
+        if (result.error) return json({ error: result.error }, result.status);
+        return json(result);
+      } catch (error) {
+        if (error instanceof DataValidationError) return json({ error: error.message }, 400);
+        return json({ error: "邮箱验证暂不可用，请稍后再试。" }, 503);
+      }
+    }
     if (typeof name !== "string" || typeof password !== "string") return badRequest();
-    const result = await localAccess(action, name, password, ip);
+    const result = await localAccess(action, name, password, ip, { email, emailRef, emailCode });
     if (typeof result === "string") {
       await securityEvent("member.reject", action);
       return json({ error: result }, 400);

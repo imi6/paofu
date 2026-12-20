@@ -13,7 +13,9 @@ import { SettlementProfile } from "@/components/settlement-profile";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { getAssignments } from "@/lib/inventory";
 import { getMarket } from "@/lib/market";
-import { currentMember, localMembersEnabled, memberDestination } from "@/lib/members";
+import { currentMember, memberDestination } from "@/lib/members";
+import { memberEmailViews } from "@/lib/member-email";
+import { getRegistrationPolicy } from "@/lib/registration-settings";
 import { beijing } from "@/lib/catalog";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
@@ -30,7 +32,7 @@ export async function generateMetadata() {
 
 const bindDestination = "/me?bind=1#telegram";
 
-export default async function MemberPage({searchParams}: {searchParams: Promise<{next?:string; bind?:string}>}) {
+export default async function MemberPage({searchParams}: {searchParams: Promise<{next?:string; bind?:string; register?:string}>}) {
   const marketPromise = getMarket();
   const [member, query, {locale, t}, telegram] = await Promise.all([
     currentMember(), searchParams, getI18n(), getTelegramAccountConfig(),
@@ -40,7 +42,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   if (!member && query.bind === "1") redirect(`/me?next=${encodeURIComponent(bindDestination)}#telegram`);
   const binding = next === bindDestination;
   if (!member) {
-    const [siteKey] = await Promise.all([turnstileSiteKey(), marketPromise]);
+    const [siteKey, bindingPolicy] = await Promise.all([turnstileSiteKey(), binding ? getRegistrationPolicy() : null, marketPromise]);
     return <PortalShell member={null}>
       <div className={css.heading}>
         <div>
@@ -53,23 +55,26 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
           <h2>{t("绑定 Telegram", "Link Telegram")}</h2>
           <p>{t("请先用已有的本站会员账号登录，再回到这里绑定 Telegram。请勿向机器人发送密码或登录码。", "Sign in with your existing site account first. You'll return here to link Telegram. Never send passwords or sign-in codes to the bot.")}</p>
           {!telegram && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
-          {localMembersEnabled() ? <LoginForm local next={bindDestination} siteKey={siteKey}/> :
+          {bindingPolicy?.localEnabled ? <LoginForm local next={bindDestination} siteKey={siteKey}/> :
             <p>{t("本站会员登录暂未开放，请联系管理员。", "Local sign-in is unavailable. Please contact the site administrator.")}</p>}
-        </section> : <MemberLogin next={next}/>}
+        </section> : <MemberLogin next={next} initialRegister={query.register === "1"}/>}
       </div>
     </PortalShell>;
   }
-  const [profile, seats, mfa, telegramStatus] = await Promise.all([
+  const [profile, seats, mfa, telegramStatus, emails] = await Promise.all([
     getSettlementProfile(member.id),
     getAssignments(member.id),
     mfaAction(member.id, { action: "status" }),
     telegramAction(member.id, { action: "status" }),
+    memberEmailViews([member.id]),
     marketPromise,
   ]);
+  const email = emails.get(member.id);
+  const emailStatus = email && ` · ${email.masked} (${email.verified ? t("已验证", "Verified") : t("未验证", "Unverified")})`;
   if (profile && !hasPayoutAddress(profile)) {
     return <PortalShell member={member}>
       <div className={css.heading}>
-        <p>{t("当前会员", "Signed in as")} · {member.name}</p>
+        <p>{t("当前会员", "Signed in as")} · {member.name}{emailStatus}</p>
         <MemberLogout/>
       </div>
       <SettlementProfile memberId={member.id} profile={profile} onboarding next={query.bind === "1" ? bindDestination : next}/>
@@ -79,7 +84,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
     <div className={css.heading}>
       <div>
         <h1>{t("我的账号", "My Account")}</h1>
-        <p>{`${member.name} · ${member.telegramId ? t("Telegram 会员", "Telegram member") : t("本站会员", "Site member")}`}</p>
+        <p>{`${member.name} · ${member.telegramId ? t("Telegram 会员", "Telegram member") : t("本站会员", "Site member")}`}{emailStatus}</p>
       </div>
       <MemberLogout/>
     </div>
