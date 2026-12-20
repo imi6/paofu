@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS site_icons (
+  icon_key VARCHAR(128) NOT NULL PRIMARY KEY,
+  png MEDIUMBLOB NOT NULL,
+  version CHAR(64) NOT NULL,
+  updated_at VARCHAR(32) NOT NULL,
+  CHECK (version REGEXP '^[0-9a-f]{64}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

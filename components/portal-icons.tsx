@@ -1,3 +1,5 @@
+import { SiteIcon } from "./icon-provider";
+
 const paths = {
   home: "M3 19h18M5 15v-4m7 4V5m7 10V8",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -27,88 +29,107 @@ const paths = {
   bell: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0",
   history: "M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2",
   poster: "M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 15l4.5-4.5a1.5 1.5 0 0 1 2.1 0L16 16m-2-2 1.8-1.8a1.5 1.5 0 0 1 2.1 0L20 14M9 8.5h.01",
+  upload: "M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4",
   download: "M12 4v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
   zoomIn: "M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM15.8 15.8 20.5 20.5M10.5 7.5v6M7.5 10.5h6",
   question: "M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3h.1",
   star: "m12 3 3 6 6.5 1-4.8 4.7 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.5 10 9 9z",
 };
 
-export function Icon({ name, size = 16 }: { name: keyof typeof paths; size?: number }) {
+export function isPortalIcon(key: string): key is keyof typeof paths {
+  return Object.hasOwn(paths, key);
+}
+
+const inlineSymbols = { arrow: "→", upRight: "↗", check: "✓" };
+
+export function InlineIcon({ name }: { name: keyof typeof inlineSymbols }) {
+  return <SiteIcon iconKey={name} size={14} className="pf-icon">{inlineSymbols[name]}</SiteIcon>;
+}
+
+const notificationIcons = { "tab-notice": "bell", "tab-timeline": "announce", "tab-following": "star" } as const;
+
+export function NotificationTabIcon({ iconKey, size = 13 }: { iconKey: keyof typeof notificationIcons; size?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      className="pf-icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={paths[name]} />
-    </svg>
+    <SiteIcon iconKey={iconKey} size={size} className="pf-icon">
+      <Icon name={notificationIcons[iconKey]} size={size} />
+    </SiteIcon>
   );
 }
 
-export type StatusTone = "operational" | "degraded" | "paused" | "danger" | "unknown";
+export function Icon({ name, size = 16 }: { name: keyof typeof paths; size?: number }) {
+  return (
+    <SiteIcon iconKey={name} size={size} className="pf-icon">
+      <svg
+        width={size}
+        height={size}
+        className="pf-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d={paths[name]} />
+      </svg>
+    </SiteIcon>
+  );
+}
+
+const statusGlyphs = {
+  operational: {
+    fill: "var(--sp-operational)",
+    mark: <path d="M5 8.2 7.1 10.3 11.2 6" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />,
+  },
+  degraded: {
+    fill: "var(--sp-degraded)",
+    mark: <path d="M8 4.6v4.1M8 11.2h.01" stroke="#fff" strokeWidth="1.75" strokeLinecap="round" />,
+  },
+  danger: {
+    fill: "var(--sp-outage)",
+    mark: <path d="M5.6 5.6 10.4 10.4M10.4 5.6 5.6 10.4" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" />,
+  },
+  paused: {
+    fill: "var(--sp-slate-400)",
+    mark: <path d="M6.4 5.4v5.2M9.6 5.4v5.2" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" />,
+  },
+  unknown: {
+    fill: "var(--sp-slate-200)",
+    mark: <circle cx="8" cy="8" r="2" fill="#fff" />,
+  },
+};
+
+export type StatusTone = keyof typeof statusGlyphs;
 
 /** Filled circular status icon matching status.openai.com's 16x16 indicators. */
 export function StatusGlyph({ tone, size = 16 }: { tone: StatusTone; size?: number }) {
-  if (tone === "operational") {
-    return (
-      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="7.5" fill="var(--sp-operational)" />
-        <path d="M5 8.2 7.1 10.3 11.2 6" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  if (tone === "degraded") {
-    return (
-      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="7.5" fill="var(--sp-degraded)" />
-        <path d="M8 4.6v4.1M8 11.2h.01" stroke="#fff" strokeWidth="1.75" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (tone === "danger") {
-    return (
-      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="7.5" fill="var(--sp-outage)" />
-        <path d="M5.6 5.6 10.4 10.4M10.4 5.6 5.6 10.4" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (tone === "paused") {
-    return (
-      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="7.5" fill="var(--sp-slate-400)" />
-        <path d="M6.4 5.4v5.2M9.6 5.4v5.2" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" />
-      </svg>
-    );
-  }
+  const { fill, mark } = statusGlyphs[tone] ?? statusGlyphs.unknown;
   return (
-    <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="7.5" fill="var(--sp-slate-200)" />
-      <circle cx="8" cy="8" r="2" fill="#fff" />
-    </svg>
+    <SiteIcon iconKey={`status-${tone}`} size={size} className="pf-icon">
+      <svg width={size} height={size} className="pf-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="7.5" fill={fill} />
+        {mark}
+      </svg>
+    </SiteIcon>
   );
 }
 
-export function BrandMark() {
+export function BrandMark({ size = 30 }: { size?: number }) {
   return (
-    <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="pf-brand-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#232b3d" />
-          <stop offset="1" stopColor="#0f131c" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="10" fill="url(#pf-brand-bg)" />
-      <rect x="0.5" y="0.5" width="31" height="31" rx="9.5" stroke="#fff" strokeOpacity="0.16" />
-      <path d="M7.5 19.5 14.5 9h5l-7 10.5z" fill="#34d399" />
-      <path d="M12.5 23 20.5 11h4.8L17.3 23z" fill="#FFFFFF" />
-    </svg>
+    <SiteIcon iconKey="brand" size={size}>
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="pf-brand-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#232b3d" />
+            <stop offset="1" stopColor="#0f131c" />
+          </linearGradient>
+        </defs>
+        <rect width="32" height="32" rx="10" fill="url(#pf-brand-bg)" />
+        <rect x="0.5" y="0.5" width="31" height="31" rx="9.5" stroke="#fff" strokeOpacity="0.16" />
+        <path d="M7.5 19.5 14.5 9h5l-7 10.5z" fill="#34d399" />
+        <path d="M12.5 23 20.5 11h4.8L17.3 23z" fill="#FFFFFF" />
+      </svg>
+    </SiteIcon>
   );
 }

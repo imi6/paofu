@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { SiteIcon } from "@/components/icon-provider";
 import styles from "./select-dropdown.module.css";
 
 export interface SelectOption {
@@ -230,9 +231,11 @@ export function SelectDropdown({
           >
             <span className={styles.optionLabel}>{option.label}</span>
             {selected && (
-              <svg className={styles.check} width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M3.5 8.4 6.6 11.4 12.6 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <SiteIcon iconKey="check" size={14} className={styles.check}>
+                <svg className={styles.check} width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8.4 6.6 11.4 12.6 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </SiteIcon>
             )}
           </button>
         );
@@ -263,9 +266,11 @@ export function SelectDropdown({
         onKeyDown={onTriggerKeyDown}
       >
         <span className={styles.value}>{displayText}</span>
-        <svg className={styles.chevron} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+        <SiteIcon iconKey="chevronDown" size={14} className={styles.chevron}>
+          <svg className={styles.chevron} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </SiteIcon>
       </button>
       {name && (
         required ? (

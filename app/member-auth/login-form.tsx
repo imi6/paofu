@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
+import { InlineIcon } from "@/components/portal-icons";
 import { Turnstile } from "@/components/turnstile";
 import { localizeMessage } from "@/lib/i18n";
 import styles from "@/components/member-login.module.css";
@@ -222,7 +223,7 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
         <ol className={styles.steps} aria-label={t("Telegram 登录步骤", "Telegram sign-in steps")}>
           {steps.map((step, index) => (
             <li key={step.state} aria-current={index === current ? "step" : undefined} data-complete={index < current}>
-              <span aria-hidden="true">{index < current ? "✓" : index + 1}</span>{t(step.zh, step.en)}
+              <span aria-hidden="true">{index < current ? <InlineIcon name="check" /> : index + 1}</span>{t(step.zh, step.en)}
             </li>
           ))}
         </ol>
@@ -297,7 +298,7 @@ export function LoginForm({ next, bot, local, siteKey }: LoginProps) {
             <a className={state === "code" ? styles.secondary : styles.primary}
               href={state === "waiting" ? challenge.url : `https://t.me/${bot}`}
               target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
-              {state === "waiting" && !opened ? t("打开 Telegram 机器人", "Open Telegram bot") : t("重新打开机器人", "Reopen bot")} ↗
+              {state === "waiting" && !opened ? t("打开 Telegram 机器人", "Open Telegram bot") : t("重新打开机器人", "Reopen bot")} <InlineIcon name="upRight" />
             </a>
           )}
           {state !== "code" && (

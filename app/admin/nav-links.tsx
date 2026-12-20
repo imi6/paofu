@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { SiteIcon } from "@/components/icon-provider";
+import type { IconKey } from "@/lib/icon-catalog";
 import styles from "./admin.module.css";
 
 export interface AdminNavItem {
   href: string;
   label: string;
+  iconKey: IconKey;
 }
 
 export function AdminNavLinks({ items }: { items: AdminNavItem[] }) {
@@ -30,7 +33,7 @@ export function AdminNavLinks({ items }: { items: AdminNavItem[] }) {
 
   return (
     <>
-      {items.map(({ href, label }) => {
+      {items.map(({ href, label, iconKey }) => {
         const active = effective === href || effective.startsWith(`${href}/`);
         const prefetch = () => {
           if (href === pathname || prefetched.current.has(href)) return;
@@ -50,6 +53,7 @@ export function AdminNavLinks({ items }: { items: AdminNavItem[] }) {
               if (href !== pathname) setPendingHref(href);
             }}
           >
+            <SiteIcon iconKey={iconKey} size={14} className={styles.navIcon} />
             {label}
           </Link>
         );

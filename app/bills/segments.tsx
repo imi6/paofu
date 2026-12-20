@@ -1,3 +1,4 @@
+import { SiteIcon } from "@/components/icon-provider";
 import { translate, type Locale } from "@/lib/i18n";
 import { formatUnits } from "@/lib/usage-math";
 import type { Segment } from "@/lib/usage-types";
@@ -29,6 +30,7 @@ export function SegmentDetails({ segments, unit, locale, heading }: SegmentDetai
   return (
     <details className={styles.segments}>
       <summary>
+        <SiteIcon iconKey="chevronDown" size={14} className="pf-disclosure" />
         {heading && `${heading} · `}{t("分段明细", "Usage breakdown")} ({segments.length}) · {t("北京时间", "Beijing time")}
       </summary>
       {segments.length ? (

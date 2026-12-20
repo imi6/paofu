@@ -48,7 +48,7 @@
   text-decoration: none;
 }
 
-.brand::before {
+.brandMark {
   display: grid;
   width: 30px;
   height: 30px;
@@ -56,7 +56,6 @@
   border-radius: 10px;
   color: #ffffff;
   background: linear-gradient(180deg, #232b3d 0%, #0f131c 100%);
-  content: "跑";
   font-size: 13px;
   font-weight: 600;
 }
@@ -72,6 +71,7 @@
 .navButton {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-height: 32px;
   padding: 0 8px;
   border: 1px solid transparent;
@@ -85,6 +85,10 @@
   text-decoration: none;
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.navIcon {
+  flex: none;
 }
 
 .navLink:hover,
@@ -1000,9 +1004,9 @@
   }
 }
 
-:global(html[lang="en"]) .brand::before { content: "P"; }
 .topbar .nav { gap: 4px; min-width: 0; }
 .topbar .navLink, .topbar .navButton { padding-inline: 10px; white-space: nowrap; }
+.topbar .navLink:has(> .navIcon), .topbar .navButton:has(> .navIcon) { padding-inline: 4px; }
 @media (max-width: 1060px) {
   .topbar { flex-wrap: wrap; gap: 10px; }
   .topbar .nav { width: 100%; }

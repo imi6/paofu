@@ -269,6 +269,10 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 
 .pf-icon, .pf-brand svg { flex: none; vertical-align: middle; }
+summary:has(> .pf-disclosure) { list-style: none; }
+summary:has(> .pf-disclosure)::-webkit-details-marker { display: none; }
+.pf-disclosure { margin-inline-end: 5px; vertical-align: middle; }
+details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
 
 .pf-skip {
   position: fixed;
@@ -1121,6 +1125,7 @@ body[data-liquid-refraction="solid"] :is(.pf-liquid-surface, .pf-glass-popover, 
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 5px;
     min-height: 32px;
     padding: 0 13px;
     border-radius: var(--radius-pill);
@@ -1175,6 +1180,7 @@ body[data-liquid-refraction="solid"] :is(.pf-liquid-surface, .pf-glass-popover, 
 
 @media (min-width: 1024px) and (max-width: 1159px) {
   .pf-nav-desktop a { padding-inline: 10px; }
+  .pf-nav-desktop a:has(.pf-icon) { padding-inline: 6px; gap: 3px; }
   .pf-navtools { gap: 5px; }
   .pf-partner-nav, .pf-nav-divider { display: none; }
 }

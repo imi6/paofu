@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { InlineIcon } from "@/components/portal-icons";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import type { QrChannel, SettlementInfo } from "@/lib/settlement-profile";
@@ -118,7 +119,7 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
           <span className={styles.labelRow}>
             <span>{t("BSC 收款地址", "BSC payout address")}</span>
             {bscValid ? (
-              <em className={styles.validBadge}>✓ {t("格式有效", "Valid")}</em>
+              <em className={styles.validBadge}><InlineIcon name="check" /> {t("格式有效", "Valid")}</em>
             ) : bscTrim.length > 0 ? (
               <em className={styles.hintBadge}>{t(`0x 开头 42 位（${bscTrim.length}/42）`, `42 chars from 0x (${bscTrim.length}/42)`)}</em>
             ) : (
@@ -135,7 +136,7 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
           <span className={styles.labelRow}>
             <span>{t("Tron 收款地址", "Tron payout address")}</span>
             {tronValid ? (
-              <em className={styles.validBadge}>✓ {t("格式有效", "Valid")}</em>
+              <em className={styles.validBadge}><InlineIcon name="check" /> {t("格式有效", "Valid")}</em>
             ) : tronTrim.length > 0 ? (
               <em className={styles.hintBadge}>{t(`T 开头 34 位（${tronTrim.length}/34）`, `34 chars from T (${tronTrim.length}/34)`)}</em>
             ) : (

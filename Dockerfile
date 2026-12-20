@@ -15,6 +15,7 @@ WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=13333 HOSTNAME=0.0.0.0
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
 COPY --from=builder /app/mysql/schema ./mysql/schema
 COPY --from=builder /app/scripts/telegram.cjs /app/scripts/migrate.cjs /app/scripts/start.cjs /app/scripts/import-sqlite.cjs /app/scripts/security-keys.cjs ./scripts/
 COPY --from=builder /app/scripts/protect-data.cjs ./scripts/

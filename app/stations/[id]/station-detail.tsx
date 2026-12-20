@@ -7,7 +7,7 @@ import { useI18n } from "@/components/i18n";
 import { Calculator, TrendChart } from "@/components/market-tools";
 import { useMarket } from "@/components/portal-frame";
 import CopyInquiry from "@/components/copy-inquiry";
-import { Icon, StatusGlyph, type StatusTone } from "@/components/portal-icons";
+import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "@/components/portal-icons";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { formatStationPackage } from "@/lib/station-package";
 import { beijing, canClaim, price, serviceLabel, statusLabel, stockLabel } from "@/lib/catalog";
@@ -210,7 +210,7 @@ export function StationDetail({ id }: { id: string }) {
             {s.stock.updatedAt && <p>{t("库存更新于", "Stock updated")} {beijing(s.stock.updatedAt, locale)} · {t("北京时间", "Beijing time")}</p>}
             <div className="sd-controls">
               {canClaim(s.stock) && <Link className="pf-btn" href={`/claim?station=${encodeURIComponent(s.id)}`}>{t("自助领号", "Claim a seat")}</Link>}
-              <Link className="pf-textlink" href="/me">{t("我的账号", "My account")} →</Link>
+              <Link className="pf-textlink" href="/me">{t("我的账号", "My account")} <InlineIcon name="arrow" /></Link>
             </div>
           </section>
           <Calculator stations={stations} rate={rate} stationId={s.id} quoteId={quote?.id} />

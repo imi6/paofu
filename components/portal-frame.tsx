@@ -22,6 +22,7 @@ import { Calculator } from "./market-tools";
 import { NotificationCenter } from "./notification-center";
 import { OnboardingTour, triggerOnboardingTour } from "./onboarding-tour";
 import { BrandMark, Icon } from "./portal-icons";
+import { SiteIcon } from "./icon-provider";
 import { LanguageSwitch, useI18n } from "./i18n";
 import { displayContent } from "@/lib/i18n";
 
@@ -324,7 +325,7 @@ export function PortalFrame({ children, initial, memberName }: { children: React
                 style={desktopPillStyle}
                 aria-hidden="true"
               />
-              {pages.map(([path, title, , , enTitle]) => {
+              {pages.map(([path, title, , icon, enTitle]) => {
                 const label = t(title, enTitle);
                 const active = matchesPath(effectivePath, path);
                 return (
@@ -335,6 +336,7 @@ export function PortalFrame({ children, initial, memberName }: { children: React
                     onPointerEnter={() => prefetchRoute(path)}
                     onFocus={() => prefetchRoute(path)}
                   >
+                    <SiteIcon iconKey={icon} size={15} className="pf-icon" />
                     <span>{label}</span>
                   </Link>
                 );
@@ -404,6 +406,7 @@ export function PortalFrame({ children, initial, memberName }: { children: React
                 }
               }}
             >
+              <SiteIcon iconKey="question" size={14} className="pf-icon" />
               {t("新手引导", "Guide")}
             </button>
           </div>

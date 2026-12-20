@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InlineIcon } from "@/components/portal-icons";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { PortalShell } from "@/components/portal-shell";
@@ -49,7 +50,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
           const name = displayContent(s.name, locale);
           const updated = !assigned && s.stock.updatedAt ? beijing(s.stock.updatedAt, locale) : null;
           return <article className={css.row} key={s.id} data-current={s===target}>
-            <div><h3><Link href={`/stations/${encodeURIComponent(s.id)}`}>{name} ↗</Link>{s===target && <small>{t("当前选择", "Selected")}</small>}</h3>
+            <div><h3><Link href={`/stations/${encodeURIComponent(s.id)}`}>{name} <InlineIcon name="upRight" /></Link>{s===target && <small>{t("当前选择", "Selected")}</small>}</h3>
               <p>{assigned ? `${t("已领取", "Claimed")} · ${beijing(assigned.claimedAt, locale)}` : stockLabel(s.stock, locale)}{updated && ` · ${t(`${updated} 更新`, `Updated ${updated}`)}`}</p>
               {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
             </div>
@@ -63,12 +64,12 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         {user ? <section className={css.panel}>
           <h2>{user.name}</h2>
           <p>{t(`已领 ${own.size} 个席位。已领取的号台无需再次申请。`, `You've claimed ${own.size} ${own.size === 1 ? "seat" : "seats"}. You don't need to reapply for those platforms.`)}</p>
-          <Link className="pf-textlink" href="/me">{t("查看我的账号", "View My Account")} →</Link>
+          <Link className="pf-textlink" href="/me">{t("查看我的账号", "View My Account")} <InlineIcon name="arrow" /></Link>
         </section> : <MemberLogin next={target ? `/claim?station=${target.id}` : "/claim"}/>}
         <section className={css.panel}>
           <h2>{t("领取前须知", "Before you claim")}</h2>
           <p>{t("本站分配的是用于用量核对的席位编号，不是第三方登录凭据。领号库存与收量状态分别维护，请先查看号台的模型与套餐要求。", "A seat ID is for checking usage, not for signing in to a third-party service. Seat availability and whether a platform accepts usage are tracked separately. Check the platform’s model and plan requirements first.")}</p>
-          <Link className="pf-textlink" href="/platforms">{t("对比号台", "Compare platforms")} →</Link>
+          <Link className="pf-textlink" href="/platforms">{t("对比号台", "Compare platforms")} <InlineIcon name="arrow" /></Link>
         </section>
       </div>
     </div>

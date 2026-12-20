@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InlineIcon } from "@/components/portal-icons";
 import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/portal-shell";
 import { MemberLogin, MemberLogout } from "@/components/member-login";
@@ -104,7 +105,10 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
         <section className={css.panel}>
           <h2>{t("常用入口", "Quick links")}</h2>
           <p>{t("关注列表保存在当前浏览器，换设备后不会同步。", "Your watchlist is saved in this browser and won't sync across devices.")}</p>
-          <div className={css.buttons}><Link href="/updates?followed=1" className="pf-textlink">{t("关注动态", "Updates from platforms you follow")} →</Link><Link href="/platforms" className="pf-textlink">{t("号台大厅", "Browse platforms")} →</Link></div>
+          <div className={css.buttons}>
+            <Link href="/updates?followed=1" className="pf-textlink">{t("关注动态", "Updates from platforms you follow")} <InlineIcon name="arrow" /></Link>
+            <Link href="/platforms" className="pf-textlink">{t("号台大厅", "Browse platforms")} <InlineIcon name="arrow" /></Link>
+          </div>
         </section>
       </div>
     </div>

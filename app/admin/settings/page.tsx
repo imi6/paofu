@@ -13,6 +13,7 @@ import { saveSettingsAction } from "./actions";
 import { saveAdminSecurityAction } from "./security-actions";
 import { saveRuntimeSettingsAction } from "./runtime-actions";
 import { SettingsSubmitButton } from "./submit-button";
+import { IconSettings } from "./icon-settings";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -34,11 +35,13 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <div className={styles.heading}>
           <div>
             <h1>{t("站点设置", "Site settings")}</h1>
-            <p className={styles.muted}>{t("修改网站介绍、公告和联系入口。", "Edit the site introduction, announcements and contact links.")}</p>
+            <p className={styles.muted}>{t("管理全站图标、网站介绍、公告和联系入口。", "Manage site icons, the site introduction, announcements and contact links.")}</p>
           </div>
         </div>
         {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
         {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
+
+        <IconSettings />
 
         <section className={styles.card}>
           <div className={styles.tableHeading}>

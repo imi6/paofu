@@ -8,7 +8,7 @@ import { beijing, price } from "@/lib/catalog";
 import { displayContent, displayTier, localizeEvent } from "@/lib/i18n";
 import type { Market, MarketEvent } from "@/lib/portal-types";
 import { useFollows } from "./follows";
-import { Icon } from "./portal-icons";
+import { Icon, NotificationTabIcon } from "./portal-icons";
 import styles from "./notification-center.module.css";
 
 type NotificationTab = "notice" | "timeline" | "following";
@@ -354,7 +354,7 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
               className={styles.tab}
               onClick={() => setActiveTab("notice")}
             >
-              <Icon name="bell" size={13} />
+              <NotificationTabIcon iconKey="tab-notice" />
               <span>{t("公告", "Notice")}</span>
               {bulletin && <i className={styles.tabDot} aria-hidden="true" />}
             </button>
@@ -365,7 +365,7 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
               className={styles.tab}
               onClick={() => setActiveTab("timeline")}
             >
-              <Icon name="announce" size={13} />
+              <NotificationTabIcon iconKey="tab-timeline" />
               <span>{t("动态", "Timeline")}</span>
               {recentEvents.length > 0 && <em className={styles.tabCount}>{recentEvents.length}</em>}
             </button>
@@ -376,7 +376,7 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
               className={styles.tab}
               onClick={() => setActiveTab("following")}
             >
-              <Icon name="star" size={13} />
+              <NotificationTabIcon iconKey="tab-following" />
               <span>{t("关注", "Following")}</span>
               {followedEvents.length > 0 && <em className={styles.tabCount}>{followedEvents.length}</em>}
             </button>

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { canClaim, price, serviceLabel, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit, type Locale } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
+import { useSiteIcons } from "@/components/icon-provider";
+import type { IconMap } from "@/lib/icon-catalog";
 import type { Market, MarketStation, PricePoint } from "@/lib/portal-types";
 import type { PlatformGroup } from "@/lib/types";
 import { Icon } from "./portal-icons";
@@ -11,6 +13,7 @@ import styles from "./market-poster.module.css";
 
 type PosterMode = "full" | "compact";
 type PosterTheme = "light" | "dark";
+type PosterIcons = Map<keyof IconMap, HTMLImageElement>;
 
 interface PosterPalette {
   outerTop: string;
@@ -250,6 +253,42 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
   return `${result}…`;
 }
 
+function posterIconUrls(siteIcons: IconMap, stations: MarketStation[]) {
+  const urls = new Map<keyof IconMap, string>();
+  const include = (key: keyof IconMap) => {
+    const url = siteIcons[key]?.trim();
+    if (url) urls.set(key, url);
+  };
+  include("brand");
+  include("status-operational");
+  for (const { platformTags } of stations) {
+    if (platformTags[0]) include(`platform-${platformTags[0]}`);
+  }
+  return urls;
+}
+
+function drawPosterIcon(
+  ctx: CanvasRenderingContext2D,
+  icons: PosterIcons,
+  key: keyof IconMap,
+  x: number,
+  y: number,
+  size: number,
+) {
+  const image = icons.get(key);
+  if (!image) return false;
+  const scale = size / Math.max(image.naturalWidth, image.naturalHeight);
+  const w = image.naturalWidth * scale;
+  const h = image.naturalHeight * scale;
+  try {
+    ctx.drawImage(image, x + (size - w) / 2, y + (size - h) / 2, w, h);
+    return true;
+  } catch {
+    icons.delete(key); // Use the original artwork and don't cache this frame as complete.
+    return false;
+  }
+}
+
 function drawBrandMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, theme: PosterTheme) {
   ctx.save();
   roundRectPath(ctx, x, y, size, size, size * 0.28);
@@ -301,6 +340,7 @@ function drawPlatformBadge(
   y: number,
   size: number,
   theme: PosterTheme,
+  icons: PosterIcons,
 ) {
   ctx.save();
   roundRectPath(ctx, x, y, size, size, 8);
@@ -324,9 +364,13 @@ function drawPlatformBadge(
   ctx.lineWidth = 1;
   ctx.stroke();
 
+  const iconSize = size * 0.56;
+  const pad = (size - iconSize) / 2;
+  if (platform && drawPosterIcon(ctx, icons, `platform-${platform}`, x + pad, y + pad, iconSize)) {
+    ctx.restore();
+    return;
+  }
   if (platform && typeof Path2D !== "undefined") {
-    const iconSize = size * 0.56;
-    const pad = (size - iconSize) / 2;
     ctx.fillStyle = fg;
     ctx.translate(x + pad, y + pad);
     if (platform === "Claude") {
@@ -481,8 +525,9 @@ function renderPosterCanvas(params: {
   theme: PosterTheme;
   locale: Locale;
   siteUrl: string;
+  icons: PosterIcons;
 }): HTMLCanvasElement {
-  const { market, stations, group, mode, theme, locale, siteUrl } = params;
+  const { market, stations, group, mode, theme, locale, siteUrl, icons } = params;
   const p = theme === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
   const en = locale === "en";
   const scale = 2;
@@ -568,7 +613,9 @@ function renderPosterCanvas(params: {
   const siteName = displayContent(market.settings.siteName, locale);
   const { dotDate, time } = beijingDateParts();
 
-  drawBrandMark(ctx, innerX, y + 30, 46, theme);
+  if (!drawPosterIcon(ctx, icons, "brand", innerX, y + 30, 46)) {
+    drawBrandMark(ctx, innerX, y + 30, 46, theme);
+  }
 
   const textX = innerX + 60;
   ctx.font = `600 10px ${MONO_STACK}`;
@@ -614,14 +661,16 @@ function renderPosterCanvas(params: {
   // Live glowing emerald dot beside timeLine
   const dotX = innerX + innerW - timeW - 11;
   const dotY = y + 61;
-  ctx.beginPath();
-  ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(16, 185, 129, 0.22)";
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(dotX, dotY, 3, 0, Math.PI * 2);
-  ctx.fillStyle = "#10b981";
-  ctx.fill();
+  if (!drawPosterIcon(ctx, icons, "status-operational", dotX - 6, dotY - 6, 12)) {
+    ctx.beginPath();
+    ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(16, 185, 129, 0.22)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(dotX, dotY, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#10b981";
+    ctx.fill();
+  }
 
   y += mastheadH;
 
@@ -771,7 +820,7 @@ function renderPosterCanvas(params: {
         ctx.fillStyle = p.stationHeadFill;
         ctx.fillRect(frameX, y + 1, frameW, 47);
 
-        drawPlatformBadge(ctx, platform, Array.from(s.name)[0] ?? "P", innerX, y + 11, 26, theme);
+        drawPlatformBadge(ctx, platform, Array.from(s.name)[0] ?? "P", innerX, y + 11, 26, theme, icons);
 
         let nx = innerX + 36;
         ctx.font = `700 15.5px ${FONT_STACK}`;
@@ -896,7 +945,7 @@ function renderPosterCanvas(params: {
           ctx.fillRect(frameX, y + 1, frameW, blockH - 1);
         }
 
-        drawPlatformBadge(ctx, platform, Array.from(s.name)[0] ?? "P", innerX, midY - 14, 28, theme);
+        drawPlatformBadge(ctx, platform, Array.from(s.name)[0] ?? "P", innerX, midY - 14, 28, theme, icons);
 
         ctx.font = `700 15px ${FONT_STACK}`;
         ctx.fillStyle = p.ink;
@@ -1006,6 +1055,7 @@ interface MarketPosterModalProps {
 interface CachedPoster {
   blob: Blob;
   url: string;
+  complete: boolean;
 }
 
 const POSTER_CACHE = new Map<string, CachedPoster>();
@@ -1029,6 +1079,7 @@ function cachePoster(key: string, entry: CachedPoster) {
 
 export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: MarketPosterModalProps) {
   const { locale, t } = useI18n();
+  const siteIcons = useSiteIcons();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const blobRef = useRef<Blob | null>(null);
@@ -1057,7 +1108,7 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
       market.settings.siteName,
       market.settings.updatedAt,
       market.rate,
-      ...targetStations.map(s => `${s.id}:${s.publicUpdatedAt}:${s.stock.available}:${s.stock.mode}:${s.quotes.map(q => q.amount).join(",")}`),
+      ...targetStations.map(s => `${s.id}:${s.platformTags[0]}:${s.publicUpdatedAt}:${s.stock.available}:${s.stock.mode}:${s.quotes.map(q => q.amount).join(",")}`),
     ].join("|");
   }, [market.rate, market.settings.siteName, market.settings.updatedAt, targetStations]);
 
@@ -1092,9 +1143,10 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
     if (!open) return;
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const siteUrl = (market.settings.siteUrl || origin || "").replace(/\/$/, "");
-    const cacheKey = `${marketStamp}::${group}::${mode}::${theme}::${locale}::${siteUrl}`;
+    const iconUrls = posterIconUrls(siteIcons, targetStations);
+    const cacheKey = `${marketStamp}::${group}::${mode}::${theme}::${locale}::${siteUrl}::${JSON.stringify([...iconUrls])}`;
     const hit = POSTER_CACHE.get(cacheKey);
-    if (hit) {
+    if (hit?.complete) {
       blobRef.current = hit.blob;
       setPreviewUrl(hit.url);
       setRendering(false);
@@ -1104,9 +1156,20 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
     let cancelled = false;
     setRendering(true);
 
-    // Let the dialog/toggle spring animation paint on frame 0 before drawing the 2x retina canvas.
-    const rafId = window.requestAnimationFrame(() => {
+    // Render immediately with fallbacks. Coalesce arriving PNGs into one redraw per frame.
+    const images = new Map<string, HTMLImageElement>();
+    let rafId: number | undefined;
+    function scheduleRender() {
+      if (!cancelled && rafId === undefined) rafId = window.requestAnimationFrame(render);
+    }
+    function render() {
+      rafId = undefined;
       if (cancelled) return;
+      const icons: PosterIcons = new Map();
+      for (const [key, url] of iconUrls) {
+        const image = images.get(url);
+        if (image?.complete && image.naturalWidth && image.naturalHeight) icons.set(key, image);
+      }
       const canvas = renderPosterCanvas({
         market,
         stations: targetStations,
@@ -1115,12 +1178,14 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
         theme,
         locale,
         siteUrl,
+        icons,
       });
       canvasRef.current = canvas;
       if (typeof canvas.toBlob === "function") {
         canvas.toBlob(blob => {
-          if (cancelled) return;
+          if (cancelled || canvasRef.current !== canvas) return;
           if (!blob) {
+            blobRef.current = null;
             try {
               setPreviewUrl(canvas.toDataURL("image/png"));
             } catch {
@@ -1130,12 +1195,13 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
             return;
           }
           const url = URL.createObjectURL(blob);
-          cachePoster(cacheKey, { blob, url });
+          cachePoster(cacheKey, { blob, url, complete: icons.size === iconUrls.size });
           blobRef.current = blob;
           setPreviewUrl(url);
           setRendering(false);
         }, "image/png");
       } else {
+        blobRef.current = null;
         try {
           setPreviewUrl(canvas.toDataURL("image/png"));
         } catch {
@@ -1143,13 +1209,23 @@ export function MarketPosterModal({ open, onClose, market, initialGroup = "" }: 
         }
         setRendering(false);
       }
-    });
+    }
+
+    for (const url of new Set(iconUrls.values())) {
+      const image = new Image();
+      images.set(url, image);
+      image.crossOrigin = "anonymous";
+      image.onload = scheduleRender;
+      image.src = url;
+    }
+    scheduleRender();
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== undefined) window.cancelAnimationFrame(rafId);
+      for (const image of images.values()) image.onload = null;
     };
-  }, [open, market, targetStations, group, mode, theme, locale, marketStamp]);
+  }, [open, market, targetStations, group, mode, theme, locale, marketStamp, siteIcons]);
 
   useEffect(() => {
     if (copyState === "idle") return;

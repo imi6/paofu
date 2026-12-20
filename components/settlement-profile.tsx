@@ -2,7 +2,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { maxQrBytes, type SettlementInfo } from "@/lib/settlement-profile";
 import { bindAddressAction, saveProfileAction } from "@/app/member-profile/actions";
 import { ProfileForm } from "@/app/member-profile/profile-form";
-import { Icon } from "./portal-icons";
+import { Icon, InlineIcon } from "./portal-icons";
 import styles from "./settlement-profile.module.css";
 
 type SettlementProfileProps = {
@@ -22,7 +22,7 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
     <section id="settlement-profile" className={onboarding ? `${styles.card} ${styles.onboarding}` : styles.card} aria-labelledby="settlement-heading">
       {onboarding && (
         <ol className={styles.stepper} aria-label={t("开通步骤", "Onboarding steps")}>
-          <li data-state="done"><span>✓</span>{t("登录账号", "Sign in")}</li>
+          <li data-state="done"><span><InlineIcon name="check" /></span>{t("登录账号", "Sign in")}</li>
           <li data-state="active" aria-current="step"><span>2</span>{t("绑定收款地址", "Link address")}</li>
           <li data-state="pending"><span>3</span>{t("领号与对账", "Claim & bills")}</li>
         </ol>

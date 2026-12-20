@@ -6,11 +6,12 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { announcement, beijing, canClaim, defaults, filterStations, price, readFilters, service, serviceLabel, status, statusLabel, stockLabel, type Filters } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
+import { SiteIcon } from "@/components/icon-provider";
 import type { MarketStation } from "@/lib/portal-types";
 import type { PlatformGroup } from "@/lib/types";
 import { formatStationPackage, getStationPackageInfo } from "@/lib/station-package";
 import { useMarket } from "./portal-frame";
-import { Icon, StatusGlyph, type StatusTone } from "./portal-icons";
+import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "./portal-icons";
 import { PlatformIcon } from "./platform-icon";
 import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
@@ -234,7 +235,7 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
                 ))}
                 {s.models.length > 8 && (
                   <Link href={path} className="pf-textlink pf-model-more">
-                    {t(`全部 ${s.models.length} 个模型`, `All ${s.models.length} models`)} →
+                    {t(`全部 ${s.models.length} 个模型`, `All ${s.models.length} models`)} <InlineIcon name="arrow" />
                   </Link>
                 )}
               </div>
@@ -245,7 +246,7 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
                   {t("访问网址", "Visit website")} <Icon name="upRight" size={13} />
                 </a>
               )}
-              <Link href={path}>{t("查看完整详情与走势", "Full details & trend")} →</Link>
+              <Link href={path}>{t("查看完整详情与走势", "Full details & trend")} <InlineIcon name="arrow" /></Link>
               {s.publicUpdatedAt && <time dateTime={s.publicUpdatedAt}>{t(`${updatedAt} 更新`, `Updated ${updatedAt}`)}</time>}
             </div>
           </div>
@@ -496,7 +497,7 @@ function CompareTable({ stations }: { stations: MarketStation[] }) {
         <thead>
           <tr>
             <th>{t("号台", "Platform")}</th>
-            {stations.map(s => <th key={s.id}><Link href={`/stations/${s.id}`}>{s.name} ↗</Link></th>)}
+            {stations.map(s => <th key={s.id}><Link href={`/stations/${s.id}`}>{s.name} <InlineIcon name="upRight" /></Link></th>)}
           </tr>
         </thead>
         <tbody>
@@ -706,7 +707,11 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
           `${countLabel(stations.length, "published platform")} · ${countLabel(tiers.length, "rate tier")} · ${totalSeats.toLocaleString(locale)} claimable ${totalSeats === 1 ? "seat" : "seats"} across ${countLabel(available.length, "platform")}.`,
         );
 
-  const tabs = [["", t("全部", "All"), stations.length], ["open", t("有号可领", "Available"), available.length], ["followed", t("已关注", "Following"), followed.length]] as const;
+  const tabs = [
+    ["", t("全部", "All"), stations.length, "tab-all"],
+    ["open", t("有号可领", "Available"), available.length, "tab-open"],
+    ["followed", t("已关注", "Following"), followed.length, "tab-followed"],
+  ] as const;
 
   const sortOptions = [
     { value: "default", label: t("默认排序", "Default order") },
@@ -816,7 +821,9 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
       {bulletin && (
         <details className="pf-bulletin">
           <summary>
-            <span className="pf-bulletin-bar" aria-hidden="true" />
+            <SiteIcon iconKey="info" size={15} className="pf-icon">
+              <span className="pf-bulletin-bar" aria-hidden="true" />
+            </SiteIcon>
             <strong>{t("平台公告", "Site notice")}</strong>
             <span className="pf-bulletin-preview">{bulletin.split("\n")[0]}</span>
             <Icon name="chevronDown" size={15} />
@@ -854,8 +861,9 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
 
             <div className="pf-toolbar" data-tour="catalog-controls">
               <div className="pf-tabs" role="group" aria-label={t("显示范围", "Show platforms")}>
-                {tabs.map(([value, text, count]) => (
+                {tabs.map(([value, text, count, iconKey]) => (
                   <button key={value} aria-pressed={filters.view === value} onClick={() => update({ view: value })}>
+                    <SiteIcon iconKey={iconKey} size={14} className="pf-tab-icon" />
                     {text} <span>{count}</span>
                   </button>
                 ))}

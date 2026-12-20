@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { serviceLabel, statusLabel } from "@/lib/catalog";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
+import { ICON_GROUPS } from "@/lib/icon-catalog";
 import { hasAdminSession } from "../../../lib/auth";
 import { getRecentChanges } from "../../../lib/db";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
@@ -83,6 +84,8 @@ const actionLabels = new Map([
   ["保存站点设置", "Site settings saved"],
   ["修改站点设置", "Site settings edited"],
   ["更新站点设置", "Site settings updated"],
+  ["更新站点图标", "Site icon updated"],
+  ["恢复默认图标", "Default icon restored"],
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -150,6 +153,11 @@ function isEmptyChangeValue(value: unknown): boolean {
 
 function formatChangeSummary(entry: Change, i18n: I18n): string {
   const { t } = i18n;
+  if (entry.action === "更新站点图标" || entry.action === "恢复默认图标") {
+    const key = Object.keys(entry.changes)[0];
+    const icon = ICON_GROUPS.flatMap(group => group.items).find(item => item.key === key);
+    if (icon) return t(icon.zh, icon.en);
+  }
   if (entry.changes.station?.newValue === null) return t("删除了该号台。", "This platform was deleted.");
 
   const summaries = Object.entries(entry.changes)
@@ -203,7 +211,7 @@ export default async function ChangesPage() {
               <time dateTime={entry.createdAt}>{dateFormat.format(new Date(entry.createdAt))}</time>
               <div>
                 <strong>{entry.stationName === "站点设置" && entry.action.includes("站点设置")
-                  ? t("站点设置", "Site settings") : entry.stationName}</strong>
+                  ? t("站点设置", "Site settings") : entry.stationName === "站点图标" ? t("站点图标", "Site icons") : entry.stationName}</strong>
                 {" · "}{t(entry.action, actionLabels.get(entry.action) ?? entry.action)}
                 <p className={styles.changeSummary}>{formatChangeSummary(entry, i18n)}</p>
               </div>

@@ -213,9 +213,9 @@
 }
 .pf-bulletin summary strong { flex: none; font-weight: 600; font-size: 13px; }
 .pf-bulletin .pf-bulletin-preview { flex: 1; min-width: 0; color: var(--sp-slate-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf-bulletin summary svg { color: var(--sp-slate-400); transition: transform 160ms var(--ease-ui); flex: none; margin-left: auto; }
+.pf-bulletin summary svg:last-child { color: var(--sp-slate-400); transition: transform 160ms var(--ease-ui); flex: none; margin-left: auto; }
 .pf-bulletin[open] .pf-bulletin-preview { display: none; }
-.pf-bulletin[open] summary svg { transform: rotate(180deg); }
+.pf-bulletin[open] summary svg:last-child { transform: rotate(180deg); }
 .pf-bulletin p {
   white-space: pre-line;
   padding: 4px var(--pad) 14px calc(var(--pad) + 11px);
@@ -278,6 +278,7 @@
   transition: background-color 150ms var(--ease-ui), color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui), transform 110ms var(--ease-press);
 }
 .pf-tabs button:active { transform: scale(0.96); }
+.pf-tab-icon { display: inline-block; vertical-align: -2px; margin-inline-end: 4px; }
 .pf-tabs button span { font-size: 11.5px; color: var(--sp-slate-400); margin-left: 3px; }
 .pf-tabs button:hover { color: var(--sp-slate-900); }
 .pf-tabs button[aria-pressed=true] {
@@ -1455,6 +1456,7 @@ article.pf-row.pf-selected { background: #eefbf5; }
 .pf-catalog:lang(en) .pf-tablewrap th:first-child { min-width: 122px; }
 
 @media (max-width: 400px) {
+  .pf-tabs button:has(> .pf-tab-icon) { padding-inline: 4px; }
   .pf-catalog:lang(en) .pf-tabs button { padding-inline: 5px; font-size: 12px; }
   .pf-catalog:lang(en) .pf-filterbtn { padding-inline: 8px; }
   .pf-catalog:lang(en) .pf-search { padding-inline: 8px; gap: 4px; }

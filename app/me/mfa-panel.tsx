@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
 import { Icon } from "@/components/portal-icons";
+import { SiteIcon } from "@/components/icon-provider";
 import { mfaAction, type MfaCommand, type MfaView } from "./mfa-actions";
 import css from "../claim/seats.module.css";
 import styles from "./mfa.module.css";
@@ -91,7 +92,10 @@ export function MfaPanel({ memberId, initial }: { memberId: string; initial: Mfa
       <p>{t("使用验证器应用扫描二维码，或手动输入下方密钥。请勿分享二维码或密钥。", "Scan the QR code with your authenticator app or enter the setup key below. Keep both private.")}</p>
       <img className={styles.qr} src={setup.qr} alt={t("验证器设置二维码", "Authenticator setup QR code")} width="256" height="256" draggable={false}/>
       <details className={styles.key}>
-        <summary>{t("手动输入密钥", "Manual setup key")}</summary>
+        <summary>
+          <SiteIcon iconKey="chevronDown" size={14} className="pf-disclosure" />
+          {t("手动输入密钥", "Manual setup key")}
+        </summary>
         <div className={styles.secretRow}>
           <code dir="ltr">{setup.secret}</code>
           <button type="button" className={styles.copyBtn} data-copied={copiedTarget === "secret" ? "true" : "false"} onClick={() => void copyText(setup.secret, "secret")}>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getI18n } from "@/lib/i18n-server";
 import { LanguageSwitch } from "@/components/i18n";
+import { SiteIcon } from "@/components/icon-provider";
 import { logoutAction } from "./actions";
 import { AdminNavLinks } from "./nav-links";
 import styles from "./admin.module.css";
@@ -20,14 +21,23 @@ export async function AdminNavigation() {
   const items = sections.map(([page, zh, en]) => ({
     href: `${adminPath}/${page}`,
     label: t(zh, en),
+    iconKey: `admin-${page}` as const,
   }));
   return (
     <header className={styles.topbar}>
-      <Link href="/" className={styles.brand}>{t("跑付平台管理台", "Paofu Admin")}</Link>
+      <Link href="/" className={styles.brand}>
+        <SiteIcon iconKey="admin-brand" size={30}>
+          <span className={styles.brandMark} aria-hidden="true">{t("跑", "P")}</span>
+        </SiteIcon>
+        {t("跑付平台管理台", "Paofu Admin")}
+      </Link>
       <nav className={styles.nav} aria-label={t("管理导航", "Admin navigation")}>
         <AdminNavLinks items={items} />
         <form action={logoutAction}>
-          <button className={styles.navButton} type="submit">{t("退出登录", "Sign out")}</button>
+          <button className={styles.navButton} type="submit">
+            <SiteIcon iconKey="admin-logout" size={14} className={styles.navIcon} />
+            {t("退出登录", "Sign out")}
+          </button>
         </form>
         <LanguageSwitch />
       </nav>
