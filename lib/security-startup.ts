@@ -5,13 +5,19 @@ import { getDatabase } from "./mysql";
 export async function checkSecurity() {
   activeKeyId();
   const db = getDatabase();
-  const legacy = await db.prepare(`SELECT 1 WHERE
-    EXISTS(SELECT 1 FROM settlement_profiles) OR
-    EXISTS(SELECT 1 FROM members WHERE password_hash IS NOT NULL AND NOT (
-      CHAR_LENGTH(password_hash) = 67 AND password_hash REGEXP '^p1:[0-9a-f]+$')) OR
-    EXISTS(SELECT 1 FROM billing_records b LEFT JOIN billing_receipt_vault v ON v.bill_id=b.id
-           WHERE b.receipt IS NOT NULL AND (v.bill_id IS NULL OR NOT (
-             CHAR_LENGTH(b.receipt) = 68 AND b.receipt REGEXP '^br1:[0-9a-f]+$'))`).get();
+  // 使用 Node 校验密文标记，避免依赖 MySQL 5.7 与 8.x 不同的正则实现。
+  const hasSettlementProfile = await db.prepare("SELECT 1 FROM settlement_profiles LIMIT 1").get();
+  const passwordRows = await db.prepare(
+    "SELECT password_hash AS value FROM members WHERE password_hash IS NOT NULL",
+  ).all<{ value: string }>();
+  const receiptRows = await db.prepare(`
+    SELECT b.receipt AS receipt, v.bill_id AS vaultBillId
+    FROM billing_records b LEFT JOIN billing_receipt_vault v ON v.bill_id = b.id
+    WHERE b.receipt IS NOT NULL
+  `).all<{ receipt: string; vaultBillId: string | null }>();
+  const legacy = Boolean(hasSettlementProfile) ||
+    passwordRows.some(row => !/^p1:[0-9a-f]{64}$/.test(String(row.value))) ||
+    receiptRows.some(row => !row.vaultBillId || !/^br1:[0-9a-f]{64}$/.test(String(row.receipt)));
   if (legacy) throw new Error("Legacy sensitive data detected. Stop writers and run db:protect before starting the site.");
   const protectedRows = async () => db.prepare(`SELECT 1 WHERE
     EXISTS(SELECT 1 FROM settlement_vault) OR
