@@ -286,6 +286,12 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
   const message = clientError ? t(error, clientError) : localizeMessage(error, locale);
   const current = steps.findIndex((step) => state === step.state);
   const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const verification = siteKey ? (
+    <div className={styles.verification}>
+      <Turnstile key={`${locale}:${siteKey}`} siteKey={siteKey} action="member_auth" onToken={setTurnstileToken} resetKey={resetKey} />
+      {needsToken && !busy && <p className={styles.help} role="status">{t("请先完成人机验证再继续。", "Complete the security check to continue.")}</p>}
+    </div>
+  ) : null;
   return (
     <>
       {canRegister && !factor && !challenge && (
@@ -393,12 +399,7 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
       ) : (
         <>
           {retry && error && <p className={styles.error} role="alert">{message}</p>}
-          {siteKey && (
-            <div className={styles.verification}>
-              <Turnstile key={`${locale}:${siteKey}`} siteKey={siteKey} action="member_auth" onToken={setTurnstileToken} resetKey={resetKey} />
-              {needsToken && !busy && <p className={styles.help} role="status">{t("请先完成人机验证再继续。", "Complete the security check to continue.")}</p>}
-            </div>
-          )}
+          {!local && verification}
           {bot && !register && (
             <div>
               <button className={styles.primary} disabled={!!busy || needsToken} onClick={() => submit("start")}>
@@ -461,6 +462,7 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
                   )}
                 </div>
               )}
+              {verification}
               <button className={styles.primary} disabled={!!busy || needsToken || (verifyEmail && !emailProof)}>
                 {busy === "register" ? t("正在注册…", "Registering…") : busy === "login" ? t("正在登录…", "Signing in…")
                   : register ? t("注册并登录", "Register and sign in") : t("登录", "Sign in")}

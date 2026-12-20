@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { StationMark } from "@/components/station-mark";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import type { BindingKnifeSummary, BindingView } from "@/lib/binding-types";
 import { bindingAction } from "./binding-actions";
@@ -12,7 +13,7 @@ type Props = {
   english: boolean;
   stations: { id: string; name: string }[];
   selected?: string;
-  requests: Pick<BindingView, "id" | "stationName" | "masked" | "status">[] | null;
+  requests: Pick<BindingView, "id" | "stationId" | "stationName" | "masked" | "status">[] | null;
 };
 
 export function BindingForm({ memberId, english, stations, selected, requests }: Props) {
@@ -123,7 +124,10 @@ export function BindingForm({ memberId, english, stations, selected, requests }:
     <h3 className={css.heading}>{t("我的绑定申请", "My linking requests")}</h3>
     {!requests.length ? <p>{t("暂无绑定申请。", "No linking requests yet.")}</p> : <ul className={css.list}>
       {requests.map(r => <li key={r.id}>
-        <div className={css.account}><strong>{r.stationName}</strong> <bdi>{r.masked}</bdi></div>
+        <div className={css.account} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <StationMark stationId={r.stationId} name={r.stationName} size={18} />
+          <strong>{r.stationName}</strong> <bdi>{r.masked}</bdi>
+        </div>
         <span className={css.status} data-status={r.status}>{statusLabels[r.status]}</span>
         {r.status === "pending" && <form method="post" onSubmit={handleSubmit}>
           <input type="hidden" name="action" value="cancel" />

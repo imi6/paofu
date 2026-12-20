@@ -1,16 +1,19 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useI18n } from "@/components/i18n";
+import { ICON_ACCEPT, prepareIcon } from "@/components/prepare-icon";
+import { StationMark } from "@/components/station-mark";
 import { serviceLabel, statusLabel } from "@/lib/catalog";
 import { displayUnit, localizeMessage } from "@/lib/i18n";
 import type { AdminStation } from "../../../lib/db";
+import type { StationIconSource } from "@/lib/station-icons";
 import type { PlatformGroup } from "@/lib/types";
 import type { PriceMeter } from "@/lib/usage-meters";
 import { stripPackagePlatformName } from "../../../lib/station-package";
 import { useAdminActionRedirect } from "../admin-action-form";
-import { saveStationAction, type SaveStationState } from "./actions";
+import { saveStationAction, saveStationIconAction, type SaveStationState } from "./actions";
 import styles from "../admin.module.css";
 
 interface StationFormProps {
@@ -46,7 +49,134 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
   const busy = isSaving || navPending;
   const message = saveState.error || error;
   const [platformTags, setPlatformTags] = useState(station?.platformTags ?? []);
+  const [nameText, setNameText] = useState(station?.name ?? "");
+  const [websiteUrlText, setWebsiteUrlText] = useState(station?.websiteUrl ?? "");
+  const [iconUrl, setIconUrl] = useState<string | null>(station?.iconUrl ?? null);
+  const [iconSource, setIconSource] = useState<StationIconSource | null>(station?.iconSource ?? null);
+  const [pendingIconFile, setPendingIconFile] = useState<File | null>(null);
+  const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
+  const [iconNotice, setIconNotice] = useState("");
+  const [iconError, setIconError] = useState("");
+  const [iconBusy, startIconTransition] = useTransition();
+  const [saveSubmitting, startSaveTransition] = useTransition();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [accountTagsText, setAccountTagsText] = useState(station?.accountTags.join(", ") ?? "");
+
+  useEffect(() => {
+    return () => {
+      if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
+    };
+  }, [pendingPreviewUrl]);
+
+  async function handleIconUpload(file: File) {
+    setIconError("");
+    setIconNotice("");
+    let prepared: File;
+    try {
+      prepared = await prepareIcon(file);
+    } catch (err) {
+      setIconError(err instanceof Error ? err.message : t("无法读取图标文件。", "Could not read icon file."));
+      return;
+    }
+
+    if (!station?.id) {
+      if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
+      const preview = URL.createObjectURL(prepared);
+      setPendingIconFile(prepared);
+      setPendingPreviewUrl(preview);
+      setIconSource("custom");
+      setIconNotice(t("已选择自定义图标，保存号台后生效。", "Custom icon selected. Save the platform to apply it."));
+      return;
+    }
+
+    startIconTransition(async () => {
+      const payload = new FormData();
+      payload.set("stationId", station.id);
+      payload.set("mode", "custom");
+      payload.set("image", prepared);
+      const result = await saveStationIconAction(payload);
+      if (result.redirectTo) {
+        window.location.assign(result.redirectTo);
+        return;
+      }
+      if (result.error) {
+        setIconError(localizeMessage(result.error, locale));
+        return;
+      }
+      setIconUrl(result.url ?? null);
+      setIconSource(result.source ?? "custom");
+      setIconNotice(localizeMessage(result.message ?? "已保存自定义图标。", locale));
+    });
+  }
+
+  function handleAutoFetchIcon() {
+    setIconError("");
+    setIconNotice("");
+    const targetUrl = websiteUrlText.trim();
+    if (!targetUrl) {
+      setIconError(t("请先在上方填写访问网址后再自动抓取图标。", "Enter a website URL above before auto-fetching."));
+      return;
+    }
+    if (!station?.id) {
+      if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
+      setPendingIconFile(null);
+      setPendingPreviewUrl(null);
+      setIconSource(null);
+      setIconNotice(t("保存号台时将自动从访问网址抓取官网图标。", "The icon will be fetched from the website URL when you save."));
+      return;
+    }
+    startIconTransition(async () => {
+      const payload = new FormData();
+      payload.set("stationId", station.id);
+      payload.set("mode", "auto");
+      payload.set("websiteUrl", targetUrl);
+      const result = await saveStationIconAction(payload);
+      if (result.redirectTo) {
+        window.location.assign(result.redirectTo);
+        return;
+      }
+      if (result.error) {
+        setIconError(localizeMessage(result.error, locale));
+        return;
+      }
+      setIconUrl(result.url ?? null);
+      setIconSource(result.source ?? "auto");
+      setIconNotice(localizeMessage(result.message ?? "已自动抓取官网图标。", locale));
+    });
+  }
+
+  function handleResetIcon() {
+    setIconError("");
+    setIconNotice("");
+    if (!station?.id) {
+      if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
+      setPendingIconFile(null);
+      setPendingPreviewUrl(null);
+      setIconSource(null);
+      setIconNotice(t("已清除待上传图标。", "Cleared selected icon."));
+      return;
+    }
+    startIconTransition(async () => {
+      const payload = new FormData();
+      payload.set("stationId", station.id);
+      payload.set("mode", "reset");
+      const result = await saveStationIconAction(payload);
+      if (result.redirectTo) {
+        window.location.assign(result.redirectTo);
+        return;
+      }
+      if (result.error) {
+        setIconError(localizeMessage(result.error, locale));
+        return;
+      }
+      setIconUrl(null);
+      setIconSource(null);
+      setIconNotice(localizeMessage(result.message ?? "已恢复默认图标。", locale));
+    });
+  }
+
+  const effectivePreviewUrl = pendingPreviewUrl ?? iconUrl;
+  const formBusy = busy || saveSubmitting;
   const [modelTagsText, setModelTagsText] = useState(() => {
     if (station?.platformTags.includes("Gemini") && station.modelTags.length === 0) {
       return "Gemini全模型";
@@ -68,7 +198,17 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
       {message && (
         <p className={styles.error} role="alert">{localizeMessage(message, locale)}</p>
       )}
-      <form action={formAction}>
+      <form
+        action={(fd) => {
+          if (!station?.id && pendingIconFile) {
+            fd.set("iconAction", "custom");
+            fd.set("iconImage", pendingIconFile);
+          }
+          startSaveTransition(() => {
+            formAction(fd);
+          });
+        }}
+      >
         <input type="hidden" name="id" value={station?.id ?? ""} />
         <input type="hidden" name="version" value={station?.version ?? ""} />
         <input type="hidden" name="aliasesRevision" value={station?.aliasesRevision ?? 0} />
@@ -100,7 +240,7 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
         <div className={styles.grid}>
           <div className={styles.field}>
             <label htmlFor="station-name">{t("展示名称", "Display name")}</label>
-            <input className={styles.input} id="station-name" name="name" maxLength={40} defaultValue={station?.name ?? ""} placeholder={t("例如：号台11", "e.g. Platform 11")} />
+            <input className={styles.input} id="station-name" name="name" maxLength={40} value={nameText} onChange={e => setNameText(e.currentTarget.value)} placeholder={t("例如：号台11", "e.g. Platform 11")} />
           </div>
           <div className={styles.field}>
             <label htmlFor="station-order">{t("排序值", "Sort order")}</label>
@@ -116,8 +256,75 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
 
         <div className={styles.field}>
           <label htmlFor="station-website">{t("访问网址（选填）", "Website URL (optional)")}</label>
-          <input className={styles.input} id="station-website" name="websiteUrl" type="url" maxLength={500} defaultValue={station?.websiteUrl ?? ""} placeholder="https://example.com" />
-          <span className={styles.muted}>{t("填写后会在公开号台卡片和详情页显示。", "The link will appear on the public platform card and details page.")}</span>
+          <input className={styles.input} id="station-website" name="websiteUrl" type="url" maxLength={500} value={websiteUrlText} onChange={e => setWebsiteUrlText(e.currentTarget.value)} placeholder="https://example.com" />
+          <span className={styles.muted}>{t("填写后会在公开号台卡片和详情页显示，保存时如未上传自定义图标会自动抓取官网图标。", "Displayed on public platform cards and details. If no custom icon is uploaded, the site favicon is fetched automatically on save.")}</span>
+        </div>
+
+        <div className={styles.field}>
+          <span className={styles.label}>{t("号台图标（支持自定义或自动抓取）", "Platform icon (custom or auto-fetch)")}</span>
+          <div className={styles.stationIconBox}>
+            <StationMark
+              name={nameText || station?.name || "P"}
+              platform={platformTags[0]}
+              iconUrl={effectivePreviewUrl}
+              size={44}
+            />
+            <div className={styles.stationIconMeta}>
+              <div className={styles.stationIconHeader}>
+                <strong>
+                  {iconSource === "custom"
+                    ? t("自定义图标", "Custom icon")
+                    : iconSource === "auto"
+                      ? t("自动抓取自官网", "Auto-fetched from website")
+                      : t("默认分组图标", "Default group icon")}
+                </strong>
+                <span className={styles.muted}>
+                  {t("支持 PNG / JPEG / WebP / ICO / SVG，自动裁剪为 256×256 PNG，全站统一显示。", "PNG, JPEG, WebP, ICO or SVG normalized to 256×256 PNG and shown wherever this platform appears.")}
+                </span>
+              </div>
+              <div className={styles.stationIconButtons}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={ICON_ACCEPT}
+                  className={styles.hiddenFileInput}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (file) void handleIconUpload(file);
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.smallButton}
+                  disabled={iconBusy || formBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {iconBusy ? t("处理中…", "Working…") : t("上传自定义图标", "Upload custom icon")}
+                </button>
+                <button
+                  type="button"
+                  className={styles.smallButton}
+                  disabled={iconBusy || formBusy || !websiteUrlText.trim()}
+                  onClick={handleAutoFetchIcon}
+                >
+                  {t("自动抓取官网图标", "Auto-fetch favicon")}
+                </button>
+                {(effectivePreviewUrl || iconSource) && (
+                  <button
+                    type="button"
+                    className={styles.smallButton}
+                    disabled={iconBusy || formBusy}
+                    onClick={handleResetIcon}
+                  >
+                    {t("恢复默认", "Reset to default")}
+                  </button>
+                )}
+              </div>
+              {iconNotice && <span className={styles.muted} role="status">{iconNotice}</span>}
+              {iconError && <span className={styles.error} role="alert">{iconError}</span>}
+            </div>
+          </div>
         </div>
 
         <fieldset className={styles.field}>
@@ -283,8 +490,8 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
           "To publish, enter model filter tags and a valid quote, then confirm the current intake status. The plan description and tags are optional. If both are blank, visitors will see “All models”.",
         )}</p>
         <div className={styles.actions}>
-          <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>
-            {busy ? t("保存中…", "Saving…") : t("保存号台", "Save platform")}
+          <button className={styles.button} type="submit" disabled={formBusy || iconBusy} aria-busy={formBusy}>
+            {formBusy ? t("保存中…", "Saving…") : t("保存号台", "Save platform")}
           </button>
           <Link className={styles.buttonSecondary} href={adminPath + "/stations"}>{t("返回列表", "Back to list")}</Link>
         </div>

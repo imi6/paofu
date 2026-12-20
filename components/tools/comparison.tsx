@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/i18n";
 import { useMarket } from "@/components/portal-frame";
+import { StationMark } from "@/components/station-mark";
 import { price, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import type { PublicStation } from "@/lib/types";
@@ -110,9 +111,12 @@ export function Comparison({ data, tier, usage, onApply }: ComparisonProps) {
         const path = `/stations/${encodeURIComponent(station.id)}`;
         return <li key={`${station.id}:${quote.id}`}>
           <span className={styles.rank}>#{index + 1}</span>
-          <div className={styles.station}>
-            <strong>{station.name}</strong>
-            <small>{statusLabel(station.collectionStatus, locale)} · {knownStock(stock) ? stockLabel(stock, locale) : t("库存未知", "Stock unknown")}</small>
+          <div className={styles.station} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <StationMark stationId={station.id} name={station.name} platform={station.platformTags[0]} iconUrl={station.iconUrl} size={28} />
+            <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
+              <strong>{station.name}</strong>
+              <small>{statusLabel(station.collectionStatus, locale)} · {knownStock(stock) ? stockLabel(stock, locale) : t("库存未知", "Stock unknown")}</small>
+            </div>
           </div>
           <div>
             <small>{t("档位价", "Tier rate")}</small>

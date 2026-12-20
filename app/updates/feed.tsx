@@ -9,7 +9,7 @@ import { useI18n } from "@/components/i18n";
 import { useMarket } from "@/components/portal-frame";
 import { Icon } from "@/components/portal-icons";
 import { SiteIcon } from "@/components/icon-provider";
-import { PlatformIcon } from "@/components/platform-icon";
+import { StationMark } from "@/components/station-mark";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { displayContent, type Locale } from "@/lib/i18n";
 import type { MarketEvent } from "@/lib/portal-types";
@@ -44,7 +44,10 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
         <div className={styles.meta}>
           <KindBadge kind={event.kind} locale={locale} />
           <div className={styles.station}>
-            <Link href={`/stations/${encodeURIComponent(event.stationId)}`}>{event.stationName}</Link>
+            <Link href={`/stations/${encodeURIComponent(event.stationId)}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <StationMark stationId={event.stationId} name={event.stationName} size={20} />
+              <span>{event.stationName}</span>
+            </Link>
             <FollowButton stationId={event.stationId} name={event.stationName} compact />
           </div>
           {event.kind === "price" && <EventPosterButton event={event} station={{ id: event.stationId, name: event.stationName }} compact />}
@@ -160,7 +163,7 @@ export function UpdatesFeed() {
             <div className={styles.stationFilters} role="group" aria-label={t("按号台筛选", "Filter by platform")}>
               {stations.map(s => (
                 <button type="button" key={s.id} aria-pressed={filters.station === s.id} onClick={() => update({ station: filters.station === s.id ? "" : s.id, followed: false })}>
-                  {s.platformTags[0] ? <PlatformIcon platform={s.platformTags[0]} /> : <Icon name="grid" />}
+                  <StationMark stationId={s.id} name={s.name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={20} />
                   <span>{displayContent(s.name, locale)}</span>
                 </button>
               ))}

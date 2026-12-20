@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Icon, InlineIcon } from "@/components/portal-icons";
-import { PlatformIcon } from "@/components/platform-icon";
+import { InlineIcon } from "@/components/portal-icons";
+import { StationMark } from "@/components/station-mark";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { PortalShell } from "@/components/portal-shell";
@@ -58,7 +58,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       <div className={css.stationInfo}>
         <h3>
           <Link href={`/stations/${id}`}>
-            {s.platformTags[0] ? <PlatformIcon platform={s.platformTags[0]} size={18}/> : <Icon name="grid" size={18}/>}
+            <StationMark stationId={s.id} name={name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={24}/>
             {name} <InlineIcon name="upRight" />
           </Link>
           {s === target && <small>{t("当前选择", "Selected")}</small>}
@@ -130,7 +130,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         english={locale.startsWith("en")}
         stations={ordered.map(s => ({id: s.id, name: displayContent(s.name, locale)}))}
         selected={target?.id}
-        requests={requests?.map(({id, stationName, masked, status}) => ({id, stationName, masked, status})) ?? null}
+        requests={requests?.map(({id, stationId, stationName, masked, status}) => ({id, stationId, stationName, masked, status})) ?? null}
       /> : <p>
         {t("申请绑定 APIHub 账号前，请先登录本站，在个人中心绑定冷钱包、币安 ID 或欧易 ID。", "Before linking an APIHub account, sign in and add a cold wallet, Binance ID or OKX ID in My Account.")} {" "}
         <a href="#login" className="pf-textlink">{t("登录本站", "Sign in here")} <InlineIcon name="arrow" /></a>

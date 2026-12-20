@@ -199,7 +199,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .pf-app :where(a) { text-decoration: none; }
 
 .pf-width {
-  width: min(1080px, calc(100% - 28px));
+  width: min(1280px, calc(100% - 28px));
   margin-inline: auto;
 }
 
@@ -1063,7 +1063,7 @@ body[data-liquid-refraction="solid"] :is(.pf-liquid-surface, .pf-glass-popover, 
 }
 
 @media (min-width: 640px) {
-  .pf-width { width: min(1080px, calc(100% - 48px)); }
+  .pf-width { width: min(1280px, calc(100% - 48px)); }
   .pf-main { padding-block: 32px 60px; }
   .pf-navtools { gap: 7px; }
   .pf-partner-nav {
@@ -1253,8 +1253,7 @@ html[data-theme="dark"] .pf-theme .pf-moon { display: none; }
 
 @media (min-width: 1024px) {
   .pf-theme { width: 36px; }
-  .pf-navwrap { width: min(1240px, calc(100% - 48px)); }
-  .pf-nav-desktop a { padding-inline: 9px; }
+  .pf-nav-desktop a { padding-inline: 10px; }
 }
 @media (min-width: 1024px) and (max-width: 1279px) {
   .pf-nav-desktop .pf-icon { display: none; }

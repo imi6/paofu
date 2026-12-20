@@ -9,6 +9,7 @@ import { displayContent, displayTier, localizeEvent } from "@/lib/i18n";
 import type { Market, MarketEvent } from "@/lib/portal-types";
 import { useFollows } from "./follows";
 import { Icon, NotificationTabIcon } from "./portal-icons";
+import { StationMark } from "./station-mark";
 import styles from "./notification-center.module.css";
 
 type NotificationTab = "notice" | "timeline" | "following";
@@ -266,7 +267,10 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
                       <span className={styles.kindTag} data-tone={tone}>
                         {raw.kind === "notice" ? t("号台公告", "Notice") : t("团队调价", "Rate change")}
                       </span>
-                      <span className={styles.stationTag}>{raw.stationName}</span>
+                      <span className={styles.stationTag} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                        <StationMark stationId={raw.stationId} name={raw.stationName} size={16} />
+                        <span>{raw.stationName}</span>
+                      </span>
                       {isNew && <span className={styles.newPill}>{t("新", "New")}</span>}
                     </div>
                     <div className={styles.itemTitle}>

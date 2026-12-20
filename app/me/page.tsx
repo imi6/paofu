@@ -2,6 +2,7 @@ import Link from "next/link";
 import { InlineIcon } from "@/components/portal-icons";
 import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/portal-shell";
+import { StationMark } from "@/components/station-mark";
 import { MemberLogin, MemberLogout } from "@/components/member-login";
 import { LoginForm } from "../member-auth/login-form";
 import { mfaAction } from "./mfa-actions";
@@ -106,7 +107,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
         <section className={css.panel}>
           <h2>{t("已领号台", "My Platforms")} <span>{t(`${seats.length} 个席位`, `${seats.length} ${seats.length === 1 ? "seat" : "seats"}`)}</span></h2>
           <SeatList key={member.id} seats={seats.map(({id, stationId, stationName, claimedAt, code}) => ({
-            id, stationName, claimedAt, code, historical: !currentStations.has(stationId),
+            id, stationId, stationName, claimedAt, code, historical: !currentStations.has(stationId),
           }))}/>
           <div className={css.buttons}>
             <Link className="pf-btn" href="/claim">{t("自助领号", "Claim a Seat")}</Link>
@@ -118,7 +119,13 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
           <h2>{t("号台账号绑定", "Linked platform accounts")}</h2>
           {bindings.map(item => (
             <article key={item.id} className={css.row}>
-              <div><h3>{displayContent(item.stationName, locale)}</h3><p>{item.masked}</p></div>
+              <div>
+                <h3 style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                  <StationMark stationId={item.stationId} name={item.stationName} size={22} />
+                  <span>{displayContent(item.stationName, locale)}</span>
+                </h3>
+                <p>{item.masked}</p>
+              </div>
               <small>{bindingStatus[item.status]}</small>
             </article>
           ))}

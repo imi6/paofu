@@ -7,6 +7,7 @@ import { beijing } from "@/lib/catalog";
 import { localizeEvent } from "@/lib/i18n";
 import type { MarketEvent, MarketStation } from "@/lib/portal-types";
 import { Icon } from "./portal-icons";
+import { StationMark } from "./station-mark";
 import styles from "./follows.module.css";
 
 const storageKey = "pf:follows:v1";
@@ -158,7 +159,10 @@ export function FollowMenu({ stations, events, compact = false }: MenuProps) {
               {!count && visible.length > 0 && <p className={styles.hint}>{t("还没有关注号台。点亮星标后，即可在这里查看公告和调价。", "You’re not following any platforms yet. Select a star to see notices and price changes here.")}</p>}
               <ul className={styles.list} aria-label={t("号台列表", "Platforms")}>
                 {visible.map(station => <li className={styles.station} key={station.id}>
-                  <Link onClick={close} href={`/stations/${encodeURIComponent(station.id)}`}>{station.name}</Link>
+                  <Link onClick={close} href={`/stations/${encodeURIComponent(station.id)}`} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <StationMark stationId={station.id} name={station.name} platform={station.platformTags[0]} iconUrl={station.iconUrl} size={22} />
+                    <span>{station.name}</span>
+                  </Link>
                   <FollowButton stationId={station.id} name={station.name} />
                 </li>)}
               </ul>
@@ -172,7 +176,10 @@ export function FollowMenu({ stations, events, compact = false }: MenuProps) {
             {updates.length ? <ul className={styles.list} aria-label={t("最近关注动态，北京时间", "Recent updates from followed platforms, Beijing time")}>
               {updates.slice(0, 6).map(event => <li key={event.id}>
                 <Link className={styles.update} onClick={close} href={`/updates/${encodeURIComponent(event.id)}?followed=1`}>
-                  <span data-kind={event.kind}>{event.kind === "notice" ? t("号台公告", "Platform notice") : t("团队调价", "Team price change")} · {event.stationName}</span>
+                  <span data-kind={event.kind} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <StationMark stationId={event.stationId} name={event.stationName} size={18} />
+                    <span>{event.kind === "notice" ? t("号台公告", "Platform notice") : t("团队调价", "Team price change")} · {event.stationName}</span>
+                  </span>
                   <time dateTime={event.publishedAt} title={t("北京时间", "Beijing time")}>{beijing(event.publishedAt, locale)}</time>
                   <strong>{localizeEvent(event, locale).title}</strong>
                 </Link>

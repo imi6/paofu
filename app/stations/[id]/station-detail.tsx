@@ -12,6 +12,7 @@ import { SchedulePreview } from "@/components/schedule-preview";
 import CopyInquiry from "@/components/copy-inquiry";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "@/components/portal-icons";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { StationMark } from "@/components/station-mark";
 import { formatStationPackage } from "@/lib/station-package";
 import { beijing, canClaim, serviceLabel, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit, localizeEvent } from "@/lib/i18n";
@@ -135,6 +136,7 @@ export function StationDetail({ id }: { id: string }) {
           <div className="sd-controls">
             <h1 className="pf-status-title">
               <StatusGlyph tone={tone.glyph} size={17} />
+              <StationMark stationId={s.id} name={s.name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={30} />
               <span>{s.name}</span>
             </h1>
             <span className="sd-hero-status">{statusLabel(s.collectionStatus, locale)}</span>

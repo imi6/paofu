@@ -7,6 +7,7 @@ import { useI18n } from "@/components/i18n";
 import { CommunityStats } from "./community-stats";
 import { useMarket } from "./portal-frame";
 import { Icon } from "./portal-icons";
+import { StationMark } from "./station-mark";
 
 function useSettlementInfo() {
   const { market: { rate } } = useMarket();
@@ -42,6 +43,7 @@ export function CatalogAside({ availableCount, totalSeats }: { availableCount: n
               <li key={e.id}>
                 <Link href={`/updates/${encodeURIComponent(e.id)}`}>
                   <span className="pf-update-bar" data-kind={e.kind} aria-hidden="true" />
+                  <StationMark stationId={e.stationId} name={e.stationName} size={26} className="pf-update-icon" />
                   <div className="pf-update-body">
                     <div className="pf-update-meta">
                       <span className={e.kind === "notice" ? "pf-tag-notice" : ""}>

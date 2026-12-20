@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useI18n } from "@/components/i18n";
-import { PlatformIcon } from "@/components/platform-icon";
 import { Icon } from "@/components/portal-icons";
+import { StationMark } from "@/components/station-mark";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import type { MarketStation, PricePoint } from "@/lib/portal-types";
 import { dayChange, formatPrice } from "@/lib/price-display";
@@ -73,6 +73,7 @@ function StationHistory({ station }: { station: MarketStation }) {
       <header className={styles.header}>
         <h3>
           <Link href={`/stations/${encodeURIComponent(station.id)}`}>
+            <StationMark stationId={station.id} name={station.name} platform={platform} iconUrl={station.iconUrl} size={24} />
             <span>{station.name}</span><Icon name="right" size={15} />
           </Link>
         </h3>
@@ -106,9 +107,7 @@ function StationHistory({ station }: { station: MarketStation }) {
                   <tr key={quote.id}>
                     <th scope="row">
                       <div className={styles.station}>
-                        <span className="pf-station-mark" data-platform={platform} aria-hidden="true">
-                          {platform ? <PlatformIcon platform={platform} /> : Array.from(station.name)[0]}
-                        </span>
+                        <StationMark stationId={station.id} name={station.name} platform={platform} iconUrl={station.iconUrl} size={26} />
                         <span>{station.name}<small>{tierLabel}</small></span>
                       </div>
                     </th>

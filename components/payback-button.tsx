@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n";
 import { Icon } from "@/components/portal-icons";
+import { StationMark } from "@/components/station-mark";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { estimatePayback } from "@/lib/payback";
 import { formatPrice } from "@/lib/price-display";
@@ -40,7 +41,10 @@ export function PaybackButton({ station, quoteId }: { station: MarketStation; qu
           <div className={styles.heading}>
             <div>
               <h2 id={`${id}-title`}>{title}</h2>
-              <p id={`${id}-station`}>{station.name}</p>
+              <p id={`${id}-station`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <StationMark stationId={station.id} name={station.name} platform={station.platformTags[0]} iconUrl={station.iconUrl} size={20} />
+                <span>{station.name}</span>
+              </p>
             </div>
             <button type="button" className="pf-iconbtn" aria-label={t("关闭回本测算", "Close payback calculator")} onClick={() => dialog.current?.close()}>
               <Icon name="close" />

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { PortalShell } from "@/components/portal-shell";
+import { StationMark } from "@/components/station-mark";
 import { billPeriod, billStatusLabels, billTime, formatCny, validBillingDate, type Bill } from "@/lib/billing";
 import { billStatus, displayContent, displayTier, displayUnit, translate, type Locale } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
@@ -43,7 +44,10 @@ function MeterRow({ meter, locale }: { meter: MeterView; locale: Locale }) {
   return (
     <article className={styles.row}>
       <div className={styles.station}>
-        <h3>{displayContent(meter.stationName, locale)}{meter.quoteLabel && ` · ${displayTier(meter.quoteLabel, locale)}`}</h3>
+        <h3 style={{ display: "flex", alignItems: "center", gap: 7 }}>
+          <StationMark stationId={meter.stationId} name={meter.stationName} size={22} />
+          <span>{displayContent(meter.stationName, locale)}{meter.quoteLabel && ` · ${displayTier(meter.quoteLabel, locale)}`}</span>
+        </h3>
         <span>{t("计量日", "Metering day")} {meter.day} ({meter.timeZone})</span>
       </div>
       <div>
@@ -87,7 +91,10 @@ function BillRow({ bill, locale }: { bill: Bill; locale: Locale }) {
   return (
     <article className={styles.row}>
       <div className={styles.station}>
-        <h3>{displayContent(bill.stationName, locale)}{bill.quoteLabel && ` · ${displayTier(bill.quoteLabel, locale)}`}</h3>
+        <h3 style={{ display: "flex", alignItems: "center", gap: 7 }}>
+          <StationMark stationId={bill.stationId} name={bill.stationName} size={22} />
+          <span>{displayContent(bill.stationName, locale)}{bill.quoteLabel && ` · ${displayTier(bill.quoteLabel, locale)}`}</span>
+        </h3>
         <span>{billPeriod(bill, locale)}</span>
       </div>
       <div>

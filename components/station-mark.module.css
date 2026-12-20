@@ -1,0 +1,87 @@
+.mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: var(--sp-slate-50);
+  color: var(--sp-slate-700);
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+  vertical-align: middle;
+}
+
+.mark[data-has-image="true"] {
+  background: #ffffff;
+  border-color: var(--color-line);
+  padding: 2px;
+}
+
+.mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.mark svg {
+  fill: currentColor;
+  display: block;
+}
+
+.mark[data-platform="Claude"] {
+  color: #b44c2a;
+  background: #fff4ef;
+  border-color: #f8d8cb;
+}
+
+.mark[data-platform="Gemini"] {
+  color: #2b59c3;
+  background: #eff4ff;
+  border-color: #d6e4ff;
+}
+
+.mark[data-platform="ChatGPT"] {
+  color: #059669;
+  background: #ecfdf5;
+  border-color: #bbf7d0;
+}
+
+.mark[data-platform="OpenAI"] {
+  color: var(--sp-slate-900);
+  background: var(--sp-slate-50);
+  border-color: var(--color-line);
+}
+
+.mark[data-platform="GCP300"] {
+  color: #1d4ed8;
+  background: #eef6ff;
+  border-color: #cfe2ff;
+}
+
+:global(html[data-theme="dark"]) .mark[data-has-image="true"] {
+  background: #1e293b;
+  border-color: var(--color-line-strong);
+}
+
+:global(html[data-theme="dark"]) .mark[data-platform="Claude"] {
+  color: var(--sp-partial-ink);
+  background: var(--sp-partial-soft);
+  border-color: #714733;
+}
+
+:global(html[data-theme="dark"]) .mark[data-platform="Gemini"],
+:global(html[data-theme="dark"]) .mark[data-platform="GCP300"] {
+  color: var(--sp-maintenance-ink);
+  background: var(--sp-maintenance-soft);
+  border-color: #35588b;
+}
+
+:global(html[data-theme="dark"]) .mark[data-platform="ChatGPT"] {
+  color: var(--sp-operational-ink);
+  background: var(--sp-operational-soft);
+  border-color: #1e604f;
+}

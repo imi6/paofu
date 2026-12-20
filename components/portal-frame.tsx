@@ -56,6 +56,10 @@ export function useMarket() {
   return value;
 }
 
+export function useOptionalMarket() {
+  return useContext(Context);
+}
+
 export function useMarketSchedules(stationId?: string) {
   const { market: { stations, schedules }, refresh } = useMarket();
 

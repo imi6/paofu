@@ -13,7 +13,7 @@ import styles from "./market-poster.module.css";
 
 type PosterMode = "full" | "compact";
 export type PosterTheme = "light" | "dark";
-type PosterIcons = Map<keyof IconMap, HTMLImageElement>;
+type PosterIcons = Map<string, HTMLImageElement>;
 
 interface PosterPalette {
   outerTop: string;
@@ -224,6 +224,7 @@ function drawPill(
   const fontWeight = options.fontWeight ?? 600;
   const padX = options.padX ?? 10;
   const height = options.height ?? 24;
+  ctx.save();
   ctx.font = `${fontWeight} ${fontSize}px ${FONT_STACK}`;
   const textWidth = ctx.measureText(text).width;
   const w = textWidth + padX * 2;
@@ -241,6 +242,7 @@ function drawPill(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, left + w / 2, y + height / 2 + 0.5);
+  ctx.restore();
   return w;
 }
 
@@ -254,15 +256,20 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
 }
 
 function posterIconUrls(siteIcons: IconMap, stations: MarketStation[]) {
-  const urls = new Map<keyof IconMap, string>();
+  const urls = new Map<string, string>();
   const include = (key: keyof IconMap) => {
     const url = siteIcons[key]?.trim();
     if (url) urls.set(key, url);
   };
   include("brand");
   include("status-operational");
-  for (const { platformTags } of stations) {
-    if (platformTags[0]) include(`platform-${platformTags[0]}`);
+  for (const station of stations) {
+    const customUrl = station.iconUrl?.trim();
+    if (customUrl) {
+      urls.set(`station:${station.id}`, customUrl);
+    } else if (station.platformTags[0]) {
+      include(`platform-${station.platformTags[0]}`);
+    }
   }
   return urls;
 }
@@ -270,7 +277,7 @@ function posterIconUrls(siteIcons: IconMap, stations: MarketStation[]) {
 function drawPosterIcon(
   ctx: CanvasRenderingContext2D,
   icons: PosterIcons,
-  key: keyof IconMap,
+  key: string,
   x: number,
   y: number,
   size: number,
@@ -341,9 +348,30 @@ function drawPlatformBadge(
   size: number,
   theme: PosterTheme,
   icons: PosterIcons,
+  stationIconKey?: string,
 ) {
   ctx.save();
-  roundRectPath(ctx, x, y, size, size, 8);
+  const radius = Math.min(8, size * 0.28);
+  roundRectPath(ctx, x, y, size, size, radius);
+  if (stationIconKey && icons.has(stationIconKey)) {
+    ctx.fillStyle = theme === "dark" ? "rgba(255, 255, 255, 0.08)" : "#ffffff";
+    ctx.fill();
+    ctx.save();
+    roundRectPath(ctx, x + 1, y + 1, size - 2, size - 2, Math.max(2, radius - 1));
+    ctx.clip();
+    const pad = Math.round(size * 0.1);
+    const drawn = drawPosterIcon(ctx, icons, stationIconKey, x + pad, y + pad, size - pad * 2);
+    ctx.restore();
+    if (drawn) {
+      roundRectPath(ctx, x, y, size, size, radius);
+      ctx.strokeStyle = theme === "dark" ? "rgba(255, 255, 255, 0.14)" : "#e2e7f0";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+  }
+
   let bg = theme === "dark" ? "rgba(255, 255, 255, 0.06)" : "#f3f5f9";
   let stroke = theme === "dark" ? "rgba(255, 255, 255, 0.12)" : "#e2e7f0";
   let fg = theme === "dark" ? "#e2e8f0" : "#111622";
@@ -356,6 +384,14 @@ function drawPlatformBadge(
     bg = theme === "dark" ? "rgba(96, 165, 250, 0.14)" : "#eff5ff";
     stroke = theme === "dark" ? "rgba(96, 165, 250, 0.30)" : "#d5e4ff";
     fg = theme === "dark" ? "#93c5fd" : "#2563eb";
+  } else if (platform === "ChatGPT") {
+    bg = theme === "dark" ? "rgba(16, 163, 127, 0.16)" : "#ecfdf5";
+    stroke = theme === "dark" ? "rgba(52, 211, 153, 0.32)" : "#bbf7d0";
+    fg = theme === "dark" ? "#6ee7b7" : "#059669";
+  } else if (platform === "GCP300") {
+    bg = theme === "dark" ? "rgba(59, 130, 246, 0.16)" : "#eef6ff";
+    stroke = theme === "dark" ? "rgba(96, 165, 250, 0.30)" : "#cfe2ff";
+    fg = theme === "dark" ? "#93c5fd" : "#1d4ed8";
   }
 
   ctx.fillStyle = bg;
@@ -370,7 +406,13 @@ function drawPlatformBadge(
     ctx.restore();
     return;
   }
-  if (platform && typeof Path2D !== "undefined") {
+  if (platform === "GCP300") {
+    ctx.font = `700 ${Math.max(9, Math.round(size * 0.34))}px ${FONT_STACK}`;
+    ctx.fillStyle = fg;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("300", x + size / 2, y + size / 2 + 0.5);
+  } else if (platform && typeof Path2D !== "undefined") {
     ctx.fillStyle = fg;
     ctx.translate(x + pad, y + pad);
     if (platform === "Claude") {
@@ -820,7 +862,7 @@ function renderPosterCanvas(params: {
         ctx.fillStyle = p.stationHeadFill;
         ctx.fillRect(frameX, y + 1, frameW, 47);
 
-        drawPlatformBadge(ctx, platform, Array.from(s.name)[0] ?? "P", innerX, y + 11, 26, theme, icons);
+        drawPlatformBadge(ctx, platform, Array.from(s.name)[0] ?? "P", innerX, y + 11, 26, theme, icons, s.iconUrl ? `station:${s.id}` : undefined);
 
         let nx = innerX + 36;
         ctx.font = `700 15.5px ${FONT_STACK}`;
@@ -945,17 +987,32 @@ function renderPosterCanvas(params: {
           ctx.fillRect(frameX, y + 1, frameW, blockH - 1);
         }
 
-        drawPlatformBadge(ctx, platform, Array.from(s.name)[0] ?? "P", innerX, midY - 14, 28, theme, icons);
+        drawPlatformBadge(ctx, platform, Array.from(s.name)[0] ?? "P", innerX, midY - 15, 30, theme, icons, s.iconUrl ? `station:${s.id}` : undefined);
+
+        const inlineQuotesRaw = s.quotes
+          .slice(0, 2)
+          .map(q => `${displayTier(q.label || "统一价", locale)} ¥${price(q.amount, locale)}/${displayUnit(q.unitText, locale)}`)
+          .join("   ·   ");
+        ctx.font = `700 15.5px ${FONT_STACK}`;
+        const inlineQuotes = truncateText(ctx, inlineQuotesRaw, 360);
+        const inlineQuotesW = ctx.measureText(inlineQuotes).width;
+
+        const textLeft = innerX + 40;
+        const leftColW = Math.max(200, innerW - 40 - inlineQuotesW - 18);
+
+        ctx.font = `600 11px ${FONT_STACK}`;
+        const stockPillW = ctx.measureText(stockText).width + 18;
+        const maxNameW = Math.max(96, Math.min(220, leftColW - stockPillW - 10));
 
         ctx.font = `700 15px ${FONT_STACK}`;
         ctx.fillStyle = p.ink;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const nameStr = truncateText(ctx, s.name, 180);
-        ctx.fillText(nameStr, innerX + 38, midY - 8);
+        const nameStr = truncateText(ctx, s.name, maxNameW);
+        ctx.fillText(nameStr, textLeft, midY - 9);
         const nameW = ctx.measureText(nameStr).width;
 
-        drawPill(ctx, stockText, innerX + 38 + nameW + 10, midY - 19, {
+        drawPill(ctx, stockText, textLeft + nameW + 10, midY - 19.5, {
           bg: stockStyle.bg,
           stroke: stockStyle.stroke,
           color: stockStyle.color,
@@ -972,16 +1029,15 @@ function renderPosterCanvas(params: {
         ].filter(Boolean).join(" · ");
         ctx.font = `450 11.5px ${FONT_STACK}`;
         ctx.fillStyle = p.subtle;
-        ctx.fillText(truncateText(ctx, subParts, 280), innerX + 38, midY + 13);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(truncateText(ctx, subParts, leftColW), textLeft, midY + 13);
 
-        const inlineQuotes = s.quotes
-          .slice(0, 2)
-          .map(q => `${displayTier(q.label || "统一价", locale)} ¥${price(q.amount, locale)}/${displayUnit(q.unitText, locale)}`)
-          .join("   ·   ");
         ctx.font = `700 15.5px ${FONT_STACK}`;
         ctx.fillStyle = theme === "dark" && s.isPinned ? p.accent : p.ink;
         ctx.textAlign = "right";
-        ctx.fillText(truncateText(ctx, inlineQuotes, 360), innerX + innerW, midY);
+        ctx.textBaseline = "middle";
+        ctx.fillText(inlineQuotes, innerX + innerW, midY);
       }
 
       y += blockH;
@@ -1046,7 +1102,7 @@ function renderPosterCanvas(params: {
 }
 
 // Shared local artwork and PNG handling for market snapshots and single-event bulletins.
-export { LIGHT_PALETTE, DARK_PALETTE, FONT_STACK, MONO_STACK, drawBrandMark, drawPill, roundRectPath, truncateText };
+export { LIGHT_PALETTE, DARK_PALETTE, FONT_STACK, MONO_STACK, drawBrandMark, drawPlatformBadge, drawPill, roundRectPath, truncateText };
 
 export interface PosterImage {
   url: string;
@@ -1087,7 +1143,7 @@ function posterFingerprint(market: Market, stations: MarketStation[]) {
   return JSON.stringify([
     market.settings.siteName, market.settings.siteUrl, market.settings.updatedAt, market.rate,
     stations.map(s => [
-      s.id, s.name, s.platformTags, s.publicUpdatedAt, s.collectionStatus, s.isPinned, s.instantSettlement,
+      s.id, s.name, s.iconUrl ?? "", s.platformTags, s.publicUpdatedAt, s.collectionStatus, s.isPinned, s.instantSettlement,
       s.serviceTypes, s.stock.mode, s.stock.available,
       s.quotes.map(q => [q.id, q.label, q.unitText, q.amount, q.priceIncreased, s.trends[q.id]]),
     ]),
@@ -1126,7 +1182,7 @@ function MarketPoster({ onClose, market: liveMarket, initialGroup = "" }: Omit<M
   const [rendering, setRendering] = useState(true);
 
   const platformGroups = useMemo(() => {
-    const order: PlatformGroup[] = ["Claude", "Gemini", "OpenAI", "ChatGPT", "GCP300"];
+    const order: PlatformGroup[] = ["Gemini", "Claude", "ChatGPT", "OpenAI", "GCP300"];
     return order.filter(pg => market.stations.some(s => s.platformTags.includes(pg)));
   }, [market.stations]);
 

@@ -2,16 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/components/i18n";
+import { useSiteIcons } from "@/components/icon-provider";
+import { useOptionalMarket } from "@/components/portal-frame";
 import { displayContent, displayTier, displayUnit, type Locale } from "@/lib/i18n";
 import type { MarketEvent, MarketStation } from "@/lib/portal-types";
+import type { PlatformGroup } from "@/lib/types";
 import {
-  beijingDateParts, DARK_PALETTE, drawBrandMark, drawPill, encodePoster, FONT_STACK, LIGHT_PALETTE,
+  beijingDateParts, DARK_PALETTE, drawBrandMark, drawPlatformBadge, drawPill, encodePoster, FONT_STACK, LIGHT_PALETTE,
   MONO_STACK, PosterDialog, roundRectPath, truncateText, type PosterImage, type PosterTheme,
 } from "./market-poster";
 
 export interface EventPosterData {
   event: MarketEvent;
-  station: Pick<MarketStation, "id" | "name">;
+  station: Pick<MarketStation, "id" | "name"> & Partial<Pick<MarketStation, "iconUrl" | "platformTags">>;
 }
 
 // Match the public price history's precision, including changes smaller than one cent.
@@ -42,7 +45,14 @@ function rateChange(before: bigint | null, after: bigint, { t, locale }: ReturnT
   return { label, delta, tone: diff > 0n ? "up" : diff < 0n ? "down" : "flat" };
 }
 
-function renderEventPoster({ event, station }: EventPosterData, theme: PosterTheme, i18n: ReturnType<typeof useI18n>) {
+function renderEventPoster(
+  { event, station }: EventPosterData,
+  theme: PosterTheme,
+  i18n: ReturnType<typeof useI18n>,
+  icons: Map<string, HTMLImageElement>,
+  platform?: PlatformGroup,
+  stationIconKey?: string,
+) {
   const { t, locale } = i18n;
   const before = units(event.before);
   const after = units(event.after);
@@ -96,13 +106,16 @@ function renderEventPoster({ event, station }: EventPosterData, theme: PosterThe
   ctx.strokeStyle = p.frameStroke;
   ctx.stroke();
   const badgeWidth = drawPill(ctx, label, 844, 148, { ...badge, fontSize: 18, height: 40, padX: 18, alignRight: true });
+  const badgeSize = 36;
+  drawPlatformBadge(ctx, platform, Array.from(station.name)[0] ?? "P", 76, 150, badgeSize, theme, icons, stationIconKey);
   ctx.textAlign = "left";
   ctx.font = `700 26px ${FONT_STACK}`;
   ctx.fillStyle = p.ink;
-  const room = 740 - badgeWidth;
+  const textX = 76 + badgeSize + 12;
+  const room = 740 - badgeSize - 12 - badgeWidth;
   const tier = truncateText(ctx, displayTier(event.label, locale), room * 0.48);
   const name = truncateText(ctx, displayContent(station.name, locale), room - ctx.measureText(` · ${tier}`).width);
-  ctx.fillText(`${name} · ${tier}`, 76, 168);
+  ctx.fillText(`${name} · ${tier}`, textX, 168);
   ctx.fillStyle = p.dividerStrong;
   ctx.fillRect(76, 210, 768, 1);
   ctx.fillRect(76, 362, 768, 1);
@@ -152,6 +165,11 @@ function renderEventPoster({ event, station }: EventPosterData, theme: PosterThe
 
 export function EventPoster({ event, station, onClose }: EventPosterData & { onClose: () => void }) {
   const { t, locale } = useI18n();
+  const siteIcons = useSiteIcons();
+  const marketCtx = useOptionalMarket();
+  const matched = marketCtx?.market.stations.find(s => s.id === station.id);
+  const resolvedIconUrl = station.iconUrl ?? matched?.iconUrl ?? null;
+  const resolvedPlatform = station.platformTags?.[0] ?? matched?.platformTags?.[0];
   const [theme, setTheme] = useState<PosterTheme>("light");
   const [preview, setPreview] = useState<PosterImage | null>(null);
   const [rendering, setRendering] = useState(true);
@@ -160,10 +178,38 @@ export function EventPoster({ event, station, onClose }: EventPosterData & { onC
   useEffect(() => {
     let cancelled = false;
     let url: string | undefined;
+    const iconKey = resolvedIconUrl ? `station:${station.id}` : resolvedPlatform ? `platform-${resolvedPlatform}` : undefined;
+    const iconSrc = resolvedIconUrl || (resolvedPlatform ? siteIcons[`platform-${resolvedPlatform}`]?.trim() : undefined);
+
+    async function loadIcon(): Promise<Map<string, HTMLImageElement>> {
+      const icons = new Map<string, HTMLImageElement>();
+      if (!iconKey || !iconSrc) return icons;
+      await new Promise<void>(resolve => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          if (img.naturalWidth && img.naturalHeight) icons.set(iconKey, img);
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = iconSrc;
+      });
+      return icons;
+    }
+
     async function render() {
       setRendering(true);
       try {
-        const image = await encodePoster(renderEventPoster({ event, station }, theme, { locale, t }));
+        const icons = await loadIcon();
+        if (cancelled) return;
+        const image = await encodePoster(renderEventPoster(
+          { event, station },
+          theme,
+          { locale, t },
+          icons,
+          resolvedPlatform,
+          resolvedIconUrl ? `station:${station.id}` : undefined,
+        ));
         if (image.blob) url = image.url;
         if (cancelled) {
           if (url) URL.revokeObjectURL(url);
@@ -179,7 +225,7 @@ export function EventPoster({ event, station, onClose }: EventPosterData & { onC
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [event, station, theme, locale, t]);
+  }, [event, station, theme, locale, t, resolvedIconUrl, resolvedPlatform, siteIcons]);
 
   return (
     <PosterDialog

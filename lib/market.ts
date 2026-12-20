@@ -4,6 +4,7 @@ import { getDatabase, getPublicStations, getSiteSettings, getTodayPublicVisitorC
 import { getStocks } from "./inventory";
 import { getModelDirectory, getNotices, readRate } from "./market-admin";
 import { getPriceHistory } from "./price-history";
+import { scheduleMissingStationIcons } from "./station-icons";
 import type { Market, MarketStation } from "./portal-types";
 
 export async function getRate(): Promise<string> {
@@ -13,6 +14,7 @@ export async function getRate(): Promise<string> {
 // One public snapshot per server render. No admin log, raw inventory or member data enters it.
 export const getMarket = cache(async function getMarket(): Promise<Market> {
   const stations = await getPublicStations();
+  scheduleMissingStationIcons(stations);
   const [history, notices, stocks, directory, settings, todayVisitorCount, rate] = await Promise.all([
     getPriceHistory(getDatabase(), stations), getNotices(), getStocks(), getModelDirectory(),
     getSiteSettings(), getTodayPublicVisitorCount(), getRate(),

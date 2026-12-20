@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n";
 import { Icon } from "@/components/portal-icons";
+import { StationMark } from "@/components/station-mark";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import type { MarketStation, PriceBasis, PricePoint } from "@/lib/portal-types";
 import { formatPrice } from "@/lib/price-display";
@@ -159,7 +160,13 @@ export function PriceBasisDialog({ station, quote, point, onClose }: Props) {
     </div>
     <div className={styles.body}>
       <dl className={styles.meta}>
-        <div><dt>{t("号台", "Platform")}</dt><dd>{station.name}</dd></div>
+        <div>
+          <dt>{t("号台", "Platform")}</dt>
+          <dd style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <StationMark stationId={station.id} name={station.name} platform={station.platformTags[0]} iconUrl={station.iconUrl} size={18} />
+            <span>{station.name}</span>
+          </dd>
+        </div>
         <div><dt>{t("档位", "Tier")}</dt><dd>{displayTier(quote.label, locale)}</dd></div>
         <div><dt>{t("单位", "Unit")}</dt><dd>{displayUnit(quote.unitText, locale) || t("待确认", "Unconfirmed")}</dd></div>
       </dl>

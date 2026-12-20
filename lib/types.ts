@@ -25,6 +25,7 @@ export interface Station {
   name: string;
   aliases: string[];
   websiteUrl: string;
+  iconUrl?: string | null;
   platformTags: PlatformGroup[];
   serviceTypes: ServiceType[];
   modelTags: string[];
@@ -51,6 +52,7 @@ export type PublicStation = Pick<
   | "name"
   | "aliases"
   | "websiteUrl"
+  | "iconUrl"
   | "platformTags"
   | "serviceTypes"
   | "modelTags"

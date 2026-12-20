@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { getDatabase, type Database } from "./mysql";
 import { recordPriceHistory } from "./price-history";
+import { copyStationIcon, stationIconUrl, type StationIconSource } from "./station-icons";
 import { applyPriceBoundary, assertNoLiveMeters, preparePriceBoundary, type PriceBoundary } from "./usage-meters";
 import type {
   CollectionStatus,
@@ -42,6 +43,7 @@ export interface StationInput {
 export interface AdminStation extends Station {
   aliasesRevision: number;
   sourceText: string;
+  iconSource?: StationIconSource | null;
 }
 
 export interface ChangeLogEntry {
@@ -282,6 +284,7 @@ function mapPublicStation(row: Record<string, unknown>): PublicStation {
     modelTags: parseArray(String(row.model_tags)),
     modelDescription: String(row.model_description ?? ""),
     websiteUrl: String(row.website_url ?? ""),
+    iconUrl: row.icon_version ? stationIconUrl(String(row.id), String(row.icon_version)) : null,
     platformTags: parseArray(String(row.platform_tags)) as PlatformGroup[],
     accountTags: parseArray(String(row.account_tags)),
     requirementText: String(row.requirement_text ?? ""),
@@ -299,6 +302,7 @@ function mapAdminStation(row: Record<string, unknown>): AdminStation {
   return {
     ...mapPublicStation(row),
     aliasesRevision: Number(row.aliases_revision ?? 0),
+    iconSource: row.icon_source === "custom" || row.icon_source === "auto" ? row.icon_source : null,
     publicationStatus: String(row.publication_status) as PublicationStatus,
     internalNote: String(row.internal_note ?? ""),
     sourceText: String(row.source_text ?? ""),
@@ -322,10 +326,12 @@ async function readStations(mode: "public" | "admin" | "locked", id?: string): P
   if (id !== undefined) filters.push("s.id = ?");
   const rows = await getDatabase().prepare(`
     SELECT ${mode === "public" ? publicColumns : "s.*, a.revision AS aliases_revision"},
-      a.aliases_json, q.id AS quote_id, q.label, q.amount,
+      a.aliases_json, i.version AS icon_version, i.source AS icon_source,
+      q.id AS quote_id, q.label, q.amount,
       q.price_increased, q.unit_text, q.note, q.sort_order AS quote_sort_order
     FROM stations s LEFT JOIN station_quotes q ON q.station_id = s.id
     LEFT JOIN station_aliases a ON a.station_id = s.id
+    LEFT JOIN station_icons i ON i.station_id = s.id
     ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
     ORDER BY CASE s.collection_status
         WHEN 'collecting' THEN 0 WHEN 'full' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
@@ -763,7 +769,9 @@ export async function duplicateStation(id: string, actor: string): Promise<Stati
       sortOrder: 0,
       quotes: original.quotes.map((quote) => ({ ...quote, id: randomUUID() })),
     });
-    return saveLockedStation(db, copy, null, actor);
+    const created = await saveLockedStation(db, copy, null, actor);
+    await copyStationIcon(original.id, created.id);
+    return created;
   });
 }
 

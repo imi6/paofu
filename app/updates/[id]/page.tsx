@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { EventPosterButton } from "@/components/event-poster-button";
 import { FollowButton } from "@/components/follows";
 import { Icon, StatusGlyph } from "@/components/portal-icons";
+import { StationMark } from "@/components/station-mark";
 import { PortalShell } from "@/components/portal-shell";
 import { getMarket } from "@/lib/market";
 import { currentMember } from "@/lib/members";
@@ -72,8 +73,9 @@ export default async function UpdatePage({ params, searchParams }: Props) {
           <div className={styles.detailStrip}>
             <KindBadge kind={event.kind} locale={locale} />
             <span aria-hidden="true">·</span>
-            <Link className={styles.stationLink} href={`/stations/${encodeURIComponent(event.stationId)}`}>
-              {event.stationName}
+            <Link className={styles.stationLink} href={`/stations/${encodeURIComponent(event.stationId)}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <StationMark stationId={station.id} name={event.stationName} platform={station.platformTags[0]} iconUrl={station.iconUrl} size={20} />
+              <span>{event.stationName}</span>
             </Link>
             <span aria-hidden="true">·</span>
             <time dateTime={event.publishedAt}>{published} {t("北京时间", "Beijing time")}</time>
@@ -86,7 +88,7 @@ export default async function UpdatePage({ params, searchParams }: Props) {
             <p className={styles.body}>{event.body}</p>
             <BillingNote locale={locale} />
             <nav className={styles.actions} aria-label={t("更多行情", "More market updates")}>
-              {event.kind === "price" && <EventPosterButton event={event} station={{ id: station.id, name: station.name }} />}
+              {event.kind === "price" && <EventPosterButton event={event} station={{ id: station.id, name: station.name, iconUrl: station.iconUrl, platformTags: station.platformTags }} />}
               <Link className="pf-textlink" href={`/updates?station=${encodeURIComponent(event.stationId)}`}>
                 {t("该号台的全部动态", "All updates from this platform")} <Icon name="arrow" size={14} />
               </Link>

@@ -9,11 +9,11 @@ export function publicSettings(settings: SiteSettings): SiteSettings {
 
 export function publicStation(station: PublicStation): PublicStation {
   const {
-    id, name, aliases, websiteUrl, platformTags, serviceTypes, modelTags, modelDescription, accountTags, requirementText,
+    id, name, aliases, websiteUrl, iconUrl, platformTags, serviceTypes, modelTags, modelDescription, accountTags, requirementText,
     collectionStatus, publicNote, isPinned, instantSettlement, sortOrder, publicUpdatedAt, quotes,
   } = station;
   return {
-    id, name, aliases, websiteUrl, platformTags, serviceTypes, modelTags, modelDescription, accountTags, requirementText,
+    id, name, aliases, websiteUrl, iconUrl: iconUrl ?? null, platformTags, serviceTypes, modelTags, modelDescription, accountTags, requirementText,
     collectionStatus, publicNote, isPinned, instantSettlement, sortOrder, publicUpdatedAt,
     quotes: quotes.map(({ id, label, amount, priceIncreased, unitText, note, sortOrder }) =>
       ({ id, label, amount, priceIncreased, unitText, note, sortOrder })),

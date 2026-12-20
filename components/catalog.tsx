@@ -14,6 +14,7 @@ import { formatStationPackage, getStationPackageInfo } from "@/lib/station-packa
 import { useMarket, useMarketSchedules } from "./portal-frame";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "./portal-icons";
 import { PlatformIcon } from "./platform-icon";
+import { StationMark } from "./station-mark";
 import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
 import { MarketPosterModal } from "./market-poster";
@@ -209,7 +210,11 @@ function VisitPanel({ changes, dismiss }: { changes: VisitChange[]; dismiss: () 
             <li key={`${stationId}:${kind}:${label}`}>
               <Link href={`/stations/${encodeURIComponent(stationId)}`} prefetch={false}>
                 <span className="pf-visit-pill" data-tone={tone}>{labels[kind]}</span>
-                <strong>{label}</strong><span>{value}</span><Icon name="right" size={14} />
+                <span className="pf-inline-station">
+                  <StationMark stationId={stationId} name={label} size={18} />
+                  <strong>{label}</strong>
+                </span>
+                <span>{value}</span><Icon name="right" size={14} />
               </Link>
             </li>
           ))}
@@ -297,9 +302,7 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
           <div className="pf-station-top">
             <StatusGlyph tone={tone} size={15} />
             <Link href={path} className="pf-station-link">
-              <span className="pf-station-mark" data-platform={platform}>
-                {platform ? <PlatformIcon platform={platform} /> : Array.from(s.name)[0]}
-              </span>
+              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={28} />
               <strong>{s.name}</strong>
             </Link>
             {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
@@ -440,9 +443,7 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
                 {checked && <Icon name="check" size={12} />}
               </span>
             ) : (
-              <span className="pf-mcard-mark" data-platform={platform}>
-                {platform ? <PlatformIcon platform={platform} /> : Array.from(s.name)[0]}
-              </span>
+              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={36} />
             )}
             <div className="pf-mcard-titlewrap">
               <div className="pf-mcard-name">
@@ -512,9 +513,7 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
     <div className="pf-preview-sheet">
       <div className="pf-preview-head">
         <div className="pf-preview-id">
-          <span className="pf-preview-mark" data-platform={platform}>
-            {platform ? <PlatformIcon platform={platform} /> : Array.from(s.name)[0]}
-          </span>
+          <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={42} />
           <div className="pf-preview-title">
             <div>
               <h2 id="pf-preview-title">{s.name}</h2>
@@ -649,7 +648,15 @@ function CompareTable({ stations, flashes, restocks }: { stations: MarketStation
         <thead>
           <tr>
             <th>{t("号台", "Platform")}</th>
-            {stations.map(s => <th key={s.id}><Link href={`/stations/${s.id}`}>{s.name} <InlineIcon name="upRight" /></Link></th>)}
+            {stations.map(s => (
+              <th key={s.id}>
+                <Link href={`/stations/${s.id}`} className="pf-inline-station">
+                  <StationMark stationId={s.id} name={s.name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={20} />
+                  <span>{s.name}</span>
+                  <InlineIcon name="upRight" />
+                </Link>
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -741,7 +748,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   const collecting = stations.filter(s => s.collectionStatus === "collecting");
   const followed = stations.filter(s => ids.includes(s.id));
   const tiers = stations.flatMap(s => s.quotes);
-  const platformOrder: PlatformGroup[] = ["Claude", "Gemini", "OpenAI", "ChatGPT", "GCP300"];
+  const platformOrder: PlatformGroup[] = ["Gemini", "Claude", "ChatGPT", "OpenAI", "GCP300"];
   const platformChoices = platformOrder
     .filter(platform => stations.some(station => station.platformTags.includes(platform)))
     .map(platform => ({
@@ -978,6 +985,49 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
         )}
       </section>
 
+      {platformChoices.length > 0 && (
+        <section className="pf-group-bar" aria-label={t("号台分组", "Platform groups")}>
+          <div className="pf-group-scroll" role="group" aria-label={t("按分组筛选号台", "Filter platforms by group")}>
+            <span className="pf-group-label">
+              <Icon name="grid" size={14} />
+              {t("平台分组", "Groups")}
+            </span>
+            <button
+              type="button"
+              className="pf-group-pill"
+              aria-pressed={!filters.platform}
+              onClick={() => update({ platform: "" })}
+            >
+              <span>{t("全部", "All")}</span>
+              <span className="pf-group-count">{stations.length}</span>
+            </button>
+            {platformChoices.map(({ platform, count }) => (
+              <button
+                key={platform}
+                type="button"
+                className="pf-group-pill"
+                aria-pressed={filters.platform === platform}
+                onClick={() => update({ platform: filters.platform === platform ? "" : platform })}
+              >
+                <span className="pf-group-icon" data-platform={platform} aria-hidden="true">
+                  <PlatformIcon platform={platform} size={16} />
+                </span>
+                <span>{platform}</span>
+                <span className="pf-group-count">{count}</span>
+              </button>
+            ))}
+          </div>
+          {filters.platform && (
+            <div className="pf-group-bar-meta">
+              <button type="button" className="pf-textlink" onClick={() => setPosterOpen(true)}>
+                <Icon name="poster" size={14} />
+                {t(`生成 ${filters.platform} 海报`, `${filters.platform} poster`)}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       <SyncWarnings missingStock={missingStock} />
       <VisitPanel changes={changes} dismiss={dismiss} />
 
@@ -1077,21 +1127,6 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                 </button>
               </div>
             </div>
-
-            {platformChoices.length > 0 && (
-              <div className="pf-category-tabs" role="group" aria-label={t("号台分组", "Platform groups")}>
-                <span className="pf-category-label">{t("分组", "Groups")}</span>
-                <button type="button" aria-pressed={!filters.platform} onClick={() => update({ platform: "" })}>
-                  {t("全部", "All")} <span>{stations.length}</span>
-                </button>
-                {platformChoices.map(({ platform, count }) => (
-                  <button key={platform} type="button" aria-pressed={filters.platform === platform}
-                    onClick={() => update({ platform })}>
-                    <PlatformIcon platform={platform} /> {platform} <span>{count}</span>
-                  </button>
-                ))}
-              </div>
-            )}
 
             <div className="pf-filters-wrap" data-open={more ? "true" : "false"} aria-hidden={!more} inert={!more}>
               <div className="pf-filters-clip">

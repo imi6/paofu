@@ -25,7 +25,7 @@
   align-items: flex-end;
   padding: 22px 20px 20px;
 }
-.pf-hero-lead { display: grid; gap: 8px; min-width: 0; max-width: 660px; }
+.pf-hero-lead { display: grid; gap: 8px; min-width: 0; max-width: 780px; }
 .pf-hero-badge {
   display: inline-flex;
   align-items: center;
@@ -308,6 +308,129 @@
   color: var(--brand-forest);
   border-color: var(--sp-slate-300);
 }
+/* Prominent top platform-group switcher bar */
+.pf-group-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  margin-bottom: var(--gap);
+  border: 1px solid color-mix(in srgb, var(--liquid-rim-side) 58%, var(--color-line));
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.pf-group-scroll {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.pf-group-scroll::-webkit-scrollbar { display: none; }
+.pf-group-label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 4px 6px;
+  color: var(--sp-slate-500);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pf-group-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 15px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  background: var(--liquid-control);
+  color: var(--sp-slate-700);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-ui),
+    border-color 150ms var(--ease-ui),
+    color 150ms var(--ease-ui),
+    box-shadow 150ms var(--ease-ui),
+    transform 110ms var(--ease-press);
+}
+.pf-group-pill:active { transform: scale(0.96); }
+.pf-group-pill:hover {
+  background: var(--color-surface);
+  border-color: var(--sp-slate-300);
+  color: var(--sp-slate-900);
+  box-shadow: 0 4px 12px -10px var(--liquid-contact-shadow);
+}
+.pf-group-pill[aria-pressed="true"] {
+  border-color: var(--brand-forest);
+  background: var(--brand-forest);
+  color: #ffffff;
+  box-shadow: 0 6px 16px -10px rgb(15 20 34 / 42%);
+}
+.pf-group-pill[aria-pressed="true"] .pf-group-icon { color: #ffffff; }
+.pf-group-pill span.pf-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(15 20 34 / 7%);
+  color: var(--sp-slate-600);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.pf-group-pill[aria-pressed="true"] span.pf-group-count {
+  background: rgb(255 255 255 / 20%);
+  color: #ffffff;
+}
+.pf-group-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--sp-slate-600);
+}
+.pf-group-icon[data-platform="Gemini"] { color: #2563eb; }
+.pf-group-icon[data-platform="Claude"] { color: #d97757; }
+.pf-group-icon[data-platform="ChatGPT"] { color: #10a37f; }
+.pf-group-icon[data-platform="OpenAI"] { color: var(--sp-slate-800); }
+.pf-group-icon[data-platform="GCP300"] { color: #2563eb; }
+.pf-group-icon svg { fill: currentColor; width: 16px; height: 16px; }
+.pf-group-bar-meta {
+  display: none;
+  flex: none;
+  font-size: 12px;
+  color: var(--sp-slate-500);
+  white-space: nowrap;
+}
+html[data-theme="dark"] .pf-group-pill[aria-pressed="true"] {
+  --brand-forest: #365ca7;
+}
+html[data-theme="dark"] .pf-group-pill span.pf-group-count {
+  background: rgb(255 255 255 / 10%);
+  color: var(--sp-slate-400);
+}
+html[data-theme="dark"] .pf-group-icon[data-platform="Gemini"],
+html[data-theme="dark"] .pf-group-icon[data-platform="GCP300"] { color: #60a5fa; }
+html[data-theme="dark"] .pf-group-icon[data-platform="Claude"] { color: #f29b7e; }
+html[data-theme="dark"] .pf-group-icon[data-platform="ChatGPT"] { color: #34d399; }
+html[data-theme="dark"] .pf-group-icon[data-platform="OpenAI"] { color: #e2e8f0; }
+
 .pf-category-tabs {
   display: flex;
   align-items: center;
@@ -1232,10 +1355,17 @@ article.pf-row.pf-selected { background: #eefbf5; }
 .pf-updates li + li { border-top: 1px solid var(--color-line-subtle); }
 .pf-updates li a {
   display: grid;
-  grid-template-columns: 3px minmax(0, 1fr);
-  gap: 0 12px;
+  grid-template-columns: 3px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 10px;
   padding: 12px var(--pad);
   transition: background-color 140ms var(--ease-ui);
+}
+.pf-inline-station {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 .pf-updates li a:hover { background: var(--sp-slate-50); }
 .pf-update-bar {
@@ -1388,7 +1518,7 @@ article.pf-row.pf-selected { background: #eefbf5; }
   .pf-heading-actions .pf-refresh-btn span { display: inline; }
   .pf-toolbar { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-content: space-between; }
   .pf-tabs button { padding: 0 11px; min-height: 29px; }
-  .pf-searchwrap { justify-self: end; flex-wrap: nowrap; width: min(100%, 400px); }
+  .pf-searchwrap { justify-self: end; flex-wrap: nowrap; width: min(100%, 440px); }
   .pf-filterbtn, .pf-search { min-height: 34px; }
   .pf-kbd { display: inline-flex; }
   .pf-filters { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
@@ -1401,8 +1531,10 @@ article.pf-row.pf-selected { background: #eefbf5; }
   .pf-desktop-rows { display: block; }
   .pf-expand-all-btn { display: inline-flex; }
   .pf-category-tabs { flex-wrap: wrap; overflow-x: visible; }
+  .pf-group-scroll { flex-wrap: wrap; overflow-x: visible; }
+  .pf-group-bar-meta { display: inline-flex; align-items: center; gap: 6px; }
   .pf-row {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.05fr) minmax(94px, 0.56fr) minmax(94px, 0.54fr) 68px;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(104px, 0.56fr) minmax(100px, 0.52fr) 72px;
     grid-template-areas: "station prices trend stock actions" "meta meta meta meta meta";
     min-height: 78px;
     padding-block: 14px;
@@ -1428,7 +1560,7 @@ article.pf-row.pf-selected { background: #eefbf5; }
 }
 
 @media (min-width: 1024px) {
-  .pf-dashboard { grid-template-columns: minmax(0, 1fr) 304px; align-items: start; gap: 22px; }
+  .pf-dashboard { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 22px; }
   .pf-column { display: grid; gap: 20px; }
   .pf-aside { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .pf-updates { grid-column: 1; }

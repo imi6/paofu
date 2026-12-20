@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { adminAccessRedirect } from "@/lib/admin-access";
+import { normalizeIcon } from "@/lib/icon-image";
+import { syncStationAutoIcon, writeStationIcon, type StationIconSource } from "@/lib/station-icons";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import {
   archiveStation,
@@ -47,8 +49,10 @@ function stationsPath(adminPath: string, query = ""): string {
 }
 
 function revalidateStations() {
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   revalidatePath("/platforms");
+  revalidatePath("/updates");
+  revalidatePath("/claim");
   revalidatePath("/admin/stations");
 }
 
@@ -129,9 +133,22 @@ export async function saveStationAction(
     }
     const aliases = readTags(formData, "aliases");
     const aliasesRevision = Number(formData.get("aliasesRevision") ?? currentStation?.aliasesRevision ?? 0);
-    await saveStation(input, actor, readings, revisions, formData.has("aliases")
+    const saved = await saveStation(input, actor, readings, revisions, formData.has("aliases")
       ? stationId => saveStationAliases(stationId, aliases, aliasesRevision)
       : undefined);
+
+    const iconAction = readText(formData, "iconAction").trim();
+    const iconFile = formData.get("iconImage");
+    if (iconAction === "custom" && iconFile instanceof File && iconFile.size > 0) {
+      const png = await normalizeIcon(iconFile);
+      await writeStationIcon(saved.id, png, "custom", "", actor);
+    } else if (iconAction === "reset") {
+      await writeStationIcon(saved.id, null, "custom", "", actor);
+    } else if (iconAction === "auto") {
+      await syncStationAutoIcon(saved.id, saved.websiteUrl, { force: true, actor }).catch(() => undefined);
+    } else {
+      await syncStationAutoIcon(saved.id, saved.websiteUrl).catch(() => undefined);
+    }
   } catch (error) {
     return { error: getSafeError(error) };
   }
@@ -373,5 +390,80 @@ export async function updateStationPublicationAction(formData: FormData): Promis
       adminPath,
       publicationStatus === "published" ? "?published=1" : "?unpublished=1",
     ),
+  };
+}
+
+export interface StationIconActionResult {
+  error?: string;
+  redirectTo?: string;
+  url?: string | null;
+  source?: StationIconSource | null;
+  message?: string;
+}
+
+export async function saveStationIconAction(formData: FormData): Promise<StationIconActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return { redirectTo: auth.unauthorized.redirectTo };
+  const { actor } = auth;
+  const stationId = readText(formData, "stationId").trim();
+  const mode = readText(formData, "mode").trim();
+  if (!stationId) return { error: "请先保存号台后再单独更新图标。" };
+
+  const station = await getStation(stationId);
+  if (!station) return { error: "找不到这条号台记录。" };
+
+  try {
+    if (mode === "reset") {
+      await writeStationIcon(stationId, null, "custom", "", actor);
+      revalidateStations();
+      return { url: null, source: null, message: "已恢复默认图标。" };
+    }
+    if (mode === "auto") {
+      const urlInput = readText(formData, "websiteUrl").trim() || station.websiteUrl;
+      if (!urlInput) return { error: "请先填写号台访问网址后再自动抓取图标。" };
+      const result = await syncStationAutoIcon(stationId, urlInput, { force: true, actor });
+      if (result.status === "failed" || !result.url) {
+        return { error: "未能从该网址抓取到有效图标，请确认网址可访问或手动上传自定义图标。" };
+      }
+      revalidateStations();
+      return { url: result.url, source: "auto", message: "已自动抓取官网图标。" };
+    }
+    if (mode === "custom") {
+      const file = formData.get("image");
+      if (!(file instanceof File) || !file.size) return { error: "请选择图标文件。" };
+      const png = await normalizeIcon(file);
+      const url = await writeStationIcon(stationId, png, "custom", "", actor);
+      revalidateStations();
+      return { url, source: "custom", message: "已保存自定义图标。" };
+    }
+    return { error: "图标操作无效。" };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "图标处理失败，请重试。" };
+  }
+}
+
+export async function fetchMissingStationIconsAction(): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
+  const stations = await getAdminStations();
+  const targets = stations.filter(s => s.websiteUrl.trim() && !s.iconUrl);
+  let fetched = 0;
+  let failed = 0;
+
+  for (let i = 0; i < targets.length; i += 4) {
+    const batch = targets.slice(i, i + 4);
+    const results = await Promise.all(
+      batch.map(s => syncStationAutoIcon(s.id, s.websiteUrl, { actor }).catch(() => ({ status: "failed" as const, url: null }))),
+    );
+    for (const r of results) {
+      if (r.status === "updated") fetched += 1;
+      else if (r.status === "failed") failed += 1;
+    }
+  }
+
+  revalidateStations();
+  return {
+    redirectTo: stationsPath(adminPath, `?iconsFetched=${fetched}${failed ? `&iconsFailed=${failed}` : ""}`),
   };
 }

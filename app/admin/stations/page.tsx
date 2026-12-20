@@ -8,6 +8,7 @@ import { getPriceMeters } from "@/lib/usage-meters";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { StationMark } from "@/components/station-mark";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
@@ -22,6 +23,7 @@ import {
   batchUnpublishAction,
   deleteStationAction,
   duplicateStationAction,
+  fetchMissingStationIconsAction,
   restoreStationAction,
   updateStationPublicationAction,
 } from "./actions";
@@ -93,6 +95,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
   const publishReadyCount = [...publishIssuesByStation.values()].filter((issues) => issues.length === 0).length;
   const editing = params.edit ? stations.find((station) => station.id === params.edit) ?? null : null;
   const meters = editing ? await getPriceMeters(editing.id) : [];
+  const missingIconsCount = stations.filter((station) => station.websiteUrl.trim() && !station.iconUrl).length;
   const showNew = params.new === "1";
   const message = params.error;
 
@@ -108,7 +111,16 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
               `Manage quotes, service details and intake status. Drafts ready to publish in the current results: ${publishReadyCount}.`,
             )}</p>
           </div>
-          <Link className={styles.button} href={adminPath + "/stations?new=1#station-editor"}>{t("新增号台", "Add platform")}</Link>
+          <div className={styles.headingActions}>
+            {missingIconsCount > 0 && (
+              <AdminActionForm action={fetchMissingStationIconsAction}>
+                <button className={styles.buttonSecondary} type="submit">
+                  {t(`自动抓取缺失图标 (${missingIconsCount})`, `Auto-fetch missing icons (${missingIconsCount})`)}
+                </button>
+              </AdminActionForm>
+            )}
+            <Link className={styles.button} href={adminPath + "/stations?new=1#station-editor"}>{t("新增号台", "Add platform")}</Link>
+          </div>
         </div>
 
         {message && <p className={styles.error} role="alert">{localizeMessage(message, locale)}</p>}
@@ -135,6 +147,14 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
         {params.restored && <p className={styles.notice}>{t("号台已恢复为草稿，请核对后重新发布。", "Platform restored as a draft. Review it before publishing again.")}</p>}
         {params.deleted && <p className={styles.notice}>{t(`已删除 ${params.deleted} 个号台及其报价。`, `Deleted ${englishCount(params.deleted, "platform")} and all associated quotes.`)}</p>}
         {params.copied && <p className={styles.notice}>{t("已复制为草稿，请检查内容后保存。", "Copied to a draft. Review the content before saving.")}</p>}
+        {params.iconsFetched !== undefined && (
+          <p className={styles.notice}>
+            {t(
+              `已自动抓取 ${params.iconsFetched} 个号台图标${params.iconsFailed ? `，另有 ${params.iconsFailed} 个网址未能抓到图标（可在编辑页手动上传）` : ""}。`,
+              `Auto-fetched ${englishCount(params.iconsFetched, "platform icon")}${params.iconsFailed ? `; ${params.iconsFailed} failed (you can upload custom icons in the editor)` : ""}.`,
+            )}
+          </p>
+        )}
 
         {(showNew || editing) && <StationForm key={editing?.id ?? "new"} station={editing} meters={meters} error={message} adminPath={adminPath} />}
 
@@ -295,7 +315,12 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                       <td>
                         <input form="bulk-form" aria-label={t(`选择${station.name}`, `Select ${station.name}`)} data-publication-status={station.publicationStatus} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />
                       </td>
-                      <td><Link className={styles.stationName} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>{station.name || t("未命名号台", "Unnamed platform")}</Link></td>
+                      <td>
+                        <Link className={`${styles.stationName} ${styles.stationCell}`} href={adminPath + `/stations?edit=${encodeURIComponent(station.id)}#station-editor`}>
+                          <StationMark stationId={station.id} name={station.name || "?"} platform={station.platformTags[0]} iconUrl={station.iconUrl} size={26} />
+                          <span>{station.name || t("未命名号台", "Unnamed platform")}</span>
+                        </Link>
+                      </td>
                       <td>{station.quotes.map((quote) => <div key={quote.id}>{quoteSummary(quote.amount, quote.unitText, quote.label)}</div>)}</td>
                       <td>
                         <span className={styles.status + " " + styles["publication" + station.publicationStatus]}>{publicationLabels[station.publicationStatus]}</span>
