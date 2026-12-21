@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useI18n } from "@/components/i18n";
+import { Icon } from "@/components/portal-icons";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { StationMark } from "@/components/station-mark";
 import { beijing } from "@/lib/catalog";
@@ -28,14 +29,22 @@ export function SeatList({ seats }: { seats: Seat[] }) {
   function renderSeat(seat: Seat) {
     const claimedAt = beijing(seat.claimedAt, locale);
     return <article key={seat.id} className={seat.credentials ? `${css.row} ${css.accountRow}` : css.row}>
-      <div>
-        <h3 style={{ display: "flex", alignItems: "center", gap: 7 }}>
-          <StationMark stationId={seat.stationId} name={seat.stationName} size={22} />
-          <span>{displayContent(seat.stationName, locale)}</span>
-        </h3>
-        <p>{t(`${claimedAt} 领取 · 北京时间`, `Claimed ${claimedAt} · Beijing time`)}</p>
+      <div className={seat.credentials ? css.accountHeader : undefined}>
+        <div className={css.accountIdentity}>
+          <h3>
+            <StationMark stationId={seat.stationId} name={seat.stationName} size={22} />
+            <span>{displayContent(seat.stationName, locale)}</span>
+          </h3>
+          <p>{t(`${claimedAt} 领取 · 北京时间`, `Claimed ${claimedAt} · Beijing time`)}</p>
+        </div>
+        {seat.credentials && <div className={css.accountActions}>
+          {seat.details?.websiteUrl && <a className="pf-btn" href={seat.details.websiteUrl} target="_blank" rel="noopener noreferrer">
+            <Icon name="upRight" size={16}/>{t("打开工作台", "Open platform")}
+          </a>}
+          <a className="pf-btn pf-secondary" href="/bills"><Icon name="bill" size={16}/>{t("查看账单", "View bills")}</a>
+        </div>}
       </div>
-      <CopySeat code={seat.code} credentials={seat.credentials} details={seat.details}/>
+      <CopySeat code={seat.code} credentials={seat.credentials} details={seat.details} variant={seat.credentials ? "claimed" : "claim"}/>
     </article>;
   }
 

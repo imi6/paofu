@@ -254,7 +254,7 @@ export function bykeyErrorMessage(code: BykeyErrorCode): string {
   switch (code) {
     case "invalidUsername": return "请填写有效的量序账号。";
     case "invalidPassword": return "请填写有效的量序密码。";
-    case "captcha_not_configured": return "请先配置 YesCaptcha Client Key 和过盾代理。";
+    case "captcha_not_configured": return "请先配置 YesCaptcha Client Key 和过盾线路。";
     case "captcha_config": return "YesCaptcha 密钥无效、已过期或被限制。";
     case "captcha_balance": return "YesCaptcha 余额或额度不足。";
     case "captcha_proxy": return "过盾代理不可用，请检查代理地址、协议和授权。";

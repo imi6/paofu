@@ -46,7 +46,7 @@ export function BykeyQuery({ configured }: { configured: boolean }) {
         <p className={local.eyebrow}>LIANGXU · CLOUDFLARE TASK S3</p>
         <h2 id="bykey-query-title">{t("查询量序账号", "Query a Liangxu account")}</h2>
         <p className={styles.muted}>
-          {t("先用 YesCaptcha 通过 Cloudflare 5 秒盾，再用同一代理读取量序「我的账单」中的未结算刀数。", "Solve the Cloudflare 5-second challenge with YesCaptcha first, then use the same proxy to read unsettled knife USD from Liangxu “My bills”.")}
+          {t("先用 YesCaptcha 通过 Cloudflare 5 秒盾，再读取量序「我的账单」中的未结算刀数。", "Solve the Cloudflare 5-second challenge with YesCaptcha, then read unsettled knife USD from Liangxu “My bills”.")}
         </p>
         <form id="bykey-knife-query" className={local.form} method="post" autoComplete="off"
           aria-labelledby="bykey-query-title" onSubmit={submit}>
@@ -69,7 +69,7 @@ export function BykeyQuery({ configured }: { configured: boolean }) {
             {t("过盾成功后才向量序提交账号密码；账号密码只用于本次查询，不保存、不写日志，成功后清空密码框。", "Liangxu credentials are sent only after clearance succeeds. They are not saved or logged, and the password field is cleared after success.")}
           </p>
           {!configured && (
-            <p className={styles.notice}>{t("请先在上方保存 YesCaptcha Client Key 和过盾代理，再查询量序账号。", "Save the YesCaptcha Client Key and solver proxy above before querying Liangxu.")}</p>
+            <p className={styles.notice}>{t("请先在上方保存 YesCaptcha Client Key，再查询量序账号。", "Save the YesCaptcha Client Key above before querying Liangxu.")}</p>
           )}
           <div className={local.submitRow}>
             <button type="submit" className={`${styles.button} ${local.submit}`} disabled={busy || !configured}>
@@ -137,8 +137,8 @@ export function BykeyQuery({ configured }: { configured: boolean }) {
             <span className={local.placeholderMark} aria-hidden="true">$</span>
             <strong>{configured ? t("等待过盾查询", "Ready to solve and query") : t("尚未配置过盾", "Captcha solver not configured")}</strong>
             <p>{configured
-              ? t("填写左侧量序账号密码，先过 Cloudflare 5 秒盾，再获取该账号的未结算刀数。", "Enter the Liangxu credentials on the left to pass the Cloudflare challenge and view unsettled knife USD.")
-              : t("请先保存 YesCaptcha Client Key 和过盾代理；密钥会以加密形式保存。", "Save the YesCaptcha Client Key and solver proxy first; both are stored encrypted.")}</p>
+              ? t("填写左侧量序账号密码，先通过 Cloudflare 验证，再读取该账号的未结算刀数。", "Enter the Liangxu credentials to pass the Cloudflare check and view unsettled knife USD.")
+              : t("请先保存 YesCaptcha Client Key；密钥会以加密形式保存。", "Save the YesCaptcha Client Key first. It is stored encrypted.")}</p>
           </div>
         )}
       </div>

@@ -112,10 +112,10 @@ export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string
   return (
     <div className={local.layout}>
       <div className={local.formPane}>
-        <p className={local.eyebrow}>APIHUB · MY BILLS</p>
+        <p className={local.eyebrow}>APIHUB · DOWNSTREAM BILLS</p>
         <h2 id="apihub-query-title">{t("查询供应商账号", "Query a supplier account")}</h2>
         <p className={styles.muted}>
-          {t("仅支持 APIHub 供应商账号。登录后读取「我的账单」，按官网同一口径显示未结算刀数。", "Supplier accounts only. Signs in to APIHub and reads “My bills” to show unsettled knife USD using the same calculation as the site.")}
+          {t("仅支持 APIHub 供应商账号。登录后读取「对下结账（给子供应商）」的下游账单，按官网同一口径显示未结算刀数。", "Supplier accounts only. Signs in to APIHub and reads downstream bills from “Settle downstream (to sub-suppliers)” to show unsettled knife USD using the same calculation as the site.")}
         </p>
         <form id="apihub-knife-query" className={local.form} method="post" autoComplete="off"
           aria-labelledby="apihub-query-title" onSubmit={submit}>
@@ -163,7 +163,7 @@ export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string
           <div className={local.placeholder} role="status">
             <span className={local.pulse} aria-hidden="true" />
             <strong>{t("正在核对账目…", "Reading the ledger…")}</strong>
-            <p>{t("正在登录 APIHub 并读取「我的账单」。", "Signing in to APIHub and reading “My bills”.")}</p>
+            <p>{t("正在登录 APIHub 并读取「对下结账（给子供应商）」。", "Signing in to APIHub and reading “Settle downstream (to sub-suppliers)”.")}</p>
           </div>
         )}
         {!busy && error && (
@@ -183,7 +183,7 @@ export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string
             </div>
             <div className={local.amount}>{formatKnifeUsd(summary.unsettledUsd)}</div>
             <p className={local.caption}>
-              {t("来自「我的账单」全部账目：总供应刀数 − 已结算刀数", "From all entries in “My bills”: total supplied knife USD minus settled knife USD")}
+              {t("来自「对下结账（给子供应商）」全部下游账单：总供应刀数 − 已结算刀数", "From all downstream bills in “Settle downstream (to sub-suppliers)”: total supplied knife USD minus settled knife USD")}
             </p>
             <dl className={local.breakdown}>
               <div>

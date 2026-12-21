@@ -2,7 +2,7 @@ import "server-only";
 import { knifeUnitsToFour } from "./knife-usd";
 
 const loginUrl = "https://apihub.nicoai.store/api/v1/auth/login";
-const statementsUrl = "https://apihub.nicoai.store/api/v1/statements?settlement=all";
+const statementsUrl = "https://apihub.nicoai.store/api/v1/statements?settlement=downstream";
 const maxLoginBytes = 64 * 1024;
 const maxStatementsBytes = 4 * 1024 * 1024;
 const maxItems = 50_000;
@@ -190,9 +190,7 @@ export async function readApiHubKnife(
     if (typeof token !== "string" || token.length < 8 || token.length > 8192 || !/^[\x21-\x7e]+$/.test(token)) {
       invalidResponse();
     }
-    const user = objectValue(loginPayload.user);
-    if (typeof user.role !== "string") invalidResponse();
-    if (user.role.trim().toLowerCase() !== "supplier") throw new ApiHubKnifeError("notSupplier");
+    objectValue(loginPayload.user);
 
     const statementsResponse = await fetcher(statementsUrl, {
       method: "GET",
@@ -201,6 +199,14 @@ export async function readApiHubKnife(
       cache: "no-store",
       signal,
     });
+    if (statementsResponse.status === 401) {
+      discard(statementsResponse);
+      throw new ApiHubKnifeError("auth");
+    }
+    if (statementsResponse.status === 403) {
+      discard(statementsResponse);
+      throw new ApiHubKnifeError("notSupplier");
+    }
     const summary = summarizeStatements(await readJson(statementsResponse, maxStatementsBytes));
     return { username: credentials.username, ...summary, fetchedAt: now().toISOString() };
   } catch (error) {

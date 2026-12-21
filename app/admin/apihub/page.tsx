@@ -30,7 +30,7 @@ export default async function ApiHubKnifePage() {
           <ApiHubQuery endpoint={`${adminPath}/apihub/query`} initialCredentials={credentials} />
         </section>
         <p className={styles.muted}>
-          {t("口径：APIHub 供应商账号「我的账单」中全部非展开明细，未结算 = max(0, 总供应刀数 − 已结算刀数)。金额保留 2–4 位小数；查询失败不会以 0 代替结果。", "Scope: all non-expanded entries in the supplier’s APIHub “My bills”; unsettled = max(0, total supplied − settled). Amounts show 2–4 decimal places; a failed query is never reported as zero.")}
+          {t("口径：APIHub 供应商账号「对下结账（给子供应商）」中的全部下游账单，未结算 = max(0, 总供应刀数 − 已结算刀数)。金额保留 2–4 位小数；查询失败不会以 0 代替结果。", "Scope: all downstream bills in the supplier’s APIHub “Settle downstream (to sub-suppliers)” view; unsettled = max(0, total supplied − settled). Amounts show 2–4 decimal places; a failed query is never reported as zero.")}
         </p>
       </div>
     </main>

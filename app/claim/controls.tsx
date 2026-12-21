@@ -8,7 +8,7 @@ import { localizeMessage } from "@/lib/i18n";
 import { claimAction } from "./actions";
 import css from "./seats.module.css";
 
-export type SeatDisplayDetails = { websiteUrl?: string; plan?: string; quotes?: string[] };
+export type SeatDisplayDetails = { websiteUrl?: string; note?: string; plan?: string; quotes?: string[] };
 
 function PasswordVisibilityIcon({ hidden }: { hidden: boolean }) {
   return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
@@ -22,10 +22,11 @@ function PasswordVisibilityIcon({ hidden }: { hidden: boolean }) {
   </svg>;
 }
 
-export function CopySeat({code, credentials, details}: {
+export function CopySeat({code, credentials, details, variant = "claim"}: {
   code: string;
   credentials?: { username: string; password: string };
   details?: SeatDisplayDetails;
+  variant?: "claim" | "claimed";
 }) {
   const { t } = useI18n();
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -49,6 +50,34 @@ export function CopySeat({code, credentials, details}: {
   const copyLabel = (field: "username" | "password", name: string) => copyState?.field === field
     ? copyState.result === "copied" ? t("已复制", "Copied") : t("请选中内容复制", "Select the value to copy")
     : t(`复制${name}`, `Copy ${name.toLowerCase()}`);
+  if (variant === "claimed" && credentials) return <section className={`${css.credentialCard} ${css.claimedDetails}`} aria-label={t("已领取账号信息", "Claimed account details")}>
+    <div className={`${css.credentialFields} ${css.claimedCredentialFields}`}>
+      <div className={css.credentialField}>
+        <span className={css.credentialLabel}>{t("账号", "Username")}</span>
+        <code className={css.credentialValue}>{credentials.username}</code>
+        <button type="button" className={css.credentialButton} onClick={() => copy("username", credentials.username)} aria-label={t("复制账号", "Copy username")}>
+          <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("username", t("账号", "Username"))}</span>
+        </button>
+      </div>
+      <div className={css.credentialField} data-password="true">
+        <span className={css.credentialLabel}>{t("密码", "Password")}</span>
+        <code className={css.credentialValue}>{passwordVisible ? credentials.password : "••••••••"}</code>
+        <button type="button" className={css.credentialIconButton} onClick={() => setPasswordVisible(value => !value)}
+          aria-label={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}
+          aria-pressed={passwordVisible} title={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}>
+          <PasswordVisibilityIcon hidden={!passwordVisible}/>
+        </button>
+        <button type="button" className={css.credentialButton} onClick={() => copy("password", credentials.password)} aria-label={t("复制密码", "Copy password")}>
+          <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("password", t("密码", "Password"))}</span>
+        </button>
+      </div>
+    </div>
+    {details?.note && <p className={css.accountNote}>{details.note}</p>}
+    {details && (details.plan || details.quotes?.length) && <div className={`${css.credentialRates} ${css.claimedCredentialRates}`}>
+      {details.plan && <p><strong>{t("套餐", "Plan")}</strong>{details.plan}</p>}
+      {!!details.quotes?.length && <div><strong>{t("当前报价", "Current rates")}</strong><ul>{details.quotes.map((quote, index) => <li key={`${index}-${quote}`}>{quote}</li>)}</ul></div>}
+    </div>}
+  </section>;
   return <section className={css.credentialCard} aria-label={t("已领取账号信息", "Claimed account details")}>
     <p className={css.credentialNotice}><Icon name="check" size={17}/>{t("账号已自动绑定到本站会员账号", "The account is linked to your site account.")}</p>
     <div className={css.credentialFields}>

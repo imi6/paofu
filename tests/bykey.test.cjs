@@ -204,7 +204,7 @@ test("admin action returns only summary fields and safe error messages", async t
 
 test("all Liangxu and YesCaptcha messages have English translations", () => {
   for (const zh of [
-    "请填写有效的量序账号。", "请填写有效的量序密码。", "请先配置 YesCaptcha Client Key 和过盾代理。",
+    "请填写有效的量序账号。", "请填写有效的量序密码。", "请先配置 YesCaptcha Client Key 和过盾线路。",
     "YesCaptcha 密钥无效、已过期或被限制。", "YesCaptcha 余额或额度不足。",
     "过盾代理不可用，请检查代理地址、协议和授权。", "Cloudflare 过盾失败，请更换代理后重试。",
     "Cloudflare 过盾超时，请重试。", "YesCaptcha 服务暂时不可用，请稍后重试。",

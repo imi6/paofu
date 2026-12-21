@@ -52,7 +52,7 @@ export async function getYesCaptchaSettingsForm(): Promise<{ configured: boolean
 
 export async function saveYesCaptchaSettings(input: {
   clientKey: string;
-  proxy: string;
+  proxy?: string;
   node: string;
   clear: boolean;
 }): Promise<void> {
@@ -65,7 +65,7 @@ export async function saveYesCaptchaSettings(input: {
   const previousKey = previous ? decrypt(previous.client_key_box, clientKeyContext) : "";
   const previousProxy = previous ? decrypt(previous.proxy_box, proxyContext) : "";
   const clientKey = validateYesCaptchaClientKey(input.clientKey.trim() || previousKey);
-  const proxy = validateYesCaptchaProxy(input.proxy.trim() || previousProxy);
+  const proxy = validateYesCaptchaProxy(input.proxy?.trim() || previousProxy);
   const node = validateYesCaptchaNode(input.node);
   const keyBox = seal(clientKey, clientKeyContext);
   const proxyBox = seal(proxy, proxyContext);

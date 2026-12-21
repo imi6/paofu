@@ -99,6 +99,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
       const station = stationById.get(stationId)!;
       return {
         websiteUrl: station.websiteUrl,
+        note: displayContent(station.publicNote, locale),
         plan: formatStationPackage(station, locale),
         quotes: station.quotes.map(quote => [
           quote.label ? displayTier(quote.label, locale) : "",

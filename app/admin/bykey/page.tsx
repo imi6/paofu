@@ -36,9 +36,9 @@ export default async function BykeyPage({ searchParams }: {
         <section className={styles.card} id="yescaptcha-settings">
           <div className={styles.tableHeading}>
             <div>
-              <h2>{t("YesCaptcha 过盾配置", "YesCaptcha challenge settings")}</h2>
+              <h2>{t("YesCaptcha 配置", "YesCaptcha settings")}</h2>
               <p className={styles.muted}>
-                {t("量序使用 Cloudflare 5 秒盾，需通过 YesCaptcha CloudFlareTaskS3 过盾。代理必须为公网 HTTP 或 SOCKS5 代理；后续登录量序会继续使用同一代理和出口 IP。", "Liangxu uses a Cloudflare 5-second challenge, solved with YesCaptcha CloudFlareTaskS3. The proxy must be a public HTTP or SOCKS5 proxy; the following Liangxu login uses the same proxy and egress IP.")}
+                {t("查询量序账单前会自动完成 Cloudflare 验证。", "Cloudflare verification runs automatically before Liangxu bills are queried.")}
               </p>
             </div>
             <span className={captcha.configured ? styles.statusPillOk : styles.statusPillOff}>
@@ -63,20 +63,13 @@ export default async function BykeyPage({ searchParams }: {
                 </select>
               </div>
             </div>
-            <div className={styles.field}>
-              <label htmlFor="yescaptcha-proxy">{t("过盾代理（含账号密码时请用 http://）", "Solver proxy (use http:// when credentials are required)")}</label>
-              <input className={styles.input} id="yescaptcha-proxy" name="proxy" type="password"
-                maxLength={1000} autoComplete="new-password" spellCheck={false}
-                placeholder={captcha.configured ? t("已配置，留空保持不变", "Configured. Leave blank to keep it") : "http://user:pass@host:port 或 socks5://host:port"} />
-              <p className={styles.muted}>{t("支持 http://（可带账号密码）或 socks5://（不带账号密码），必须带端口且不能是本机或内网地址。", "Supports http:// (credentials optional) or socks5:// (no credentials). A port is required; private or local addresses are rejected.")}</p>
-            </div>
             {captcha.configured && (
               <label className={styles.check}>
                 <input type="checkbox" name="clear" />{t("清除已保存的过盾配置", "Clear the saved challenge settings")}
               </label>
             )}
-            <p className={styles.muted}>{t("Client Key 和代理地址会以加密形式保存；留空会保留原值。修改代理后需要重新过盾。", "The Client Key and proxy are stored encrypted; leave a field blank to keep the current value. Changing the proxy requires a fresh challenge solve.")}</p>
-            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存过盾配置", "Save challenge settings")}</SettingsSubmitButton>
+            <p className={styles.muted}>{t("Client Key 会加密保存；修改时留空会保留原值。", "The Client Key is stored encrypted. Leave it blank to keep the current value.")}</p>
+            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存配置", "Save settings")}</SettingsSubmitButton>
           </AdminActionForm>
         </section>
 

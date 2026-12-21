@@ -9,7 +9,7 @@ const { queryApiHubKnifeAction } = require("../app/admin/apihub/actions.ts");
 
 const urls = {
   login: "https://apihub.nicoai.store/api/v1/auth/login",
-  statements: "https://apihub.nicoai.store/api/v1/statements?settlement=all",
+  statements: "https://apihub.nicoai.store/api/v1/statements?settlement=downstream",
 };
 const username = "fixture_supplier";
 const password = "fixture-password-only";
@@ -88,6 +88,34 @@ test("sums own non-expanded entries exactly, includes null settled as zero, and 
   );
 });
 
+test("sums downstream rollup entries from an org_admin account without double-counting subtree contributors", async t => {
+  const fetch = api(t, json(JSON.stringify({
+    items: [
+      {
+        supplier_username: "down_a", knife_usd: 29.5933, knife_own_usd: 29.5933, settled_knife_usd: 0,
+        settlement: "downstream", knife_rollup: true,
+        subtree_contributors: [{ username: "down_a", knife_usd: 29.5933, subtree_knife_usd: 29.5933, is_self: true }],
+      },
+      {
+        supplier_username: "down_b", knife_usd: 10.5, knife_own_usd: 4.25, settled_knife_usd: 2.0001,
+        settlement: "downstream", knife_rollup: true,
+        subtree_contributors: [
+          { username: "down_b", knife_usd: 4.25, subtree_knife_usd: 4.25, is_self: true },
+          { username: "sub_c", knife_usd: 6.25, subtree_knife_usd: 6.25, is_self: false },
+        ],
+      },
+    ],
+    scope_role: "org_admin", settlement: "downstream", hierarchy: "org_admin",
+    visibility: "full_tree_hang_under", settle_scope: "direct_only",
+  })), login("org_admin"));
+  const result = await readApiHubKnife(username, password, fetch, () => at);
+  assert.equal(fetch.mock.calls[1].arguments[0], urls.statements);
+  assert.deepEqual(
+    { total: result.totalUsd, settled: result.settledUsd, unsettled: result.unsettledUsd, entries: result.entryCount },
+    { total: "40.0933", settled: "2.0001", unsettled: "38.0932", entries: 2 },
+  );
+});
+
 test("rounds to at most four decimal places, clamps negative unsettled to zero and formats with grouping", async t => {
   assert.equal(knifeUnitsToFour(50_000_000_000_000n), "0.0001");
   assert.equal(knifeUnitsToFour(1_999_950_000_000_000_000_000n), "1999.9500");
@@ -108,7 +136,7 @@ test("rounds to at most four decimal places, clamps negative unsettled to zero a
   assert.deepEqual([large.totalUsd, large.settledUsd, large.unsettledUsd], ["999999999999.1235", "0.0001", "999999999999.1234"]);
 });
 
-test("wrong password and non-supplier accounts fail without requesting statements or exposing upstream data", async t => {
+test("wrong password and forbidden supplier bills fail without exposing upstream data", async t => {
   for (const status of [401, 403]) {
     const body = JSON.stringify({ detail: `denied ${password}` });
     const fetch = t.mock.fn(async () => json(body, status));
@@ -116,13 +144,18 @@ test("wrong password and non-supplier accounts fail without requesting statement
     assert.equal(fetch.mock.callCount(), 1);
   }
   for (const role of ["org_admin", "admin", "super_admin", "retail"]) {
-    const fetch = t.mock.fn(async () => login(role));
-    await expectCode(readApiHubKnife(username, password, fetch), "notSupplier");
-    assert.equal(fetch.mock.callCount(), 1);
+    const fetch = t.mock.fn(async url => url === urls.login ? login(role) : statement([]));
+    const result = await readApiHubKnife(username, password, fetch);
+    assert.equal(result.entryCount, 0);
+    assert.equal(fetch.mock.callCount(), 2);
   }
-  const fetch = t.mock.fn(async () => json(JSON.stringify({ token: `${token}\n`, user: { role: "supplier" } })));
-  await expectCode(readApiHubKnife(username, password, fetch), "invalidResponse");
-  assert.equal(fetch.mock.callCount(), 1);
+  const forbidden = t.mock.fn(async url => url === urls.login ? login() : json("forbidden", 403));
+  await expectCode(readApiHubKnife(username, password, forbidden), "notSupplier");
+  assert.equal(forbidden.mock.callCount(), 2);
+  // Malformed login replies still fail before requesting statements.
+  const malformed = t.mock.fn(async () => json(JSON.stringify({ token: `${token}\n`, user: { role: "supplier" } })));
+  await expectCode(readApiHubKnife(username, password, malformed), "invalidResponse");
+  assert.equal(malformed.mock.callCount(), 1);
 });
 
 test("network errors and HTTP errors fail closed instead of becoming zero", async t => {
@@ -235,7 +268,7 @@ test("the admin action returns only summary fields and maps failures to safe mes
 test("all new admin query messages have English translations without leaking Chinese", () => {
   for (const zh of [
     "请填写有效的 APIHub 账号。", "请填写有效的 APIHub 密码。", "APIHub 账号或密码不正确。",
-    "APIHub 登录成功，但该账号没有供应商权限。未结算刀数查询需要供应商账号，请确认输入的是供货后台账号。", "暂时无法从 APIHub 获取数据，请稍后重试。",
+    "APIHub 登录成功，但当前账号没有读取供应商账单的权限。请确认使用的是供货账号。", "暂时无法从 APIHub 获取数据，请稍后重试。",
     "APIHub 返回的数据不完整，暂时无法确认未结算刀数。", "APIHub 查询失败，请稍后重试。",
   ]) {
     const en = localizeMessage(zh, "en");

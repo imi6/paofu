@@ -42,6 +42,171 @@
 .row p { font-size: 13px; margin-top: 3px; }
 .row a:not([class]):hover { text-decoration: underline; text-underline-offset: 3px; }
 
+.availableSection { display: grid; gap: 18px; }
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+  overflow-wrap: anywhere;
+}
+.card[data-current="true"] {
+  border-color: var(--sp-operational);
+  box-shadow: 0 0 0 1px var(--sp-operational);
+}
+.card[data-state="unavailable"] { background: var(--color-surface-subtle); }
+.cardHead { display: flex; align-items: flex-start; gap: 12px; }
+.cardMark { border-radius: 10px; }
+.cardTitle { flex: 1; min-width: 0; }
+.cardTitle h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--sp-slate-900);
+}
+.cardTitle h3 a { color: inherit; }
+.cardTitle h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cardTitle h3 small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sp-operational-ink);
+  background: var(--sp-operational-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.cardTitle p { margin: 3px 0 0; color: var(--sp-slate-500); font-size: 12px; line-height: 1.5; }
+.cardBadge {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sp-maintenance-soft);
+  color: var(--sp-maintenance-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.cardBadge[data-tone="closed"] { background: var(--sp-slate-100); color: var(--sp-slate-600); }
+.cardRates { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.cardRates li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--color-line-subtle);
+}
+.cardRates li:first-child { border-top: 0; padding-top: 0; }
+.rateName { color: var(--sp-slate-600); font-size: 13.5px; }
+.ratePrice {
+  color: var(--sp-slate-900);
+  font-size: 14.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ratePrice small { font-size: 12px; font-weight: 500; color: var(--sp-slate-500); }
+.rateNote { grid-column: 1 / -1; margin-top: 3px; color: var(--sp-slate-400); font-size: 12px; line-height: 1.5; }
+.cardBody { display: grid; gap: 8px; }
+.cardBody p { margin: 0; color: var(--sp-slate-600); font-size: 13px; line-height: 1.75; }
+.cardBody .cardUpdated { color: var(--sp-slate-400); font-size: 12px; }
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-line-subtle);
+}
+.detailLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sp-maintenance-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.detailLink:hover { text-decoration: underline; text-underline-offset: 3px; }
+.stockCount { color: var(--sp-slate-500); font-size: 12.5px; }
+.cardAction { display: flex; flex-direction: column; gap: 10px; }
+.cardAction > a,
+.cardAction > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--sp-maintenance) 35%, var(--color-line));
+  border-radius: 10px;
+  background: var(--sp-maintenance-soft);
+  color: var(--sp-maintenance-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+  transition: background 0.15s var(--ease-ui), border-color 0.15s var(--ease-ui);
+}
+.cardAction > a:hover,
+.cardAction > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sp-maintenance-soft) 82%, var(--sp-maintenance) 18%);
+  border-color: var(--sp-maintenance);
+}
+.cardAction > button:disabled { opacity: 0.6; cursor: not-allowed; }
+.unavailablePanel {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line-subtle);
+}
+.unavailablePanel summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  font-size: 13.5px;
+}
+.unavailablePanel summary::-webkit-details-marker { display: none; }
+.unavailablePanel summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s var(--ease-ui);
+}
+.unavailablePanel[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+.unavailablePanel .cards { margin-top: 16px; }
+.bottomGrid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  margin-top: 24px;
+}
+
 .row[data-current=true] {
   padding: 14px 16px;
   margin: 10px 0 6px;
@@ -106,13 +271,37 @@
   user-select: all;
 }
 
-.accountRow {
+.row.accountRow {
   display: grid;
-  grid-template-columns: minmax(9rem, .72fr) minmax(0, 1.28fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 16px;
-  padding: 16px 0;
+  gap: 14px;
+  margin: 12px 0 6px;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
+.accountHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.accountIdentity { min-width: 0; }
+.accountIdentity h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.accountIdentity h3 > :first-child { flex: none; }
+.accountIdentity p { margin: 3px 0 0; color: var(--sp-slate-500); font-size: 12px; }
+.accountActions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.accountActions a { min-height: 38px; }
 .credentialCard {
   display: grid;
   gap: 10px;
@@ -122,6 +311,14 @@
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+.credentialCard.claimedDetails {
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .credentialNotice {
   display: flex;
@@ -138,6 +335,27 @@
   gap: 10px;
   min-width: 0;
 }
+.claimedCredentialFields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+  background: var(--sp-slate-50);
+}
+.claimedCredentialFields .credentialField {
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto;
+  width: auto;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.claimedCredentialFields .credentialField[data-password=true] {
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto auto;
+  border-left: 1px solid var(--color-line-subtle);
+}
+.claimedCredentialFields .credentialButton span { display: none; }
+.accountNote { margin: 0 !important; color: var(--sp-slate-600) !important; font-size: 12.5px !important; }
 .credentialField {
   display: grid;
   grid-template-columns: 3.2rem minmax(0, 1fr) auto;
@@ -184,15 +402,21 @@
 .credentialRates strong { margin-right: 8px; color: var(--sp-slate-600); }
 .credentialRates ul { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .credentialRates li { padding: 4px 8px; border-radius: var(--radius-control); background: var(--sp-operational-soft); color: var(--sp-operational-ink); font-weight: 600; }
+.claimedCredentialRates ul { display: grid; gap: 4px; }
+.claimedCredentialRates li { padding: 0; border-radius: 0; background: transparent; color: var(--sp-slate-700); font-weight: 400; }
 .credentialActions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .credentialActions a { min-height: 40px; }
 @media (max-width: 640px) {
-  .accountRow { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .credentialCard { padding: 12px; }
+  .accountHeader { align-items: flex-start; flex-direction: column; }
+  .accountActions { justify-content: flex-start; }
+  .claimedDetails { padding: 0; }
 }
 @media (max-width: 420px) {
   .credentialField { grid-template-columns: 2.7rem minmax(0, 1fr) auto; gap: 5px; padding: 7px; }
   .credentialField[data-password=true] { grid-template-columns: 2.7rem minmax(0, 1fr) auto auto; }
+  .claimedCredentialFields { grid-template-columns: minmax(0, 1fr); }
+  .claimedCredentialFields .credentialField[data-password=true] { border-left: 0; border-top: 1px solid var(--color-line-subtle); }
   .credentialButton { padding-inline: 5px; }
   .credentialButton span { display: none; }
   .credentialActions a { flex: 1 1 auto; }
@@ -208,4 +432,5 @@
 
 @media (min-width: 900px) {
   .grid { grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); }
+  .bottomGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
