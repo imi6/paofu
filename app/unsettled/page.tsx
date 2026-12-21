@@ -44,7 +44,7 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
         <p>{t("外站未结算刀数不等于本站应付金额。每个平台只保留最近一次成功查询的脱敏摘要。", "External USD balances are not site payouts. Only the most recent masked summary for each service is kept.")}</p>
       </div>
       <div className={seats.buttons}>
-        <Link className="pf-btn pf-secondary" href="/me#accounts">{t("账号管理", "Manage accounts")}</Link>
+        <Link className="pf-btn pf-secondary" href="/me?tab=seats#accounts">{t("账号管理", "Manage accounts")}</Link>
         <Link className="pf-btn pf-secondary" href="/bills">{t("本站账单", "Site bills")}</Link>
       </div>
     </div>

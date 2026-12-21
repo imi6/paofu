@@ -51,24 +51,26 @@ export function CopySeat({code, credentials, details}: {
     : t(`复制${name}`, `Copy ${name.toLowerCase()}`);
   return <section className={css.credentialCard} aria-label={t("已领取账号信息", "Claimed account details")}>
     <p className={css.credentialNotice}><Icon name="check" size={17}/>{t("账号已自动绑定到本站会员账号", "The account is linked to your site account.")}</p>
-    <div className={css.credentialField}>
-      <span className={css.credentialLabel}>{t("账号", "Username")}</span>
-      <code className={css.credentialValue}>{credentials.username}</code>
-      <button type="button" className={css.credentialButton} onClick={() => copy("username", credentials.username)} aria-label={t("复制账号", "Copy username")}>
-        <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("username", t("账号", "Username"))}</span>
-      </button>
-    </div>
-    <div className={css.credentialField} data-password="true">
-      <span className={css.credentialLabel}>{t("密码", "Password")}</span>
-      <code className={css.credentialValue}>{passwordVisible ? credentials.password : "••••••••••••"}</code>
-      <button type="button" className={css.credentialIconButton} onClick={() => setPasswordVisible(value => !value)}
-        aria-label={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}
-        aria-pressed={passwordVisible} title={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}>
-        <PasswordVisibilityIcon hidden={!passwordVisible}/>
-      </button>
-      <button type="button" className={css.credentialButton} onClick={() => copy("password", credentials.password)} aria-label={t("复制密码", "Copy password")}>
-        <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("password", t("密码", "Password"))}</span>
-      </button>
+    <div className={css.credentialFields}>
+      <div className={css.credentialField}>
+        <span className={css.credentialLabel}>{t("账号", "Username")}</span>
+        <code className={css.credentialValue}>{credentials.username}</code>
+        <button type="button" className={css.credentialButton} onClick={() => copy("username", credentials.username)} aria-label={t("复制账号", "Copy username")}>
+          <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("username", t("账号", "Username"))}</span>
+        </button>
+      </div>
+      <div className={css.credentialField} data-password="true">
+        <span className={css.credentialLabel}>{t("密码", "Password")}</span>
+        <code className={css.credentialValue}>{passwordVisible ? credentials.password : "••••••••••••"}</code>
+        <button type="button" className={css.credentialIconButton} onClick={() => setPasswordVisible(value => !value)}
+          aria-label={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}
+          aria-pressed={passwordVisible} title={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}>
+          <PasswordVisibilityIcon hidden={!passwordVisible}/>
+        </button>
+        <button type="button" className={css.credentialButton} onClick={() => copy("password", credentials.password)} aria-label={t("复制密码", "Copy password")}>
+          <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("password", t("密码", "Password"))}</span>
+        </button>
+      </div>
     </div>
     {details && (details.plan || details.quotes?.length) && <div className={css.credentialRates}>
       {details.plan && <p><strong>{t("套餐", "Plan")}</strong>{details.plan}</p>}

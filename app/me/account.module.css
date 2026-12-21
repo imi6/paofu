@@ -1,21 +1,8 @@
 .identity { flex: 1 1 10rem; min-width: 0; }
 .identity, .seats, .bindings { overflow-wrap: anywhere; }
 
-.domainLayout {
-  display: grid;
-  gap: clamp(22px, 3vw, 34px);
-  margin-top: 22px;
-}
-.domainSection { display: grid; gap: 12px; min-width: 0; scroll-margin-top: 90px; }
-.domainHeading {
-  margin: 0;
-  padding: 0 0 10px;
-  border-bottom: 1px solid var(--color-line);
-  color: var(--sp-slate-900);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
+.tabContent { display: grid; gap: 16px; min-width: 0; }
+.tabActions { display: flex; justify-content: flex-end; }
 .panelGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -23,14 +10,9 @@
   gap: 16px;
   min-width: 0;
 }
-.bindingSection { min-width: 0; }
+.bindingSection { min-width: 0; scroll-margin-top: 90px; }
 
-.actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(6px, 1.4vw, 14px);
-}
-.actions a, .bindings a {
+.bindings a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -38,27 +20,20 @@
   white-space: normal;
   line-height: 1.4;
 }
-.actions a {
-  justify-content: center;
-  padding: 8px 5px;
-  text-align: center;
-  text-wrap: balance;
-}
 .bindings a { color: var(--sp-operational-ink); font-weight: 600; }
 
-.counts, .title, .settings, .station h3 {
+.counts, .title, .station h3 {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-.counts, .title, .settings { flex-wrap: wrap; }
+.counts, .title { flex-wrap: wrap; }
 .seats .counts span { margin: 0; font-variant-numeric: tabular-nums; }
 .seats .counts span:last-child { color: var(--sp-slate-600); background: var(--sp-slate-50); }
 
-.title, .settings { justify-content: space-between; gap: 0 14px; }
+.title { justify-content: space-between; gap: 0 14px; }
 .title { margin-top: -8px; border-bottom: 1px solid var(--color-line-subtle); }
 .title h2 { border: none; padding: 0; }
-.settings { margin: 10px 0 -8px; border-top: 1px solid var(--color-line-subtle); }
 .station { flex: 1 1 7rem; min-width: 0; }
 .station h3 > :first-child { flex: none; }
 .bindings small[data-status] { margin: 0; }
@@ -75,14 +50,8 @@
 
 @media (max-width: 760px) {
   .panelGrid { grid-template-columns: minmax(0, 1fr); }
-  .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 540px) {
-  .actions a {
-    flex-direction: column;
-    border-radius: var(--radius-control);
-    font-size: 13px;
-    overflow-wrap: anywhere;
-  }
+  .tabActions a { font-size: 13px; }
 }
