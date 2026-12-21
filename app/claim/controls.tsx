@@ -10,6 +10,18 @@ import css from "./seats.module.css";
 
 export type SeatDisplayDetails = { websiteUrl?: string; plan?: string; quotes?: string[] };
 
+function PasswordVisibilityIcon({ hidden }: { hidden: boolean }) {
+  return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {hidden ? <>
+      <path d="m3 3 18 18M10.6 6.2A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a16 16 0 0 1-3.1 3.7M6.2 6.3C3.5 8 2 12 2 12s3.5 6 10 6a10.8 10.8 0 0 0 3.2-.5M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+    </> : <>
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+      <circle cx="12" cy="12" r="3.5" />
+    </>}
+  </svg>;
+}
+
 export function CopySeat({code, credentials, details}: {
   code: string;
   credentials?: { username: string; password: string };
@@ -52,7 +64,7 @@ export function CopySeat({code, credentials, details}: {
       <button type="button" className={css.credentialIconButton} onClick={() => setPasswordVisible(value => !value)}
         aria-label={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}
         aria-pressed={passwordVisible} title={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}>
-        <Icon name={passwordVisible ? "eyeOff" : "eye"} size={17}/>
+        <PasswordVisibilityIcon hidden={!passwordVisible}/>
       </button>
       <button type="button" className={css.credentialButton} onClick={() => copy("password", credentials.password)} aria-label={t("复制密码", "Copy password")}>
         <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("password", t("密码", "Password"))}</span>
