@@ -328,7 +328,9 @@ export async function releaseSeat(
       seat.member_id AS memberId, seat.claimed_at AS claimedAt, secret.account_hash AS accountHash
       FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id=seat.id
       WHERE seat.code = ?`;
-    type SeatState = ClaimedSeat & { accountHash?: string | null } | { stationId: null; accountHash?: string | null };
+    type SeatState = ClaimedSeat & { accountHash?: string | null } | {
+      code: string; stationId: null; stationName: null; memberId: null; claimedAt: null; accountHash?: string | null;
+    };
     const snapshot = expected ?? await db.prepare(query).get<SeatState>(seatCode);
     if (snapshot?.memberId && await db.prepare("SELECT id FROM members WHERE id = ?").get(snapshot.memberId)) {
       await db.prepare("SELECT id FROM members WHERE id = ? FOR UPDATE").get(snapshot.memberId);
