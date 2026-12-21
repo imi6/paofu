@@ -10,7 +10,7 @@ import type { Assignment } from "@/lib/portal-types";
 import { CopySeat } from "../claim/controls";
 import css from "../claim/seats.module.css";
 
-type Seat = Pick<Assignment, "id" | "stationId" | "stationName" | "claimedAt" | "code"> & { historical: boolean };
+type Seat = Pick<Assignment, "id" | "stationId" | "stationName" | "claimedAt" | "code" | "credentials"> & { historical: boolean };
 
 export function SeatList({ seats }: { seats: Seat[] }) {
   const { locale, t } = useI18n();
@@ -32,7 +32,7 @@ export function SeatList({ seats }: { seats: Seat[] }) {
         </h3>
         <p>{t(`${claimedAt} 领取 · 北京时间`, `Claimed ${claimedAt} · Beijing time`)}</p>
       </div>
-      <CopySeat code={seat.code}/>
+      <CopySeat code={seat.code} credentials={seat.credentials}/>
     </article>;
   }
 

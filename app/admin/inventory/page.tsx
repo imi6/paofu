@@ -64,21 +64,21 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
         <div className={local.batch}>
           <div className={styles.field}>
             <div className={local.codeHeading}>
-              <label htmlFor="inventory-codes">{t("新增本站席位编号", "Add site seat codes")}</label>
+              <label htmlFor="inventory-codes">{t("新增子账号", "Add subaccounts")}</label>
               <strong id="code-warning" className={local.warning}>
-                {t("请勿填写账号、密码或密钥", "Do not enter usernames, passwords or secret keys")}
+                {t("账号和密码会加密保存，仅分配给领取会员", "Credentials are encrypted and shown only to the member who claims them")}
               </strong>
             </div>
             <span id="code-format" className={local.hint}>
-              {t("每行一个编号（如 SEAT-A01），每个编号代表一个席位。留空不补货。", "One code per line (e.g. SEAT-A01), one seat per code. Leave blank to skip restocking.")}
+              {t("每行一个 APIHub 子账号，格式为 账号|密码，例如 aaa01|gajfoaifafa。留空不补货。", "One APIHub subaccount per line in username|password format, such as aaa01|gajfoaifafa. Leave blank to skip restocking.")}
             </span>
-            <textarea id="inventory-codes" className={styles.textarea} name="codes" rows={4} maxLength={17000}
-              autoComplete="off" spellCheck={false} placeholder={"SEAT-A01\nSEAT-A02"}
+            <textarea id="inventory-codes" className={styles.textarea} name="codes" rows={4} maxLength={200000}
+              autoComplete="off" spellCheck={false} placeholder={"aaa01|password01\naaa02|password02"}
               aria-describedby="code-warning code-format code-rules code-binding" />
             <span id="code-rules" className={local.hint}>
               {t(
-                "每批最多 500 个。每个编号限 1–32 位英文字母、数字、连字符或下划线，至少含一个字母或数字。全站查重，不区分大小写，重复则整批不保存。",
-                "Up to 500 codes per batch. Use 1–32 English letters, digits, hyphens or underscores, with at least one letter or digit. Any duplicate across the site, regardless of case, blocks the entire batch.",
+                "每批最多 500 个。账号限 1–128 位英文字母、数字、连字符或下划线，密码最多 256 位。账号全站查重，不区分大小写，重复则整批不保存。",
+                "Up to 500 accounts per batch. Usernames must be 1–128 English letters, digits, hyphens or underscores. Passwords can contain up to 256 characters. Usernames are checked across the site regardless of case, and a duplicate rejects the entire batch.",
               )}
             </span>
           </div>
@@ -88,8 +88,8 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
         <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存库存设置", "Save inventory settings")}</SettingsSubmitButton>
         <span id="code-binding" className={local.hint}>
           {t(
-            "已有号台账号不在此补货。由会员在「自助领号」发起绑定，后台核实。",
-            "Do not add existing platform accounts here. Members request linking in “Claim a Seat” for admin verification.",
+            "领取成功后会自动关联到会员账号，并在领号页和「我的账号」显示登录信息。",
+            "After a successful claim, the account is linked automatically and its login details appear on Claim a Seat and My Account.",
           )}
         </span>
       </div>

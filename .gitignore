@@ -4,6 +4,7 @@ out/
 build/
 coverage/
 *.log
+*.har
 .env
 .env.*
 !.env.example

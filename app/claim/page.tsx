@@ -27,7 +27,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     currentMember(), searchParams, getI18n(), getMarket(),
   ]);
   const [profile, assignments] = user
-    ? await Promise.all([getSettlementProfile(user.id), getAssignments(user.id)])
+    ? await Promise.all([getSettlementProfile(user.id), getAssignments(user.id, true)])
     : [null, []];
   if (user && (!profile || !hasPayoutAddress(profile))) {
     const next = typeof query.station === "string" ? memberDestination(`/claim?station=${query.station}`) : "/claim";
@@ -76,7 +76,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
           </ul>}
         </>}
       </div>
-      {assigned ? <CopySeat code={assigned.code}/> : !canTake ? <Link href={`/stations/${id}`} className="pf-textlink">{t("查看说明", "View details")}</Link>
+      {assigned ? <CopySeat code={assigned.code} credentials={assigned.credentials}/> : !canTake ? <Link href={`/stations/${id}`} className="pf-textlink">{t("查看说明", "View details")}</Link>
         : user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name}/>
         : <Link className="pf-btn pf-secondary" href={`/claim?station=${id}#login`}>{t("登录后领取", "Sign in to claim")}</Link>}
     </article>;
@@ -126,7 +126,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         </section> : <MemberLogin next={target ? `/claim?station=${target.id}` : "/claim"}/>}
         <section className={css.panel}>
           <h2>{t("领取前须知", "Before you claim")}</h2>
-          <p>{t("本站分配的是用于用量核对的席位编号，不是第三方登录凭据。领号库存与收量状态分别维护，请先查看号台的模型与套餐要求。", "A seat ID is for checking usage, not for signing in to a third-party service. Seat availability and whether a platform accepts usage are tracked separately. Check the platform’s model and plan requirements first.")}</p>
+          <p>{t("领取后会显示分配给你的子账号和密码，并自动关联到本站账号。领号库存与收量状态分别维护，请先查看号台的模型与套餐要求。", "After claiming, your assigned subaccount and password will be shown and linked to your site account. Seat availability and intake status are managed separately. Check the platform’s model and plan requirements first.")}</p>
           <Link className="pf-textlink" href="/platforms">{t("对比号台", "Compare platforms")} <InlineIcon name="arrow" /></Link>
         </section>
       </div>

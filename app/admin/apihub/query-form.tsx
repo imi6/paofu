@@ -4,34 +4,102 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import { formatKnifeUsd } from "@/lib/knife-usd";
-import { useAdminActionRedirect } from "../admin-action-form";
-import { queryApiHubKnifeAction, type ApiHubQueryResult } from "./actions";
 import styles from "../admin.module.css";
 import local from "./apihub.module.css";
 
-export function ApiHubQuery() {
+type SavedCredentials = { configured: boolean; usernameMasked: string };
+type ApiHubResult = {
+  ok: boolean;
+  message?: string;
+  redirectTo?: string;
+  result?: { username: string; totalUsd: string; settledUsd: string; unsettledUsd: string; entryCount: number; fetchedAt: string };
+  saved?: SavedCredentials;
+};
+
+export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string; initialCredentials: SavedCredentials }) {
   const { locale, t } = useI18n();
-  const [state, setState] = useState<ApiHubQueryResult | null>(null);
+  const [state, setState] = useState<ApiHubResult | null>(null);
   const [pending, startTransition] = useTransition();
+  const [saved, setSaved] = useState(initialCredentials);
+  const [feedback, setFeedback] = useState("");
   const passwordRef = useRef<HTMLInputElement>(null);
-  const navPending = useAdminActionRedirect(state && !state.ok ? state : null);
-  const busy = pending || navPending;
-  const error = state && !state.ok ? state.message : "";
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const busy = pending;
+  const error = state && !state.ok ? state.message ?? "" : "";
   const summary = state?.ok ? state.result : null;
+
+  function request(body: Record<string, unknown>, after?: (result: ApiHubResult) => void) {
+    startTransition(async () => {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(body),
+        });
+        const result = await response.json() as ApiHubResult;
+        if (result.redirectTo) {
+          window.location.assign(result.redirectTo);
+          return;
+        }
+        setState(result);
+        after?.(result);
+      } catch {
+        setState({ ok: false, message: "APIHub 查询失败，请稍后重试。" });
+        if (body.action === "query" && passwordRef.current) passwordRef.current.value = "";
+      }
+    });
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
+    const username = usernameRef.current?.value ?? "";
+    const password = passwordRef.current?.value ?? "";
+    setFeedback("");
+    if ((!username && !password) && !saved.configured) {
+      setState({ ok: false, message: "还没有保存 APIHub 账号密码，请先填写并保存。" });
+      return;
+    }
+    if (Boolean(username) !== Boolean(password)) {
+      setState({ ok: false, message: "请同时填写 APIHub 账号和密码，或使用已保存的账号。" });
+      return;
+    }
     setState(null);
-    startTransition(async () => {
-      try {
-        const result = await queryApiHubKnifeAction(data);
-        if (result.ok && passwordRef.current) passwordRef.current.value = "";
-        setState(result);
-      } catch {
-        setState({ ok: false, message: "APIHub 查询失败，请稍后重试。" });
+    request(username && password
+      ? { action: "query", username, password }
+      : { action: "query", useSaved: true }, result => {
+      if (passwordRef.current) passwordRef.current.value = "";
+      if (!result.ok && usernameRef.current) usernameRef.current.value = "";
+    });
+  }
+
+  function saveCredentials() {
+    if (busy) return;
+    const username = usernameRef.current?.value ?? "";
+    const password = passwordRef.current?.value ?? "";
+    setFeedback("");
+    setState(null);
+    request({ action: "save", username, password }, result => {
+      if (result.ok && result.saved) {
+        setSaved(result.saved);
+        if (passwordRef.current) passwordRef.current.value = "";
+        setFeedback("APIHub 账号密码已加密保存，之后可以留空直接查询。");
+      }
+    });
+  }
+
+  function clearCredentials() {
+    if (busy || !saved.configured) return;
+    setFeedback("");
+    setState(null);
+    request({ action: "clear" }, result => {
+      if (result.ok && result.saved) {
+        setSaved(result.saved);
+        if (usernameRef.current) usernameRef.current.value = "";
+        if (passwordRef.current) passwordRef.current.value = "";
+        setFeedback("已删除保存的 APIHub 账号密码。");
       }
     });
   }
@@ -54,27 +122,38 @@ export function ApiHubQuery() {
           <fieldset className={local.fields} disabled={busy}>
             <div className={styles.field}>
               <label htmlFor="apihub-username">{t("APIHub 账号", "APIHub username")}</label>
-              <input className={styles.input} id="apihub-username" name="username" type="text"
-                required maxLength={128} autoCapitalize="none" spellCheck={false} autoComplete="off"
+              <input ref={usernameRef} className={styles.input} id="apihub-username" name="username" type="text"
+                maxLength={128} autoCapitalize="none" spellCheck={false} autoComplete="off"
                 placeholder={t("输入 APIHub 供应商账号", "Enter the APIHub supplier username")}
                 aria-describedby="apihub-credentials-help" />
             </div>
             <div className={styles.field}>
               <label htmlFor="apihub-password">{t("APIHub 密码", "APIHub password")}</label>
               <input ref={passwordRef} className={styles.input} id="apihub-password" name="password" type="password"
-                required maxLength={256} autoComplete="off" placeholder={t("输入 APIHub 登录密码", "Enter the APIHub password")}
+                maxLength={256} autoComplete="off" placeholder={t("输入 APIHub 登录密码", "Enter the APIHub password")}
                 aria-describedby="apihub-credentials-help" />
             </div>
           </fieldset>
           <p id="apihub-credentials-help" className={local.help}>
-            {t("账号密码仅用于本次查询，不保存、不写日志；查询完成后清空密码输入框。", "Credentials are used only for this query. They are not saved or logged; the password field is cleared after a successful query.")}
+            {t("默认不保存账号密码。点击“加密保存账号密码”后会存入本站数据库；查询结束后清空密码输入框。", "Credentials are not saved by default. Select “Save credentials encrypted” to store them in this site’s database. The password field is cleared after each query.")}
           </p>
           <div className={local.submitRow}>
             <button type="submit" className={`${styles.button} ${local.submit}`} disabled={busy}>
               {busy ? t("正在查询…", "Querying…") : t("查询未结算刀数", "Get unsettled knife USD")}
             </button>
-            <span className={styles.muted}>{t("单次只读查询", "One read-only query")}</span>
+            <button type="button" className={styles.button} onClick={saveCredentials} disabled={busy}>
+              {t("加密保存账号密码", "Save credentials encrypted")}
+            </button>
+            {saved.configured && (
+              <button type="button" className={styles.button} onClick={clearCredentials} disabled={busy}>
+                {t("删除已保存账号", "Remove saved credentials")}
+              </button>
+            )}
+            <span className={styles.muted}>{saved.configured
+              ? t(`已保存账号：${saved.usernameMasked} · 留空可使用`, `Saved account: ${saved.usernameMasked} · leave fields empty to use it`)
+              : t("账号密码可选择加密保存", "Credentials can be saved encrypted")}</span>
           </div>
+          {feedback && <p className={local.help} role="status">{localizeMessage(feedback, locale)}</p>}
         </form>
       </div>
 

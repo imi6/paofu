@@ -5,6 +5,7 @@ node_modules
 data
 coverage
 *.log
+*.har
 .env
 .env.*
 !.env.example

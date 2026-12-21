@@ -1,6 +1,8 @@
 import "server-only";
 
+import { randomBytes, randomUUID } from "node:crypto";
 import { DataValidationError, type AdminStation } from "./db";
+import { fingerprint, open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import type { Assignment, Stock } from "./portal-types";
 
@@ -19,6 +21,11 @@ export interface InventoryInput {
   codes: string;
 }
 
+export interface SeatCredentials {
+  username: string;
+  password: string;
+}
+
 export interface ClaimedSeat {
   code: string;
   stationId: string;
@@ -27,6 +34,14 @@ export interface ClaimedSeat {
   memberName?: string;
   claimedAt: string;
 }
+
+type ParsedCredential = { code: string; line: number; credentials?: SeatCredentials; accountHash?: string };
+
+const accountPattern = /^[A-Za-z0-9_-]{1,128}$/;
+const credentialContext = (seatId: string, stationId: string) => JSON.stringify(["inventory-seat-credential", seatId, stationId]);
+const bindingContext = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
+const bindingPasswordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
+const accountHash = (username: string) => fingerprint("station-binding:apihub", username.toLowerCase());
 
 interface AllocationRecord extends Assignment {
   memberId: string;
@@ -79,21 +94,46 @@ function isSeatCode(code: string): boolean {
   return typeof code === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(code) && /[A-Za-z0-9]/.test(code);
 }
 
-function parseCodes(text: string): string[] {
-  if (typeof text !== "string" || text.length > 17000) {
-    throw new DataValidationError("编号列表过长，请分批录入。");
+function parseCredentials(text: string): ParsedCredential[] {
+  if (typeof text !== "string" || text.length > 200000) {
+    throw new DataValidationError("账号列表过长，请分批录入。");
   }
-  const codes: string[] = [];
+  const credentials: ParsedCredential[] = [];
+  const seenAccounts = new Set<string>();
+  const seenCodes = new Set<string>();
   for (const [index, line] of text.split(/\r\n?|\n/).entries()) {
-    const code = line.trim();
-    if (!code) continue;
-    if (!isSeatCode(code) || credentialPattern.test(code)) {
-      throw new DataValidationError(`第 ${index + 1} 行不是有效的本站席位编号，请勿填写账号、密码或密钥。`);
+    if (!line.trim()) continue;
+    const separator = line.indexOf("|");
+    if (separator < 0) {
+      const code = line.trim();
+      if (!isSeatCode(code) || credentialPattern.test(code)) {
+        throw new DataValidationError(`第 ${index + 1} 行格式无效，请使用“APIHub账号|密码”。`);
+      }
+      const normalized = code.toLowerCase();
+      if (seenCodes.has(normalized)) throw new DataValidationError(`第 ${index + 1} 个编号重复，本次更改未保存。`);
+      seenCodes.add(normalized);
+      credentials.push({ code, line: index + 1 });
+      continue;
     }
-    codes.push(code);
+    const username = separator < 0 ? "" : line.slice(0, separator).trim();
+    const password = separator < 0 ? "" : line.slice(separator + 1);
+    if (!accountPattern.test(username) || !/[A-Za-z0-9]/.test(username) ||
+        /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16})/i.test(username) ||
+        !password || password.length > 256 || /[\p{Cc}\p{Cf}]/u.test(password)) {
+      throw new DataValidationError(`第 ${index + 1} 行格式无效，请使用“APIHub账号|密码”。`);
+    }
+    const hash = accountHash(username);
+    if (seenAccounts.has(hash)) throw new DataValidationError(`第 ${index + 1} 行账号重复，本次更改未保存。`);
+    seenAccounts.add(hash);
+    credentials.push({
+      credentials: { username, password },
+      code: `SEAT-${randomBytes(12).toString("hex").toUpperCase()}`,
+      accountHash: hash,
+      line: index + 1,
+    });
   }
-  if (codes.length > 500) throw new DataValidationError("每次最多录入 500 个编号。");
-  return codes;
+  if (credentials.length > 500) throw new DataValidationError("每次最多录入 500 个账号。");
+  return credentials;
 }
 
 // Lock the parent first: even a station with no inventory row serializes first saves,
@@ -110,30 +150,58 @@ async function lockStation(stationId: string) {
   return { ...station, mode: stock?.mode ?? "paused", revision: stock?.revision ?? 0 };
 }
 
-async function insertBatch(stationId: string, codes: string[], now: string) {
-  if (!codes.length) return;
+async function insertBatch(stationId: string, credentials: ParsedCredential[], now: string) {
+  if (!credentials.length) return;
   const db = getDatabase();
-  // Insert in input order so the auto-increment key remains the FIFO tiebreaker.
+  const hashes = credentials.flatMap(item => item.accountHash ? [item.accountHash] : []);
+  if (hashes.length) {
+    const linked = await db.prepare(`
+      SELECT account_hash AS accountHash FROM inventory_seat_credentials
+      WHERE account_hash IN (${hashes.map(() => "?").join(", ")})
+      UNION
+      SELECT account_hash AS accountHash FROM station_bindings
+      WHERE account_hash IN (${hashes.map(() => "?").join(", ")}) AND status IN ('pending', 'approved')
+    `).all<{ accountHash: string }>(...hashes, ...hashes);
+    if (linked.length) throw new DataValidationError("账号已录入或已绑定，本次更改未保存。");
+  }
+  const codes = credentials.filter(item => !item.credentials);
+  if (codes.length) {
+    const existing = await db.prepare(`SELECT code FROM inventory_seats
+      WHERE code IN (${codes.map(() => "?").join(", ")})`).all<{ code: string }>(...codes.map(item => item.code));
+    const seen = new Set(existing.map(item => item.code.toLowerCase()));
+    const duplicate = codes.find(item => {
+      const normalized = item.code.toLowerCase();
+      if (seen.has(normalized)) return true;
+      seen.add(normalized);
+      return false;
+    });
+    if (duplicate) throw new DataValidationError(`第 ${duplicate.line} 个编号重复或已录入，本次更改未保存。`);
+  }
   try {
     await db.prepare(`
       INSERT INTO inventory_seats (available_station_id, code, added_at)
-      VALUES ${codes.map(() => "(?, ?, ?)").join(", ")}
-    `).run(...codes.flatMap(code => [stationId, code, now]));
+      VALUES ${credentials.map(() => "(?, ?, ?)").join(", ")}
+    `).run(...credentials.flatMap(item => [stationId, item.code, now]));
+    const saved = await db.prepare(`SELECT id, code FROM inventory_seats WHERE code IN (${credentials.map(() => "?").join(", ")})`)
+      .all<{ id: string; code: string }>(...credentials.map(item => item.code));
+    const ids = new Map(saved.map(row => [row.code, String(row.id)]));
+    const protectedCredentials = credentials.filter((item): item is ParsedCredential & {
+      credentials: SeatCredentials;
+      accountHash: string;
+    } => Boolean(item.credentials && item.accountHash));
+    if (protectedCredentials.length) await db.prepare(`
+      INSERT INTO inventory_seat_credentials (seat_id, station_id, account_hash, credential_box)
+      VALUES ${protectedCredentials.map(() => "(?, ?, ?, ?)").join(", ")}
+    `).run(...protectedCredentials.flatMap(item => {
+      const id = ids.get(item.code);
+      if (!id) throw new Error("INVENTORY_SEAT_INSERT_FAILED");
+      const plain = Buffer.from(JSON.stringify(item.credentials), "utf8");
+      try { return [id, stationId, item.accountHash, seal(plain, credentialContext(id, stationId))]; }
+      finally { plain.fill(0); }
+    }));
   } catch (error) {
     if ((error as { code?: string }).code !== "ER_DUP_ENTRY") throw error;
-    // InnoDB rolled back the entire INSERT. Report the first conflict without
-    // exposing a raw database error or relying on its localized message.
-    const saved = await db.prepare(`
-      SELECT code FROM inventory_seats WHERE code IN (${codes.map(() => "?").join(", ")})
-    `).all<{ code: string }>(...codes);
-    const seen = new Set(saved.map(row => row.code.toLowerCase()));
-    const index = codes.findIndex(code => {
-      const key = code.toLowerCase();
-      if (seen.has(key)) return true;
-      seen.add(key);
-      return false;
-    });
-    throw new DataValidationError(`${index < 0 ? "" : `第 ${index + 1} 个`}编号重复或已录入，本次更改未保存。`);
+    throw new DataValidationError("账号已录入或已绑定，本次更改未保存。");
   }
 }
 
@@ -149,7 +217,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
   }
   const message = input.message.trim();
   if (credentialPattern.test(message)) throw new DataValidationError("公开说明中请勿填写外站账号、密码或密钥。");
-  const codes = parseCodes(input.codes);
+  const credentials = parseCredentials(input.codes);
   const db = getDatabase();
   const save = async () => {
     const current = await lockStation(stationId);
@@ -163,8 +231,8 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
       ON DUPLICATE KEY UPDATE mode = VALUES(mode), message = VALUES(message),
         updated_at = VALUES(updated_at), revision = station_inventory.revision + 1
     `).run(stationId, mode, message, now);
-    await insertBatch(stationId, codes, now);
-    return codes.length;
+    await insertBatch(stationId, credentials, now);
+    return credentials.length;
   };
   try {
     return await db.transaction(save);
@@ -181,12 +249,45 @@ const assignmentFields = `
   claimed_station_name AS stationName, code, claimed_at AS claimedAt
 `;
 
-export async function getAssignments(memberId: string): Promise<Assignment[]> {
+type AssignmentRow = Assignment & {
+  seatId: string;
+  credentialsBox: Buffer | null;
+  accountHash: string | null;
+  credentialStationId: string | null;
+};
+
+function readCredentials(box: Buffer, seatId: string, stationId: string, expectedHash?: string | null): SeatCredentials {
+  const plain = open(box, credentialContext(seatId, stationId));
+  try {
+    const value = JSON.parse(plain.toString("utf8")) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_SEAT_CREDENTIALS");
+    const row = value as Record<string, unknown>;
+    if (typeof row.username !== "string" || typeof row.password !== "string") throw new Error("INVALID_SEAT_CREDENTIALS");
+    if (expectedHash && accountHash(row.username) !== expectedHash) throw new Error("INVALID_SEAT_CREDENTIALS");
+    return { username: row.username, password: row.password };
+  } finally { plain.fill(0); }
+}
+
+export async function getAssignments(memberId: string, includeCredentials = false): Promise<Array<Assignment & { credentials?: SeatCredentials }>> {
   validateId(memberId, "会员");
-  return await getDatabase().prepare(`
-    SELECT ${assignmentFields} FROM inventory_seats
-    WHERE member_id = ? ORDER BY claimed_at DESC, inventory_seats.id DESC
-  `).all<Assignment>(memberId);
+  if (!includeCredentials) {
+    return await getDatabase().prepare(`
+      SELECT ${assignmentFields} FROM inventory_seats
+      WHERE member_id = ? ORDER BY claimed_at DESC, inventory_seats.id DESC
+    `).all<Assignment>(memberId);
+  }
+  const rows = await getDatabase().prepare(`
+    SELECT ${assignmentFields}, CAST(seat.id AS CHAR) AS seatId, secret.credential_box AS credentialsBox,
+      secret.account_hash AS accountHash, secret.station_id AS credentialStationId
+    FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+    WHERE seat.member_id = ? ORDER BY seat.claimed_at DESC, seat.id DESC
+  `).all<AssignmentRow>(memberId);
+  return rows.map(({ seatId, credentialsBox, accountHash: hash, credentialStationId, ...assignment }) => ({
+    ...assignment,
+    ...(credentialsBox && credentialStationId === assignment.stationId
+      ? { credentials: readCredentials(credentialsBox, seatId, credentialStationId, hash) }
+      : {}),
+  }));
 }
 
 export async function getAllocationHistory(page: number): Promise<{ records: AllocationRecord[]; hasMore: boolean }> {
@@ -223,11 +324,16 @@ export async function releaseSeat(
   if (!isSeatCode(seatCode)) throw new DataValidationError("SEAT_NOT_FOUND");
   const db = getDatabase();
   return await db.transaction(async () => {
-    // Lock in the same order as allocateSeat. Only the locked seat determines the destination.
-    const query = `SELECT code, claimed_station_id AS stationId, claimed_station_name AS stationName,
-      member_id AS memberId, claimed_at AS claimedAt FROM inventory_seats WHERE code = ?`;
-    type SeatState = ClaimedSeat | { stationId: null };
+    const query = `SELECT seat.code, seat.claimed_station_id AS stationId, seat.claimed_station_name AS stationName,
+      seat.member_id AS memberId, seat.claimed_at AS claimedAt, secret.account_hash AS accountHash
+      FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id=seat.id
+      WHERE seat.code = ?`;
+    type SeatState = ClaimedSeat & { accountHash?: string | null } | { stationId: null; accountHash?: string | null };
     const snapshot = expected ?? await db.prepare(query).get<SeatState>(seatCode);
+    if (snapshot?.memberId && await db.prepare("SELECT id FROM members WHERE id = ?").get(snapshot.memberId)) {
+      await db.prepare("SELECT id FROM members WHERE id = ? FOR UPDATE").get(snapshot.memberId);
+    }
+    // Lock in the same member → station → seat order as allocation. Only the locked seat decides the destination.
     const station = snapshot?.stationId ? await lockStation(snapshot.stationId) : undefined;
     const seat = await db.prepare(`${query} FOR UPDATE`).get<SeatState>(seatCode);
     if (!seat) throw new DataValidationError("SEAT_NOT_FOUND");
@@ -245,6 +351,11 @@ export async function releaseSeat(
       WHERE code = ? AND member_id = ? AND claimed_station_id = ? AND claimed_at = ?
     `).run(code, memberId, stationId, claimedAt);
     if (result.changes !== 1) throw new DataValidationError("SEAT_CHANGED");
+    if (seat.accountHash) {
+      await db.prepare(`DELETE FROM station_bindings
+        WHERE account_hash=? AND member_id=? AND station_id=? AND status='approved'`)
+        .run(seat.accountHash, memberId, stationId);
+    }
     const now = new Date().toISOString();
     await db.prepare("UPDATE station_inventory SET updated_at = ? WHERE station_id = ?").run(now, stationId);
     const changes = {
@@ -260,28 +371,51 @@ export async function releaseSeat(
   });
 }
 
-async function allocateSeat(memberId: string, stationId: string, allowRetry: boolean): Promise<Assignment> {
+async function allocateSeat(memberId: string, stationId: string, allowRetry: boolean): Promise<Assignment & { credentials?: SeatCredentials }> {
   validateId(memberId, "会员");
   validateId(stationId, "号台");
   const db = getDatabase();
   return await db.transaction(async () => {
+    if (!await db.prepare("SELECT id FROM members WHERE id = ? FOR UPDATE").get(memberId)) {
+      throw new DataValidationError("会员登录状态无效，请刷新后重试。");
+    }
     const station = await lockStation(stationId);
     // Receipts survive both sell-out and deletion. Only a direct claim may reuse one.
     const existing = await db.prepare(`
-      SELECT ${assignmentFields} FROM inventory_seats WHERE member_id = ? AND claimed_station_id = ? FOR UPDATE
-    `).get<Assignment>(memberId, stationId);
+      SELECT ${assignmentFields}, CAST(seat.id AS CHAR) AS seatId, secret.credential_box AS credentialsBox,
+        secret.account_hash AS accountHash, secret.station_id AS credentialStationId
+      FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+      WHERE seat.member_id = ? AND seat.claimed_station_id = ? FOR UPDATE
+    `).get<AssignmentRow>(memberId, stationId);
     if (existing) {
-      if (allowRetry) return existing;
+      if (allowRetry) return {
+        id: existing.id,
+        stationId: existing.stationId,
+        stationName: existing.stationName,
+        code: existing.code,
+        claimedAt: existing.claimedAt,
+        ...(existing.credentialsBox && existing.credentialStationId === existing.stationId
+          ? { credentials: readCredentials(existing.credentialsBox, existing.seatId, existing.credentialStationId, existing.accountHash) }
+          : {}),
+      };
       throw new DataValidationError("该会员已领取此号台的席位。");
     }
     if (station?.publicationStatus !== "published") throw new DataValidationError("该号台不存在或尚未发布。");
     if (station.mode !== "open") throw new DataValidationError("该号台暂不开放领取。");
 
     const seat = await db.prepare(`
-      SELECT CAST(id AS CHAR) AS id, code FROM inventory_seats
-      WHERE available_station_id = ? ORDER BY inventory_seats.id LIMIT 1 FOR UPDATE
-    `).get<Pick<Assignment, "id" | "code">>(stationId);
+      SELECT CAST(seat.id AS CHAR) AS id, seat.code, secret.account_hash AS accountHash,
+        secret.credential_box AS credentialsBox
+      FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+      WHERE seat.available_station_id = ? ORDER BY seat.id LIMIT 1 FOR UPDATE
+    `).get<Pick<Assignment, "id" | "code"> & { accountHash: string | null; credentialsBox: Buffer | null }>(stationId);
     if (!seat) throw new DataValidationError("该号台暂无可领取的席位。");
+    const credentials = seat.credentialsBox ? readCredentials(seat.credentialsBox, seat.id, stationId, seat.accountHash) : undefined;
+    if (credentials && seat.accountHash) {
+      const existing = await db.prepare(`SELECT 1 FROM station_bindings
+        WHERE account_hash = ? AND status IN ('pending', 'approved') LIMIT 1`).get(seat.accountHash);
+      if (existing) throw new DataValidationError("该子账号已有绑定申请或绑定记录，暂时无法分配。");
+    }
     const now = new Date().toISOString();
     const result = await db.prepare(`
       UPDATE inventory_seats SET member_id = ?, claimed_station_name = ?, claimed_at = ?,
@@ -289,17 +423,42 @@ async function allocateSeat(memberId: string, stationId: string, allowRetry: boo
       WHERE id = ? AND available_station_id = ? AND member_id IS NULL
     `).run(memberId, station.name, now, stationId, seat.id, stationId);
     if (result.changes !== 1) throw new DataValidationError("该号台暂无可领取的席位。");
+    if (credentials && seat.accountHash) {
+      const bindingId = randomUUID();
+      const usernameBox = seal(credentials.username, bindingContext(bindingId, memberId, stationId));
+      const password = Buffer.from(credentials.password, "utf8");
+      try {
+        await db.prepare(`INSERT INTO station_bindings
+          (id, member_id, station_id, station_name, account_hash, account_box, status, created_at, reviewed_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'approved', ?, ?)`)
+          .run(bindingId, memberId, stationId, station.name, seat.accountHash, usernameBox, now, now);
+        await db.prepare("INSERT INTO station_binding_secrets (binding_id, password_box) VALUES (?, ?)")
+          .run(bindingId, seal(password, bindingPasswordContext(bindingId)));
+      } catch (error) {
+        if ((error as { code?: string }).code === "ER_DUP_ENTRY") {
+          throw new DataValidationError("该子账号已有绑定申请或绑定记录，暂时无法分配。");
+        }
+        throw error;
+      } finally { password.fill(0); }
+    }
     await db.prepare("UPDATE station_inventory SET updated_at = ? WHERE station_id = ?").run(now, stationId);
-    return { id: seat.id, stationId, stationName: station.name, code: seat.code, claimedAt: now };
+    return {
+      id: seat.id,
+      stationId,
+      stationName: station.name,
+      code: seat.code,
+      claimedAt: now,
+      ...(credentials ? { credentials } : {}),
+    };
   });
 }
 
 /** memberId must come from the authenticated member session, never form input. */
-export async function claimSeat(memberId: string, stationId: string): Promise<Assignment> {
+export async function claimSeat(memberId: string, stationId: string): Promise<Assignment & { credentials?: SeatCredentials }> {
   return await allocateSeat(memberId, stationId, true);
 }
 
 /** An approval must allocate a new seat, not accept a racing direct claim as its own. */
-export async function claimOpeningSeat(memberId: string, stationId: string): Promise<Assignment> {
+export async function claimOpeningSeat(memberId: string, stationId: string): Promise<Assignment & { credentials?: SeatCredentials }> {
   return await allocateSeat(memberId, stationId, false);
 }

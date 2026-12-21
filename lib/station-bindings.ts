@@ -42,6 +42,9 @@ export async function submitBinding(memberId: string, stationId: string, account
   const db = getDatabase();
   return db.transaction(async () => {
     const station = await lockTarget(memberId, stationId);
+    if (await db.prepare("SELECT 1 FROM inventory_seat_credentials WHERE account_hash=? LIMIT 1").get(hash)) {
+      throw new DataValidationError(duplicate);
+    }
     if (await db.prepare("SELECT 1 FROM station_bindings WHERE account_hash=? AND approved=1").get(hash)) {
       throw new DataValidationError(duplicate);
     }

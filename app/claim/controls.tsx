@@ -8,16 +8,22 @@ import { localizeMessage } from "@/lib/i18n";
 import { claimAction } from "./actions";
 import css from "./seats.module.css";
 
-export function CopySeat({code}: {code: string}) {
+export function CopySeat({code, credentials}: {code: string; credentials?: { username: string; password: string }}) {
   const { t } = useI18n();
   const [hint, setHint] = useState<"copied" | "manual" | null>(null);
+  const copiedText = credentials ? `${credentials.username}|${credentials.password}` : code;
   return <div className={css.code}>
-    <code>{code}</code>
+    {credentials ? <div>
+      <p>{t("领取成功，子账号已自动绑定到你的会员账号。", "Claim complete. The subaccount is linked to your member account.")}</p>
+      <p>{t("账号：", "Username: ")}<code>{credentials.username}</code></p>
+      <p>{t("密码：", "Password: ")}<code>{credentials.password}</code></p>
+    </div> : <code>{code}</code>}
     <button type="button" className="pf-textlink" onClick={async () => {
-      try { await navigator.clipboard.writeText(code); setHint("copied"); }
+      try { await navigator.clipboard.writeText(copiedText); setHint("copied"); }
       catch { setHint("manual"); }
     }}><Icon name="copy" size={16}/><span aria-live="polite">{hint === "copied" ? t("已复制", "Copied")
-      : hint === "manual" ? t("请长按或选中编号复制", "Press and hold or select the ID to copy it") : t("复制编号", "Copy seat ID")}</span></button>
+      : hint === "manual" ? t("请长按或选中内容复制", "Press and hold or select the details to copy")
+        : credentials ? t("复制账号和密码", "Copy username and password") : t("复制编号", "Copy seat ID")}</span></button>
   </div>;
 }
 
@@ -38,12 +44,13 @@ export function ClaimButton({id, name, memberId, memberName}: {id:string;name:st
   const checkResult = useRef<HTMLButtonElement>(null);
   const [busy, start] = useTransition();
   const [code, setCode] = useState("");
+  const [credentials, setCredentials] = useState<{ username: string; password: string }>();
   const [ready, setReady] = useState(false);
   useEffect(() => { setReady(true); }, []);
   useEffect(() => {
     if (uncertain && !busy) checkResult.current?.focus();
   }, [uncertain, busy]);
-  if (code) return <CopySeat code={code}/>;
+  if (code) return <CopySeat code={code} credentials={credentials}/>;
   return <>
     <button type="button" className="pf-btn" disabled={!ready || busy} onClick={() => {setError("");dialog.current?.showModal();}}>{uncertain ? t("查看领取结果", "Check claim result") : t("领取席位", "Claim seat")}<Icon name="arrow" size={16}/></button>
     <dialog className={`pf-dialog ${css.dialog}`} ref={dialog} aria-label={uncertain ? t("查看领取结果", "Check claim result") : t("确认领取席位", "Confirm seat claim")} onCancel={e => {if (busy) e.preventDefault();}}>
@@ -61,7 +68,7 @@ export function ClaimButton({id, name, memberId, memberName}: {id:string;name:st
           setError("");
           try {
             const result = await claimAction(id, memberId);
-            if (result.code) { dialog.current?.close(); setCode(result.code); }
+            if (result.code) { dialog.current?.close(); setCode(result.code); setCredentials(result.credentials); }
             else setError(result.error ? localizeMessage(result.error, locale) : t("请刷新后重试。", "Refresh and try again."));
           } catch { setUncertain(true); }
         })}>{busy ? t("正在分配…", "Assigning…") : t("确认领取", "Confirm claim")}</button>}

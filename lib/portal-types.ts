@@ -67,4 +67,5 @@ export interface Assignment {
   stationName: string;
   code: string;
   claimedAt: string;
+  credentials?: { username: string; password: string };
 }

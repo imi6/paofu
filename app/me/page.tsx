@@ -70,7 +70,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   }
   const [profile, seats, mfa, telegramStatus, emails, market] = await Promise.all([
     getSettlementProfile(member.id),
-    getAssignments(member.id),
+    getAssignments(member.id, true),
     mfaAction(member.id, { action: "status" }),
     telegramAction(member.id, { action: "status" }),
     memberEmailViews([member.id]),
@@ -88,8 +88,10 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
     </PortalShell>;
   }
   const currentStations = new Set(market.stations.filter(s => s.collectionStatus !== "paused").map(s => s.id));
-  const seatRows = seats.map(({id, stationId, stationName, claimedAt, code}) => ({
-    id, stationId, stationName, claimedAt, code, historical: !currentStations.has(stationId),
+  const seatRows = seats.map(({id, stationId, stationName, claimedAt, code, credentials}) => ({
+    id, stationId, stationName, claimedAt, code,
+    credentials,
+    historical: !currentStations.has(stationId),
   }));
   const historicalCount = seatRows.filter(seat => seat.historical).length;
   const currentCount = seatRows.length - historicalCount;

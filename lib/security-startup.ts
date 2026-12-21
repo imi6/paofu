@@ -32,6 +32,7 @@ export async function checkSecurity() {
     for (const table of [
       "settlement_vault", "usage_meters", "member_mfa", "member_mfa_recovery",
       "admin_totp_steps", "billing_receipt_vault", "station_bindings", "station_binding_secrets",
+      "inventory_seat_credentials", "admin_apihub_credentials",
       "member_emails", "member_email_codes", "member_attempts", "member_query_snapshots",
     ]) {
       if (await db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) return true;

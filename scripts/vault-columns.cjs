@@ -103,6 +103,23 @@ const vaultTables = [
       password_box: row => JSON.stringify(['station-binding-password', row.binding_id]),
     },
   },
+  {
+    table: 'inventory_seat_credentials',
+    pk: 'seat_id',
+    extra: ['station_id'],
+    columns: {
+      credential_box: row => JSON.stringify(['inventory-seat-credential', String(row.seat_id), row.station_id]),
+    },
+  },
+  {
+    table: 'admin_apihub_credentials',
+    pk: 'id',
+    extra: [],
+    columns: {
+      username_box: () => 'admin-apihub-credentials:username',
+      password_box: () => 'admin-apihub-credentials:password',
+    },
+  },
 ];
 
 module.exports = { vaultTables };
