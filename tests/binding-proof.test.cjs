@@ -51,7 +51,7 @@ function mockAction(t, member = owner) {
   const profile = t.mock.method(profiles, "getSettlementProfile", async () => ({}));
   t.mock.method(profiles, "hasPayoutAddress", () => true);
   const bindings = require("../lib/station-bindings.ts");
-  const submit = t.mock.method(bindings, "submitBinding", async () => "fixture-id");
+  const submit = t.mock.method(bindings, "bindVerifiedAccount", async () => "fixture-id");
   const cancel = t.mock.method(bindings, "cancelBinding", async () => {});
   const read = t.mock.method(require("../lib/apihub-knife.ts"), "readApiHubKnife", async () => {
     throw new Error("offline");
@@ -97,7 +97,7 @@ test("会员未切换时，其他会员的凭证及过期凭证仍不能提交",
   for (const [proof, offset] of [[foreign, 0], [own, 600001]]) {
     advanceTo(offset);
     const result = await bindingAction(owner, form({ action: "submit", stationId: "fixture-desk", proof }));
-    assert.deepEqual(result, { error: "绑定确认已失效，请重新查询后再申请。" });
+    assert.deepEqual(result, { error: "绑定验证已失效，请重新查询后再绑定。" });
     assertNoEffects();
   }
   assert.equal(profile.mock.callCount(), 2);

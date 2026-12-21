@@ -157,7 +157,7 @@ test("同一会员每站只能有一条待审或已批准申请，换账号也�
   assert.deepEqual((await memberBindings("a")).map(r => r.status), ["approved"]);
 });
 
-test("会员只见本人脱敏记录，管理员可核实账号；账号加密且不保存或返回密码", async () => {
+test("会员可查看本人绑定账号，管理员可核实账号；账号加密且不保存或返回密码", async () => {
   const accountId = "Hub_Private739-Az";
   const id = await submitBinding("a", "desk", accountId);
   assert.equal(typeof id, "string");
@@ -172,8 +172,9 @@ test("会员只见本人脱敏记录，管理员可核实账号；账号加密�
   const { masked } = views[0];
   assert.ok(masked.trim());
   assert.doesNotMatch(masked, /private739/i);
+  assert.equal(views[0].accountId, accountId);
   assert.deepEqual(views, [{
-    id, stationId: "desk", stationName: "号台-desk", status: "pending", masked,
+    id, stationId: "desk", stationName: "号台-desk", status: "pending", masked, accountId,
     createdAt: stored.created_at, reviewedAt: null,
   }]);
   const page = await adminBindings(1, "pending");

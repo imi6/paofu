@@ -400,7 +400,7 @@ test("旧地址不会自动绑定；主动确认冷钱包后可领号，保留�
   assert.deepEqual(await getSettlementProfile("a"), saved);
 });
 
-test("会员先查 APIHub，重复绑定失败不遮住金额；提交绑定只引用本人本次查询，不再传密码", async (t) => {
+test("会员先查 APIHub，立即绑定只引用本人本次查询，不再传密码", async (t) => {
   const { bindingAction } = require("../app/claim/binding-actions.ts");
   const api = require("../lib/apihub-knife.ts");
   const snapshots = require("../lib/external-snapshots.ts");
@@ -412,7 +412,7 @@ test("会员先查 APIHub，重复绑定失败不遮住金额；提交绑定只�
     entryCount: 3, fetchedAt: new Date().toISOString(),
   }));
   const save = t.mock.method(snapshots, "saveSnapshot", async () => {});
-  const submit = t.mock.method(require("../lib/station-bindings.ts"), "submitBinding", async () => "new-id");
+  const submit = t.mock.method(require("../lib/station-bindings.ts"), "bindVerifiedAccount", async () => "new-id");
   const data = new FormData();
   data.set("action", "query");
   data.set("accountId", "fixture-account");
