@@ -378,8 +378,8 @@ async function allocateSeat(memberId: string, stationId: string, allowRetry: boo
   validateId(stationId, "号台");
   const db = getDatabase();
   return await db.transaction(async () => {
-    if (!await db.prepare("SELECT id FROM members WHERE id = ? FOR UPDATE").get(memberId)) {
-      throw new DataValidationError("会员登录状态无效，请刷新后重试。");
+    if (await db.prepare("SELECT id FROM members WHERE id = ?").get(memberId)) {
+      await db.prepare("SELECT id FROM members WHERE id = ? FOR UPDATE").get(memberId);
     }
     const station = await lockStation(stationId);
     // Receipts survive both sell-out and deletion. Only a direct claim may reuse one.

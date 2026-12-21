@@ -170,7 +170,6 @@ const messages = new Map([
   ["表单内容无效，请刷新页面后重试。", "Invalid form data. Refresh the page and try again."],
   ["APIHub 账号密码保存失败，请稍后重试。", "Could not save APIHub credentials. Try again later."],
   ["还没有保存 APIHub 账号密码，请先填写并保存。", "No APIHub credentials are saved. Enter and save them first."],
-  ["会员登录状态无效，请刷新后重试。", "The member session is invalid. Refresh and try again."],
   ["账号已录入或已绑定，本次更改未保存。", "The account is already in inventory or linked. No changes were saved."],
   ["该子账号已有绑定申请或绑定记录，暂时无法分配。", "This subaccount already has a pending or approved link and cannot be assigned right now."],
   ["请同时填写 APIHub 账号和密码，或使用已保存的账号。", "Enter both the APIHub username and password, or use the saved account."],
