@@ -227,6 +227,7 @@ test("按账期、状态和号台筛选；绑定任一收款方式后仅导出�
 
   const bscAddress = "0x" + "a1".repeat(20);
   const binanceUid = "1234567812345678";
+  const binanceUsername = "private-binance-user";
   const okxId = "98765432109876543210";
   const okxUsername = "private-okx-user";
   const legacy = { binanceUid: "", bscAddress, tronAddress: "" };
@@ -243,7 +244,7 @@ test("按账期、状态和号台筛选；绑定任一收款方式后仅导出�
   let revision = "legacy";
   for (const values of [
     { payoutMethod: "wallet", bscAddress }, { payoutMethod: "okx", okxId }, { payoutMethod: "okx", okxId, okxUsername },
-    { payoutMethod: "binance", binanceUid }, { ...legacy, binanceUid },
+    { payoutMethod: "binance", binanceUid, binanceUsername }, { ...legacy, binanceUid, binanceUsername },
   ]) {
     revision = (await save(revision, values)).revision;
     const response = await GET(request);
@@ -251,7 +252,7 @@ test("按账期、状态和号台筛选；绑定任一收款方式后仅导出�
     assert.match(response.headers.get("cache-control"), /no-store/);
     const body = await response.text();
     assert.ok(body.includes(id));
-    for (const secret of [other, bscAddress, binanceUid, okxId, okxUsername]) assert.equal(body.includes(secret), false);
+    for (const secret of [other, bscAddress, binanceUid, binanceUsername, okxId, okxUsername]) assert.equal(body.includes(secret), false);
     assert.equal(body, csv.slice(1)); // Response.text() consumes the UTF-8 BOM.
   }
 });
