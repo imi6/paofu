@@ -160,7 +160,7 @@ const messages = new Map([
   ["请填写有效的 APIHub 账号。", "Enter a valid APIHub username."],
   ["请填写有效的 APIHub 密码。", "Enter a valid APIHub password."],
   ["APIHub 账号或密码不正确。", "The APIHub username or password is incorrect."],
-  ["该账号不是 APIHub 供应商账号，无法查询未结算刀数。", "This is not an APIHub supplier account. Unsettled knife USD can only be queried for suppliers."],
+  ["APIHub 登录成功，但该账号没有供应商权限。未结算刀数查询需要供应商账号，请确认输入的是供货后台账号。", "APIHub signed in, but this account does not have supplier access. Unsettled balances require an APIHub supplier account. Check that you entered the supplier account."],
   ["暂时无法从 APIHub 获取数据，请稍后重试。", "Could not retrieve data from APIHub. Try again later."],
   ["APIHub 返回的数据不完整，暂时无法确认未结算刀数。", "APIHub returned incomplete data. Unsettled knife USD cannot be confirmed right now."],
   ["APIHub 查询失败，请稍后重试。", "The APIHub query failed. Try again later."],

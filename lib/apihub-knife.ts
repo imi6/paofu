@@ -192,7 +192,7 @@ export async function readApiHubKnife(
     }
     const user = objectValue(loginPayload.user);
     if (typeof user.role !== "string") invalidResponse();
-    if (user.role !== "supplier") throw new ApiHubKnifeError("notSupplier");
+    if (user.role.trim().toLowerCase() !== "supplier") throw new ApiHubKnifeError("notSupplier");
 
     const statementsResponse = await fetcher(statementsUrl, {
       method: "GET",

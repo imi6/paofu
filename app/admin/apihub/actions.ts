@@ -7,7 +7,7 @@ const errors: Record<ApiHubKnifeError["code"], string> = {
   invalidUsername: "请填写有效的 APIHub 账号。",
   invalidPassword: "请填写有效的 APIHub 密码。",
   auth: "APIHub 账号或密码不正确。",
-  notSupplier: "该账号不是 APIHub 供应商账号，无法查询未结算刀数。",
+  notSupplier: "APIHub 登录成功，但该账号没有供应商权限。未结算刀数查询需要供应商账号，请确认输入的是供货后台账号。",
   unavailable: "暂时无法从 APIHub 获取数据，请稍后重试。",
   invalidResponse: "APIHub 返回的数据不完整，暂时无法确认未结算刀数。",
 };

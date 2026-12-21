@@ -126,8 +126,8 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
   return <div lang={english ? "en" : "zh-CN"}>
     <div className={css.queryLayout}>
       <form id="member-apihub-query" method="post" onSubmit={handleSubmit} onChange={invalidateQuery}
-        autoComplete="off" aria-label={t("查询本人 APIHub 账单", "Check your own APIHub bills")}>
-        <p id="account-hint">{t("仅限查询本人的 APIHub 账号。密码仅用于本次只读查询，不会保存。查询不会自动提交绑定申请。", "Use only your own APIHub account. Your password is used for this read-only query and is not saved. Checking your balance does not request linking.")}</p>
+        autoComplete="off" aria-label={t("查询本人 APIHub 供应商账单", "Check your APIHub supplier balance")}>
+        <p id="account-hint">{t("未结算刀数仅支持 APIHub 供应商账号查询，请使用本人供应商账号。密码仅用于本次只读查询，不会保存。查询不会自动提交绑定申请。", "Unsettled balances are available only for APIHub supplier accounts. Use your own supplier account. Your password is used for this read-only query and is not saved. Checking your balance does not request linking.")}</p>
         <input type="hidden" name="action" value="query" />
         <div className={css.queryFields}>
           <label>{t("APIHub 账号", "APIHub account")}

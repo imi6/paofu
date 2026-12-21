@@ -825,7 +825,6 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   if (filters.q) activeChips.push({ key: "q", label: `${t("搜索", "Query")}: ${filters.q}` });
   if (filters.tier) activeChips.push({ key: "tier", label: `${t("套餐", "Plan")}: ${displayTier(filters.tier, locale)}` });
   if (filters.group) activeChips.push({ key: "group", label: t("档位分类：", "Tier group: ") + tierCategoryLabel(filters.group as TierCategory, locale) });
-  if (filters.platform) activeChips.push({ key: "platform", label: `${t("平台", "Provider")}: ${displayContent(filters.platform, locale)}` });
   if (filters.type) activeChips.push({ key: "type", label: `${t("业务", "Service")}: ${serviceLabel(filters.type as keyof typeof service, locale)}` });
   if (filters.status) activeChips.push({ key: "status", label: `${t("状态", "Intake")}: ${statusLabel(filters.status as keyof typeof status, locale)}` });
   if (filters.model) activeChips.push({ key: "model", label: `${t("模型", "Model")}: ${displayContent(filters.model, locale)}` });

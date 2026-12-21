@@ -235,7 +235,7 @@ test("the admin action returns only summary fields and maps failures to safe mes
 test("all new admin query messages have English translations without leaking Chinese", () => {
   for (const zh of [
     "请填写有效的 APIHub 账号。", "请填写有效的 APIHub 密码。", "APIHub 账号或密码不正确。",
-    "该账号不是 APIHub 供应商账号，无法查询未结算刀数。", "暂时无法从 APIHub 获取数据，请稍后重试。",
+    "APIHub 登录成功，但该账号没有供应商权限。未结算刀数查询需要供应商账号，请确认输入的是供货后台账号。", "暂时无法从 APIHub 获取数据，请稍后重试。",
     "APIHub 返回的数据不完整，暂时无法确认未结算刀数。", "APIHub 查询失败，请稍后重试。",
   ]) {
     const en = localizeMessage(zh, "en");

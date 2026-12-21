@@ -659,9 +659,11 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
 
 .pf-foot-ledge {
   height: 20px;
-  margin-left: min(32%, 380px);
+  margin-left: 0;
   background: var(--color-surface);
 }
+
+.pf-app .pf-hero-stage > .pf-hero-ledge { margin-left: 0; }
 
 .pf-foot {
   display: grid;

@@ -47,7 +47,7 @@ export function ApiHubQuery() {
         <p className={local.eyebrow}>APIHUB · MY BILLS</p>
         <h2 id="apihub-query-title">{t("查询供应商账号", "Query a supplier account")}</h2>
         <p className={styles.muted}>
-          {t("登录 APIHub 后读取「我的账单」，按官网同一口径显示未结算刀数。", "Signs in to APIHub and reads “My bills” to show unsettled knife USD using the same calculation as the site.")}
+          {t("仅支持 APIHub 供应商账号。登录后读取「我的账单」，按官网同一口径显示未结算刀数。", "Supplier accounts only. Signs in to APIHub and reads “My bills” to show unsettled knife USD using the same calculation as the site.")}
         </p>
         <form id="apihub-knife-query" className={local.form} method="post" autoComplete="off"
           aria-labelledby="apihub-query-title" onSubmit={submit}>
