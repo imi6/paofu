@@ -22,11 +22,20 @@ function PasswordVisibilityIcon({ hidden }: { hidden: boolean }) {
   </svg>;
 }
 
-export function CopySeat({code, credentials, details, variant = "claim"}: {
+export function SeatActions({ details }: { details?: SeatDisplayDetails }) {
+  const { t } = useI18n();
+  return <div className={css.seatActions}>
+    {details?.websiteUrl && <a className="pf-btn" href={details.websiteUrl} target="_blank" rel="noopener noreferrer"><Icon name="upRight" size={16}/>{t("打开工作台", "Open platform")}</a>}
+    <a className="pf-btn pf-secondary" href="/bills"><Icon name="bill" size={16}/>{t("查看账单", "View bills")}</a>
+  </div>;
+}
+
+export function CopySeat({code, credentials, details, variant = "claim", hideActions = false}: {
   code: string;
   credentials?: { username: string; password: string };
   details?: SeatDisplayDetails;
   variant?: "claim" | "claimed";
+  hideActions?: boolean;
 }) {
   const { t } = useI18n();
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -105,10 +114,10 @@ export function CopySeat({code, credentials, details, variant = "claim"}: {
       {details.plan && <p><strong>{t("套餐", "Plan")}</strong>{details.plan}</p>}
       {!!details.quotes?.length && <div><strong>{t("报价", "Rates")}</strong><ul>{details.quotes.map((quote, index) => <li key={`${index}-${quote}`}>{quote}</li>)}</ul></div>}
     </div>}
-    <div className={css.credentialActions}>
+    {!hideActions && <div className={css.credentialActions}>
       {details?.websiteUrl && <a className="pf-btn" href={details.websiteUrl} target="_blank" rel="noopener noreferrer"><Icon name="upRight" size={16}/>{t("打开工作台", "Open platform")}</a>}
       <a className="pf-btn pf-secondary" href="/bills"><Icon name="bill" size={16}/>{t("查看账单", "View bills")}</a>
-    </div>
+    </div>}
   </section>;
 }
 

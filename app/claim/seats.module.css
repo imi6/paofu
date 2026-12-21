@@ -65,7 +65,6 @@
   border-color: var(--sp-operational);
   box-shadow: 0 0 0 1px var(--sp-operational);
 }
-.card[data-state="unavailable"] { background: var(--color-surface-subtle); }
 .cardHead { display: flex; align-items: flex-start; gap: 12px; }
 .cardMark { border-radius: 10px; }
 .cardTitle { flex: 1; min-width: 0; }
@@ -174,31 +173,6 @@
   border-color: var(--sp-maintenance);
 }
 .cardAction > button:disabled { opacity: 0.6; cursor: not-allowed; }
-.unavailablePanel {
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-line-subtle);
-}
-.unavailablePanel summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  list-style: none;
-  font-size: 13.5px;
-}
-.unavailablePanel summary::-webkit-details-marker { display: none; }
-.unavailablePanel summary::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  margin-left: 2px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg) translateY(-2px);
-  transition: transform 0.15s var(--ease-ui);
-}
-.unavailablePanel[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
-.unavailablePanel .cards { margin-top: 16px; }
 .bottomGrid {
   display: grid;
   gap: 18px;
@@ -300,7 +274,7 @@
 }
 .accountIdentity h3 > :first-child { flex: none; }
 .accountIdentity p { margin: 3px 0 0; color: var(--sp-slate-500); font-size: 12px; }
-.accountActions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.accountActions { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 14px; min-width: 0; }
 .accountActions a { min-height: 38px; }
 .credentialCard {
   display: grid;
@@ -406,6 +380,8 @@
 .claimedCredentialRates li { padding: 0; border-radius: 0; background: transparent; color: var(--sp-slate-700); font-weight: 400; }
 .credentialActions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .credentialActions a { min-height: 40px; }
+.seatActions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 7px; }
+.seatActions a { min-height: 38px; }
 @media (max-width: 640px) {
   .credentialCard { padding: 12px; }
   .accountHeader { align-items: flex-start; flex-direction: column; }

@@ -8,12 +8,12 @@ import { MemberLogin } from "@/components/member-login";
 import { getMarket } from "@/lib/market";
 import { getAssignments } from "@/lib/inventory";
 import { currentMember, memberDestination } from "@/lib/members";
-import { canClaim, stockLabel, beijing, price } from "@/lib/catalog";
+import { canClaim, beijing, price } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import type { MarketStation } from "@/lib/portal-types";
 import { formatStationPackage } from "@/lib/station-package";
 import { getI18n } from "@/lib/i18n-server";
-import { ClaimButton, CopySeat, RefreshSeats } from "./controls";
+import { ClaimButton, CopySeat, RefreshSeats, SeatActions } from "./controls";
 import css from "./seats.module.css";
 
 export const dynamic = "force-dynamic";
@@ -40,12 +40,11 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
   const claimed = ordered.filter(s => own.has(s.id));
   const unclaimed = ordered.filter(s => !own.has(s.id));
   const available = unclaimed.filter(s => canClaim(s.stock));
-  const unavailable = unclaimed.filter(s => !canClaim(s.stock));
   const emptyMessage = !stations.length
     ? t("暂无已发布的号台，请稍后再来。", "No platforms have been published yet. Check back later.")
-    : !unclaimed.length
-      ? t("你已全部领取，每个已发布的号台都有你的席位。", "You’ve claimed a seat on every published platform.")
-      : t("未领取的号台暂时缺货或未开放新领号，请查看各号台的原因。", "The remaining platforms are out of stock or closed to new claims. See each platform for details.");
+    : !available.length
+      ? t("暂无可领取的号台，请稍后再来。", "No platforms are available to claim right now. Check back later.")
+      : "";
 
   function stationDetails(s: MarketStation) {
     return {
@@ -64,13 +63,13 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     const canTake = !assigned && canClaim(s.stock);
     const id = encodeURIComponent(s.id);
     const name = displayContent(s.name, locale);
-    const updated = !assigned && s.stock.updatedAt ? beijing(s.stock.updatedAt, locale) : null;
+    const updated = s.stock.updatedAt ? beijing(s.stock.updatedAt, locale) : null;
     const models = s.models.map(m => displayContent(m.name, locale)).join(t("、", ", ")) || displayContent(s.modelDescription, locale);
     const subtitle = s.platformTags.join(" / ") || (s.quotes[0] ? displayUnit(s.quotes[0].unitText, locale) : "");
     const details = stationDetails(s);
-    const badge = assigned ? t("已领取", "Claimed") : canTake ? t("可领取", "Available") : t("暂不可领取", "Unavailable");
+    const badge = assigned ? t("已领取", "Claimed") : t("可领取", "Available");
     return <article id={s === target ? "claim-selected" : undefined} tabIndex={s === target ? -1 : undefined}
-      className={css.card} key={s.id} data-current={s === target} data-state={assigned ? "claimed" : canTake ? "available" : "unavailable"}>
+      className={css.card} key={s.id} data-current={s === target} data-state={assigned ? "claimed" : "available"}>
       <header className={css.cardHead}>
         <StationMark stationId={s.id} name={name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={40} className={css.cardMark}/>
         <div className={css.cardTitle}>
@@ -82,7 +81,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         </div>
         <span className={css.cardBadge} data-tone={canTake ? "open" : "closed"}>{badge}</span>
       </header>
-      {canTake && s.quotes.length > 0 && <ul className={css.cardRates} aria-label={t("当前报价", "Current rates")}>
+      {s.quotes.length > 0 && <ul className={css.cardRates} aria-label={t("当前报价", "Current rates")}>
         {s.quotes.map(q => <li key={q.id}>
           <span className={css.rateName}>{displayTier(q.label || "统一价", locale)}</span>
           <strong className={css.ratePrice}>¥{price(q.amount, locale)}<small>/{displayUnit(q.unitText, locale)}</small></strong>
@@ -90,20 +89,19 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         </li>)}
       </ul>}
       <div className={css.cardBody}>
-        {canTake && models && <p>{t("模型：", "Models: ")}{models}</p>}
-        {canTake && (s.requirementText || s.accountTags.length > 0) && <p>{formatStationPackage(s, locale)}</p>}
+        {models && <p>{t("模型：", "Models: ")}{models}</p>}
+        {(s.requirementText || s.accountTags.length > 0) && <p>{formatStationPackage(s, locale)}</p>}
         {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
         {updated && <p className={css.cardUpdated}>{t(`${updated} 更新`, `Updated ${updated}`)}</p>}
       </div>
       <div className={css.cardFoot}>
         <Link href={`/stations/${id}`} className={css.detailLink}>{t("平台详情", "Platform details")} <InlineIcon name="arrow"/></Link>
         <span className={css.stockCount}>
-          {canTake ? t(`剩余可领取账号 ${s.stock.available} 个`, `${s.stock.available.toLocaleString(locale)} seats left`) : stockLabel(s.stock, locale)}
+          {assigned ? beijing(assigned.claimedAt, locale) : t(`剩余可领取账号 ${s.stock.available} 个`, `${s.stock.available.toLocaleString(locale)} seats left`)}
         </span>
       </div>
       <div className={css.cardAction}>
-        {assigned ? <CopySeat code={assigned.code} credentials={assigned.credentials} details={details}/> : !canTake
-          ? <Link href={`/stations/${id}`} className={css.cardButton}>{t("查看说明", "View details")}</Link>
+        {assigned ? <CopySeat code={assigned.code} credentials={assigned.credentials} details={details}/>
           : user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details}/>
           : <Link className={css.cardButton} href={`/claim?station=${id}#login`}>{t("登录后领取", "Sign in to claim")}</Link>}
       </div>
@@ -126,9 +124,12 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
           </h3>
           <p>{t(`${beijing(assigned.claimedAt, locale)} 领取 · 北京时间`, `Claimed ${beijing(assigned.claimedAt, locale)} · Beijing time`)}</p>
         </div>
-        <Link href={`/stations/${id}`} className={css.detailLink}>{t("平台详情", "Platform details")} <InlineIcon name="arrow"/></Link>
+        <div className={css.accountActions}>
+          <Link href={`/stations/${id}`} className={css.detailLink}>{t("平台详情", "Platform details")} <InlineIcon name="arrow"/></Link>
+          <SeatActions details={details}/>
+        </div>
       </div>
-      <CopySeat code={assigned.code} credentials={assigned.credentials} details={details}/>
+      <CopySeat code={assigned.code} credentials={assigned.credentials} details={details} hideActions/>
     </article>;
   }
 
@@ -149,17 +150,12 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       {!available.length && <>
         <p role="status">{emptyMessage}</p>
         <div className={css.jumps}>
-          {unavailable.length > 0 && <a className="pf-textlink" href="#claim-unavailable">{t("查看不可领原因", "See why platforms are unavailable")}</a>}
           {claimed.length > 0 && <a className="pf-textlink" href="#claim-codes">{t("查看已领编号", "View claimed seat IDs")}</a>}
           {own.size > claimed.length && <Link className="pf-textlink" href="/me">{t("查看全部席位", "View all my seats")}</Link>}
         </div>
       </>}
       {available.length > 0 && <div className={css.cards}>{available.map(renderCard)}</div>}
     </section>
-    {unavailable.length > 0 && <details className={`${css.unavailablePanel} ${css.unavailable}`} open={!available.length || (!!target && unavailable.includes(target))}>
-      <summary id="claim-unavailable">{t(`暂不可领取 · ${unavailable.length} 个平台`, `Temporarily unavailable · ${unavailable.length} ${unavailable.length === 1 ? "platform" : "platforms"}`)}</summary>
-      <div className={css.cards}>{unavailable.map(renderCard)}</div>
-    </details>}
     {claimed.length > 0 && <section id="claim-codes" tabIndex={-1} className={css.panel}>
       <h2>{t("已领取", "Already claimed")}</h2>
       {claimed.map(renderClaimed)}
