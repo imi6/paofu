@@ -13,7 +13,7 @@ import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import type { MarketStation } from "@/lib/portal-types";
 import { formatStationPackage } from "@/lib/station-package";
 import { getI18n } from "@/lib/i18n-server";
-import { ClaimButton, CopySeat, RefreshSeats, SeatActions } from "./controls";
+import { ClaimButton, RefreshSeats } from "./controls";
 import css from "./seats.module.css";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,6 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
   const apiHubHref = target ? `/unsettled?station=${encodeURIComponent(target.id)}#apihub` : "/unsettled#apihub";
   const ordered = target ? [target,...stations.filter(s => s !== target)] : stations;
   const own = new Map(assignments.map(a => [a.stationId, a]));
-  const claimed = ordered.filter(s => own.has(s.id));
   const unclaimed = ordered.filter(s => !own.has(s.id));
   const available = unclaimed.filter(s => canClaim(s.stock));
   const emptyMessage = !stations.length
@@ -59,17 +58,14 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
   }
 
   function renderCard(s: MarketStation) {
-    const assigned = own.get(s.id);
-    const canTake = !assigned && canClaim(s.stock);
     const id = encodeURIComponent(s.id);
     const name = displayContent(s.name, locale);
     const updated = s.stock.updatedAt ? beijing(s.stock.updatedAt, locale) : null;
     const models = s.models.map(m => displayContent(m.name, locale)).join(t("、", ", ")) || displayContent(s.modelDescription, locale);
     const subtitle = s.platformTags.join(" / ") || (s.quotes[0] ? displayUnit(s.quotes[0].unitText, locale) : "");
     const details = stationDetails(s);
-    const badge = assigned ? t("已领取", "Claimed") : t("可领取", "Available");
     return <article id={s === target ? "claim-selected" : undefined} tabIndex={s === target ? -1 : undefined}
-      className={css.card} key={s.id} data-current={s === target} data-state={assigned ? "claimed" : "available"}>
+      className={css.card} key={s.id} data-current={s === target}>
       <header className={css.cardHead}>
         <StationMark stationId={s.id} name={name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={40} className={css.cardMark}/>
         <div className={css.cardTitle}>
@@ -79,7 +75,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
           </h3>
           {subtitle && <p>{subtitle}</p>}
         </div>
-        <span className={css.cardBadge} data-tone={canTake ? "open" : "closed"}>{badge}</span>
+        <span className={css.cardBadge}>{t("可领取", "Available")}</span>
       </header>
       {s.quotes.length > 0 && <ul className={css.cardRates} aria-label={t("当前报价", "Current rates")}>
         {s.quotes.map(q => <li key={q.id}>
@@ -97,39 +93,13 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       <div className={css.cardFoot}>
         <Link href={`/stations/${id}`} className={css.detailLink}>{t("平台详情", "Platform details")} <InlineIcon name="arrow"/></Link>
         <span className={css.stockCount}>
-          {assigned ? beijing(assigned.claimedAt, locale) : t(`剩余可领取账号 ${s.stock.available} 个`, `${s.stock.available.toLocaleString(locale)} seats left`)}
+          {t(`剩余可领取账号 ${s.stock.available} 个`, `${s.stock.available.toLocaleString(locale)} seats left`)}
         </span>
       </div>
       <div className={css.cardAction}>
-        {assigned ? <CopySeat code={assigned.code} credentials={assigned.credentials} details={details}/>
-          : user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details}/>
+        {user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details}/>
           : <Link className={css.cardButton} href={`/claim?station=${id}#login`}>{t("登录后领取", "Sign in to claim")}</Link>}
       </div>
-    </article>;
-  }
-
-  function renderClaimed(s: MarketStation) {
-    const assigned = own.get(s.id);
-    if (!assigned) return null;
-    const id = encodeURIComponent(s.id);
-    const name = displayContent(s.name, locale);
-    const details = stationDetails(s);
-    return <article id={s === target ? "claim-selected" : undefined} tabIndex={s === target ? -1 : undefined}
-      className={`${css.row} ${css.accountRow}`} key={s.id} data-current={s === target}>
-      <div className={css.accountHeader}>
-        <div className={css.accountIdentity}>
-          <h3>
-            <StationMark stationId={s.id} name={name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={28}/>
-            <span>{name}</span>
-          </h3>
-          <p>{t(`${beijing(assigned.claimedAt, locale)} 领取 · 北京时间`, `Claimed ${beijing(assigned.claimedAt, locale)} · Beijing time`)}</p>
-        </div>
-        <div className={css.accountActions}>
-          <Link href={`/stations/${id}`} className={css.detailLink}>{t("平台详情", "Platform details")} <InlineIcon name="arrow"/></Link>
-          <SeatActions details={details}/>
-        </div>
-      </div>
-      <CopySeat code={assigned.code} credentials={assigned.credentials} details={details} hideActions/>
     </article>;
   }
 
@@ -149,17 +119,12 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       {query.station && !target && <p id="claim-selected" tabIndex={-1} role="status">{t("所选的号台已下架或不存在，请选择其他号台。", "The selected platform was removed or doesn't exist. Choose another platform.")}</p>}
       {!available.length && <>
         <p role="status">{emptyMessage}</p>
-        <div className={css.jumps}>
-          {claimed.length > 0 && <a className="pf-textlink" href="#claim-codes">{t("查看已领编号", "View claimed seat IDs")}</a>}
-          {own.size > claimed.length && <Link className="pf-textlink" href="/me">{t("查看全部席位", "View all my seats")}</Link>}
-        </div>
+        {own.size > 0 && <div className={css.jumps}>
+          <Link className="pf-textlink" href="/me">{t("前往我的账号查看已领取账号", "View claimed accounts in My Account")}</Link>
+        </div>}
       </>}
       {available.length > 0 && <div className={css.cards}>{available.map(renderCard)}</div>}
     </section>
-    {claimed.length > 0 && <section id="claim-codes" tabIndex={-1} className={css.panel}>
-      <h2>{t("已领取", "Already claimed")}</h2>
-      {claimed.map(renderClaimed)}
-    </section>}
     <div className={css.bottomGrid}>
       <div id="login">
         {user ? <section className={css.panel}>
