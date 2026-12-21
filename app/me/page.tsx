@@ -110,11 +110,6 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   }));
   const historicalCount = seatRows.filter(seat => seat.historical).length;
   const currentCount = seatRows.length - historicalCount;
-  const payoutMethod = profile?.payoutMethod && {
-    wallet: t("冷钱包", "Cold wallet"),
-    binance: t("币安 ID", "Binance ID"),
-    okx: t("欧易 ID", "OKX ID"),
-  }[profile.payoutMethod];
   const bindings: BindingView[] = profile ? await memberBindings(member.id) : [];
   const activeStations = new Set(bindings.filter(item => item.status !== "rejected").map(item => item.stationId));
   const bindingStatus: Record<BindingStatus, string> = {
@@ -134,62 +129,65 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
       <AccountOverview memberId={member.id} english={locale === "en"}/>
       <nav className={account.actions} aria-label={t("快捷操作", "Quick actions")}>
         <Link className="pf-btn" href="/claim"><Icon name="ticket"/>{t("自助领号", "Claim a Seat")}</Link>
-        <a className="pf-btn pf-secondary" href="#accounts"><Icon name="user"/>{t("账号管理", "Manage Accounts")}</a>
+        <a className="pf-btn pf-secondary" href="#account-settings"><Icon name="user"/>{t("账号设置", "Account settings")}</a>
+        <a className="pf-btn pf-secondary" href="#settlement-profile">{t("收款设置", "Payout settings")}</a>
         <Link className="pf-btn pf-secondary" href="/bills"><Icon name="bill"/>{t("我的账单", "My Bills")}</Link>
       </nav>
       <AccountTodos bindings={bindings} english={locale === "en"}/>
-      <div className={css.grid}>
-        <div className={css.side}>
-          <section className={`${css.panel} ${account.seats}`}>
-            <h2 className={account.counts}>
-              {t("已领席位", "My Seats")}
-              <span>{t(`当前 ${currentCount}`, `Current ${currentCount}`)}</span>
-              <span>{t(`历史 ${historicalCount}`, `Past ${historicalCount}`)}</span>
-            </h2>
-            <SeatList key={member.id} seats={seatRows}/>
-          </section>
-          <section id="accounts" className={css.side} aria-labelledby="accounts-title">
-            <div className={`${css.panel} ${account.bindings}`}>
-              <div className={account.title}>
-                <h2 id="accounts-title">{t("账号管理", "Manage Accounts")}</h2>
-                <Link className="pf-textlink" href="/unsettled#apihub">
-                  {t("管理绑定", "Manage links")} <InlineIcon name="arrow"/>
-                </Link>
+      <div className={account.domainLayout}>
+        <section className={account.domainSection} aria-labelledby="seats-section-title">
+          <h2 id="seats-section-title" className={account.domainHeading}>{t("号台与绑定账号", "Platforms and linked accounts")}</h2>
+          <div className={account.panelGrid}>
+            <section className={`${css.panel} ${account.seats}`}>
+              <h2 className={account.counts}>
+                {t("已领席位", "My Seats")}
+                <span>{t(`当前 ${currentCount}`, `Current ${currentCount}`)}</span>
+                <span>{t(`历史 ${historicalCount}`, `Past ${historicalCount}`)}</span>
+              </h2>
+              <SeatList key={member.id} seats={seatRows}/>
+            </section>
+            <section id="accounts" className={`${css.side} ${account.bindingSection}`} aria-labelledby="accounts-title">
+              <div className={`${css.panel} ${account.bindings}`}>
+                <div className={account.title}>
+                  <h2 id="accounts-title">{t("账号管理", "Manage Accounts")}</h2>
+                  <Link className="pf-textlink" href="/unsettled#apihub">
+                    {t("管理绑定", "Manage links")} <InlineIcon name="arrow"/>
+                  </Link>
+                </div>
+                {!bindings.length && <p>{t("暂无 APIHub 账号绑定记录。", "No APIHub accounts linked yet.")}</p>}
+                {bindings.map(item => (
+                  <article key={item.id} className={css.row}>
+                    <div className={account.station}>
+                      <h3>
+                        <StationMark stationId={item.stationId} name={item.stationName} size={22}/>
+                        <span>{displayContent(item.stationName, locale)}</span>
+                      </h3>
+                      <p>{t("绑定账号：", "Linked username: ")}<bdi>{item.accountId}</bdi></p>
+                    </div>
+                    <small data-status={item.status}>{bindingStatus[item.status]}</small>
+                    {item.status === "rejected" && <div className={account.rejection}>
+                      <p>{t("拒绝原因：", "Reason: ")}{bindingReasonText(item.rejectionReason, locale === "en")}</p>
+                      {!activeStations.has(item.stationId) && <Link className="pf-textlink" href={`/unsettled?station=${encodeURIComponent(item.stationId)}#apihub`}>
+                        {t("重新申请", "Reapply")} <InlineIcon name="arrow"/>
+                      </Link>}
+                    </div>}
+                  </article>
+                ))}
               </div>
-              {!bindings.length && <p>{t("暂无 APIHub 账号绑定记录。", "No APIHub accounts linked yet.")}</p>}
-              {bindings.map(item => (
-                <article key={item.id} className={css.row}>
-                  <div className={account.station}>
-                    <h3>
-                      <StationMark stationId={item.stationId} name={item.stationName} size={22}/>
-                      <span>{displayContent(item.stationName, locale)}</span>
-                    </h3>
-                    <p>{item.masked}</p>
-                  </div>
-                  <small data-status={item.status}>{bindingStatus[item.status]}</small>
-                  {item.status === "rejected" && <div className={account.rejection}>
-                    <p>{t("拒绝原因：", "Reason: ")}{bindingReasonText(item.rejectionReason, locale === "en")}</p>
-                    {!activeStations.has(item.stationId) && <Link className="pf-textlink" href={`/unsettled?station=${encodeURIComponent(item.stationId)}#apihub`}>
-                      {t("重新申请", "Reapply")} <InlineIcon name="arrow"/>
-                    </Link>}
-                  </div>}
-                </article>
-              ))}
-              <div className={account.settings}>
-                {payoutMethod && <a href="#settlement-profile" className="pf-textlink">
-                  {t(`当前收款方式：${payoutMethod}`, `Current payout method: ${payoutMethod}`)} <InlineIcon name="arrow"/>
-                </a>}
-                <a href="#security" className="pf-textlink"><Icon name="shield"/>{t("账号安全", "Account security")} <InlineIcon name="arrow"/></a>
-              </div>
-            </div>
-            <AccountPrivacy memberId={member.id} english={locale === "en"}/>
-          </section>
-          {profile && <SettlementProfile memberId={member.id} profile={profile} onboarding={false} next={next}/>}
-        </div>
-        <section id="security" className={css.side} aria-label={t("账号安全", "Account security")}>
-          {mfa && <MfaPanel key={mfa.kind === "ready" ? mfa.ref : mfa.kind} memberId={member.id} initial={mfa}/>}
-          <TelegramPanel key={member.id} memberId={member.id} initial={telegramStatus}/>
+            </section>
+          </div>
         </section>
+        <section id="account-settings" className={account.domainSection} aria-labelledby="account-settings-title">
+          <h2 id="account-settings-title" className={account.domainHeading}>{t("账号设置", "Account settings")}</h2>
+          <div className={account.panelGrid}>
+            <AccountPrivacy memberId={member.id} english={locale === "en"}/>
+            {mfa && <MfaPanel key={mfa.kind === "ready" ? mfa.ref : mfa.kind} memberId={member.id} initial={mfa}/>}
+            <TelegramPanel key={member.id} memberId={member.id} initial={telegramStatus}/>
+          </div>
+        </section>
+        {profile && <section className={account.domainSection} aria-label={t("收款设置", "Payout settings")}>
+          <SettlementProfile memberId={member.id} profile={profile} onboarding={false} next={next}/>
+        </section>}
       </div>
     </div>
   </PortalShell>;

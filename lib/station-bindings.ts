@@ -11,6 +11,13 @@ const accountPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const accountIndex = (value: string) => fingerprint("station-binding:apihub", value.toLowerCase());
 const context = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 
+function checkAccountId(accountId: string) {
+  if (typeof accountId !== "string" || !accountPattern.test(accountId) || !/[a-z0-9]/i.test(accountId) ||
+      /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16})/i.test(accountId)) {
+    throw new DataValidationError("请填写有效的 APIHub 账号。");
+  }
+}
+
 function checkId(id: string) {
   if (typeof id !== "string" || !id || id.length > 128 || /[\s\0]/.test(id)) throw new DataValidationError(invalid);
 }
@@ -32,10 +39,7 @@ async function lockTarget(memberId: string, stationId: string) {
 export async function submitBinding(memberId: string, stationId: string, accountId: string): Promise<string> {
   checkId(memberId);
   checkId(stationId);
-  if (typeof accountId !== "string" || !accountPattern.test(accountId) || !/[a-z0-9]/i.test(accountId) ||
-      /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16})/i.test(accountId)) {
-    throw new DataValidationError("请填写有效的 APIHub 账号。");
-  }
+  checkAccountId(accountId);
   const id = randomUUID();
   const hash = accountIndex(accountId);
   const box = seal(accountId, context(id, memberId, stationId));
@@ -53,6 +57,68 @@ export async function submitBinding(memberId: string, stationId: string, account
         (id,member_id,station_id,station_name,account_hash,account_box,created_at) VALUES (?,?,?,?,?,?,?)`)
         .run(id, memberId, stationId, station.name, hash, box, new Date().toISOString());
     } catch (error) { checkConflict(error); }
+    return id;
+  });
+}
+
+/** 查询已验证 APIHub 凭据后，直接绑定账号并建立会员席位记录。 */
+export async function bindVerifiedAccount(memberId: string, stationId: string, accountId: string): Promise<string> {
+  checkId(memberId);
+  checkId(stationId);
+  checkAccountId(accountId);
+  const hash = accountIndex(accountId);
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const station = await lockTarget(memberId, stationId);
+    const accountRows = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId, status
+      FROM station_bindings WHERE account_hash=? FOR UPDATE`)
+      .all<{ id: string; memberId: string; stationId: string; status: BindingStatus }>(hash);
+    const approved = accountRows.find(row => row.status === "approved");
+    if (approved) {
+      if (approved.memberId === memberId && approved.stationId === stationId) return approved.id;
+      throw new DataValidationError(duplicate);
+    }
+    if (accountRows.some(row => row.status === "pending" && (row.memberId !== memberId || row.stationId !== stationId))) {
+      throw new DataValidationError(duplicate);
+    }
+    if (await db.prepare("SELECT 1 FROM inventory_seat_credentials WHERE account_hash=? LIMIT 1").get(hash)) {
+      throw new DataValidationError(duplicate);
+    }
+
+    const memberBinding = await db.prepare(`SELECT id, account_hash AS accountHash, status FROM station_bindings
+      WHERE member_id=? AND station_id=? AND status IN ('pending','approved') FOR UPDATE`)
+      .get<{ id: string; accountHash: string; status: BindingStatus }>(memberId, stationId);
+    if (memberBinding?.status === "approved") {
+      if (memberBinding.accountHash === hash) return memberBinding.id;
+      throw new DataValidationError(duplicate);
+    }
+
+    const now = new Date().toISOString();
+    const id = memberBinding?.id ?? randomUUID();
+    const accountBox = seal(accountId, context(id, memberId, stationId));
+    try {
+      if (memberBinding) {
+        await db.prepare(`UPDATE station_bindings SET station_name=?, account_hash=?, account_box=?, status='approved', reviewed_at=?
+          WHERE id=? AND member_id=? AND station_id=? AND status='pending'`)
+          .run(station.name, hash, accountBox, now, id, memberId, stationId);
+      } else {
+        await db.prepare(`INSERT INTO station_bindings
+          (id,member_id,station_id,station_name,account_hash,account_box,status,created_at,reviewed_at)
+          VALUES (?,?,?,?,?,?,'approved',?,?)`)
+          .run(id, memberId, stationId, station.name, hash, accountBox, now, now);
+      }
+    } catch (error) { checkConflict(error); }
+
+    const existingSeat = await db.prepare(`SELECT id FROM inventory_seats
+      WHERE member_id=? AND claimed_station_id=? FOR UPDATE`).get(memberId, stationId);
+    if (!existingSeat) {
+      await db.prepare(`INSERT INTO inventory_seats
+        (code,added_at,member_id,claimed_station_id,claimed_station_name,claimed_at)
+        VALUES (?,?,?,?,?,?)`).run(`LINK-${randomBytes(12).toString("hex")}`, now, memberId, stationId, station.name, now);
+    }
+    await db.prepare(`INSERT INTO change_logs (station_id,station_name,\`action\`,actor,changes_json,created_at)
+      VALUES (?,?,?,?,?,?)`).run(stationId, station.name, "会员 APIHub 账号自动绑定", "会员自动验证",
+      JSON.stringify({ binding: { oldValue: memberBinding ? "pending" : null, newValue: "approved" } }), now);
     return id;
   });
 }
@@ -127,7 +193,7 @@ export async function reviewBinding(id: string, approve: boolean, actor: string,
 function memberView(row: Row, account: string): BindingView {
   const { id, stationId, stationName, status, createdAt, reviewedAt } = row;
   const masked = account.length < 5 ? "***" : `${account.slice(0, 2)}***${account.slice(-2)}`;
-  const view: BindingView = { id, stationId, stationName, status, createdAt, reviewedAt, masked };
+  const view: BindingView = { id, stationId, stationName, status, createdAt, reviewedAt, masked, accountId: account };
   if (status === "rejected" && isRejectionReason(row.rejectionReason)) view.rejectionReason = row.rejectionReason;
   return view;
 }

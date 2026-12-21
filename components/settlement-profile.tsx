@@ -52,7 +52,7 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
       {onboarding ? (
         <h1 id="settlement-heading">{t("绑定收款方式", "Link a payout method")}</h1>
       ) : (
-        <h2 id="settlement-heading">{t("收款信息", "Payout details")}</h2>
+        <h2 id="settlement-heading">{t("收款设置", "Payout settings")}</h2>
       )}
       <p className={styles.summary} role="status">{summary}</p>
       {!onboarding && <p id="payout-replacement">{t(

@@ -3,13 +3,14 @@ export type BindingView = {
   id: string;
   stationId: string;
   stationName: string;
+  accountId: string;
   masked: string;
   status: BindingStatus;
   createdAt: string;
   reviewedAt: string | null;
   rejectionReason?: string | null;
 };
-export type AdminBinding = BindingView & { memberId: string; memberName: string; accountId: string };
+export type AdminBinding = BindingView & { memberId: string; memberName: string };
 export type BindingKnifeSummary = {
   username: string;
   totalUsd: string;

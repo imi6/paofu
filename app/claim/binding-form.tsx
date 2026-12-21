@@ -42,11 +42,11 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
   const [sessionError, setSessionError] = useState("");
   const busy = working !== null || refreshing;
   const refresh = () => startRefresh(() => router.refresh());
-  const active = new Set(requests?.filter(r => r.status !== "rejected").map(r => r.stationId));
+  const active = new Set(requests?.filter(r => r.status === "approved").map(r => r.stationId));
   const available = stations.filter(s => !active.has(s.id));
   const chosen = available.some(s => s.id === stationId) ? stationId : "";
   const statusLabels = {
-    pending: t("待人工核实", "Pending review"),
+    pending: t("待处理", "Pending"),
     approved: t("已绑定", "Linked"),
     rejected: t("未通过", "Rejected"),
   };
@@ -101,7 +101,7 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
       } else {
         if (action === "submit") setQuery({ ...query, proof: undefined });
         setNotice({ error: false, text: action === "submit"
-          ? t("已提交绑定申请，请等待管理员人工核实。", "Linking request sent. An administrator will review it.")
+          ? t("账号验证通过，已自动绑定到所选号台。", "Account verified and linked to the selected platform.")
           : t("申请已取消。", "Request cancelled.") });
       }
       refresh();
@@ -127,7 +127,7 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
     <div className={css.queryLayout}>
       <form id="member-apihub-query" method="post" onSubmit={handleSubmit} onChange={invalidateQuery}
         autoComplete="off" aria-label={t("查询本人 APIHub 供应商账单", "Check your APIHub supplier balance")}>
-        <p id="account-hint">{t("未结算刀数仅支持 APIHub 供应商账号查询，请使用本人供应商账号。密码仅用于本次只读查询，不会保存。查询不会自动提交绑定申请。", "Unsettled balances are available only for APIHub supplier accounts. Use your own supplier account. Your password is used for this read-only query and is not saved. Checking your balance does not request linking.")}</p>
+        <p id="account-hint">{t("使用本人 APIHub 供应商账号查询。登录验证成功后，选择号台即可立即绑定。密码只用于本次查询，不会保存。", "Use your own APIHub supplier account. After sign-in is verified, choose a platform to link it immediately. Your password is used for this lookup only and is not saved.")}</p>
         <input type="hidden" name="action" value="query" />
         <div className={css.queryFields}>
           <label>{t("APIHub 账号", "APIHub account")}
@@ -148,7 +148,7 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
     </div>
 
     {query.proof && requests && available.length > 0 && <div className={css.linkPanel}>
-      <form className={css.bindRow} method="post" onSubmit={handleSubmit} aria-label={t("申请绑定（可选）", "Request linking (optional)")}>
+      <form className={css.bindRow} method="post" onSubmit={handleSubmit} aria-label={t("绑定到号台", "Link to a platform")}>
         <input type="hidden" name="action" value="submit" />
         <label>{t("号台", "Platform")}
           <select name="stationId" required value={chosen} onChange={event => setStationId(event.target.value)}
@@ -158,16 +158,16 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
           </select>
         </label>
         <button type="submit" className="pf-btn pf-primary" disabled={busy || !chosen}>
-          {working === "submit" ? t("提交中…", "Submitting…") : t("提交绑定申请", "Submit linking request")}
+          {working === "submit" ? t("绑定中…", "Linking…") : t("立即绑定账号", "Link account now")}
         </button>
-        <p id="binding-hint">{t("绑定为可选操作。本次查询凭证 10 分钟内有效，过期请重新查询。申请由管理员人工核实，无需再次提交密码。", "Linking is optional. This confirmation is valid for 10 minutes. Check again if it expires. An administrator reviews your request without your password.")}</p>
+        <p id="binding-hint">{t("提交后立即完成绑定，无需管理员审核。本次验证 10 分钟内有效，过期请重新查询。", "Linking completes immediately without administrator review. This verification is valid for 10 minutes. Run the lookup again if it expires.")}</p>
       </form>
     </div>}
     {!stations.length ? <p>{t("暂无已发布的号台，仍可单独查询。", "No published platforms yet. You can still check your balance.")}</p>
-      : requests && !available.length && <p>{t("所有号台均已绑定或正在审核，无需重复申请。", "All platforms are linked or under review. No further request is needed.")}</p>}
+      : requests && !available.length && <p>{t("所有已发布号台均已绑定，无需重复绑定。", "All published platforms are already linked.")}</p>}
     {notice && <p role={notice.error ? "alert" : "status"} className={css.notice}>{notice.text}</p>}
 
-    <h3 id="applications" className={css.heading}>{t("我的绑定申请", "My linking requests")}</h3>
+    <h3 id="applications" className={css.heading}>{t("我的账号绑定记录", "My account links")}</h3>
     {requests === null ? <div className={css.retry}>
       <p role="alert">{t("暂时无法读取绑定申请，仍可单独查询。", "Could not load linking requests. You can still check your balance.")}</p>
       {retry}
@@ -175,7 +175,8 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
       {requests.map(r => <li key={r.id}>
         <div className={css.account}>
           <StationMark stationId={r.stationId} name={r.stationName} size={18} />
-          <strong>{r.stationName}</strong> <bdi>{r.masked}</bdi>
+          <strong>{r.stationName}</strong>
+          <span>{t("绑定账号：", "Account: ")}<bdi>{r.accountId}</bdi></span>
           {r.status === "rejected" && <p>{t("拒绝原因：", "Reason: ")}{bindingReasonText(r.rejectionReason, english)}</p>}
         </div>
         <span className={css.status} data-status={r.status}>{statusLabels[r.status]}</span>
@@ -183,13 +184,13 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
           <input type="hidden" name="action" value="cancel" />
           <input type="hidden" name="id" value={r.id} />
           <button type="submit" className="pf-btn pf-secondary" disabled={busy}
-            aria-label={t(`取消申请：${r.stationName} ${r.masked}`, `Cancel request: ${r.stationName} ${r.masked}`)}>
+            aria-label={t(`取消申请：${r.stationName} ${r.accountId}`, `Cancel request: ${r.stationName} ${r.accountId}`)}>
             {working === `cancel:${r.id}` ? t("取消中…", "Cancelling…") : t("取消申请", "Cancel request")}
           </button>
         </form>}
         {r.status === "rejected" && available.some(s => s.id === r.stationId) && <button type="button"
           className="pf-btn pf-secondary" disabled={busy} onClick={() => reapply(r)} aria-controls="member-apihub-query"
-          aria-label={t(`重新申请：${r.stationName} ${r.masked}`, `Reapply: ${r.stationName} ${r.masked}`)}>
+          aria-label={t(`重新申请：${r.stationName} ${r.accountId}`, `Reapply: ${r.stationName} ${r.accountId}`)}>
           {t("重新申请", "Reapply")}
         </button>}
       </li>)}

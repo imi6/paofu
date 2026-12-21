@@ -11,7 +11,7 @@ import { rememberReading } from "@/lib/member-query-result";
 import { currentMember } from "@/lib/members";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
-import { cancelBinding, submitBinding } from "@/lib/station-bindings";
+import { bindVerifiedAccount, cancelBinding } from "@/lib/station-bindings";
 
 const apiHubErrors: Record<ApiHubKnifeError["code"], string> = {
   invalidUsername: "请填写有效的 APIHub 账号。",
@@ -68,12 +68,12 @@ export async function bindingAction(expectedMemberId: string, form: FormData): P
     }
     if (action === "submit") {
       const account = verifiedAccount(member.id, String(form.get("proof")));
-      if (!account) return { error: t("绑定确认已失效，请重新查询后再申请。", "The confirmation expired. Check the balance again before linking.") };
+      if (!account) return { error: t("绑定验证已失效，请重新查询后再绑定。", "The verification expired. Check the account again before linking.") };
       try {
-        await submitBinding(member.id, String(form.get("stationId")).trim(), account);
+        await bindVerifiedAccount(member.id, String(form.get("stationId")).trim(), account);
       } catch (error) {
         if (!(error instanceof DataValidationError)) throw error;
-        return { error: t("未提交绑定。请检查号台是否可用、账号是否已绑定或正在审核。", "Link not requested. Check that the platform is available and the account is not already linked or under review.") };
+        return { error: t("绑定未完成。请检查号台是否仍已发布，以及该账号是否已绑定到其他会员。", "Could not link the account. Check that the platform is still published and the account is not linked to another member.") };
       }
     } else {
       const id = form.get("id");

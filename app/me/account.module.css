@@ -1,9 +1,33 @@
 .identity { flex: 1 1 10rem; min-width: 0; }
 .identity, .seats, .bindings { overflow-wrap: anywhere; }
 
+.domainLayout {
+  display: grid;
+  gap: clamp(22px, 3vw, 34px);
+  margin-top: 22px;
+}
+.domainSection { display: grid; gap: 12px; min-width: 0; scroll-margin-top: 90px; }
+.domainHeading {
+  margin: 0;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--color-line);
+  color: var(--sp-slate-900);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.panelGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+.bindingSection { min-width: 0; }
+
 .actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(6px, 1.4vw, 14px);
 }
 .actions a, .bindings a {
@@ -48,6 +72,11 @@
 }
 .rejection { flex-basis: 100%; margin-bottom: -8px; }
 .rejection p { margin: 0; color: var(--sp-outage-ink); }
+
+@media (max-width: 760px) {
+  .panelGrid { grid-template-columns: minmax(0, 1fr); }
+  .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (max-width: 540px) {
   .actions a {
