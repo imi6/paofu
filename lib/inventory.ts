@@ -2,7 +2,9 @@ import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { DataValidationError, type AdminStation } from "./db";
-import { fingerprint, open, seal } from "./field-vault.cjs";
+import { apiHubAccountHash } from "./apihub-account";
+import { memberBykeyStationId } from "./binding-types";
+import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import type { Assignment, Stock } from "./portal-types";
 
@@ -21,8 +23,12 @@ export interface InventoryInput {
   codes: string;
 }
 
-export interface SeatCredentials {
+export interface SeatAccount {
   username: string;
+  password?: string;
+}
+
+export interface SeatCredentials extends SeatAccount {
   password: string;
 }
 
@@ -41,7 +47,7 @@ const accountPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const credentialContext = (seatId: string, stationId: string) => JSON.stringify(["inventory-seat-credential", seatId, stationId]);
 const bindingContext = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const bindingPasswordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
-const accountHash = (username: string) => fingerprint("station-binding:apihub", username.toLowerCase());
+const accountHash = apiHubAccountHash;
 
 interface AllocationRecord extends Assignment {
   memberId: string;
@@ -254,6 +260,9 @@ type AssignmentRow = Assignment & {
   credentialsBox: Buffer | null;
   accountHash: string | null;
   credentialStationId: string | null;
+  bindingId: string | null;
+  bindingAccountBox: Buffer | null;
+  bindingPasswordBox: Buffer | null;
 };
 
 function readCredentials(box: Buffer, seatId: string, stationId: string, expectedHash?: string | null): SeatCredentials {
@@ -268,7 +277,27 @@ function readCredentials(box: Buffer, seatId: string, stationId: string, expecte
   } finally { plain.fill(0); }
 }
 
-export async function getAssignments(memberId: string, includeCredentials = false): Promise<Array<Assignment & { credentials?: SeatCredentials }>> {
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+function openText(box: Buffer, contextValue: string): string | null {
+  try {
+    const plain = open(box, contextValue);
+    try { return utf8.decode(plain); } finally { plain.fill(0); }
+  } catch { return null; }
+}
+
+// Auto-linked APIHub bindings keep the account in station_bindings and the
+// password (when saved) in station_binding_secrets. Legacy rows may lack a
+// secret or contain older opaque bytes: show the account and omit the password.
+function readBindingLogin(box: Buffer, passwordBox: Buffer | null, bindingId: string, memberId: string, stationId: string): SeatAccount | undefined {
+  const username = openText(box, bindingContext(bindingId, memberId, stationId));
+  if (!username) return undefined;
+  const password = passwordBox ? openText(passwordBox, bindingPasswordContext(bindingId)) : null;
+  if (password && password.length <= 256 && !/\p{Cc}/u.test(password)) return { username, password };
+  return { username };
+}
+
+export async function getAssignments(memberId: string, includeCredentials = false): Promise<Array<Assignment & { credentials?: SeatAccount }>> {
   validateId(memberId, "会员");
   if (!includeCredentials) {
     return await getDatabase().prepare(`
@@ -277,17 +306,28 @@ export async function getAssignments(memberId: string, includeCredentials = fals
     `).all<Assignment>(memberId);
   }
   const rows = await getDatabase().prepare(`
-    SELECT ${assignmentFields}, CAST(seat.id AS CHAR) AS seatId, secret.credential_box AS credentialsBox,
-      secret.account_hash AS accountHash, secret.station_id AS credentialStationId
-    FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+    SELECT CAST(seat.id AS CHAR) AS id, seat.claimed_station_id AS stationId,
+      seat.claimed_station_name AS stationName, seat.code, seat.claimed_at AS claimedAt,
+      CAST(seat.id AS CHAR) AS seatId, secret.credential_box AS credentialsBox,
+      secret.account_hash AS accountHash, secret.station_id AS credentialStationId,
+      binding.id AS bindingId, binding.account_box AS bindingAccountBox,
+      bindingSecret.password_box AS bindingPasswordBox
+    FROM inventory_seats seat
+    LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+    LEFT JOIN station_bindings binding ON binding.member_id = seat.member_id
+      AND binding.station_id = seat.claimed_station_id AND binding.status = 'approved' AND binding.station_id <> ?
+    LEFT JOIN station_binding_secrets bindingSecret ON bindingSecret.binding_id = binding.id
     WHERE seat.member_id = ? ORDER BY seat.claimed_at DESC, seat.id DESC
-  `).all<AssignmentRow>(memberId);
-  return rows.map(({ seatId, credentialsBox, accountHash: hash, credentialStationId, ...assignment }) => ({
-    ...assignment,
-    ...(credentialsBox && credentialStationId === assignment.stationId
-      ? { credentials: readCredentials(credentialsBox, seatId, credentialStationId, hash) }
-      : {}),
-  }));
+  `).all<AssignmentRow>(memberBykeyStationId, memberId);
+  return rows.map(({ seatId, credentialsBox, accountHash: hash, credentialStationId, bindingId, bindingAccountBox,
+    bindingPasswordBox, ...assignment }) => {
+    const credentials = credentialsBox && credentialStationId === assignment.stationId
+      ? readCredentials(credentialsBox, seatId, credentialStationId, hash)
+      : bindingId && bindingAccountBox
+        ? readBindingLogin(bindingAccountBox, bindingPasswordBox, bindingId, memberId, assignment.stationId)
+        : undefined;
+    return { ...assignment, ...(credentials ? { credentials } : {}) };
+  });
 }
 
 export async function getAllocationHistory(page: number): Promise<{ records: AllocationRecord[]; hasMore: boolean }> {

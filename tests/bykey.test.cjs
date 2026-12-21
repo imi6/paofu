@@ -204,12 +204,12 @@ test("admin action returns only summary fields and safe error messages", async t
 
 test("all Liangxu and YesCaptcha messages have English translations", () => {
   for (const zh of [
-    "请填写有效的量序账号。", "请填写有效的量序密码。", "请先配置 YesCaptcha Client Key 和过盾线路。",
+    "请填写有效的量序账号。", "请填写有效的量序密码。", "请先配置 YesCaptcha Client Key。",
     "YesCaptcha 密钥无效、已过期或被限制。", "YesCaptcha 余额或额度不足。",
-    "过盾代理不可用，请检查代理地址、协议和授权。", "Cloudflare 过盾失败，请更换代理后重试。",
+    "YesCaptcha 过盾代理不可用，请检查过盾配置或稍后重试。", "Cloudflare 过盾失败，请稍后重试或切换 YesCaptcha 接口节点。",
     "Cloudflare 过盾超时，请重试。", "YesCaptcha 服务暂时不可用，请稍后重试。",
     "YesCaptcha 返回的数据不完整，无法完成过盾。", "量序账号或密码不正确。",
-    "过盾后仍被 Cloudflare 拦截，请更换代理后重试。", "暂时无法从量序获取数据，请稍后重试。",
+    "过盾后仍被 Cloudflare 拦截，请稍后重试或切换 YesCaptcha 接口节点。", "暂时无法从量序获取数据，请稍后重试。",
     "量序返回的数据不完整，暂时无法确认未结算刀数。", "服务器缺少量序查询组件，请联系管理员。",
     "量序账单字段格式无法识别，暂时无法确认未结算刀数。", "量序查询失败，请稍后重试。",
     "YesCaptcha Client Key 格式无效。", "过盾代理格式无效，应为 http:// 或 socks5:// 公网代理地址。",

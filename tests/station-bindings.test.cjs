@@ -5,8 +5,9 @@ const { DataValidationError } = require("../lib/db.ts");
 const { activeKeyId, envelopeKeyId, fingerprint, open, seal } = require("../lib/field-vault.cjs");
 const { claimSeat, getAssignments, getStocks, saveInventory } = require("../lib/inventory.ts");
 const {
-  submitBinding, cancelBinding, reviewBinding, memberBindings, adminBindings, lookupBindingLogin,
+  submitBinding, cancelBinding, reviewBinding, memberBindings, adminBindings, lookupBindingLogin, bindVerifiedAccount,
 } = require("../lib/station-bindings.ts");
+const { apiHubAccountHash } = require("../lib/apihub-account.ts");
 
 async function station(stationId, { publication = "published", mode = "open", codes = "" } = {}) {
   await db.prepare(`INSERT INTO stations (id, name, service_types, model_tags, platform_tags,
@@ -277,4 +278,117 @@ test("历史量序占位账号不可见，也不能作为号台别名登录", as
   for (const status of ["all", "approved"]) {
     assert.deepEqual((await adminBindings(1, status)).records.map(r => r.id), [visible]);
   }
+});
+
+function openUtf8(box, context) {
+  const plain = open(box, context);
+  try { return plain.toString("utf8"); } finally { plain.fill(0); }
+}
+
+test("验证绑定立即建立席位并加密保存密码，仅本人的账号视图返回账号和密码", async () => {
+  const accountId = "Yu_Supplier-01";
+  const password = "Pass \"word\\ 123";
+  const id = await bindVerifiedAccount("a", "desk", accountId, password);
+  const binding = await db.prepare("SELECT * FROM station_bindings WHERE id=?").get(id);
+  assert.equal(binding.member_id, "a");
+  assert.equal(binding.station_id, "desk");
+  assert.equal(binding.status, "approved");
+  assert.equal(binding.account_hash, apiHubAccountHash(accountId));
+  assert.deepEqual(open(binding.account_box, JSON.stringify(["station-binding", id, "a", "desk"])), Buffer.from(accountId));
+  const secret = await db.prepare("SELECT * FROM station_binding_secrets WHERE binding_id=?").get(id);
+  assert.equal(envelopeKeyId(secret.password_box), activeKeyId());
+  assert.equal(openUtf8(secret.password_box, JSON.stringify(["station-binding-password", id])), password);
+  for (const row of [binding, secret, ...await db.prepare("SELECT * FROM inventory_seats").all(),
+    ...await db.prepare("SELECT * FROM change_logs").all()]) {
+    for (const [column, value] of Object.entries(row)) {
+      const text = String(value).toLowerCase();
+      assert.equal(text.includes(accountId.toLowerCase()), false, `${column} 包含明文账号`);
+      assert.equal(text.includes(password.toLowerCase()), false, `${column} 包含明文密码`);
+    }
+  }
+
+  const [seat] = await getAssignments("a", true);
+  assert.equal(seat.stationId, "desk");
+  assert.deepEqual(seat.credentials, { username: accountId, password });
+  assert.equal("credentials" in (await getAssignments("a"))[0], false);
+  assert.deepEqual(await getAssignments("b", true), []);
+
+  const memberView = (await memberBindings("a")).find(r => r.id === id);
+  const adminView = (await adminBindings(1, "approved")).records.find(r => r.id === id);
+  assert.equal(memberView.accountId, accountId);
+  assert.equal(adminView.accountId, accountId);
+  for (const view of [memberView, adminView]) {
+    assert.equal("password" in view, false);
+    assert.equal("credentials" in view, false);
+    assert.doesNotMatch(JSON.stringify(view), /Pass|word\\/);
+  }
+});
+
+test("同一会员对同一号台重新验证只更新加密密码，不新增绑定或席位", async () => {
+  const id = await bindVerifiedAccount("a", "desk", "Yu_Update", "first-password");
+  const second = await bindVerifiedAccount("a", "desk", "yu_update", "second-password");
+  assert.equal(second, id);
+  assert.deepEqual(await db.prepare("SELECT id FROM station_bindings").all(), [{ id }]);
+  assert.equal((await db.prepare("SELECT id FROM inventory_seats").all()).length, 1);
+  assert.deepEqual(await db.prepare("SELECT binding_id FROM station_binding_secrets").all(), [{ binding_id: id }]);
+  const secret = await db.prepare("SELECT password_box FROM station_binding_secrets WHERE binding_id=?").get(id);
+  const context = JSON.stringify(["station-binding-password", id]);
+  assert.equal(openUtf8(secret.password_box, context), "second-password");
+  assert.deepEqual((await getAssignments("a", true))[0].credentials, { username: "Yu_Update", password: "second-password" });
+});
+
+test("待审申请通过验证绑定后转为已批准并保存密码", async () => {
+  const id = await submitBinding("a", "desk", "Pending_01");
+  assert.deepEqual(await db.prepare("SELECT binding_id FROM station_binding_secrets").all(), []);
+  const verified = await bindVerifiedAccount("a", "desk", "Pending_01", "pending-secret");
+  assert.equal(verified, id);
+  const binding = await db.prepare("SELECT status, created_at, reviewed_at FROM station_bindings WHERE id=?").get(id);
+  assert.equal(binding.status, "approved");
+  assert.ok(binding.reviewed_at);
+  assert.deepEqual((await getAssignments("a", true))[0].credentials, { username: "Pending_01", password: "pending-secret" });
+});
+
+test("验证绑定拒绝非法密码，也拒绝与其他会员或号台冲突的账号", async () => {
+  for (const bad of ["", "p".repeat(257), "line\nbreak", "null\u0000byte", null, 42]) {
+    await assert.rejects(bindVerifiedAccount("a", "desk", "Valid_01", bad), DataValidationError);
+  }
+  for (const bad of ["中文", "a b", "x".repeat(129), ""]) {
+    await assert.rejects(bindVerifiedAccount("a", "desk", bad, "valid-pass"), DataValidationError);
+  }
+  assert.deepEqual(await db.prepare("SELECT id FROM station_bindings").all(), []);
+  assert.deepEqual(await db.prepare("SELECT binding_id FROM station_binding_secrets").all(), []);
+  assert.deepEqual(await getAssignments("a", true), []);
+
+  await bindVerifiedAccount("a", "desk", "Shared_01", "secret-a");
+  await assert.rejects(bindVerifiedAccount("b", "desk", "shared_01", "secret-b"), DataValidationError);
+  await station("other", { codes: "OTHER-1" });
+  await assert.rejects(bindVerifiedAccount("a", "other", "shared_01", "secret-a2"), DataValidationError);
+  await bindVerifiedAccount("a", "other", "Second_02", "secret-a3");
+  assert.equal(await bindVerifiedAccount("a", "other", "SECOND_02", "secret-a4"),
+    (await db.prepare("SELECT id FROM station_bindings WHERE member_id='a' AND station_id='other'").get()).id);
+  await assert.rejects(bindVerifiedAccount("b", "other", "Second_02", "secret-b2"), DataValidationError);
+  await station("draft", { publication: "draft" });
+  await assert.rejects(bindVerifiedAccount("a", "draft", "Draft_01", "secret-d"), DataValidationError);
+  await assert.rejects(bindVerifiedAccount("missing", "desk", "Ghost_01", "secret-g"), DataValidationError);
+  const seats = await db.prepare("SELECT member_id, claimed_station_id AS station FROM inventory_seats ORDER BY member_id, claimed_station_id").all();
+  assert.deepEqual(seats, [{ member_id: "a", station: "desk" }, { member_id: "a", station: "other" }]);
+  const secrets = await db.prepare(`SELECT b.member_id AS member, b.station_id AS station FROM station_binding_secrets s
+    JOIN station_bindings b ON b.id=s.binding_id ORDER BY b.member_id, b.station_id`).all();
+  assert.deepEqual(secrets, [{ member: "a", station: "desk" }, { member: "a", station: "other" }]);
+});
+
+test("验证绑定已存在的手动批准绑定且无密码时，重新验证会补存密码", async () => {
+  const id = await submitBinding("a", "desk", "Manual_01");
+  await reviewBinding(id, true, "reviewer");
+  const [before] = await getAssignments("a", true);
+  assert.deepEqual(before.credentials, { username: "Manual_01" });
+  await bindVerifiedAccount("a", "desk", "Manual_01", "saved-later");
+  assert.deepEqual((await getAssignments("a", true))[0].credentials, { username: "Manual_01", password: "saved-later" });
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM inventory_seats").get()).n, 1);
+});
+
+test("已保存的损坏密码不会在账号视图中返回", async () => {
+  const id = await bindVerifiedAccount("a", "desk", "Corrupt_01", "good-pass");
+  await db.prepare("UPDATE station_binding_secrets SET password_box=? WHERE binding_id=?").run(Buffer.alloc(64, 7), id);
+  assert.deepEqual((await getAssignments("a", true))[0].credentials, { username: "Corrupt_01" });
 });

@@ -41,10 +41,10 @@ export function SeatList({ seats }: { seats: Seat[] }) {
           {seat.details?.websiteUrl && <a className="pf-btn" href={seat.details.websiteUrl} target="_blank" rel="noopener noreferrer">
             <Icon name="upRight" size={16}/>{t("打开工作台", "Open platform")}
           </a>}
-          <a className="pf-btn pf-secondary" href="/bills"><Icon name="bill" size={16}/>{t("查看账单", "View bills")}</a>
+          <a className="pf-btn pf-secondary" href={seat.details?.billsHref ?? `/bills?station=${encodeURIComponent(seat.stationId)}`}><Icon name="bill" size={16}/>{t("查看账单", "View bills")}</a>
         </div>}
       </div>
-      <CopySeat code={seat.code} credentials={seat.credentials} details={seat.details} variant={seat.credentials ? "claimed" : "claim"}/>
+      <CopySeat code={seat.code} credentials={seat.credentials} details={seat.details} stationId={seat.stationId} variant={seat.credentials ? "claimed" : "claim"}/>
     </article>;
   }
 

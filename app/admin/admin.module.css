@@ -1052,6 +1052,18 @@
   gap: 8px;
 }
 
+.stationIconUrlRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stationIconUrlRow input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
 .hiddenFileInput {
   position: absolute;
   width: 1px;

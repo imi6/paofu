@@ -16,10 +16,10 @@ export function AccountPrivacy({ memberId, english }: { memberId: string; englis
   const options = [
     {
       key: "credentials",
-      label: t("清除旧凭据", "Clear old credentials"),
-      detail: t("移除以前保存的量序账号和密码，以及绑定时保存的外站密码。",
-        "Remove your saved Liangxu login and any passwords saved when linking external accounts."),
-      done: t("已清除本站保存的旧凭据。", "Old credentials cleared from this site."),
+      label: t("清除已保存密码", "Clear saved passwords"),
+      detail: t("移除本站保存的量序账号，以及绑定 APIHub 时保存的账号密码。号台席位和绑定记录会保留，需要时可重新验证并保存密码。",
+        "Remove the Liangxu login and the APIHub password saved when linking. Seats and link records stay intact; verify an account again to save its password."),
+      done: t("已清除本站保存的密码。", "Saved passwords cleared from this site."),
       action: clearLegacyCredentialsAction,
     },
     {

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { ApiHubKnifeError, readApiHubKnife } from "@/lib/apihub-knife";
-import { bindingProof, verifiedAccount } from "@/lib/binding-proof";
+import { bindingProof, verifiedBinding } from "@/lib/binding-proof";
 import { DataValidationError } from "@/lib/db";
 import { displaySummary, type ExternalSummary } from "@/lib/external-summary";
 import { rememberReading } from "@/lib/member-query-result";
@@ -55,7 +55,7 @@ export async function bindingAction(expectedMemberId: string, form: FormData): P
         const summary = displaySummary("apihub", reading);
         const history = await rememberReading(member.id, summary, t);
         try {
-          return { ok: true, summary, ...history, proof: bindingProof(member.id, reading.username) };
+          return { ok: true, summary, ...history, proof: bindingProof(member.id, reading.username, String(form.get("password"))) };
         } catch {
           return { ok: true, summary, warning: t("金额已查到，本次暂不能申请绑定。", "Amount retrieved. Linking is temporarily unavailable.") };
         }
@@ -67,10 +67,10 @@ export async function bindingAction(expectedMemberId: string, form: FormData): P
       }
     }
     if (action === "submit") {
-      const account = verifiedAccount(member.id, String(form.get("proof")));
-      if (!account) return { error: t("绑定验证已失效，请重新查询后再绑定。", "The verification expired. Check the account again before linking.") };
+      const verified = verifiedBinding(member.id, String(form.get("proof")));
+      if (!verified) return { error: t("绑定验证已失效，请重新查询后再绑定。", "The verification expired. Check the account again before linking.") };
       try {
-        await bindVerifiedAccount(member.id, String(form.get("stationId")).trim(), account);
+        await bindVerifiedAccount(member.id, String(form.get("stationId")).trim(), verified.accountId, verified.password);
       } catch (error) {
         if (!(error instanceof DataValidationError)) throw error;
         return { error: t("绑定未完成。请检查号台是否仍已发布，以及该账号是否已绑定到其他会员。", "Could not link the account. Check that the platform is still published and the account is not linked to another member.") };

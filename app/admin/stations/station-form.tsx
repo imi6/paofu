@@ -53,7 +53,10 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
   const [websiteUrlText, setWebsiteUrlText] = useState(station?.websiteUrl ?? "");
   const [iconUrl, setIconUrl] = useState<string | null>(station?.iconUrl ?? null);
   const [iconSource, setIconSource] = useState<StationIconSource | null>(station?.iconSource ?? null);
+  const [iconSourceUrl, setIconSourceUrl] = useState(station?.iconSourceUrl ?? "");
+  const [iconUrlText, setIconUrlText] = useState(station?.iconSourceUrl ?? "");
   const [pendingIconFile, setPendingIconFile] = useState<File | null>(null);
+  const [pendingIconUrl, setPendingIconUrl] = useState<string | null>(null);
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
   const [iconNotice, setIconNotice] = useState("");
   const [iconError, setIconError] = useState("");
@@ -83,8 +86,10 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
       if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
       const preview = URL.createObjectURL(prepared);
       setPendingIconFile(prepared);
+      setPendingIconUrl(null);
       setPendingPreviewUrl(preview);
       setIconSource("custom");
+      setIconSourceUrl("");
       setIconNotice(t("已选择自定义图标，保存号台后生效。", "Custom icon selected. Save the platform to apply it."));
       return;
     }
@@ -105,7 +110,48 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
       }
       setIconUrl(result.url ?? null);
       setIconSource(result.source ?? "custom");
+      setIconSourceUrl("");
+      setIconUrlText("");
       setIconNotice(localizeMessage(result.message ?? "已保存自定义图标。", locale));
+    });
+  }
+
+  function handleCustomIconUrl() {
+    setIconError("");
+    setIconNotice("");
+    const targetUrl = iconUrlText.trim();
+    if (!targetUrl) {
+      setIconError(t("请填写图标图片网址。", "Enter an icon image URL."));
+      return;
+    }
+    if (!station?.id) {
+      if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
+      setPendingIconFile(null);
+      setPendingPreviewUrl(null);
+      setPendingIconUrl(targetUrl);
+      setIconSource("custom");
+      setIconSourceUrl(targetUrl);
+      setIconNotice(t("已填写自定义图标网址，保存号台后抓取并生效。", "Custom icon URL saved. It will be fetched and applied when you save the platform."));
+      return;
+    }
+    startIconTransition(async () => {
+      const payload = new FormData();
+      payload.set("stationId", station.id);
+      payload.set("mode", "customUrl");
+      payload.set("iconUrl", targetUrl);
+      const result = await saveStationIconAction(payload);
+      if (result.redirectTo) {
+        window.location.assign(result.redirectTo);
+        return;
+      }
+      if (result.error) {
+        setIconError(localizeMessage(result.error, locale));
+        return;
+      }
+      setIconUrl(result.url ?? null);
+      setIconSource(result.source ?? "custom");
+      setIconSourceUrl(targetUrl);
+      setIconNotice(localizeMessage(result.message ?? "已从图标网址保存自定义图标。", locale));
     });
   }
 
@@ -120,8 +166,10 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
     if (!station?.id) {
       if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
       setPendingIconFile(null);
+      setPendingIconUrl(null);
       setPendingPreviewUrl(null);
       setIconSource(null);
+      setIconSourceUrl("");
       setIconNotice(t("保存号台时将自动从访问网址抓取官网图标。", "The icon will be fetched from the website URL when you save."));
       return;
     }
@@ -141,6 +189,8 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
       }
       setIconUrl(result.url ?? null);
       setIconSource(result.source ?? "auto");
+      setIconSourceUrl(targetUrl);
+      setIconUrlText("");
       setIconNotice(localizeMessage(result.message ?? "已自动抓取官网图标。", locale));
     });
   }
@@ -151,8 +201,11 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
     if (!station?.id) {
       if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
       setPendingIconFile(null);
+      setPendingIconUrl(null);
       setPendingPreviewUrl(null);
       setIconSource(null);
+      setIconSourceUrl("");
+      setIconUrlText("");
       setIconNotice(t("已清除待上传图标。", "Cleared selected icon."));
       return;
     }
@@ -171,11 +224,13 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
       }
       setIconUrl(null);
       setIconSource(null);
+      setIconSourceUrl("");
+      setIconUrlText("");
       setIconNotice(localizeMessage(result.message ?? "已恢复默认图标。", locale));
     });
   }
 
-  const effectivePreviewUrl = pendingPreviewUrl ?? iconUrl;
+  const effectivePreviewUrl = pendingPreviewUrl ?? pendingIconUrl ?? iconUrl;
   const formBusy = busy || saveSubmitting;
   const [modelTagsText, setModelTagsText] = useState(() => {
     if (station?.platformTags.includes("Gemini") && station.modelTags.length === 0) {
@@ -203,6 +258,9 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
           if (!station?.id && pendingIconFile) {
             fd.set("iconAction", "custom");
             fd.set("iconImage", pendingIconFile);
+          } else if (!station?.id && pendingIconUrl) {
+            fd.set("iconAction", "customUrl");
+            fd.set("iconUrl", pendingIconUrl);
           }
           startSaveTransition(() => {
             formAction(fd);
@@ -273,7 +331,7 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
               <div className={styles.stationIconHeader}>
                 <strong>
                   {iconSource === "custom"
-                    ? t("自定义图标", "Custom icon")
+                    ? iconSourceUrl ? t("自定义图标（网址）", "Custom icon (URL)") : t("自定义图标", "Custom icon")
                     : iconSource === "auto"
                       ? t("自动抓取自官网", "Auto-fetched from website")
                       : t("默认分组图标", "Default group icon")}
@@ -281,6 +339,30 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
                 <span className={styles.muted}>
                   {t("支持 PNG / JPEG / WebP / ICO / SVG，自动裁剪为 256×256 PNG，全站统一显示。", "PNG, JPEG, WebP, ICO or SVG normalized to 256×256 PNG and shown wherever this platform appears.")}
                 </span>
+                {iconSource === "custom" && iconSourceUrl && (
+                  <span className={styles.muted}>{t("图标来源：", "Icon source: ")}{iconSourceUrl}</span>
+                )}
+              </div>
+              <div className={styles.stationIconUrlRow}>
+                <input
+                  className={styles.input}
+                  type="url"
+                  inputMode="url"
+                  maxLength={500}
+                  aria-label={t("自定义图标网址", "Custom icon URL")}
+                  placeholder={t("自定义图标图片网址，例如 https://example.com/icon.png", "Custom icon image URL, e.g. https://example.com/icon.png")}
+                  value={iconUrlText}
+                  onChange={(event) => setIconUrlText(event.currentTarget.value)}
+                  disabled={iconBusy || formBusy}
+                />
+                <button
+                  type="button"
+                  className={styles.smallButton}
+                  disabled={iconBusy || formBusy || !iconUrlText.trim()}
+                  onClick={handleCustomIconUrl}
+                >
+                  {t("使用图标网址", "Use icon URL")}
+                </button>
               </div>
               <div className={styles.stationIconButtons}>
                 <input

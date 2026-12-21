@@ -159,7 +159,7 @@ export async function solveYesCaptchaCloudflare(
   deps: { fetcher?: Fetcher; sleep?: (ms: number) => Promise<void> } = {},
 ): Promise<CloudflareClearance> {
   const clientKey = validateYesCaptchaClientKey(config.clientKey);
-  const proxy = validateYesCaptchaProxy(config.proxy);
+  const proxy = validateYesCaptchaProxy(config.proxy ?? "");
   const fetcher = deps.fetcher ?? fetch;
   const sleep = deps.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)));
   const base = yesCaptchaBase(config.node);
@@ -168,7 +168,8 @@ export async function solveYesCaptchaCloudflare(
     task: {
       type: "CloudFlareTaskS3",
       websiteURL: "https://agy.bykey.ai/",
-      proxy,
+      // Omit "proxy" entirely when unset so YesCaptcha uses its own egress; never send an empty string.
+      ...(proxy ? { proxy } : {}),
       requiredCookies: ["cf_clearance"],
       blockImage: true,
     },

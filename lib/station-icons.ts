@@ -339,6 +339,19 @@ export async function fetchWebsiteIcon(websiteUrl: string, deps: FetchIconDeps =
   return null;
 }
 
+/** Fetch one explicit image URL (custom icon address) through the same SSRF-safe pipeline as website icons. */
+export async function fetchIconUrl(rawUrl: string, deps: FetchIconDeps = {}): Promise<Buffer | null> {
+  const parsed = parseSafeHttpUrl(rawUrl);
+  if (!parsed) return null;
+  try {
+    const fetched = await safeFetch(parsed.toString(), "image/*,image/svg+xml;q=0.9,*/*;q=0.1", maxImageBytes, deps);
+    if (!fetched || /text\/html/i.test(fetched.contentType)) return null;
+    return await normalizeFetchedIcon(fetched.bytes, fetched.contentType);
+  } catch {
+    return null;
+  }
+}
+
 export async function readStationIcon(stationId: string): Promise<StationIconRecord | null> {
   if (typeof stationId !== "string" || !stationId.trim() || stationId.length > 128) return null;
   const row = await getDatabase().prepare(`
@@ -373,7 +386,8 @@ export async function writeStationIcon(
   const db = getDatabase();
   const bytes = png === null ? null : Buffer.from(png);
   const version = bytes === null ? null : createHash("sha256").update(bytes).digest("hex");
-  const cleanSourceUrl = source === "auto" ? sourceUrl.trim().slice(0, 500) : "";
+  // Keep the source website for auto icons and the explicit image URL for custom-URL icons.
+  const cleanSourceUrl = source === "auto" || source === "custom" ? sourceUrl.trim().slice(0, 500) : "";
 
   return db.transaction(async () => {
     const station = await db.prepare("SELECT id, name FROM stations WHERE id = ? FOR UPDATE")

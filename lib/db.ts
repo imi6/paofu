@@ -44,6 +44,8 @@ export interface AdminStation extends Station {
   aliasesRevision: number;
   sourceText: string;
   iconSource?: StationIconSource | null;
+  /** Source website (auto icon) or explicit image URL (custom-URL icon); empty for uploaded icons. */
+  iconSourceUrl?: string | null;
 }
 
 export interface ChangeLogEntry {
@@ -303,6 +305,7 @@ function mapAdminStation(row: Record<string, unknown>): AdminStation {
     ...mapPublicStation(row),
     aliasesRevision: Number(row.aliases_revision ?? 0),
     iconSource: row.icon_source === "custom" || row.icon_source === "auto" ? row.icon_source : null,
+    iconSourceUrl: typeof row.icon_source_url === "string" && row.icon_source_url ? row.icon_source_url : null,
     publicationStatus: String(row.publication_status) as PublicationStatus,
     internalNote: String(row.internal_note ?? ""),
     sourceText: String(row.source_text ?? ""),
@@ -326,7 +329,7 @@ async function readStations(mode: "public" | "admin" | "locked", id?: string): P
   if (id !== undefined) filters.push("s.id = ?");
   const rows = await getDatabase().prepare(`
     SELECT ${mode === "public" ? publicColumns : "s.*, a.revision AS aliases_revision"},
-      a.aliases_json, i.version AS icon_version, i.source AS icon_source,
+      a.aliases_json, i.version AS icon_version, i.source AS icon_source, i.source_url AS icon_source_url,
       q.id AS quote_id, q.label, q.amount,
       q.price_increased, q.unit_text, q.note, q.sort_order AS quote_sort_order
     FROM stations s LEFT JOIN station_quotes q ON q.station_id = s.id

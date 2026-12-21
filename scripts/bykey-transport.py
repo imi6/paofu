@@ -41,7 +41,11 @@ def read_input():
     if not password or len(password) > 256 or re.search(r"[\x00-\x1f\x7f]", password):
         fail("invalid")
     proxy = data.get("proxy")
-    if not text(proxy, 1000) or not re.match(r"^(?:http|socks5)://", proxy):
+    if proxy is None:
+        proxy = ""
+    if not isinstance(proxy, str) or len(proxy) > 1000 or re.search(r"[\r\n\x00-\x1f\x7f]", proxy):
+        fail("invalid")
+    if proxy and not re.match(r"^(?:http|socks5)://", proxy):
         fail("invalid")
     user_agent = data.get("userAgent")
     if not text(user_agent, 512):
@@ -78,8 +82,16 @@ def main():
         fail("transport_missing")
 
     username, password, proxy, user_agent, cookies, extra_headers = read_input()
-    proxies = {"http": proxy, "https": proxy}
+    # No proxy configured: pass nothing to curl_cffi and explicitly clear CURLOPT_PROXY /
+    # CURLOPT_PROXYTYPE so libcurl does not silently pick up http_proxy/https_proxy/ALL_PROXY.
+    proxies = {"http": proxy, "https": proxy} if proxy else None
     session = requests.Session(impersonate="chrome")
+    if not proxy:
+        try:
+            from curl_cffi import CurlOpt
+            session.curl_options = {CurlOpt.PROXY: "", CurlOpt.PROXYTYPE: 0}
+        except Exception:
+            pass
     session.headers.update(extra_headers)
     session.headers["User-Agent"] = user_agent
     session.headers["Accept-Language"] = extra_headers.get("accept-language", "zh-CN,zh;q=0.9,en;q=0.8")

@@ -2,6 +2,7 @@ export type YesCaptchaNode = "intl" | "cn";
 
 export interface YesCaptchaConfig {
   clientKey: string;
+  /** Empty string means no proxy is sent: YesCaptcha and the Liangxu transport use their own egress. */
   proxy: string;
   node: YesCaptchaNode;
 }
@@ -34,9 +35,11 @@ function privateHost(hostname: string): boolean {
     (a === 192 && b === 168) || (a === 192 && b === 0 && c === 0) || (a === 198 && (b === 18 || b === 19));
 }
 
+/** A proxy is optional: blank input normalizes to "" (no proxy). Any non-blank value must be a public proxy URL. */
 export function validateYesCaptchaProxy(raw: string): string {
   const value = raw.trim();
-  if (!value || value.length > 1000 || /[\s\p{Cc}]/u.test(value)) {
+  if (!value) return "";
+  if (value.length > 1000 || /[\s\p{Cc}]/u.test(value)) {
     throw new YesCaptchaConfigError("过盾代理格式无效，应为 http:// 或 socks5:// 公网代理地址。");
   }
   let url: URL;

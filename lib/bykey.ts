@@ -254,16 +254,16 @@ export function bykeyErrorMessage(code: BykeyErrorCode): string {
   switch (code) {
     case "invalidUsername": return "请填写有效的量序账号。";
     case "invalidPassword": return "请填写有效的量序密码。";
-    case "captcha_not_configured": return "请先配置 YesCaptcha Client Key 和过盾线路。";
+    case "captcha_not_configured": return "请先配置 YesCaptcha Client Key。";
     case "captcha_config": return "YesCaptcha 密钥无效、已过期或被限制。";
     case "captcha_balance": return "YesCaptcha 余额或额度不足。";
-    case "captcha_proxy": return "过盾代理不可用，请检查代理地址、协议和授权。";
-    case "captcha_challenge": return "Cloudflare 过盾失败，请更换代理后重试。";
+    case "captcha_proxy": return "YesCaptcha 过盾代理不可用，请检查过盾配置或稍后重试。";
+    case "captcha_challenge": return "Cloudflare 过盾失败，请稍后重试或切换 YesCaptcha 接口节点。";
     case "captcha_timeout": return "Cloudflare 过盾超时，请重试。";
     case "captcha_unavailable": return "YesCaptcha 服务暂时不可用，请稍后重试。";
     case "captcha_invalidResponse": return "YesCaptcha 返回的数据不完整，无法完成过盾。";
     case "auth": return "量序账号或密码不正确。";
-    case "challenge": return "过盾后仍被 Cloudflare 拦截，请更换代理后重试。";
+    case "challenge": return "过盾后仍被 Cloudflare 拦截，请稍后重试或切换 YesCaptcha 接口节点。";
     case "unavailable": return "暂时无法从量序获取数据，请稍后重试。";
     case "invalidResponse": return "量序返回的数据不完整，暂时无法确认未结算刀数。";
     case "transportMissing": return "服务器缺少量序查询组件，请联系管理员。";

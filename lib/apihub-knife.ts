@@ -35,6 +35,21 @@ export interface ApiHubKnifeSummary {
   fetchedAt: string;
 }
 
+/** Per-downstream-supplier balance parsed from an org_admin downstream statement. */
+export interface ApiHubDownstreamSupplier {
+  /** Upstream spelling of `supplier_username` (matched case-insensitively by callers). */
+  username: string;
+  totalUsd: string;
+  settledUsd: string;
+  unsettledUsd: string;
+  entryCount: number;
+}
+
+export interface ApiHubDownstreamResult {
+  summary: ApiHubKnifeSummary;
+  perSupplier: ApiHubDownstreamSupplier[];
+}
+
 function readCredentials(username: unknown, password: unknown) {
   if (typeof username !== "string") throw new ApiHubKnifeError("invalidUsername");
   const normalized = username.trim();
@@ -164,6 +179,45 @@ function summarizeStatements(payload: unknown): Omit<ApiHubKnifeSummary, "userna
   };
 }
 
+async function fetchStatementsPayload(credentials: { username: string; password: string }, fetcher: typeof fetch): Promise<unknown> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const loginResponse = await fetcher(loginUrl, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(credentials),
+    redirect: "error",
+    cache: "no-store",
+    signal,
+  });
+  if (loginResponse.status === 401 || loginResponse.status === 403) {
+    discard(loginResponse);
+    throw new ApiHubKnifeError("auth");
+  }
+  const loginPayload = objectValue(await readJson(loginResponse, maxLoginBytes));
+  const token = loginPayload.token;
+  if (typeof token !== "string" || token.length < 8 || token.length > 8192 || !/^[\x21-\x7e]+$/.test(token)) {
+    invalidResponse();
+  }
+  objectValue(loginPayload.user);
+
+  const statementsResponse = await fetcher(statementsUrl, {
+    method: "GET",
+    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    redirect: "error",
+    cache: "no-store",
+    signal,
+  });
+  if (statementsResponse.status === 401) {
+    discard(statementsResponse);
+    throw new ApiHubKnifeError("auth");
+  }
+  if (statementsResponse.status === 403) {
+    discard(statementsResponse);
+    throw new ApiHubKnifeError("notSupplier");
+  }
+  return await readJson(statementsResponse, maxStatementsBytes);
+}
+
 export async function readApiHubKnife(
   username: unknown,
   password: unknown,
@@ -171,44 +225,86 @@ export async function readApiHubKnife(
   now: () => Date = () => new Date(),
 ): Promise<ApiHubKnifeSummary> {
   const credentials = readCredentials(username, password);
-  const signal = AbortSignal.timeout(timeoutMs);
   try {
-    const loginResponse = await fetcher(loginUrl, {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify(credentials),
-      redirect: "error",
-      cache: "no-store",
-      signal,
-    });
-    if (loginResponse.status === 401 || loginResponse.status === 403) {
-      discard(loginResponse);
-      throw new ApiHubKnifeError("auth");
-    }
-    const loginPayload = objectValue(await readJson(loginResponse, maxLoginBytes));
-    const token = loginPayload.token;
-    if (typeof token !== "string" || token.length < 8 || token.length > 8192 || !/^[\x21-\x7e]+$/.test(token)) {
-      invalidResponse();
-    }
-    objectValue(loginPayload.user);
-
-    const statementsResponse = await fetcher(statementsUrl, {
-      method: "GET",
-      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
-      redirect: "error",
-      cache: "no-store",
-      signal,
-    });
-    if (statementsResponse.status === 401) {
-      discard(statementsResponse);
-      throw new ApiHubKnifeError("auth");
-    }
-    if (statementsResponse.status === 403) {
-      discard(statementsResponse);
-      throw new ApiHubKnifeError("notSupplier");
-    }
-    const summary = summarizeStatements(await readJson(statementsResponse, maxStatementsBytes));
+    const summary = summarizeStatements(await fetchStatementsPayload(credentials, fetcher));
     return { username: credentials.username, ...summary, fetchedAt: now().toISOString() };
+  } catch (error) {
+    if (error instanceof ApiHubKnifeError) throw error;
+    throw new ApiHubKnifeError("unavailable");
+  }
+}
+
+// Matches the account ids accepted for station bindings; anything else cannot map to a member.
+const supplierAccountPattern = /^[A-Za-z0-9_-]{1,128}$/;
+
+type SupplierTotals = { username: string; total: bigint; settled: bigint; entries: number };
+
+function collectSupplier(target: Map<string, SupplierTotals>, rawUsername: unknown, total: bigint, settled: bigint, entries: number) {
+  if (typeof rawUsername !== "string" || !supplierAccountPattern.test(rawUsername) || !/[A-Za-z0-9]/.test(rawUsername)) return;
+  const key = rawUsername.toLowerCase();
+  const current = target.get(key);
+  if (current) {
+    current.total += total;
+    current.settled += settled;
+    current.entries += entries;
+  } else {
+    target.set(key, { username: rawUsername, total, settled, entries });
+  }
+}
+
+function summarizeDownstream(body: Record<string, unknown>): ApiHubDownstreamSupplier[] {
+  const totals = new Map<string, SupplierTotals>();
+  // `items` is the authoritative per-supplier list (its rows are per-supplier aggregates,
+  // including subtree rollups). Amount validation matches summarizeStatements.
+  for (const rawItem of body.items as unknown[]) {
+    const item = objectValue(rawItem);
+    if (item.is_subtree_detail) continue;
+    if (!Object.hasOwn(item, "knife_usd") || item.knife_usd === null) invalidResponse();
+    const total = exactUnits(item.knife_usd);
+    const settled = item.settled_knife_usd == null ? 0n : exactUnits(item.settled_knife_usd);
+    collectSupplier(totals, item.supplier_username, total, settled, 1);
+  }
+  // `suppliers` also lists zero-balance accounts; only add one absent from `items` when it carries knife.
+  if (body.suppliers != null) {
+    if (!Array.isArray(body.suppliers) || body.suppliers.length > maxItems) invalidResponse();
+    for (const rawSupplier of body.suppliers) {
+      const supplier = objectValue(rawSupplier);
+      const username = supplier.supplier_username;
+      if (typeof username !== "string" || totals.has(username.toLowerCase())) continue;
+      const total = supplier.knife_usd == null ? 0n : exactUnits(supplier.knife_usd);
+      const settled = supplier.settled_knife_usd == null ? 0n : exactUnits(supplier.settled_knife_usd);
+      const own = supplier.knife_own_usd == null ? 0n : exactUnits(supplier.knife_own_usd);
+      if (total <= 0n && own <= 0n) continue;
+      collectSupplier(totals, username, total, settled, 1);
+    }
+  }
+  return [...totals.entries()]
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([, value]) => ({
+      username: value.username,
+      totalUsd: knifeUnitsToFour(value.total),
+      settledUsd: knifeUnitsToFour(value.settled),
+      unsettledUsd: knifeUnitsToFour(value.total > value.settled ? value.total - value.settled : 0n),
+      entryCount: value.entries,
+    }));
+}
+
+/** Reads a downstream statement and returns both the overall summary and per-supplier totals. */
+export async function readApiHubDownstream(
+  username: unknown,
+  password: unknown,
+  fetcher: typeof fetch = fetch,
+  now: () => Date = () => new Date(),
+): Promise<ApiHubDownstreamResult> {
+  const credentials = readCredentials(username, password);
+  try {
+    const payload = await fetchStatementsPayload(credentials, fetcher);
+    const summary = summarizeStatements(payload);
+    const perSupplier = summarizeDownstream(objectValue(payload));
+    return {
+      summary: { username: credentials.username, ...summary, fetchedAt: now().toISOString() },
+      perSupplier,
+    };
   } catch (error) {
     if (error instanceof ApiHubKnifeError) throw error;
     throw new ApiHubKnifeError("unavailable");

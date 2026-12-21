@@ -405,7 +405,7 @@ test("旧地址不会自动绑定；主动确认冷钱包后可领号，保留�
   assert.deepEqual(await getSettlementProfile("a"), saved);
 });
 
-test("会员先查 APIHub，立即绑定只引用本人本次查询，不再传密码", async (t) => {
+test("会员先查 APIHub，立即绑定引用本人本次验证的账号和密码", async (t) => {
   const { bindingAction } = require("../app/claim/binding-actions.ts");
   const api = require("../lib/apihub-knife.ts");
   const snapshots = require("../lib/external-snapshots.ts");
@@ -447,7 +447,7 @@ test("会员先查 APIHub，立即绑定只引用本人本次查询，不再传�
   assert.ok((await bindingAction("b", binding)).error);
   assert.equal(submit.mock.callCount(), 0);
   assert.deepEqual(await bindingAction("a", binding), { ok: true });
-  assert.deepEqual(submit.mock.calls[0].arguments, ["a", "desk-A", "fixture-account"]);
+  assert.deepEqual(submit.mock.calls[0].arguments, ["a", "desk-A", "fixture-account", "fixture-pass word"]);
   submit.mock.mockImplementationOnce(async () => { throw new (require("../lib/db.ts").DataValidationError)("duplicate"); });
   assert.ok((await bindingAction("a", binding)).error);
   assert.equal(read.mock.callCount(), 2);

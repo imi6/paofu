@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { normalizeIcon } from "@/lib/icon-image";
-import { syncStationAutoIcon, writeStationIcon, type StationIconSource } from "@/lib/station-icons";
+import { fetchIconUrl, syncStationAutoIcon, writeStationIcon, type StationIconSource } from "@/lib/station-icons";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import {
   archiveStation,
@@ -142,6 +142,12 @@ export async function saveStationAction(
     if (iconAction === "custom" && iconFile instanceof File && iconFile.size > 0) {
       const png = await normalizeIcon(iconFile);
       await writeStationIcon(saved.id, png, "custom", "", actor);
+    } else if (iconAction === "customUrl") {
+      const iconUrlInput = readText(formData, "iconUrl").trim();
+      if (!iconUrlInput) throw new DataValidationError("请填写图标图片网址。");
+      const png = await fetchIconUrl(iconUrlInput);
+      if (!png) throw new DataValidationError("未能从该网址获取到有效图标，请确认网址指向 PNG / JPEG / WebP / ICO / SVG 图片且可公开访问。");
+      await writeStationIcon(saved.id, png, "custom", iconUrlInput, actor);
     } else if (iconAction === "reset") {
       await writeStationIcon(saved.id, null, "custom", "", actor);
     } else if (iconAction === "auto") {
@@ -435,6 +441,16 @@ export async function saveStationIconAction(formData: FormData): Promise<Station
       const url = await writeStationIcon(stationId, png, "custom", "", actor);
       revalidateStations();
       return { url, source: "custom", message: "已保存自定义图标。" };
+    }
+    if (mode === "customUrl") {
+      const iconUrlInput = readText(formData, "iconUrl").trim();
+      if (!iconUrlInput) return { error: "请填写图标图片网址。" };
+      if (iconUrlInput.length > 500) return { error: "图标网址不能超过 500 个字符。" };
+      const png = await fetchIconUrl(iconUrlInput);
+      if (!png) return { error: "未能从该网址获取到有效图标，请确认网址指向 PNG / JPEG / WebP / ICO / SVG 图片且可公开访问。" };
+      const url = await writeStationIcon(stationId, png, "custom", iconUrlInput, actor);
+      revalidateStations();
+      return { url, source: "custom", message: "已从图标网址保存自定义图标。" };
     }
     return { error: "图标操作无效。" };
   } catch (error) {

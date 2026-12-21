@@ -3,13 +3,21 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { AdminBinding, BindingStatus, BindingView } from "./binding-types";
 import { memberBykeyStationId, rejectionReasons } from "./binding-types";
 import { DataValidationError, getDatabase } from "./db";
-import { fingerprint, open, seal } from "./field-vault.cjs";
+import { apiHubAccountHash } from "./apihub-account";
+import { open, seal } from "./field-vault.cjs";
 
 const invalid = "绑定申请无效或已处理，请刷新后重试。";
 const duplicate = "已有绑定或待处理申请，请核对后再试。";
 const accountPattern = /^[A-Za-z0-9_-]{1,128}$/;
-const accountIndex = (value: string) => fingerprint("station-binding:apihub", value.toLowerCase());
+const accountIndex = apiHubAccountHash;
 const context = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
+const passwordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
+
+function checkPassword(password: string) {
+  if (typeof password !== "string" || !password || password.length > 256 || /\p{Cc}/u.test(password)) {
+    throw new DataValidationError("请填写有效的 APIHub 密码。");
+  }
+}
 
 function checkAccountId(accountId: string) {
   if (typeof accountId !== "string" || !accountPattern.test(accountId) || !/[a-z0-9]/i.test(accountId) ||
@@ -61,13 +69,22 @@ export async function submitBinding(memberId: string, stationId: string, account
   });
 }
 
-/** 查询已验证 APIHub 凭据后，直接绑定账号并建立会员席位记录。 */
-export async function bindVerifiedAccount(memberId: string, stationId: string, accountId: string): Promise<string> {
+/** 查询已验证 APIHub 凭据后，直接绑定账号并建立会员席位记录；密码加密保存，仅供本人查看。 */
+export async function bindVerifiedAccount(memberId: string, stationId: string, accountId: string, password: string): Promise<string> {
   checkId(memberId);
   checkId(stationId);
   checkAccountId(accountId);
+  checkPassword(password);
   const hash = accountIndex(accountId);
   const db = getDatabase();
+  async function savePassword(bindingId: string) {
+    const plain = Buffer.from(password, "utf8");
+    try {
+      await db.prepare(`INSERT INTO station_binding_secrets (binding_id, password_box) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE password_box = VALUES(password_box)`)
+        .run(bindingId, seal(plain, passwordContext(bindingId)));
+    } finally { plain.fill(0); }
+  }
   return db.transaction(async () => {
     const station = await lockTarget(memberId, stationId);
     const accountRows = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId, status
@@ -75,7 +92,10 @@ export async function bindVerifiedAccount(memberId: string, stationId: string, a
       .all<{ id: string; memberId: string; stationId: string; status: BindingStatus }>(hash);
     const approved = accountRows.find(row => row.status === "approved");
     if (approved) {
-      if (approved.memberId === memberId && approved.stationId === stationId) return approved.id;
+      if (approved.memberId === memberId && approved.stationId === stationId) {
+        await savePassword(approved.id);
+        return approved.id;
+      }
       throw new DataValidationError(duplicate);
     }
     if (accountRows.some(row => row.status === "pending" && (row.memberId !== memberId || row.stationId !== stationId))) {
@@ -89,7 +109,10 @@ export async function bindVerifiedAccount(memberId: string, stationId: string, a
       WHERE member_id=? AND station_id=? AND status IN ('pending','approved') FOR UPDATE`)
       .get<{ id: string; accountHash: string; status: BindingStatus }>(memberId, stationId);
     if (memberBinding?.status === "approved") {
-      if (memberBinding.accountHash === hash) return memberBinding.id;
+      if (memberBinding.accountHash === hash) {
+        await savePassword(memberBinding.id);
+        return memberBinding.id;
+      }
       throw new DataValidationError(duplicate);
     }
 
@@ -107,6 +130,7 @@ export async function bindVerifiedAccount(memberId: string, stationId: string, a
           VALUES (?,?,?,?,?,?,'approved',?,?)`)
           .run(id, memberId, stationId, station.name, hash, accountBox, now, now);
       }
+      await savePassword(id);
     } catch (error) { checkConflict(error); }
 
     const existingSeat = await db.prepare(`SELECT id FROM inventory_seats

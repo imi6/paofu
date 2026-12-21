@@ -328,6 +328,10 @@
   grid-template-columns: 2.6rem minmax(0, 1fr) auto auto;
   border-left: 1px solid var(--color-line-subtle);
 }
+.claimedCredentialFields .credentialField[data-password=missing] {
+  grid-template-columns: 2.6rem minmax(0, 1fr);
+  border-left: 1px solid var(--color-line-subtle);
+}
 .claimedCredentialFields .credentialButton span { display: none; }
 .accountNote { margin: 0 !important; color: var(--sp-slate-600) !important; font-size: 12.5px !important; }
 .credentialField {
@@ -343,6 +347,10 @@
   background: var(--sp-slate-50);
 }
 .credentialField[data-password=true] { grid-template-columns: 3.2rem minmax(0, 1fr) auto auto; }
+.credentialField[data-password=missing] { grid-template-columns: 3.2rem minmax(0, 1fr); }
+.credentialValueMissing { color: var(--sp-slate-500); font-size: 12.5px; }
+.credentialMissing { display: block; }
+.credentialMissing a { display: inline-flex; align-items: center; min-height: 28px; margin-left: 2px; }
 .credentialLabel { color: var(--sp-slate-600); font-size: 12px; font-weight: 600; }
 .credentialValue {
   min-width: 0;
@@ -391,8 +399,10 @@
 @media (max-width: 420px) {
   .credentialField { grid-template-columns: 2.7rem minmax(0, 1fr) auto; gap: 5px; padding: 7px; }
   .credentialField[data-password=true] { grid-template-columns: 2.7rem minmax(0, 1fr) auto auto; }
+  .credentialField[data-password=missing] { grid-template-columns: 2.7rem minmax(0, 1fr); }
   .claimedCredentialFields { grid-template-columns: minmax(0, 1fr); }
   .claimedCredentialFields .credentialField[data-password=true] { border-left: 0; border-top: 1px solid var(--color-line-subtle); }
+  .claimedCredentialFields .credentialField[data-password=missing] { border-left: 0; border-top: 1px solid var(--color-line-subtle); }
   .credentialButton { padding-inline: 5px; }
   .credentialButton span { display: none; }
   .credentialActions a { flex: 1 1 auto; }

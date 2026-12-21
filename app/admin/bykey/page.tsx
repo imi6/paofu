@@ -69,6 +69,7 @@ export default async function BykeyPage({ searchParams }: {
               </label>
             )}
             <p className={styles.muted}>{t("Client Key 会加密保存；修改时留空会保留原值。", "The Client Key is stored encrypted. Leave it blank to keep the current value.")}</p>
+            <p className={styles.muted}>{t("过盾查询无需填写代理，将直接使用服务器网络访问 YesCaptcha 和量序；保存配置会同时清除此前保存的代理。", "No proxy is needed: the server connects directly to YesCaptcha and Liangxu. Saving clears any previously stored proxy.")}</p>
             <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存配置", "Save settings")}</SettingsSubmitButton>
           </AdminActionForm>
         </section>

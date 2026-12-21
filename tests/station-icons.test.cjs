@@ -237,11 +237,24 @@ test('号台图标支持自动抓取、自定义优先不被覆盖、复制继�
   assert.equal(kept.status, 'kept');
   assert.equal(kept.url, customUrl);
   assert.equal((await getAdminStations())[0].iconSource, 'custom');
+  assert.equal((await getAdminStations())[0].iconSourceUrl, null);
+
+  // Custom URL icons store the explicit image URL as their source and still override auto-fetch
+  const urlIcon = await writeStationIcon(st.id, bluePng, 'custom', 'https://cdn.example.com/icon.png', 'admin');
+  assert.notEqual(urlIcon, customUrl);
+  const urlStation = (await getAdminStations())[0];
+  assert.equal(urlStation.iconSource, 'custom');
+  assert.equal(urlStation.iconSourceUrl, 'https://cdn.example.com/icon.png');
+  assert.equal((await readStationIcon(st.id)).sourceUrl, 'https://cdn.example.com/icon.png');
+  assert.equal((await syncStationAutoIcon(st.id, st.websiteUrl, {
+    deps: { lookupImpl: publicLookup, fetchImpl: mockFetch(redPng) },
+  })).url, urlIcon);
 
   // Duplicate copies icon; draft station icon is hidden from unauthenticated public GET
   const copy = await duplicateStation(st.id, 'admin');
   const copyRecord = await readStationIcon(copy.id);
   assert.ok(copyRecord && copyRecord.published === false);
+  assert.equal(copyRecord.sourceUrl, 'https://cdn.example.com/icon.png');
   const draftRes = await GET(new Request(`http://localhost/api/public/station-icons/${copy.id}?v=${copyRecord.version}`), {
     params: Promise.resolve({ id: copy.id }),
   });

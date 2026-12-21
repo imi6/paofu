@@ -12,6 +12,7 @@ import { currentMember } from "@/lib/members";
 import { securityEvent } from "@/lib/security-events";
 import { formatUnits } from "@/lib/usage-math";
 import { listMeters } from "@/lib/usage-meters";
+import { getAssignments } from "@/lib/inventory";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { BillsDateExport, BillsFilterForm, BillsRefreshButton } from "./bill-controls";
@@ -136,22 +137,26 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  const [profile, statement, meters] = await Promise.all([
+  const [profile, statement, meters, assignments] = await Promise.all([
     getSettlementProfile(member.id),
     getStatement(member.id, filters),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
+    getAssignments(member.id).catch(() => []),
   ]);
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
   await marketPromise;
-
   const { bills, stations, station, status, month, date, query, yesterday, yesterdayDue } = statement;
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
   const billCount = (count: number) => t(`${count} 笔`, `${count} ${count === 1 ? "bill" : "bills"}`);
+  const stationNames = new Map(stations);
+  for (const item of assignments) {
+    if (!stationNames.has(item.stationId)) stationNames.set(item.stationId, item.stationName);
+  }
   const stationOptions = [
     { value: "", label: t("全部号台", "All platforms") },
-    ...Array.from(stations, ([id, name]) => ({ value: id, label: displayContent(name, locale) })),
+    ...Array.from(stationNames, ([id, name]) => ({ value: id, label: displayContent(name, locale) })),
   ];
   const statusOptions = [
     { value: "", label: t("全部状态", "All statuses") },

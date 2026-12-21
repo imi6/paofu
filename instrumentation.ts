@@ -14,6 +14,8 @@ export async function register() {
     }
     const { startUsageWorker } = await import("./lib/usage-worker");
     startUsageWorker();
+    const { startApiHubSyncWorker } = await import("./lib/apihub-sync-worker");
+    startApiHubSyncWorker();
     {
       const { flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };

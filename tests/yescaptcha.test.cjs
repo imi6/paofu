@@ -24,8 +24,10 @@ async function expectReason(promise, reason) {
   });
 }
 
-test("validates YesCaptcha keys, public HTTP/SOCKS5 proxies and nodes", () => {
+test("validates YesCaptcha keys, optional public HTTP/SOCKS5 proxies and nodes", () => {
   assert.equal(validateYesCaptchaClientKey(` ${key} `), key);
+  assert.equal(validateYesCaptchaProxy(""), "");
+  assert.equal(validateYesCaptchaProxy("   "), "");
   assert.equal(validateYesCaptchaProxy(` ${proxy} `), proxy);
   assert.equal(validateYesCaptchaProxy("socks5://proxy.example.test:1080"), "socks5://proxy.example.test:1080");
   assert.equal(validateYesCaptchaNode("cn"), "cn");
@@ -35,7 +37,7 @@ test("validates YesCaptcha keys, public HTTP/SOCKS5 proxies and nodes", () => {
     assert.throws(() => validateYesCaptchaClientKey(bad), YesCaptchaConfigError);
   }
   for (const bad of [
-    "", "proxy.example.test:8080", "https://proxy.example.test:8080", "http://proxy.example.test",
+    "proxy.example.test:8080", "https://proxy.example.test:8080", "http://proxy.example.test",
     "http://localhost:8080", "http://127.0.0.1:8080", "http://10.1.2.3:8080", "http://192.168.1.2:8080",
     "http://172.20.1.2:8080", "http://198.18.0.4:8080", "socks5://user:pass@proxy.example.test:1080",
     "http://proxy.example.test:8080/#hash", "http://proxy.example.test:8080\nx", `http://${"a".repeat(1001)}.test:80`,
@@ -78,6 +80,27 @@ test("creates CloudFlareTaskS3 with required cf_clearance and polls until ready 
   assert.deepEqual(result.requestHeaders, { "accept-language": "zh-CN,zh;q=0.9", "sec-ch-ua-platform": '"Linux"' });
   assert.equal(JSON.stringify(result).includes(key), false);
   assert.equal(JSON.stringify(result).includes(proxy), false);
+});
+
+test("omits the task proxy field entirely when no proxy is configured", async t => {
+  for (const emptyProxy of ["", "   "]) {
+    const fetcher = t.mock.fn(async url => {
+      if (url.endsWith("/createTask")) return json({ errorId: 0, taskId: "fixture-task-123456" });
+      return json({ errorId: 0, status: "ready", solution: clearance });
+    });
+    const result = await solveYesCaptchaCloudflare({ ...config, proxy: emptyProxy }, { fetcher, sleep: async () => {} });
+    assert.equal(result.userAgent, clearance.user_agent);
+    const create = JSON.parse(fetcher.mock.calls[0].arguments[1].body);
+    assert.equal(Object.hasOwn(create.task, "proxy"), false);
+    assert.deepEqual(create, {
+      clientKey: key,
+      task: {
+        type: "CloudFlareTaskS3", websiteURL: "https://agy.bykey.ai/",
+        requiredCookies: ["cf_clearance"], blockImage: true,
+      },
+    });
+    assert.deepEqual(JSON.parse(fetcher.mock.calls[1].arguments[1].body), { clientKey: key, taskId: "fixture-task-123456" });
+  }
 });
 
 test("uses the China node when selected", async t => {

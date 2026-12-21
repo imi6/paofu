@@ -15,7 +15,8 @@ export class BykeyTransportError extends Error {
 export interface BykeyTransportInput {
   username: string;
   password: string;
-  proxy: string;
+  /** Empty or omitted means the transport connects directly without a proxy. */
+  proxy?: string;
   clearance: CloudflareClearance;
 }
 
@@ -41,7 +42,7 @@ export async function runBykeyTransport(
   const payload = JSON.stringify({
     username: input.username,
     password: input.password,
-    proxy: input.proxy,
+    proxy: input.proxy ?? "",
     userAgent: input.clearance.userAgent,
     cookies: input.clearance.cookies,
     requestHeaders: input.clearance.requestHeaders,
