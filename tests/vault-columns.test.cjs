@@ -65,6 +65,8 @@ test('PFV3 binding probe and production-size fields fit their VARBINARY(2048) co
     'runtime_settings.telegram_webhook_secret_box': 'w'.repeat(256),
     'runtime_settings.telegram_notify_token_box': '1'.repeat(16) + ':' + 'a'.repeat(128),
     'runtime_settings.agentdata_supplier_token_box': 's'.repeat(255), // Settings form limit
+    'admin_apihub_credentials.username_box': 'u'.repeat(128),
+    'admin_apihub_credentials.password_box': 'p'.repeat(256),
     'yescaptcha_settings.client_key_box': 'y'.repeat(500), // Settings form limit
     'yescaptcha_settings.proxy_box': 'p'.repeat(1000), // Settings form limit
   };
