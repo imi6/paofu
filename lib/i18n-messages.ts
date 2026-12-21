@@ -146,6 +146,8 @@ const messages = new Map([
 
   // Payout details
   ["请填写币安 UID。", "Enter your Binance UID."],
+  ["请填写币安用户名。", "Enter your Binance username."],
+  ["币安用户名最多 64 个字符，不能包含空白或控制字符。", "Use up to 64 characters for the Binance username, without whitespace or control characters."],
   ["请先在个人中心绑定收款方式。", "Add a payout method in My Account first."],
   ["请选择收款方式。", "Choose a payout method."],
   ["请仅填写所选收款方式的资料。", "Only enter details for the selected payout method."],

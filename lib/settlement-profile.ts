@@ -14,6 +14,7 @@ export type QrChannel = "alipay" | "wechat";
 interface PayoutDetails {
   payoutMethod: PayoutMethod | "";
   binanceUid: string;
+  binanceUsername: string;
   bscAddress: string;
   tronAddress: string;
   okxId: string;
@@ -33,13 +34,13 @@ function context(memberId: string, field: "details" | QrChannel) {
 function openDetails(memberId: string, box: Buffer): PayoutDetails {
   const bytes = open(box, context(memberId, "details"));
   try {
-    const { payoutMethod, binanceUid, bscAddress, tronAddress, okxId = "", okxUsername = "" } = JSON.parse(bytes.toString("utf8"));
-    if ([binanceUid, bscAddress, tronAddress, okxId, okxUsername].every(value => typeof value === "string") &&
+    const { payoutMethod, binanceUid, binanceUsername = "", bscAddress, tronAddress, okxId = "", okxUsername = "" } = JSON.parse(bytes.toString("utf8"));
+    if ([binanceUid, binanceUsername, bscAddress, tronAddress, okxId, okxUsername].every(value => typeof value === "string") &&
         (payoutMethod === undefined || isPayoutMethod(payoutMethod))) {
-      // Before method selection, only a valid Binance UID was a confirmed payout destination.
+      // Older records inferred Binance from a valid UID. They need a username before becoming valid again.
       return {
         payoutMethod: payoutMethod ?? (payoutPatterns.binanceUid.test(binanceUid) ? "binance" : ""),
-        binanceUid, bscAddress, tronAddress, okxId, okxUsername,
+        binanceUid, binanceUsername, bscAddress, tronAddress, okxId, okxUsername,
       };
     }
   } catch {
@@ -55,7 +56,7 @@ export async function getSettlementProfile(memberId: string): Promise<Settlement
     FROM settlement_vault WHERE member_id = ?
   `).get<{ details_box: Buffer; alipay: number; wechat: number; revision: string }>(memberId);
   if (!row) return {
-    payoutMethod: "", binanceUid: "", bscAddress: "", tronAddress: "", okxId: "", okxUsername: "",
+    payoutMethod: "", binanceUid: "", binanceUsername: "", bscAddress: "", tronAddress: "", okxId: "", okxUsername: "",
     alipay: false, wechat: false, revision: "",
   };
   return {
@@ -105,7 +106,7 @@ function addressError(bscAddress: string, tronAddress: string) {
 }
 
 function payoutError({
-  payoutMethod = "binance", binanceUid = "", bscAddress = "", tronAddress = "", okxId = "", okxUsername = "",
+  payoutMethod = "binance", binanceUid = "", binanceUsername = "", bscAddress = "", tronAddress = "", okxId = "", okxUsername = "",
 }: Partial<PayoutDetails>) {
   switch (payoutMethod) {
     case "wallet":
@@ -114,6 +115,8 @@ function payoutError({
     case "binance":
       if (!binanceUid) return "请填写币安 UID。";
       if (typeof binanceUid !== "string" || !payoutPatterns.binanceUid.test(binanceUid)) return "币安 UID 只能填写 1 至 20 位正整数。";
+      if (!binanceUsername) return "请填写币安用户名。";
+      if (typeof binanceUsername !== "string" || !payoutPatterns.binanceUsername.test(binanceUsername)) return "币安用户名最多 64 个字符，不能包含空白或控制字符。";
       return;
     case "okx":
       if (!okxId) return "请填写欧易 ID。";
@@ -142,11 +145,11 @@ function readDetails(form: FormData): PayoutDetails {
   if (!isPayoutMethod(payoutMethod)) throw new DataValidationError("请选择收款方式。");
   const field = (key: keyof typeof payoutPatterns) => form.has(key) ? readText(form, key) : "";
   const details = {
-    payoutMethod, binanceUid: field("binanceUid"), bscAddress: field("bscAddress"), tronAddress: field("tronAddress"),
+    payoutMethod, binanceUid: field("binanceUid"), binanceUsername: field("binanceUsername"), bscAddress: field("bscAddress"), tronAddress: field("tronAddress"),
     okxId: field("okxId"), okxUsername: field("okxUsername"),
   };
   if ((payoutMethod !== "wallet" && !legacy && (details.bscAddress || details.tronAddress)) ||
-      (payoutMethod !== "binance" && details.binanceUid) ||
+      (payoutMethod !== "binance" && (details.binanceUid || details.binanceUsername)) ||
       (payoutMethod !== "okx" && (details.okxId || details.okxUsername))) {
     throw new DataValidationError("请仅填写所选收款方式的资料。");
   }

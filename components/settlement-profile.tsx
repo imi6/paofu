@@ -25,7 +25,7 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
   const summary = [
     payoutMethod === "wallet" && t("冷钱包", "Cold wallet"),
     payoutMethod === "wallet" && [bscAddress && "BSC", tronAddress && "Tron"].filter(Boolean).join(" / "),
-    payoutMethod === "binance" && `${t("币安 ID", "Binance ID")} ${maskedId(profile.binanceUid)}`,
+    payoutMethod === "binance" && `${t("币安 ID", "Binance ID")} ${maskedId(profile.binanceUid)} · ${t("用户名", "Username")} ${profile.binanceUsername}`,
     payoutMethod === "okx" && `${t("欧易 ID", "OKX ID")} ${maskedId(profile.okxId)}`,
     !payoutMethod && (bscAddress || tronAddress
       ? t("原收款地址待确认", "Confirm your saved wallet address")

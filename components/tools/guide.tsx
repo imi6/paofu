@@ -24,8 +24,8 @@ export function Guide() {
     {
       title: t("绑定收款方式", "Add a payout method"),
       description: t(
-        "首次设置收款方式时，在「我的账号」先三选一：冷钱包、币安 ID 或欧易 ID，再完成绑定。冷钱包至少填一个 BSC 或 Tron 地址。已有有效币安 UID 无需重填。",
-        "In My Account, choose one payout method to set up first: cold wallet, Binance ID or OKX ID. For a wallet, add at least one BSC or Tron address. No need to re-enter a valid Binance UID.",
+        "首次设置收款方式时，在「我的账号」先三选一：冷钱包、币安 ID 或欧易 ID，再完成绑定。冷钱包至少填一个 BSC 或 Tron 地址。选择币安时需要同时填写 UID 和用户名。",
+        "In My Account, choose one payout method to set up first: cold wallet, Binance ID or OKX ID. For a wallet, add at least one BSC or Tron address. Binance requires both a UID and username.",
       ),
       href: "/me", action: t("去绑定收款方式", "Add a payout method"),
     },

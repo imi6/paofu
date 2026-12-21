@@ -33,6 +33,7 @@ function PayoutField({ name, value, onChange, missingAddress, label, badge, plac
   const valid = !!value && pattern.test(value);
   const error = value && !valid ? hint(value) : "";
   const numeric = name === "binanceUid" || name === "okxId";
+  const required = numeric || name === "binanceUsername";
   const address = name === "bscAddress" || name === "tronAddress";
 
   return (
@@ -46,8 +47,9 @@ function PayoutField({ name, value, onChange, missingAddress, label, badge, plac
       </span>
       <input
         ref={input => { input?.setCustomValidity(error || missingAddress || ""); }}
-        name={name} type="text" required={numeric} inputMode={numeric ? "numeric" : "text"}
+        name={name} type="text" required={required} inputMode={numeric ? "numeric" : "text"}
         value={value} onChange={({ currentTarget }) => onChange(name === "okxUsername" ? currentTarget.value : currentTarget.value.trim())}
+        maxLength={name === "binanceUsername" || name === "okxUsername" ? 64 : undefined}
         autoCapitalize="none" spellCheck={false}
         pattern={pattern.source} title={error || undefined} placeholder={placeholder}
         aria-labelledby={`${name}-label`} aria-describedby={address ? `payout-requirement ${name}-format` : `${name}-format`}
@@ -67,6 +69,7 @@ function PayoutFields({ profile, onboarding, method, setMethod }: Pick<FormProps
     bscAddress: profile.bscAddress,
     tronAddress: profile.tronAddress,
     binanceUid: profile.binanceUid,
+    binanceUsername: profile.binanceUsername,
     okxId: profile.okxId,
     okxUsername: profile.okxUsername,
   });
@@ -89,7 +92,7 @@ function PayoutFields({ profile, onboarding, method, setMethod }: Pick<FormProps
       <div className={styles.methods}>
         {([
           ["wallet", t("冷钱包", "Cold wallet"), t("BSC 或 Tron 地址，至少填一个", "At least one BSC or Tron address")],
-          ["binance", t("币安 ID", "Binance ID"), t("币安 UID（1–20 位数字）", "Binance UID (1–20 digits)")],
+          ["binance", t("币安 ID", "Binance ID"), t("币安 UID + 用户名（均必填）", "Binance UID + username (both required)")],
           ["okx", t("欧易 ID", "OKX ID"), t("欧易 ID（1–20 位数字），用户名选填", "OKX ID (1–20 digits), optional username")],
         ] as const).map(([value, label, details]) => (
           <label key={value}>
@@ -120,6 +123,11 @@ function PayoutFields({ profile, onboarding, method, setMethod }: Pick<FormProps
     {method === "binance" && <PayoutField {...field("binanceUid")} {...idFormat}
       label={t("币安 UID（必填）", "Binance UID (required)")}
       placeholder={t("请输入币安 UID", "Enter your Binance UID")} />}
+    {method === "binance" && <PayoutField {...field("binanceUsername")}
+      badge={t("1–64 个字符", "1–64 characters")}
+      label={t("币安用户名（必填）", "Binance username (required)")}
+      placeholder={t("请输入币安用户名", "Enter your Binance username")}
+      hint={() => t("1–64 个字符，不能包含空白或控制字符", "Use 1–64 characters without whitespace or control characters")} />}
     {method === "okx" && <>
       <PayoutField {...field("okxId")} {...idFormat}
         label={t("欧易 ID（必填）", "OKX ID (required)")}
