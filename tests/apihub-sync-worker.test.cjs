@@ -24,7 +24,7 @@ async function station(name) {
   return saveStation({
     name, serviceTypes: ["coding"], modelTags: ["demo"], modelDescription: "", accountTags: [],
     requirementText: "", publicNote: "", internalNote: "", sortOrder: 1, collectionStatus: "collecting",
-    publicationStatus: "published", quotes: [{ id: "q", label: "标准", amount: "2", unitText: "千次" }],
+    publicationStatus: "published", quotes: [{ label: "标准", amount: "2", unitText: "千次" }],
   }, "fixture");
 }
 

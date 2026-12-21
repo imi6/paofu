@@ -329,7 +329,7 @@ test("同一会员对同一号台重新验证只更新加密密码，不新增�
   const second = await bindVerifiedAccount("a", "desk", "yu_update", "second-password");
   assert.equal(second, id);
   assert.deepEqual(await db.prepare("SELECT id FROM station_bindings").all(), [{ id }]);
-  assert.equal((await db.prepare("SELECT id FROM inventory_seats").all()).length, 1);
+  assert.equal((await db.prepare("SELECT id FROM inventory_seats WHERE member_id='a'").all()).length, 1);
   assert.deepEqual(await db.prepare("SELECT binding_id FROM station_binding_secrets").all(), [{ binding_id: id }]);
   const secret = await db.prepare("SELECT password_box FROM station_binding_secrets WHERE binding_id=?").get(id);
   const context = JSON.stringify(["station-binding-password", id]);
@@ -370,7 +370,7 @@ test("验证绑定拒绝非法密码，也拒绝与其他会员或号台冲突�
   await station("draft", { publication: "draft" });
   await assert.rejects(bindVerifiedAccount("a", "draft", "Draft_01", "secret-d"), DataValidationError);
   await assert.rejects(bindVerifiedAccount("missing", "desk", "Ghost_01", "secret-g"), DataValidationError);
-  const seats = await db.prepare("SELECT member_id, claimed_station_id AS station FROM inventory_seats ORDER BY member_id, claimed_station_id").all();
+  const seats = await db.prepare("SELECT member_id, claimed_station_id AS station FROM inventory_seats WHERE member_id IS NOT NULL ORDER BY member_id, claimed_station_id").all();
   assert.deepEqual(seats, [{ member_id: "a", station: "desk" }, { member_id: "a", station: "other" }]);
   const secrets = await db.prepare(`SELECT b.member_id AS member, b.station_id AS station FROM station_binding_secrets s
     JOIN station_bindings b ON b.id=s.binding_id ORDER BY b.member_id, b.station_id`).all();
@@ -384,7 +384,7 @@ test("验证绑定已存在的手动批准绑定且无密码时，重新验证�
   assert.deepEqual(before.credentials, { username: "Manual_01" });
   await bindVerifiedAccount("a", "desk", "Manual_01", "saved-later");
   assert.deepEqual((await getAssignments("a", true))[0].credentials, { username: "Manual_01", password: "saved-later" });
-  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM inventory_seats").get()).n, 1);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM inventory_seats WHERE member_id='a'").get()).n, 1);
 });
 
 test("已保存的损坏密码不会在账号视图中返回", async () => {

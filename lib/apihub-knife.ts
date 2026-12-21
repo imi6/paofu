@@ -222,7 +222,7 @@ export async function readApiHubKnife(
   username: unknown,
   password: unknown,
   fetcher: typeof fetch = fetch,
-  now: () => Date = () => new Date(),
+  now: () => Date = () => new Date(Date.now()),
 ): Promise<ApiHubKnifeSummary> {
   const credentials = readCredentials(username, password);
   try {
@@ -294,7 +294,7 @@ export async function readApiHubDownstream(
   username: unknown,
   password: unknown,
   fetcher: typeof fetch = fetch,
-  now: () => Date = () => new Date(),
+  now: () => Date = () => new Date(Date.now()),
 ): Promise<ApiHubDownstreamResult> {
   const credentials = readCredentials(username, password);
   try {
