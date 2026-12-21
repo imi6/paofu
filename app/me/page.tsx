@@ -19,7 +19,9 @@ import { getMarket } from "@/lib/market";
 import { currentMember, memberDestination } from "@/lib/members";
 import { memberEmailViews } from "@/lib/member-email";
 import { getRegistrationPolicy } from "@/lib/registration-settings";
-import { displayContent } from "@/lib/i18n";
+import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
+import { price } from "@/lib/catalog";
+import { formatStationPackage } from "@/lib/station-package";
 import { getI18n } from "@/lib/i18n-server";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import { getTelegramAccountConfig } from "@/lib/runtime-settings";
@@ -88,9 +90,22 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
     </PortalShell>;
   }
   const currentStations = new Set(market.stations.filter(s => s.collectionStatus !== "paused").map(s => s.id));
+  const stationById = new Map(market.stations.map(station => [station.id, station]));
   const seatRows = seats.map(({id, stationId, stationName, claimedAt, code, credentials}) => ({
     id, stationId, stationName, claimedAt, code,
     credentials,
+    details: stationById.has(stationId) ? (() => {
+      const station = stationById.get(stationId)!;
+      return {
+        websiteUrl: station.websiteUrl,
+        plan: formatStationPackage(station, locale),
+        quotes: station.quotes.map(quote => [
+          quote.label ? displayTier(quote.label, locale) : "",
+          `¥${price(quote.amount, locale)}/${displayUnit(quote.unitText, locale)}`,
+          quote.note ? displayContent(quote.note, locale) : "",
+        ].filter(Boolean).join(" ")),
+      };
+    })() : undefined,
     historical: !currentStations.has(stationId),
   }));
   const historicalCount = seatRows.filter(seat => seat.historical).length;

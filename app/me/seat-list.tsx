@@ -7,10 +7,13 @@ import { StationMark } from "@/components/station-mark";
 import { beijing } from "@/lib/catalog";
 import { displayContent } from "@/lib/i18n";
 import type { Assignment } from "@/lib/portal-types";
-import { CopySeat } from "../claim/controls";
+import { CopySeat, type SeatDisplayDetails } from "../claim/controls";
 import css from "../claim/seats.module.css";
 
-type Seat = Pick<Assignment, "id" | "stationId" | "stationName" | "claimedAt" | "code" | "credentials"> & { historical: boolean };
+type Seat = Pick<Assignment, "id" | "stationId" | "stationName" | "claimedAt" | "code" | "credentials"> & {
+  historical: boolean;
+  details?: SeatDisplayDetails;
+};
 
 export function SeatList({ seats }: { seats: Seat[] }) {
   const { locale, t } = useI18n();
@@ -24,7 +27,7 @@ export function SeatList({ seats }: { seats: Seat[] }) {
 
   function renderSeat(seat: Seat) {
     const claimedAt = beijing(seat.claimedAt, locale);
-    return <article key={seat.id} className={css.row}>
+    return <article key={seat.id} className={seat.credentials ? `${css.row} ${css.accountRow}` : css.row}>
       <div>
         <h3 style={{ display: "flex", alignItems: "center", gap: 7 }}>
           <StationMark stationId={seat.stationId} name={seat.stationName} size={22} />
@@ -32,7 +35,7 @@ export function SeatList({ seats }: { seats: Seat[] }) {
         </h3>
         <p>{t(`${claimedAt} 领取 · 北京时间`, `Claimed ${claimedAt} · Beijing time`)}</p>
       </div>
-      <CopySeat code={seat.code} credentials={seat.credentials}/>
+      <CopySeat code={seat.code} credentials={seat.credentials} details={seat.details}/>
     </article>;
   }
 

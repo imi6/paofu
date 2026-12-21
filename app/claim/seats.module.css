@@ -106,6 +106,91 @@
   user-select: all;
 }
 
+.accountRow {
+  display: grid;
+  grid-template-columns: minmax(9rem, .72fr) minmax(0, 1.28fr);
+  align-items: start;
+  gap: 16px;
+  padding: 16px 0;
+}
+.credentialCard {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.credentialNotice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 !important;
+  color: var(--sp-operational-ink) !important;
+  font-size: 13px !important;
+  font-weight: 600;
+}
+.credentialField {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+  background: var(--sp-slate-50);
+}
+.credentialField[data-password=true] { grid-template-columns: 3.2rem minmax(0, 1fr) auto auto; }
+.credentialLabel { color: var(--sp-slate-600); font-size: 12px; font-weight: 600; }
+.credentialValue {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--sp-slate-900);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  user-select: all;
+}
+.credentialButton, .credentialIconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--sp-operational-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.credentialButton:hover, .credentialIconButton:hover { background: var(--sp-operational-soft); }
+.credentialIconButton { color: var(--sp-slate-600); }
+.credentialRates { display: grid; gap: 6px; padding: 2px 1px; color: var(--sp-slate-700); font-size: 12.5px; }
+.credentialRates p, .credentialRates div { margin: 0; }
+.credentialRates strong { margin-right: 8px; color: var(--sp-slate-600); }
+.credentialRates ul { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.credentialRates li { padding: 4px 8px; border-radius: var(--radius-control); background: var(--sp-operational-soft); color: var(--sp-operational-ink); font-weight: 600; }
+.credentialActions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
+.credentialActions a { min-height: 40px; }
+@media (max-width: 640px) {
+  .accountRow { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .credentialCard { padding: 12px; }
+}
+@media (max-width: 420px) {
+  .credentialField { grid-template-columns: 2.7rem minmax(0, 1fr) auto; gap: 5px; padding: 7px; }
+  .credentialField[data-password=true] { grid-template-columns: 2.7rem minmax(0, 1fr) auto auto; }
+  .credentialButton { padding-inline: 5px; }
+  .credentialButton span { display: none; }
+  .credentialActions a { flex: 1 1 auto; }
+}
+
 .dialog[open] { padding: 22px; width: min(410px, 94vw); max-height: 90dvh; overflow: auto; overflow-wrap: anywhere; }
 .buttons button { min-height: 44px; white-space: normal; }
 @media (max-width: 480px) {

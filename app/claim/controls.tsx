@@ -8,23 +8,65 @@ import { localizeMessage } from "@/lib/i18n";
 import { claimAction } from "./actions";
 import css from "./seats.module.css";
 
-export function CopySeat({code, credentials}: {code: string; credentials?: { username: string; password: string }}) {
+export type SeatDisplayDetails = { websiteUrl?: string; plan?: string; quotes?: string[] };
+
+export function CopySeat({code, credentials, details}: {
+  code: string;
+  credentials?: { username: string; password: string };
+  details?: SeatDisplayDetails;
+}) {
   const { t } = useI18n();
-  const [hint, setHint] = useState<"copied" | "manual" | null>(null);
-  const copiedText = credentials ? `${credentials.username}|${credentials.password}` : code;
-  return <div className={css.code}>
-    {credentials ? <div>
-      <p>{t("领取成功，子账号已自动绑定到你的会员账号。", "Claim complete. The subaccount is linked to your member account.")}</p>
-      <p>{t("账号：", "Username: ")}<code>{credentials.username}</code></p>
-      <p>{t("密码：", "Password: ")}<code>{credentials.password}</code></p>
-    </div> : <code>{code}</code>}
-    <button type="button" className="pf-textlink" onClick={async () => {
-      try { await navigator.clipboard.writeText(copiedText); setHint("copied"); }
-      catch { setHint("manual"); }
-    }}><Icon name="copy" size={16}/><span aria-live="polite">{hint === "copied" ? t("已复制", "Copied")
-      : hint === "manual" ? t("请长按或选中内容复制", "Press and hold or select the details to copy")
-        : credentials ? t("复制账号和密码", "Copy username and password") : t("复制编号", "Copy seat ID")}</span></button>
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [copyState, setCopyState] = useState<{ field: "username" | "password" | "code"; result: "copied" | "manual" } | null>(null);
+  async function copy(field: "username" | "password" | "code", value: string) {
+    try { await navigator.clipboard.writeText(value); setCopyState({ field, result: "copied" }); }
+    catch {
+      if (field === "password") setPasswordVisible(true);
+      setCopyState({ field, result: "manual" });
+    }
+  }
+
+  if (!credentials) return <div className={css.code}>
+    <code>{code}</code>
+    <button type="button" className="pf-textlink" onClick={() => copy("code", code)}>
+      <Icon name="copy" size={16}/><span aria-live="polite">{copyState?.field === "code" && copyState.result === "copied" ? t("已复制", "Copied")
+        : copyState?.field === "code" ? t("请选中编号复制", "Select the seat ID to copy") : t("复制编号", "Copy seat ID")}</span>
+    </button>
   </div>;
+
+  const copyLabel = (field: "username" | "password", name: string) => copyState?.field === field
+    ? copyState.result === "copied" ? t("已复制", "Copied") : t("请选中内容复制", "Select the value to copy")
+    : t(`复制${name}`, `Copy ${name.toLowerCase()}`);
+  return <section className={css.credentialCard} aria-label={t("已领取账号信息", "Claimed account details")}>
+    <p className={css.credentialNotice}><Icon name="check" size={17}/>{t("账号已自动绑定到本站会员账号", "The account is linked to your site account.")}</p>
+    <div className={css.credentialField}>
+      <span className={css.credentialLabel}>{t("账号", "Username")}</span>
+      <code className={css.credentialValue}>{credentials.username}</code>
+      <button type="button" className={css.credentialButton} onClick={() => copy("username", credentials.username)} aria-label={t("复制账号", "Copy username")}>
+        <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("username", t("账号", "Username"))}</span>
+      </button>
+    </div>
+    <div className={css.credentialField} data-password="true">
+      <span className={css.credentialLabel}>{t("密码", "Password")}</span>
+      <code className={css.credentialValue}>{passwordVisible ? credentials.password : "••••••••••••"}</code>
+      <button type="button" className={css.credentialIconButton} onClick={() => setPasswordVisible(value => !value)}
+        aria-label={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}
+        aria-pressed={passwordVisible} title={passwordVisible ? t("隐藏密码", "Hide password") : t("显示密码", "Show password")}>
+        <Icon name={passwordVisible ? "eyeOff" : "eye"} size={17}/>
+      </button>
+      <button type="button" className={css.credentialButton} onClick={() => copy("password", credentials.password)} aria-label={t("复制密码", "Copy password")}>
+        <Icon name="copy" size={16}/><span aria-live="polite">{copyLabel("password", t("密码", "Password"))}</span>
+      </button>
+    </div>
+    {details && (details.plan || details.quotes?.length) && <div className={css.credentialRates}>
+      {details.plan && <p><strong>{t("套餐", "Plan")}</strong>{details.plan}</p>}
+      {!!details.quotes?.length && <div><strong>{t("报价", "Rates")}</strong><ul>{details.quotes.map((quote, index) => <li key={`${index}-${quote}`}>{quote}</li>)}</ul></div>}
+    </div>}
+    <div className={css.credentialActions}>
+      {details?.websiteUrl && <a className="pf-btn" href={details.websiteUrl} target="_blank" rel="noopener noreferrer"><Icon name="upRight" size={16}/>{t("打开工作台", "Open platform")}</a>}
+      <a className="pf-btn pf-secondary" href="/bills"><Icon name="bill" size={16}/>{t("查看账单", "View bills")}</a>
+    </div>
+  </section>;
 }
 
 export function RefreshSeats() {
@@ -36,7 +78,7 @@ export function RefreshSeats() {
   </button>;
 }
 
-export function ClaimButton({id, name, memberId, memberName}: {id:string;name:string;memberId:string;memberName:string}) {
+export function ClaimButton({id, name, memberId, memberName, details}: {id:string;name:string;memberId:string;memberName:string;details?: SeatDisplayDetails}) {
   const { locale, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
@@ -50,7 +92,7 @@ export function ClaimButton({id, name, memberId, memberName}: {id:string;name:st
   useEffect(() => {
     if (uncertain && !busy) checkResult.current?.focus();
   }, [uncertain, busy]);
-  if (code) return <CopySeat code={code} credentials={credentials}/>;
+  if (code) return <CopySeat code={code} credentials={credentials} details={details}/>;
   return <>
     <button type="button" className="pf-btn" disabled={!ready || busy} onClick={() => {setError("");dialog.current?.showModal();}}>{uncertain ? t("查看领取结果", "Check claim result") : t("领取席位", "Claim seat")}<Icon name="arrow" size={16}/></button>
     <dialog className={`pf-dialog ${css.dialog}`} ref={dialog} aria-label={uncertain ? t("查看领取结果", "Check claim result") : t("确认领取席位", "Confirm seat claim")} onCancel={e => {if (busy) e.preventDefault();}}>

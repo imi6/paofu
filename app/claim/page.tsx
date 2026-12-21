@@ -54,6 +54,15 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     const name = displayContent(s.name, locale);
     const updated = !assigned && s.stock.updatedAt ? beijing(s.stock.updatedAt, locale) : null;
     const models = s.models.map(m => displayContent(m.name, locale)).join(t("、", ", ")) || displayContent(s.modelDescription, locale);
+    const details = {
+      websiteUrl: s.websiteUrl,
+      plan: formatStationPackage(s, locale),
+      quotes: s.quotes.map(q => [
+        q.label ? displayTier(q.label, locale) : "",
+        `¥${price(q.amount, locale)}/${displayUnit(q.unitText, locale)}`,
+        q.note ? displayContent(q.note, locale) : "",
+      ].filter(Boolean).join(" ")),
+    };
     return <article id={s === target ? "claim-selected" : undefined} tabIndex={s === target ? -1 : undefined} className={css.row} key={s.id} data-current={s === target}>
       <div className={css.stationInfo}>
         <h3>
@@ -76,8 +85,8 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
           </ul>}
         </>}
       </div>
-      {assigned ? <CopySeat code={assigned.code} credentials={assigned.credentials}/> : !canTake ? <Link href={`/stations/${id}`} className="pf-textlink">{t("查看说明", "View details")}</Link>
-        : user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name}/>
+      {assigned ? <CopySeat code={assigned.code} credentials={assigned.credentials} details={details}/> : !canTake ? <Link href={`/stations/${id}`} className="pf-textlink">{t("查看说明", "View details")}</Link>
+        : user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details}/>
         : <Link className="pf-btn pf-secondary" href={`/claim?station=${id}#login`}>{t("登录后领取", "Sign in to claim")}</Link>}
     </article>;
   }
