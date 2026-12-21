@@ -11,13 +11,12 @@ import { useMarket, useMarketSchedules } from "@/components/portal-frame";
 import { SchedulePreview } from "@/components/schedule-preview";
 import CopyInquiry from "@/components/copy-inquiry";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "@/components/portal-icons";
-import { SelectDropdown } from "@/components/select-dropdown";
 import { StationMark } from "@/components/station-mark";
 import { formatStationPackage } from "@/lib/station-package";
 import { beijing, canClaim, serviceLabel, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit, localizeEvent } from "@/lib/i18n";
 import { dayChange, formatPrice } from "@/lib/price-display";
-import type { MarketStation, ModelItem, PricePoint } from "@/lib/portal-types";
+import type { MarketStation, PricePoint } from "@/lib/portal-types";
 
 function stationTone(value: MarketStation["collectionStatus"]): { card: "operational" | "warning" | "neutral"; glyph: StatusTone } {
   if (value === "collecting") return { card: "operational", glyph: "operational" };
@@ -26,72 +25,58 @@ function stationTone(value: MarketStation["collectionStatus"]): { card: "operati
   return { card: "neutral", glyph: "unknown" };
 }
 
-function Models({ items }: { items: ModelItem[] }) {
+function PriceChange({ change }: { change: number | null }) {
   const { locale, t } = useI18n();
-  const [search, setSearch] = useState("");
-  const [format, setFormat] = useState("");
-  const [all, setAll] = useState(false);
-  const formats = [...new Set(items.flatMap(item => item.formats))];
-  const matches = items.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()) && (!format || item.formats.includes(format)));
-  const count = matches.length.toLocaleString(locale);
-  return (
-    <section className="pf-box sd-panel">
-      <h2>
-        {t("模型目录", "Model catalog")}
-        <small>{count} / {items.length.toLocaleString(locale)}</small>
-      </h2>
-      <div className="sd-controls">
-        <input type="search" placeholder={t("搜索模型", "Search models")} aria-label={t("搜索模型", "Search models")} value={search} onChange={e => { setAll(false); setSearch(e.target.value); }} />
-        {!!formats.length && (
-          <SelectDropdown
-            className="sd-format-select"
-            ariaLabel={t("接口格式", "API format")}
-            value={format}
-            options={[
-              { value: "", label: t("全部接口格式", "All API formats") },
-              ...formats.map(name => ({ value: name, label: name })),
-            ]}
-            onChange={next => { setAll(false); setFormat(next); }}
-          />
-        )}
-      </div>
-      {!matches.length && (
-        <p>
-          {t("没有匹配的模型。", "No matching models. ")}
-          <button className="pf-textlink" onClick={() => { setFormat(""); setSearch(""); }}>{t("清空条件", "Clear filters")}</button>
-        </p>
-      )}
-      <ul className="sd-models">
-        {matches.slice(0, all ? undefined : 6).map(item => (
-          <li key={item.name}>
-            <b>{item.name}</b>
-            <span>{item.formats.join(" · ") || t("接口格式待确认", "API format to be confirmed")}</span>
-          </li>
-        ))}
-      </ul>
-      {matches.length > 6 && (
-        <button className="pf-textlink sd-more" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? t("收起目录", "Collapse catalog") : t(`查看全部 ${count} 个模型`, `View all ${count} models`)}
-        </button>
-      )}
-    </section>
-  );
-}
-
-function PriceChange({ change, compact = false }: { change: number | null; compact?: boolean }) {
-  const { locale, t } = useI18n();
-  if (change === null) return <small>{compact ? "—" : t("暂无昨日对比", "No comparison available")}</small>;
-  if (change === 0) return <small>{compact ? t("持平", "Flat") : t("与昨日持平", "Same as yesterday")}</small>;
+  if (change === null) return <small>{t("暂无昨日对比", "No comparison available")}</small>;
+  if (change === 0) return <small>{t("与昨日持平", "Same as yesterday")}</small>;
   const delta = `${change > 0 ? "+" : "−"}¥${formatPrice(Math.abs(change), locale)}`;
   return (
     <small className="sd-change" data-direction={change > 0 ? "up" : "down"}>
-      {compact ? delta : t(`较昨日 ${delta}`, `${delta} vs. yesterday`)}
+      {t(`较昨日 ${delta}`, `${delta} vs. yesterday`)}
     </small>
   );
 }
 
 function hasPrice(point: PricePoint | undefined): point is PricePoint & { amount: number } {
   return point?.amount != null && Number.isFinite(point.amount);
+}
+
+function HistoryPriceCell({ quoteId, label, points, date, onOpen }: {
+  quoteId: string;
+  label: string;
+  points: PricePoint[];
+  date: string;
+  onOpen: (quoteId: string, point: PricePoint) => void;
+}) {
+  const { locale, t } = useI18n();
+  const index = points.findIndex(point => point.date === date);
+  const point = index >= 0 ? points[index] : undefined;
+  if (!hasPrice(point)) {
+    return <td className="sd-history-missing" aria-label={t("当日无报价", "No quote for this day")}>—</td>;
+  }
+
+  const change = dayChange(points, index);
+  const up = change !== null && change > 0;
+  const action = t("查看单价依据", "View price basis");
+  return (
+    <td>
+      <button
+        type="button"
+        className="sd-history-price"
+        aria-haspopup="dialog"
+        aria-label={`${label} · ${date} · ¥${formatPrice(point.amount, locale)}${change ? ` · ${change > 0 ? t("上涨", "up") : t("下跌", "down")} ¥${formatPrice(Math.abs(change), locale)}` : ""} · ${action}`}
+        title={action}
+        onClick={() => onOpen(quoteId, point)}
+      >
+        <span>¥{formatPrice(point.amount, locale)}</span>
+        {change !== null && change !== 0 && (
+          <small className="sd-history-delta" data-direction={up ? "up" : "down"}>
+            <Icon name="arrow" size={12} />¥{formatPrice(Math.abs(change), locale)}
+          </small>
+        )}
+      </button>
+    </td>
+  );
 }
 
 export function StationDetail({ id }: { id: string }) {
@@ -106,6 +91,11 @@ export function StationDetail({ id }: { id: string }) {
   const quote = s.quotes.find(item => item.id === quoteId) ?? s.quotes[0];
   // The server supplies Beijing calendar days, including days without a public quote.
   const points = quote ? (s.trends[quote.id] ?? []).slice(-7) : [];
+  const historyRows = s.quotes.map(item => ({ quote: item, points: (s.trends[item.id] ?? []).slice(-7) }));
+  const historyDates = [...new Set(historyRows.flatMap(row => row.points.map(day => day.date)))].sort().slice(-7).reverse();
+  const historyDateLabel = (date: string) => locale === "en"
+    ? new Intl.DateTimeFormat("en", { timeZone: "Asia/Shanghai", month: "short", day: "numeric" }).format(new Date(date))
+    : date.slice(5).replace("-", "/");
   const point = basis && basis.quoteId === quote?.id ? points.find(p => p.date === basis.date) : undefined;
   const changes = events.filter(e => e.stationId === s.id);
   const notice = changes.find(e => e.kind === "notice");
@@ -229,29 +219,47 @@ export function StationDetail({ id }: { id: string }) {
             {quote && (
               <>
                 <TrendChart key={quote.id} points={points} unit={displayUnit(quote.unitText, locale)} />
-                {!!points.length && (
+                {!!historyDates.length && (
                   <section className="sd-history">
                     <h3>
                       {t("七日历史价格", "7-day price history")}
-                      <small>{displayTier(quote.label, locale)} · ¥ / {displayUnit(quote.unitText, locale) || t("单位待确认", "Unit to be confirmed")}</small>
+                      <small>{t("无保量 · ¥ / 刀", "No volume guarantee · ¥ / token")}</small>
                     </h3>
-                    <ol className="sd-days" key={quote.id}>
-                      {points.map((day, index) => {
-                        const known = hasPrice(day);
-                        const price = known ? `¥${formatPrice(day.amount, locale)}` : t("暂无报价", "No quote");
-                        return (
-                          <li key={day.date}>
-                            <button type="button" disabled={!known} aria-haspopup={known ? "dialog" : undefined}
-                              aria-label={`${day.date} · ${price}${known ? ` · ${basisLabel}` : ""}`}
-                              title={known ? basisLabel : price} onClick={() => showBasis(quote.id, day)}>
-                              <time dateTime={day.date}>{day.date.slice(5).replace("-", "/")}</time>
-                              <strong>{known ? price : "—"}</strong>
-                              <PriceChange change={dayChange(points, index)} compact />
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
+                    <div className="sd-history-scroll" role="region" aria-label={t("七日历史价格表，可横向滚动", "Seven-day price history table, scroll horizontally")} tabIndex={0}>
+                      <table className="sd-history-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">{t("套餐", "Plan")}</th>
+                            {historyDates.map((date, index) => (
+                              <th key={date} scope="col">
+                                <time dateTime={date}>{historyDateLabel(date)}</time>
+                                {index === 0 && <span className="sd-history-today">{t("今日", "Today")}</span>}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {historyRows.map(({ quote: rowQuote, points: rowPoints }) => {
+                            const label = displayTier(rowQuote.label, locale);
+                            return (
+                              <tr key={rowQuote.id}>
+                                <th scope="row">{label}</th>
+                                {historyDates.map(date => (
+                                  <HistoryPriceCell
+                                    key={date}
+                                    quoteId={rowQuote.id}
+                                    label={label}
+                                    points={rowPoints}
+                                    date={date}
+                                    onOpen={showBasis}
+                                  />
+                                ))}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </section>
                 )}
               </>
@@ -265,8 +273,6 @@ export function StationDetail({ id }: { id: string }) {
               </Link>
             </nav>
           </section>
-
-          <Models items={s.models} />
 
           <section className="pf-box sd-panel">
             <h2>{t("变更记录", "Change history")}</h2>
