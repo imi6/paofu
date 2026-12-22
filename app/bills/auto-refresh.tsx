@@ -26,7 +26,7 @@ export function BillsAutoRefresh({ signedIn, children }: { signedIn: boolean; ch
       <h1>{t("我的账单", "My Bills")}</h1>
       <p role="status">{hadSession
         ? t("登录已过期，请重新登录", "Your session has expired. Please sign in again.")
-        : t("登录后可查看自己的核定用量、结算金额和付款回执。", "Sign in to see your verified usage, settlement amounts and payment receipts.")}</p>
+        : t("登录后可查看自己的提现记录和绑定账号用量。", "Sign in to see your withdrawal requests and linked account usage.")}</p>
       <Link className={styles.primary} href="/me?next=/bills">
         {hadSession ? t("重新登录", "Sign in again") : t("登录查看账单", "Sign in to view bills")}
       </Link>

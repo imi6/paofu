@@ -63,30 +63,16 @@ test('failed audit writes resolve without logging or propagating errors', async 
   assert.ok(logs.every(log => log.mock.callCount() === 0));
 });
 
-test('only successful CSV responses record the authenticated actor, never filters', async t => {
+test('only successful admin CSV responses record the authenticated actor, never filters', async t => {
   const { GET: downloadMembers } = require('../app/admin/members/export/route.ts');
-  const { GET: downloadBills } = require('../app/bills/export/route.ts');
   let signedIn = false;
   t.mock.method(require('../lib/auth.ts'), 'hasAdminSession', async () => signedIn);
-  t.mock.method(require('../lib/members.ts'), 'currentMember', async () => signedIn ? { id: 'signed-in-id' } : null);
   const members = () => downloadMembers(new Request('https://example.test/manage/members/export?q=private-filter'));
-  const bills = () => downloadBills(new Request('https://example.test/bills/export?memberId=other&station=private-filter'));
   assert.equal((await members()).status, 401);
-  assert.equal((await bills()).status, 401);
   signedIn = true;
-  assert.equal((await bills()).status, 403);
-  const profile = t.mock.method(require('../lib/settlement-profile.ts'), 'getSettlementProfile', async () => ({ bscAddress: '0x' + '12'.repeat(20), tronAddress: '' }));
-  assert.equal((await bills()).status, 403);
-  profile.mock.mockImplementation(async () => ({ binanceUid: '12345678', binanceUsername: 'fixture-user', bscAddress: '', tronAddress: '' }));
-  const statement = t.mock.method(require('../app/bills/statement.ts'), 'getStatement', async () => { throw new Error(); });
-  assert.equal((await bills()).status, 503);
-  assert.deepEqual(await storedEvents(), []);
-  statement.mock.mockImplementation(async () => ({ bills: [] }));
   t.mock.method(require('../app/admin/members/member-list.ts'), 'memberList', async () => ({ rows: [] }));
   assert.equal((await members()).status, 200);
-  assert.equal((await bills()).status, 200);
   assert.deepEqual((await storedEvents()).map(row => [row.event_type, row.subject_hash]), [
     ['admin.export', fingerprint('audit', 'admin')],
-    ['member.export', fingerprint('audit', 'signed-in-id')],
   ]);
 });

@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const { resolveLocale, localeCookie, localeFromRequest, displayUnit, displayTier, localizeEvent, displayContent, translate } = require('../lib/i18n.ts');
 const { announcement, filterStations, defaults, stockLabel, beijing } = require('../lib/catalog.ts');
 const { billTime, billPeriod } = require('../lib/billing.ts');
-const { statementCsv } = require('../app/bills/statement.ts');
 const { membersCsv } = require('../app/admin/members/member-list.ts');
 
 const dayBoundary = '2026-12-31T16:03:00Z';
@@ -18,8 +17,8 @@ test('explicit language beats browser preference; unsupported, malformed and q=0
   }
 });
 
-test('export request reads the exact preference cookie or falls back to Accept-Language', () => {
-  const language = cookie => localeFromRequest(new Request('https://portal.example.com/bills/export', {
+test('locale cookie falls back to Accept-Language when absent or malformed', () => {
+  const language = cookie => localeFromRequest(new Request('https://portal.example.com/bills', {
     headers: { cookie, 'accept-language': 'en-AU' },
   }));
   assert.equal(language(`${localeCookie}_other=zh-CN`), 'en');
@@ -55,12 +54,8 @@ test('localized rate event and bill times preserve the original quote, calendar 
   assert.equal(billPeriod({startDate:'2026-12-15',endDate:'2026-12-16'},'en'),'2026-12-15 to 2026-12-16');
 });
 
-test('both CSV exports retain BOM, escaped values and numeric snapshots in either language', () => {
-  const bill = {id:'b1',stationName:'名称',startDate:'2026-01-01',endDate:'2026-01-02',quoteLabel:'统一价',unitText:'积分',
-    amount:'2.5',rate:'6.7',usage:10,cnyFen:2500,usdt:'3.73',status:'verified',receipt:'=1',createdAt:dayBoundary,verifiedAt:null,paidAt:null};
+test('members CSV export retains BOM, escaped values and numeric snapshots in either language', () => {
   const row = {id:'m',name:'=name',telegram:null,filled:true,lastActiveAt:dayBoundary};
-  assert.match(statementCsv([bill]),/^\uFEFF"账单号"/);
-  assert.match(statementCsv([bill],'en'),/^\uFEFF"Bill ID"[\s\S]*"名称","Flat rate","point","2.5","6.7","10","25.00","3.73","Verified","'=1"/);
   assert.match(membersCsv([row]),/^\uFEFF"会员编号"/);
   assert.match(membersCsv([row],'en'),/^\uFEFF"Member ID"[\s\S]*"'=name"/);
 });
