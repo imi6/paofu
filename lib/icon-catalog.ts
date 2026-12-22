@@ -77,6 +77,7 @@ const groups = [
     ["admin-announcements", "公告管理", "Announcements"],
     ["admin-inventory", "号池管理", "Inventory"],
     ["admin-members", "会员总表", "Members"],
+    ["admin-withdrawals", "提现申请", "Withdrawals"],
     ["admin-openings", "开户与绑定审核", "Applications & links"],
     ["admin-usage", "用量计量", "Usage meters"],
     ["admin-suppliers", "供应商账号查询", "Supplier account lookup"],

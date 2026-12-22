@@ -1,0 +1,76 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { DataValidationError } from "@/lib/db";
+import { getBindingSnapshots } from "@/lib/external-snapshots";
+import { getI18n } from "@/lib/i18n-server";
+import { remainingKnifeUsd } from "@/lib/knife-usd";
+import { currentMember } from "@/lib/members";
+import { getRequestAdminPath } from "@/lib/request-admin-path";
+import { getSeatSettlement } from "@/lib/seat-settlements";
+import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
+import { memberBindings } from "@/lib/station-bindings";
+import { createWithdrawalRequest, getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
+import { linkedAccountSummary } from "./statement";
+
+export type WithdrawalActionResult =
+  | { ok: true; message: string }
+  | { ok: false; error: string; sessionChanged?: boolean };
+
+export async function requestWithdrawalAction(expectedMemberId: string, stationId: string): Promise<WithdrawalActionResult> {
+  const { t } = await getI18n();
+  try {
+    const member = await currentMember();
+    if (!member || !member.id.trim() || member.id !== expectedMemberId) {
+      return { ok: false, sessionChanged: true, error: t("登录信息有变化，请刷新页面并确认当前会员。", "Your session has changed. Refresh and check your account.") };
+    }
+    if (typeof stationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) {
+      return { ok: false, error: t("号台信息无效，请刷新页面后重试。", "Invalid platform. Refresh and try again.") };
+    }
+    if (!hasPayoutAddress(await getSettlementProfile(member.id))) {
+      return { ok: false, error: t("请先在个人中心绑定收款方式。", "Add a payout method in My Account first.") };
+    }
+
+    const [bindings, snapshots, settlement, requests] = await Promise.all([
+      memberBindings(member.id),
+      getBindingSnapshots(member.id),
+      getSeatSettlement(member.id, stationId),
+      getMemberWithdrawalRequests(member.id),
+    ]);
+    if (requests.some(item => item.stationId === stationId && item.status === "pending")) {
+      return { ok: false, error: t("该号台已有待处理的提现申请，请等待管理员处理。", "This platform already has a pending withdrawal request. Wait for an administrator to review it.") };
+    }
+    const binding = bindings.find(item => item.stationId === stationId && item.status === "approved");
+    const linked = linkedAccountSummary(stationId, bindings, snapshots);
+    if (!binding || !linked?.summary) {
+      return { ok: false, error: t("该号台暂无已保存的绑定账号摘要，请先完成未结算查询。", "No saved linked-account summary is available for this platform. Run the unsettled balance lookup first.") };
+    }
+    const settledUsd = settlement?.settledUsd ?? "0.0000";
+    const available = remainingKnifeUsd(linked.summary.totalUsd, settledUsd);
+    if (!available || available === "0.0000") {
+      return { ok: false, error: t("当前暂无可申请结算刀数。", "There is no amount available to settle right now.") };
+    }
+
+    const created = await createWithdrawalRequest(member.id, stationId, {
+      stationName: binding.stationName,
+      accountMasked: binding.masked,
+      totalUsd: linked.summary.totalUsd,
+      settledUsd,
+    });
+
+    const adminPath = await getRequestAdminPath();
+    revalidatePath("/bills");
+    revalidatePath("/me");
+    revalidatePath("/admin/withdrawals");
+    revalidatePath(adminPath + "/withdrawals");
+    return {
+      ok: true,
+      message: t(`已提交提现申请 ${created.amountUsd} USD，等待管理员处理。`, `Withdrawal request for ${created.amountUsd} USD submitted. Waiting for administrator review.`),
+    };
+  } catch (error) {
+    if (error instanceof DataValidationError) {
+      return { ok: false, error: t("当前无法提交提现申请，请刷新页面后重试。", "Could not submit the withdrawal request. Refresh and try again.") };
+    }
+    return { ok: false, error: t("提现申请失败，请稍后重试。", "The withdrawal request failed. Try again later.") };
+  }
+}

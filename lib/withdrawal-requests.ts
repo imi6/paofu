@@ -1,0 +1,199 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { DataValidationError } from "./db";
+import { canonicalKnifeUsd, remainingKnifeUsd } from "./knife-usd";
+import { getDatabase } from "./mysql";
+
+export type WithdrawalStatus = "pending" | "approved" | "rejected";
+
+export type WithdrawalRequest = {
+  id: string;
+  memberId: string;
+  memberName: string;
+  stationId: string;
+  stationName: string;
+  accountMasked: string;
+  amountUsd: string;
+  totalUsd: string;
+  settledUsd: string;
+  status: WithdrawalStatus;
+  createdAt: string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+};
+
+export type WithdrawalInput = {
+  stationName: string;
+  accountMasked: string;
+  totalUsd: string;
+  settledUsd: string;
+};
+
+type Row = {
+  id: string;
+  memberId: string;
+  memberName?: string | null;
+  stationId: string;
+  stationName: string;
+  accountMasked: string;
+  amountUsd: string;
+  totalUsd: string;
+  settledUsd: string;
+  status: string;
+  createdAt: string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+};
+
+const invalid = "提现申请无效。";
+const statuses: WithdrawalStatus[] = ["pending", "approved", "rejected"];
+const columns = `r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
+  r.station_name AS stationName, r.account_masked AS accountMasked, r.amount_usd AS amountUsd,
+  r.total_usd AS totalUsd, r.settled_usd AS settledUsd, r.status, r.created_at AS createdAt,
+  r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy`;
+
+function checkId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 128 && !/[\s\0]/.test(value);
+}
+
+function checkText(value: unknown, max: number): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
+}
+
+function readAmount(value: unknown): string {
+  const amount = typeof value === "string" ? canonicalKnifeUsd(value) : null;
+  if (!amount) throw new Error("Invalid withdrawal amount");
+  return amount;
+}
+
+function units(value: string): bigint {
+  const match = /^(\d{1,12})\.(\d{4})$/.exec(value);
+  if (!match) throw new Error("Invalid withdrawal amount");
+  return BigInt(match[1]) * 10_000n + BigInt(match[2]);
+}
+
+function formatUnits(value: bigint): string {
+  return `${value / 10_000n}.${String(value % 10_000n).padStart(4, "0")}`;
+}
+
+function readStatus(value: unknown): WithdrawalStatus {
+  return statuses.find(status => status === value) ?? (() => { throw new Error("Invalid withdrawal status"); })();
+}
+
+function toRecord(row: Row): WithdrawalRequest {
+  return {
+    id: row.id,
+    memberId: row.memberId,
+    memberName: row.memberName ?? "",
+    stationId: row.stationId,
+    stationName: row.stationName,
+    accountMasked: row.accountMasked,
+    amountUsd: readAmount(row.amountUsd),
+    totalUsd: readAmount(row.totalUsd),
+    settledUsd: readAmount(row.settledUsd),
+    status: readStatus(row.status),
+    createdAt: row.createdAt,
+    reviewedAt: row.reviewedAt ?? null,
+    reviewedBy: row.reviewedBy ?? null,
+  };
+}
+
+/** Creates a pending withdrawal request for the amount currently available on one seat. */
+export async function createWithdrawalRequest(memberId: string, stationId: string, input: WithdrawalInput): Promise<WithdrawalRequest> {
+  if (!checkId(memberId) || !checkId(stationId) || !input || typeof input !== "object") throw new DataValidationError(invalid);
+  if (!checkText(input.stationName, 255) || !checkText(input.accountMasked, 255)) throw new DataValidationError(invalid);
+  let totalUsd: string;
+  let settledUsd: string;
+  try {
+    totalUsd = readAmount(input.totalUsd);
+    settledUsd = readAmount(input.settledUsd);
+  } catch {
+    throw new DataValidationError(invalid);
+  }
+  const amountUsd = remainingKnifeUsd(totalUsd, settledUsd);
+  if (!amountUsd || amountUsd === "0.0000") throw new DataValidationError(invalid);
+
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const member = await db.prepare("SELECT id, name FROM members WHERE id=? FOR UPDATE")
+      .get<{ id: string; name: string }>(memberId);
+    if (!member) throw new DataValidationError(invalid);
+    const seat = await db.prepare(`SELECT 1 FROM inventory_seats
+      WHERE member_id=? AND claimed_station_id=? FOR UPDATE`).get(memberId, stationId);
+    if (!seat) throw new DataValidationError(invalid);
+    const pending = await db.prepare(`SELECT id FROM member_withdrawal_requests
+      WHERE member_id=? AND station_id=? AND status='pending' LIMIT 1 FOR UPDATE`).get(memberId, stationId);
+    if (pending) throw new DataValidationError(invalid);
+
+    const id = randomUUID();
+    const createdAt = new Date().toISOString();
+    try {
+      await db.prepare(`INSERT INTO member_withdrawal_requests
+        (id, member_id, station_id, station_name, account_masked, amount_usd, total_usd, settled_usd,
+         status, created_at, reviewed_at, reviewed_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, NULL)`)
+        .run(id, memberId, stationId, input.stationName, input.accountMasked, amountUsd, totalUsd, settledUsd, createdAt);
+    } catch {
+      throw new DataValidationError(invalid);
+    }
+    return {
+      id, memberId, memberName: member.name, stationId, stationName: input.stationName,
+      accountMasked: input.accountMasked, amountUsd, totalUsd, settledUsd,
+      status: "pending" as const, createdAt, reviewedAt: null, reviewedBy: null,
+    };
+  });
+}
+
+export async function getMemberWithdrawalRequests(memberId: string): Promise<WithdrawalRequest[]> {
+  if (!checkId(memberId)) throw new DataValidationError(invalid);
+  const rows = await getDatabase().prepare(`SELECT ${columns}
+    FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
+    WHERE r.member_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT 100`).all<Row>(memberId);
+  return rows.map(toRecord);
+}
+
+export async function listWithdrawalRequests(status: string, page: number) {
+  const selected = statuses.includes(status as WithdrawalStatus) ? status as WithdrawalStatus : "all";
+  if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
+  const db = getDatabase();
+  const rows = await db.prepare(`SELECT ${columns}
+    FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
+    ${selected === "all" ? "" : "WHERE r.status=?"}
+    ORDER BY r.created_at DESC, r.id DESC LIMIT 51 OFFSET ?`)
+    .all<Row>(...(selected === "all" ? [] : [selected]), String((page - 1) * 50));
+  return { records: rows.slice(0, 50).map(toRecord), hasMore: rows.length > 50 };
+}
+
+export async function reviewWithdrawalRequest(id: string, decision: "approve" | "reject", actor: string): Promise<WithdrawalRequest> {
+  const reviewer = typeof actor === "string" ? actor.trim() : "";
+  if (!checkId(id) || (decision !== "approve" && decision !== "reject")) throw new DataValidationError(invalid);
+  if (!checkText(reviewer, 128)) throw new DataValidationError(invalid);
+  const db = getDatabase();
+  return db.transaction(async () => {
+    const row = await db.prepare(`SELECT r.id, r.member_id AS memberId, m.name AS memberName,
+      r.station_id AS stationId, r.station_name AS stationName, r.account_masked AS accountMasked,
+      r.amount_usd AS amountUsd, r.total_usd AS totalUsd, r.settled_usd AS settledUsd,
+      r.status, r.created_at AS createdAt, r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy
+      FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
+      WHERE r.id=? FOR UPDATE`).get<Row>(id);
+    if (!row || row.status !== "pending") throw new DataValidationError(invalid);
+    const record = toRecord(row);
+    const reviewedAt = new Date().toISOString();
+    const status: WithdrawalStatus = decision === "approve" ? "approved" : "rejected";
+    if (status === "approved") {
+      const current = await db.prepare(`SELECT settled_usd FROM member_seat_settlements
+        WHERE member_id=? AND station_id=? FOR UPDATE`).get<{ settled_usd: string }>(record.memberId, record.stationId);
+      const currentUsd = current ? readAmount(current.settled_usd) : "0.0000";
+      const target = units(record.settledUsd) + units(record.amountUsd);
+      const next = formatUnits(units(currentUsd) > target ? units(currentUsd) : target);
+      await db.prepare(`INSERT INTO member_seat_settlements (member_id, station_id, settled_usd, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE settled_usd=VALUES(settled_usd), updated_at=VALUES(updated_at)`)
+        .run(record.memberId, record.stationId, next, reviewedAt);
+    }
+    await db.prepare(`UPDATE member_withdrawal_requests
+      SET status=?, reviewed_at=?, reviewed_by=? WHERE id=? AND status='pending'`)
+      .run(status, reviewedAt, reviewer, id);
+    return { ...record, status, reviewedAt, reviewedBy: reviewer };
+  });
+}

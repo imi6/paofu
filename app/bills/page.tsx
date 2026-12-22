@@ -17,9 +17,11 @@ import { getBindingSnapshots } from "@/lib/external-snapshots";
 import { memberBindings } from "@/lib/station-bindings";
 import { formatKnifeUsd, remainingKnifeUsd } from "@/lib/knife-usd";
 import { getSeatSettlement } from "@/lib/seat-settlements";
+import { getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { BillsDateExport, BillsFilterForm, BillsRefreshButton } from "./bill-controls";
+import { WithdrawalForm } from "./withdrawal-form";
 import { ReadingTime, SegmentDetails } from "./segments";
 import { billPrice, getStatement, linkedAccountSummary, meterDays, statementCsv, statementTotals, type BillFilters } from "./statement";
 import styles from "./bills.module.css";
@@ -141,13 +143,14 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  const [profile, statement, meters, assignments, snapshots, bindings] = await Promise.all([
+  const [profile, statement, meters, assignments, snapshots, bindings, withdrawals] = await Promise.all([
     getSettlementProfile(member.id),
     getStatement(member.id, filters),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
     getAssignments(member.id).catch(() => []),
     getBindingSnapshots(member.id).catch(() => null),
     memberBindings(member.id).catch(() => null),
+    getMemberWithdrawalRequests(member.id).catch(() => []),
   ]);
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
   await marketPromise;
@@ -157,6 +160,10 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
   const seatSettlement = linked ? await getSeatSettlement(member.id, station).catch(() => null) : null;
   const settledUsd = seatSettlement?.settledUsd ?? "0.0000";
   const availableUsd = linked?.summary ? remainingKnifeUsd(linked.summary.totalUsd, settledUsd) : null;
+  const stationWithdrawals = withdrawals.filter(item => item.stationId === station);
+  const pendingWithdrawal = stationWithdrawals.find(item => item.status === "pending");
+  const withdrawalStatus = (status: string) => status === "pending" ? t("待处理", "Pending")
+    : status === "approved" ? t("已打款", "Paid") : t("已拒绝", "Rejected");
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
@@ -258,10 +265,6 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <strong>{formatKnifeUsd(linked.summary.settledUsd)}</strong>
                 </div>
                 <div>
-                  <span>{t("已结算刀数（管理员登记）", "Settled (admin recorded)")}</span>
-                  <strong>{formatKnifeUsd(settledUsd)}</strong>
-                </div>
-                <div>
                   <span>{t("可申请结算刀数", "Available to settle")}</span>
                   <strong className={styles.accent}>{availableUsd ? formatKnifeUsd(availableUsd) : "—"}</strong>
                 </div>
@@ -270,6 +273,25 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <strong>{billTime(linked.summary.fetchedAt, locale)}</strong>
                 </div>
               </div>
+              <div className={styles.withdrawPanel}>
+                <div>
+                  <h3>{t("提现申请", "Withdrawal request")}</h3>
+                  {pendingWithdrawal ? <p>{t(`已提交提现申请 ${formatKnifeUsd(pendingWithdrawal.amountUsd)}，等待管理员处理。`, `Withdrawal request for ${formatKnifeUsd(pendingWithdrawal.amountUsd)} is waiting for administrator review.`)}</p>
+                    : availableUsd && availableUsd !== "0.0000"
+                      ? <p>{t(`当前可申请结算 ${formatKnifeUsd(availableUsd)}。提交后由管理员审核打款，批准后自动登记为已结算。`, `${formatKnifeUsd(availableUsd)} is available to settle. An administrator reviews the request; approval records it as settled.`)}</p>
+                      : <p>{t("当前暂无可申请结算刀数。", "There is no amount available to settle right now.")}</p>}
+                </div>
+                {!pendingWithdrawal && availableUsd && availableUsd !== "0.0000" && (
+                  <WithdrawalForm memberId={member.id} stationId={station} english={locale === "en"} />
+                )}
+              </div>
+              {stationWithdrawals.length > 0 && <ul className={styles.withdrawList}>
+                {stationWithdrawals.slice(0, 5).map(item => <li key={item.id}>
+                  <span>{billTime(item.createdAt, locale)}</span>
+                  <strong>{formatKnifeUsd(item.amountUsd)}</strong>
+                  <span>{withdrawalStatus(item.status)}{item.reviewedAt ? ` · ${billTime(item.reviewedAt, locale)}` : ""}</span>
+                </li>)}
+              </ul>}
             </> : <p className={styles.empty}>{linkedProvider === "119"
                 ? t("尚未保存该绑定账号的 119 平台数据，请在「未结算查询」重新查询一次 119 平台账号。", "No 119 platform summary has been saved for this linked account yet. Run the 119 platform lookup on the Unsettled balances page once.")
                 : t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>}
