@@ -208,6 +208,10 @@ test("concurrent retries return the same receipt without consuming another seat"
 });
 
 test("admin available seats decrypt exactly the unassigned stock for one station", async () => {
+  await db.exec(`INSERT INTO members (id, name, telegram_id, last_active_at) VALUES
+    ('alice', 'Alice', 'alice', '2026-01-01T00:00:00.000Z'),
+    ('bob', 'Bob', 'bob', '2026-01-01T00:00:00.000Z'),
+    ('carol', 'Carol', 'carol', '2026-01-01T00:00:00.000Z')`);
   const input = await station("seats");
   await saveInventory({ ...input, codes: "LEGACY-1\nacct01|pass-01\nacct02|p a s s 02" });
   await claimSeat("alice", "seats");
