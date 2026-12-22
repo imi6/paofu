@@ -1,0 +1,114 @@
+import "server-only";
+import { BYKEY_USAGE_PRODUCT, validateBykeyUsage, type BykeyUsageSummary } from "./bykey";
+import { getDatabase } from "./mysql";
+
+export interface BykeyPersonUsageRecord {
+  product: string;
+  username: string;
+  name: string;
+  team: string;
+  uiRole: string;
+  accounts: number;
+  requests: number;
+  tokens: number;
+  /** Raw decimal string from upstream; never convert to Number. */
+  usd: string;
+  cny: string;
+  hasData: boolean;
+  fromDate: string;
+  toDate: string;
+  fetchedAt: string;
+}
+
+type Row = {
+  product: string; username: string; name: string; team: string; ui_role: string;
+  accounts: number | string; requests: number | string; tokens: number | string;
+  usd: string; cny: string; has_data: number | string;
+  from_date: string; to_date: string; fetched_at: string;
+};
+
+const isoFetchedAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
+function compareDecimal(left: string, right: string): number {
+  const negativeLeft = left.startsWith("-");
+  const negativeRight = right.startsWith("-");
+  if (negativeLeft !== negativeRight) return negativeLeft ? -1 : 1;
+  const sign = negativeLeft ? -1 : 1;
+  const absLeft = negativeLeft ? left.slice(1) : left;
+  const absRight = negativeRight ? right.slice(1) : right;
+  const [leftWhole, leftFraction = ""] = absLeft.split(".");
+  const [rightWhole, rightFraction = ""] = absRight.split(".");
+  const wholeLeft = leftWhole.replace(/^0+/, "");
+  const wholeRight = rightWhole.replace(/^0+/, "");
+  if (wholeLeft.length !== wholeRight.length) return sign * (wholeLeft.length - wholeRight.length);
+  if (wholeLeft !== wholeRight) return sign * (wholeLeft < wholeRight ? -1 : 1);
+  const width = Math.max(leftFraction.length, rightFraction.length);
+  const fractionLeft = leftFraction.padEnd(width, "0");
+  const fractionRight = rightFraction.padEnd(width, "0");
+  if (fractionLeft === fractionRight) return 0;
+  return sign * (fractionLeft < fractionRight ? -1 : 1);
+}
+
+/**
+ * Atomically replaces the stored near-30-day person snapshot for one product.
+ * Deleting and re-inserting inside a transaction guarantees no partial snapshot is visible.
+ */
+export async function saveBykeyUsage(usage: BykeyUsageSummary): Promise<number> {
+  if (typeof usage?.fetchedAt !== "string" || !isoFetchedAt.test(usage.fetchedAt) ||
+      !Number.isFinite(Date.parse(usage.fetchedAt))) {
+    throw new TypeError("Invalid Liangxu usage snapshot");
+  }
+  const { fetchedAt: _fetchedAt, ...payload } = usage;
+  let validated: ReturnType<typeof validateBykeyUsage>;
+  try {
+    validated = validateBykeyUsage(payload, { product: usage.product, from: usage.from, to: usage.to });
+  } catch {
+    throw new TypeError("Invalid Liangxu usage snapshot");
+  }
+  const db = getDatabase();
+  await db.transaction(async () => {
+    await db.prepare("DELETE FROM bykey_person_usage WHERE product = ?").run(validated.product);
+    const insert = db.prepare(`INSERT INTO bykey_person_usage
+      (product, username, name, team, ui_role, accounts, requests, tokens, usd, cny, has_data, from_date, to_date, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const person of validated.people) {
+      await insert.run(
+        validated.product, person.username, person.name, person.team, person.uiRole,
+        person.accounts, person.requests, person.tokens, person.usd, person.cny,
+        person.hasData ? 1 : 0, validated.from, validated.to, usage.fetchedAt,
+      );
+    }
+  });
+  return validated.people.length;
+}
+
+function safeCount(value: number | string): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+/** Reads the stored snapshot ordered by usage descending, then username. */
+export async function getBykeyPersonUsage(product: string = BYKEY_USAGE_PRODUCT): Promise<BykeyPersonUsageRecord[]> {
+  const rows = await getDatabase().prepare(`SELECT product, username, name, team, ui_role,
+    accounts, requests, tokens, usd, cny, has_data, from_date, to_date, fetched_at
+    FROM bykey_person_usage WHERE product = ?`).all<Row>(product);
+  const records: BykeyPersonUsageRecord[] = rows.map(row => ({
+    product: row.product,
+    username: row.username,
+    name: row.name,
+    team: row.team,
+    uiRole: row.ui_role,
+    accounts: safeCount(row.accounts),
+    requests: safeCount(row.requests),
+    tokens: safeCount(row.tokens),
+    usd: row.usd,
+    cny: row.cny,
+    hasData: Number(row.has_data) === 1,
+    fromDate: row.from_date,
+    toDate: row.to_date,
+    fetchedAt: row.fetched_at,
+  }));
+  records.sort((left, right) => compareDecimal(right.usd, left.usd) ||
+    (left.username < right.username ? -1 : left.username > right.username ? 1 : 0));
+  return records;
+}

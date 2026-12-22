@@ -69,3 +69,10 @@ export interface Assignment {
   claimedAt: string;
   credentials?: { username: string; password?: string };
 }
+
+/** Unassigned seat still in stock, for the admin inventory dialog only. */
+export interface AvailableSeat {
+  code: string;
+  username?: string;
+  password?: string;
+}

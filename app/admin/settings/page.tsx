@@ -15,13 +15,38 @@ import { saveRuntimeSettingsAction } from "./runtime-actions";
 import { SettingsSubmitButton } from "./submit-button";
 import { IconSettings } from "./icon-settings";
 import { RegistrationSettings } from "./registration-settings";
+import { SettingsTabs } from "./settings-tabs";
 import { getRegistrationPolicy } from "@/lib/registration-settings";
 import { registrationMailReady } from "@/lib/registration-mail";
 
 export const metadata = { robots: { index: false, follow: false } };
 
+type SettingsTabId = "basics" | "registration" | "icons" | "runtime" | "security";
+
 interface SettingsPageProps {
-  searchParams: Promise<{ error?: string; saved?: string; securityError?: string; securitySaved?: string; securityRequired?: string; runtimeError?: string; runtimeSaved?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    error?: string;
+    saved?: string;
+    securityError?: string;
+    securitySaved?: string;
+    securityRequired?: string;
+    runtimeError?: string;
+    runtimeSaved?: string;
+  }>;
+}
+
+function resolveSettingsTab(
+  params: Awaited<SettingsPageProps["searchParams"]>,
+  allowed: SettingsTabId[],
+  setupOnly: boolean,
+): SettingsTabId {
+  const requested = typeof params.tab === "string" ? params.tab : "";
+  if (requested && allowed.includes(requested as SettingsTabId)) return requested as SettingsTabId;
+  if (params.securityError || params.securitySaved || params.securityRequired) return "security";
+  if (params.runtimeError || params.runtimeSaved) return "runtime";
+  if (params.error || params.saved) return "basics";
+  return setupOnly ? "security" : "basics";
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
@@ -31,6 +56,241 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(), searchParams,
   ]);
   const setupOnly = process.env.NODE_ENV === "production" && !security.adminTotpConfigured;
+  const allowedTabs: SettingsTabId[] = setupOnly
+    ? ["security"]
+    : ["basics", "registration", "icons", "runtime", "security"];
+  const activeTab = resolveSettingsTab(params, allowedTabs, setupOnly);
+
+  const basicsTab = (
+    <section className={styles.card}>
+      <h2>{t("站点基础信息", "Site information")}</h2>
+      {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
+      {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
+      <AdminActionForm key={`site:${settings.updatedAt}`} action={saveSettingsAction}>
+        <input type="hidden" name="updatedAt" value={settings.updatedAt} />
+        <div className={styles.field}>
+          <label htmlFor="site-name">{t("站点名称", "Site name")}</label>
+          <input className={styles.input} id="site-name" name="siteName" maxLength={40} defaultValue={settings.siteName} required />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="introduction">{t("首页介绍", "Homepage introduction")}</label>
+          <textarea className={styles.textarea} id="introduction" name="introduction" maxLength={300} defaultValue={settings.introduction} />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="cooperation">{t("合作说明", "Partnership details")}</label>
+          <textarea className={styles.textarea} id="cooperation" name="cooperationText" maxLength={1000} defaultValue={settings.cooperationText} />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="channel-url">{t("频道链接", "Channel URL")}</label>
+          <input className={styles.input} id="channel-url" name="channelUrl" type="url" maxLength={500} defaultValue={settings.channelUrl} placeholder="https://t.me/..." />
+          <span className={styles.muted}>{t("频道入口与独立联系地址分开维护。", "Manage the channel URL separately from the direct contact URL.")}</span>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="contact-url">{t("联系入口", "Contact URL")}</label>
+          <input className={styles.input} id="contact-url" name="contactUrl" type="url" maxLength={500} defaultValue={settings.contactUrl} placeholder={t("没有联系人时留空", "Leave blank if there is no contact person")} />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="site-url">{t("网站公开地址", "Public site URL")}</label>
+          <input className={styles.input} id="site-url" name="siteUrl" type="url" maxLength={500} defaultValue={settings.siteUrl} placeholder={t("上线后填写，例如 https://example.com", "Enter the URL after launch, e.g. https://example.com")} />
+        </div>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存设置", "Save settings")}</SettingsSubmitButton>
+      </AdminActionForm>
+    </section>
+  );
+
+  const registrationTab = <RegistrationSettings policy={registration} mailReady={registrationMailReady()} />;
+
+  const iconsTab = <IconSettings />;
+
+  const runtimeTab = (
+    <section className={styles.card}>
+      <div className={styles.tableHeading}>
+        <div>
+          <h2>{t("Telegram 与 AgentData 运行配置", "Telegram and AgentData runtime settings")}</h2>
+          <p className={styles.muted}>
+            {t(
+              "保存后应用会立即读取新配置，无需重启。敏感字段只显示配置状态，留空会保留原值。",
+              "Changes are read immediately without restarting the application. Secret values are never shown. Leave a secret blank to keep the current value.",
+            )}
+          </p>
+        </div>
+        <div className={styles.statusBadges}>
+          <span className={runtime.telegramBotUsername && runtime.telegramPublicUrl ? styles.statusPillOk : styles.statusPillOff}>
+            Telegram · {runtime.telegramBotUsername && runtime.telegramPublicUrl ? t("已配置", "Configured") : t("未配置", "Off")}
+          </span>
+          <span className={runtime.agentdataSupplierConfigured && runtime.agentdataUsageField ? styles.statusPillOk : styles.statusPillOff}>
+            AgentData · {runtime.agentdataSupplierConfigured && runtime.agentdataUsageField ? t("已配置", "Configured") : t("未配置", "Off")}
+          </span>
+        </div>
+      </div>
+      {params.runtimeError && <p className={styles.error} role="alert">{localizeMessage(params.runtimeError, locale)}</p>}
+      {params.runtimeSaved && <p className={styles.notice} role="status">{t("运行配置已保存并立即生效。", "Runtime settings saved and active immediately.")}</p>}
+      <AdminActionForm
+        key={`runtime:${runtime.telegramPublicUrl}:${runtime.telegramBotUsername}:${runtime.telegramWebhookSecretConfigured}:${runtime.telegramNotifyConfigured}:${runtime.agentdataSupplierConfigured}:${runtime.agentdataUsageField}:${runtime.agentdataUsageTimezone}:${runtime.agentdataUsageUnit}`}
+        action={saveRuntimeSettingsAction}
+      >
+        <h3>{t("Telegram", "Telegram")}</h3>
+        <div className={styles.field}>
+          <label htmlFor="telegram-public-url">{t("公网地址", "Public URL")}</label>
+          <input className={styles.input} id="telegram-public-url" name="telegramPublicUrl" type="url" maxLength={500}
+            defaultValue={runtime.telegramPublicUrl} placeholder="https://example.com" />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="telegram-bot-username">{t("机器人用户名", "Bot username")}</label>
+          <input className={styles.input} id="telegram-bot-username" name="telegramBotUsername" maxLength={128}
+            defaultValue={runtime.telegramBotUsername} placeholder="@your_bot" autoComplete="off" />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="telegram-webhook-secret">{t("Webhook 密钥", "Webhook secret")}</label>
+          <input className={styles.input} id="telegram-webhook-secret" name="telegramWebhookSecret" type="password"
+            maxLength={255} autoComplete="new-password" placeholder={runtime.telegramWebhookSecretConfigured
+              ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
+              : t("输入 Telegram webhook 密钥", "Enter the Telegram webhook secret")} />
+          {runtime.telegramWebhookSecretConfigured && <label className={styles.check}>
+            <input type="checkbox" name="clearTelegramWebhookSecret" />
+            {t("清除当前 Webhook 密钥", "Clear the current webhook secret")}
+          </label>}
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="telegram-notify-token">{t("通知 Bot Token", "Notification bot token")}</label>
+          <input className={styles.input} id="telegram-notify-token" name="telegramNotifyToken" type="password"
+            maxLength={255} autoComplete="new-password" placeholder={runtime.telegramNotifyConfigured
+              ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
+              : t("输入 Bot Token，可留空关闭通知", "Enter a Bot Token, or leave blank to disable notifications")} />
+          {runtime.telegramNotifyConfigured && <label className={styles.check}>
+            <input type="checkbox" name="clearTelegramNotifyToken" />
+            {t("清除当前通知 Token", "Clear the current notification token")}
+          </label>}
+        </div>
+        <p className={styles.muted}>
+          {t("公网地址或 Webhook 密钥改变后，还需要执行 npm run bot -- setup --apply，让 Telegram 服务器更新 Webhook。", "After changing the public URL or webhook secret, run npm run bot -- setup --apply to update Telegram's webhook target.")}
+        </p>
+
+        <h3>{t("AgentData 用量同步", "AgentData usage sync")}</h3>
+        <div className={styles.field}>
+          <label htmlFor="agentdata-supplier-token">{t("Supplier Token", "Supplier token")}</label>
+          <input className={styles.input} id="agentdata-supplier-token" name="agentdataSupplierToken" type="password"
+            maxLength={255} autoComplete="new-password" placeholder={runtime.agentdataSupplierConfigured
+              ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
+              : t("输入 AgentData Token", "Enter the AgentData token")} />
+          {runtime.agentdataSupplierConfigured && <label className={styles.check}>
+            <input type="checkbox" name="clearAgentdataSupplierToken" />
+            {t("清除当前 Supplier Token", "Clear the current supplier token")}
+          </label>}
+        </div>
+        <div className={styles.grid}>
+          <div className={styles.field}>
+            <label htmlFor="agentdata-usage-field">{t("累计用量字段路径", "Usage field path")}</label>
+            <input className={styles.input} id="agentdata-usage-field" name="agentdataUsageField" maxLength={255}
+              defaultValue={runtime.agentdataUsageField} placeholder="data.usage" autoComplete="off" />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="agentdata-usage-timezone">{t("时区", "Timezone")}</label>
+            <input className={styles.input} id="agentdata-usage-timezone" name="agentdataUsageTimezone" maxLength={80}
+              defaultValue={runtime.agentdataUsageTimezone} placeholder="Asia/Shanghai" autoComplete="off" />
+          </div>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="agentdata-usage-unit">{t("用量单位", "Usage unit")}</label>
+          <input className={styles.input} id="agentdata-usage-unit" name="agentdataUsageUnit" maxLength={40}
+            defaultValue={runtime.agentdataUsageUnit} placeholder="刀" autoComplete="off" />
+        </div>
+        <p className={styles.muted}>
+          {t("修改 AgentData 字段、时区或单位后，已有计量表会进入配置核对状态，核对完成后才会继续同步。", "Changing the AgentData field, timezone or unit places existing meters into configuration review before syncing continues.")}
+        </p>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存运行配置", "Save runtime settings")}</SettingsSubmitButton>
+      </AdminActionForm>
+    </section>
+  );
+
+  const securityTab = (
+    <section className={styles.card}>
+      <div className={styles.tableHeading}>
+        <div>
+          <h2>{t("登录安全设置", "Sign-in security")}</h2>
+          <p className={styles.muted}>{t(
+            "首次可先用管理员账号和密码登录，再在这里配置安全验证。Turnstile 私钥和验证器密钥会加密保存。",
+            "For the first sign-in, use the administrator username and password, then configure the security checks here. Turnstile secret and authenticator keys are encrypted at rest.",
+          )}</p>
+        </div>
+        <div className={styles.statusBadges}>
+          <span className={security.turnstileConfigured ? styles.statusPillOk : styles.statusPillOff}>
+            Turnstile · {security.turnstileConfigured ? t("已启用", "On") : t("未启用", "Off")}
+          </span>
+          <span className={security.adminTotpConfigured ? styles.statusPillOk : styles.statusPillOff}>
+            {t("管理员 2FA", "Admin 2FA")} · {security.adminTotpConfigured ? t("已启用", "On") : t("未配置", "Off")}
+          </span>
+        </div>
+      </div>
+      {params.securityError && <p className={styles.error} role="alert">{localizeMessage(params.securityError, locale)}</p>}
+      {params.securitySaved && <p className={styles.notice} role="status">{t("安全设置已保存。", "Security settings saved.")}</p>}
+      <p className={styles.notice} role="status">
+        {t(`Turnstile：${security.turnstileConfigured ? "已启用" : "未启用"}。管理员双重验证：${security.adminTotpConfigured ? "已启用" : "未配置"}。请配置管理员验证器后使用其他后台功能，Turnstile 可按需启用。`,
+          `Turnstile: ${security.turnstileConfigured ? "enabled" : "disabled"}. Admin two-factor authentication: ${security.adminTotpConfigured ? "enabled" : "not configured"}. Configure the authenticator before using other admin pages. Turnstile is optional.`)}
+      </p>
+      <AdminActionForm
+        key={`security:${security.turnstileConfigured}:${security.turnstileSiteKey}:${security.turnstileHostname}:${security.adminTotpConfigured}`}
+        action={saveAdminSecurityAction}
+      >
+        <div className={styles.field}>
+          <label htmlFor="turnstile-site-key">{t("Cloudflare Site Key", "Cloudflare Site Key")}</label>
+          <input className={styles.input} id="turnstile-site-key" name="turnstileSiteKey" maxLength={255}
+            defaultValue={security.turnstileSiteKey} autoComplete="off" />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="turnstile-secret-key">{t("Cloudflare Secret Key", "Cloudflare Secret Key")}</label>
+          <input className={styles.input} id="turnstile-secret-key" name="turnstileSecret" type="password"
+            maxLength={255} autoComplete="new-password" placeholder={security.turnstileConfigured
+              ? t("已配置，留空表示不更换", "Configured. Leave blank to keep the current key")
+              : t("从 Cloudflare Turnstile 获取", "Get this from Cloudflare Turnstile")} />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="turnstile-hostname">{t("网站域名", "Website hostname")}</label>
+          <input className={styles.input} id="turnstile-hostname" name="turnstileHostname" maxLength={253}
+            defaultValue={security.turnstileHostname} placeholder="pf.zzshu.cc" autoComplete="off" />
+        </div>
+        {security.turnstileConfigured && <label className={styles.field}>
+          <span><input type="checkbox" name="disableTurnstile" /> {t("关闭 Turnstile", "Disable Turnstile")}</span>
+        </label>}
+        <p className={styles.muted}>{t(
+          "启用时，Site Key、Secret Key 和域名都要填写。关闭 Turnstile 后，管理员和会员登录页都不再显示人机验证。",
+          "When enabled, enter the Site Key, Secret Key and hostname. Disabling Turnstile removes the bot check from admin and member sign-in.",
+        )}</p>
+        <div className={styles.field}>
+          <label htmlFor="admin-totp-secret">{t("管理员验证器密钥", "Admin authenticator secret")}</label>
+          <input className={styles.input} id="admin-totp-secret" name="adminTotpSecret" type="password"
+            maxLength={32} autoComplete="new-password" placeholder={security.adminTotpConfigured
+              ? t("已配置，留空表示不更换", "Configured. Leave blank to keep the current key")
+              : t("输入32位Base32密钥", "Enter the 32-character Base32 secret")} />
+          <span className={styles.muted}>{t(
+            "运行 node scripts/security-keys.cjs admin 生成密钥。先导入验证器，再输入密钥和当前6位动态码。更换密钥后需要重新登录。",
+            "Run node scripts/security-keys.cjs admin to generate a key. Add it to your authenticator, then enter the key and its current 6-digit code. Changing the key requires a new sign-in.",
+          )}</span>
+        </div>
+        {security.adminTotpConfigured && <div className={styles.field}>
+          <label htmlFor="current-admin-totp-code">{t("当前验证器动态码", "Current authenticator code")}</label>
+          <input className={styles.input} id="current-admin-totp-code" name="currentAdminTotpCode"
+            inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />
+        </div>}
+        <div className={styles.field}>
+          <label htmlFor="admin-totp-code">{t("验证器动态码", "Authenticator code")}</label>
+          <input className={styles.input} id="admin-totp-code" name="adminTotpCode" inputMode="numeric"
+            pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />
+        </div>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存安全设置", "Save security settings")}</SettingsSubmitButton>
+      </AdminActionForm>
+    </section>
+  );
+
+  const tabs = setupOnly
+    ? [{ id: "security", label: t("管理员安全", "Admin security"), content: securityTab }]
+    : [
+        { id: "basics", label: t("基础信息", "Basics"), content: basicsTab },
+        { id: "registration", label: t("登录与注册", "Sign-in & registration"), content: registrationTab },
+        { id: "icons", label: t("站点图标", "Site icons"), content: iconsTab },
+        { id: "runtime", label: t("运行配置", "Runtime"), content: runtimeTab },
+        { id: "security", label: t("管理员安全", "Admin security"), content: securityTab },
+      ];
 
   return (
     <main className={styles.page}>
@@ -44,225 +304,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               : t("管理会员登录与注册、全站图标、网站介绍和联系方式。", "Manage member access, registration, site icons and contact information.")}</p>
           </div>
         </div>
-        {!setupOnly && <>
-        {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
-        {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
-
-        <RegistrationSettings policy={registration} mailReady={registrationMailReady()} />
-
-        <IconSettings />
-
-        <section className={styles.card}>
-          <div className={styles.tableHeading}>
-            <div>
-              <h2>{t("Telegram 与 AgentData 运行配置", "Telegram and AgentData runtime settings")}</h2>
-              <p className={styles.muted}>
-                {t(
-                  "保存后应用会立即读取新配置，无需重启。敏感字段只显示配置状态，留空会保留原值。",
-                  "Changes are read immediately without restarting the application. Secret values are never shown. Leave a secret blank to keep the current value.",
-                )}
-              </p>
-            </div>
-            <div className={styles.statusBadges}>
-              <span className={runtime.telegramBotUsername && runtime.telegramPublicUrl ? styles.statusPillOk : styles.statusPillOff}>
-                Telegram · {runtime.telegramBotUsername && runtime.telegramPublicUrl ? t("已配置", "Configured") : t("未配置", "Off")}
-              </span>
-              <span className={runtime.agentdataSupplierConfigured && runtime.agentdataUsageField ? styles.statusPillOk : styles.statusPillOff}>
-                AgentData · {runtime.agentdataSupplierConfigured && runtime.agentdataUsageField ? t("已配置", "Configured") : t("未配置", "Off")}
-              </span>
-            </div>
-          </div>
-          {params.runtimeError && <p className={styles.error} role="alert">{localizeMessage(params.runtimeError, locale)}</p>}
-          {params.runtimeSaved && <p className={styles.notice} role="status">{t("运行配置已保存并立即生效。", "Runtime settings saved and active immediately.")}</p>}
-          <AdminActionForm
-            key={`runtime:${runtime.telegramPublicUrl}:${runtime.telegramBotUsername}:${runtime.telegramWebhookSecretConfigured}:${runtime.telegramNotifyConfigured}:${runtime.agentdataSupplierConfigured}:${runtime.agentdataUsageField}:${runtime.agentdataUsageTimezone}:${runtime.agentdataUsageUnit}`}
-            action={saveRuntimeSettingsAction}
-          >
-            <h3>{t("Telegram", "Telegram")}</h3>
-            <div className={styles.field}>
-              <label htmlFor="telegram-public-url">{t("公网地址", "Public URL")}</label>
-              <input className={styles.input} id="telegram-public-url" name="telegramPublicUrl" type="url" maxLength={500}
-                defaultValue={runtime.telegramPublicUrl} placeholder="https://example.com" />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="telegram-bot-username">{t("机器人用户名", "Bot username")}</label>
-              <input className={styles.input} id="telegram-bot-username" name="telegramBotUsername" maxLength={128}
-                defaultValue={runtime.telegramBotUsername} placeholder="@your_bot" autoComplete="off" />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="telegram-webhook-secret">{t("Webhook 密钥", "Webhook secret")}</label>
-              <input className={styles.input} id="telegram-webhook-secret" name="telegramWebhookSecret" type="password"
-                maxLength={255} autoComplete="new-password" placeholder={runtime.telegramWebhookSecretConfigured
-                  ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
-                  : t("输入 Telegram webhook 密钥", "Enter the Telegram webhook secret")} />
-              {runtime.telegramWebhookSecretConfigured && <label className={styles.check}>
-                <input type="checkbox" name="clearTelegramWebhookSecret" />
-                {t("清除当前 Webhook 密钥", "Clear the current webhook secret")}
-              </label>}
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="telegram-notify-token">{t("通知 Bot Token", "Notification bot token")}</label>
-              <input className={styles.input} id="telegram-notify-token" name="telegramNotifyToken" type="password"
-                maxLength={255} autoComplete="new-password" placeholder={runtime.telegramNotifyConfigured
-                  ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
-                  : t("输入 Bot Token，可留空关闭通知", "Enter a Bot Token, or leave blank to disable notifications")} />
-              {runtime.telegramNotifyConfigured && <label className={styles.check}>
-                <input type="checkbox" name="clearTelegramNotifyToken" />
-                {t("清除当前通知 Token", "Clear the current notification token")}
-              </label>}
-            </div>
-            <p className={styles.muted}>
-              {t("公网地址或 Webhook 密钥改变后，还需要执行 npm run bot -- setup --apply，让 Telegram 服务器更新 Webhook。", "After changing the public URL or webhook secret, run npm run bot -- setup --apply to update Telegram's webhook target.")}
-            </p>
-
-            <h3>{t("AgentData 用量同步", "AgentData usage sync")}</h3>
-            <div className={styles.field}>
-              <label htmlFor="agentdata-supplier-token">{t("Supplier Token", "Supplier token")}</label>
-              <input className={styles.input} id="agentdata-supplier-token" name="agentdataSupplierToken" type="password"
-                maxLength={255} autoComplete="new-password" placeholder={runtime.agentdataSupplierConfigured
-                  ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
-                  : t("输入 AgentData Token", "Enter the AgentData token")} />
-              {runtime.agentdataSupplierConfigured && <label className={styles.check}>
-                <input type="checkbox" name="clearAgentdataSupplierToken" />
-                {t("清除当前 Supplier Token", "Clear the current supplier token")}
-              </label>}
-            </div>
-            <div className={styles.grid}>
-              <div className={styles.field}>
-                <label htmlFor="agentdata-usage-field">{t("累计用量字段路径", "Usage field path")}</label>
-                <input className={styles.input} id="agentdata-usage-field" name="agentdataUsageField" maxLength={255}
-                  defaultValue={runtime.agentdataUsageField} placeholder="data.usage" autoComplete="off" />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="agentdata-usage-timezone">{t("时区", "Timezone")}</label>
-                <input className={styles.input} id="agentdata-usage-timezone" name="agentdataUsageTimezone" maxLength={80}
-                  defaultValue={runtime.agentdataUsageTimezone} placeholder="Asia/Shanghai" autoComplete="off" />
-              </div>
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="agentdata-usage-unit">{t("用量单位", "Usage unit")}</label>
-              <input className={styles.input} id="agentdata-usage-unit" name="agentdataUsageUnit" maxLength={40}
-                defaultValue={runtime.agentdataUsageUnit} placeholder="刀" autoComplete="off" />
-            </div>
-            <p className={styles.muted}>
-              {t("修改 AgentData 字段、时区或单位后，已有计量表会进入配置核对状态，核对完成后才会继续同步。", "Changing the AgentData field, timezone or unit places existing meters into configuration review before syncing continues.")}
-            </p>
-            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存运行配置", "Save runtime settings")}</SettingsSubmitButton>
-          </AdminActionForm>
-        </section>
-
-        <section className={styles.card}>
-          <h2>{t("站点基础信息", "Site information")}</h2>
-          {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
-          {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
-          <AdminActionForm key={`site:${settings.updatedAt}`} action={saveSettingsAction}>
-            <input type="hidden" name="updatedAt" value={settings.updatedAt} />
-            <div className={styles.field}>
-              <label htmlFor="site-name">{t("站点名称", "Site name")}</label>
-              <input className={styles.input} id="site-name" name="siteName" maxLength={40} defaultValue={settings.siteName} required />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="introduction">{t("首页介绍", "Homepage introduction")}</label>
-              <textarea className={styles.textarea} id="introduction" name="introduction" maxLength={300} defaultValue={settings.introduction} />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="cooperation">{t("合作说明", "Partnership details")}</label>
-              <textarea className={styles.textarea} id="cooperation" name="cooperationText" maxLength={1000} defaultValue={settings.cooperationText} />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="channel-url">{t("频道链接", "Channel URL")}</label>
-              <input className={styles.input} id="channel-url" name="channelUrl" type="url" maxLength={500} defaultValue={settings.channelUrl} placeholder="https://t.me/..." />
-              <span className={styles.muted}>{t("频道入口与独立联系地址分开维护。", "Manage the channel URL separately from the direct contact URL.")}</span>
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="contact-url">{t("联系入口", "Contact URL")}</label>
-              <input className={styles.input} id="contact-url" name="contactUrl" type="url" maxLength={500} defaultValue={settings.contactUrl} placeholder={t("没有联系人时留空", "Leave blank if there is no contact person")} />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="site-url">{t("网站公开地址", "Public site URL")}</label>
-              <input className={styles.input} id="site-url" name="siteUrl" type="url" maxLength={500} defaultValue={settings.siteUrl} placeholder={t("上线后填写，例如 https://example.com", "Enter the URL after launch, e.g. https://example.com")} />
-            </div>
-            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存设置", "Save settings")}</SettingsSubmitButton>
-          </AdminActionForm>
-        </section>
-        </>}
-
-        <section className={styles.card}>
-          <div className={styles.tableHeading}>
-            <div>
-              <h2>{t("登录安全设置", "Sign-in security")}</h2>
-              <p className={styles.muted}>{t(
-                "首次可先用管理员账号和密码登录，再在这里配置安全验证。Turnstile 私钥和验证器密钥会加密保存。",
-                "For the first sign-in, use the administrator username and password, then configure the security checks here. Turnstile secret and authenticator keys are encrypted at rest.",
-              )}</p>
-            </div>
-            <div className={styles.statusBadges}>
-              <span className={security.turnstileConfigured ? styles.statusPillOk : styles.statusPillOff}>
-                Turnstile · {security.turnstileConfigured ? t("已启用", "On") : t("未启用", "Off")}
-              </span>
-              <span className={security.adminTotpConfigured ? styles.statusPillOk : styles.statusPillOff}>
-                {t("管理员 2FA", "Admin 2FA")} · {security.adminTotpConfigured ? t("已启用", "On") : t("未配置", "Off")}
-              </span>
-            </div>
-          </div>
-          {params.securityError && <p className={styles.error} role="alert">{localizeMessage(params.securityError, locale)}</p>}
-          {params.securitySaved && <p className={styles.notice} role="status">{t("安全设置已保存。", "Security settings saved.")}</p>}
-          <p className={styles.notice} role="status">
-            {t(`Turnstile：${security.turnstileConfigured ? "已启用" : "未启用"}。管理员双重验证：${security.adminTotpConfigured ? "已启用" : "未配置"}。请配置管理员验证器后使用其他后台功能，Turnstile 可按需启用。`,
-              `Turnstile: ${security.turnstileConfigured ? "enabled" : "disabled"}. Admin two-factor authentication: ${security.adminTotpConfigured ? "enabled" : "not configured"}. Configure the authenticator before using other admin pages. Turnstile is optional.`)}
-          </p>
-          <AdminActionForm
-            key={`security:${security.turnstileConfigured}:${security.turnstileSiteKey}:${security.turnstileHostname}:${security.adminTotpConfigured}`}
-            action={saveAdminSecurityAction}
-          >
-            <div className={styles.field}>
-              <label htmlFor="turnstile-site-key">{t("Cloudflare Site Key", "Cloudflare Site Key")}</label>
-              <input className={styles.input} id="turnstile-site-key" name="turnstileSiteKey" maxLength={255}
-                defaultValue={security.turnstileSiteKey} autoComplete="off" />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="turnstile-secret-key">{t("Cloudflare Secret Key", "Cloudflare Secret Key")}</label>
-              <input className={styles.input} id="turnstile-secret-key" name="turnstileSecret" type="password"
-                maxLength={255} autoComplete="new-password" placeholder={security.turnstileConfigured
-                  ? t("已配置，留空表示不更换", "Configured. Leave blank to keep the current key")
-                  : t("从 Cloudflare Turnstile 获取", "Get this from Cloudflare Turnstile")} />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="turnstile-hostname">{t("网站域名", "Website hostname")}</label>
-              <input className={styles.input} id="turnstile-hostname" name="turnstileHostname" maxLength={253}
-                defaultValue={security.turnstileHostname} placeholder="pf.zzshu.cc" autoComplete="off" />
-            </div>
-            {security.turnstileConfigured && <label className={styles.field}>
-              <span><input type="checkbox" name="disableTurnstile" /> {t("关闭 Turnstile", "Disable Turnstile")}</span>
-            </label>}
-            <p className={styles.muted}>{t(
-              "启用时，Site Key、Secret Key 和域名都要填写。关闭 Turnstile 后，管理员和会员登录页都不再显示人机验证。",
-              "When enabled, enter the Site Key, Secret Key and hostname. Disabling Turnstile removes the bot check from admin and member sign-in.",
-            )}</p>
-            <div className={styles.field}>
-              <label htmlFor="admin-totp-secret">{t("管理员验证器密钥", "Admin authenticator secret")}</label>
-              <input className={styles.input} id="admin-totp-secret" name="adminTotpSecret" type="password"
-                maxLength={32} autoComplete="new-password" placeholder={security.adminTotpConfigured
-                  ? t("已配置，留空表示不更换", "Configured. Leave blank to keep the current key")
-                  : t("输入32位Base32密钥", "Enter the 32-character Base32 secret")} />
-              <span className={styles.muted}>{t(
-                "运行 node scripts/security-keys.cjs admin 生成密钥。先导入验证器，再输入密钥和当前6位动态码。更换密钥后需要重新登录。",
-                "Run node scripts/security-keys.cjs admin to generate a key. Add it to your authenticator, then enter the key and its current 6-digit code. Changing the key requires a new sign-in.",
-              )}</span>
-            </div>
-            {security.adminTotpConfigured && <div className={styles.field}>
-              <label htmlFor="current-admin-totp-code">{t("当前验证器动态码", "Current authenticator code")}</label>
-              <input className={styles.input} id="current-admin-totp-code" name="currentAdminTotpCode"
-                inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />
-            </div>}
-            <div className={styles.field}>
-              <label htmlFor="admin-totp-code">{t("验证器动态码", "Authenticator code")}</label>
-              <input className={styles.input} id="admin-totp-code" name="adminTotpCode" inputMode="numeric"
-                pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />
-            </div>
-            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存安全设置", "Save security settings")}</SettingsSubmitButton>
-          </AdminActionForm>
-        </section>
+        <SettingsTabs
+          tabs={tabs}
+          defaultTab={activeTab}
+          ariaLabel={t("站点设置分类", "Site settings sections")}
+        />
       </div>
     </main>
   );

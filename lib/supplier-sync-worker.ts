@@ -1,7 +1,8 @@
 import "server-only";
 import { getSavedSupplierCredentials, type SupplierCredentialProvider } from "./admin-supplier-credentials";
 import { saveAdminSupplierSnapshot } from "./admin-supplier-snapshots";
-import { readBykeyBills } from "./bykey";
+import { readBykeyBills, readBykeyUsage } from "./bykey";
+import { saveBykeyUsage } from "./bykey-usage";
 import { readOne19Finance, type One19ChildAccount, type One19KnifeSummary } from "./one19";
 import { memberBykeyStationId } from "./binding-types";
 import { one19AccountHash } from "./apihub-account";
@@ -148,6 +149,15 @@ async function refreshProvider(provider: SupplierCredentialProvider): Promise<"s
     }
     const result = await readBykeyBills(credentials.username, credentials.password, config);
     await persistBykeyAdminResult(result);
+    // The person-usage snapshot is auxiliary: its failure must never disrupt the
+    // existing bills snapshot save or defer the whole provider sync.
+    try {
+      const usage = await readBykeyUsage(credentials.username, credentials.password, config);
+      await saveBykeyUsage(usage);
+    } catch {
+      // Never log error details: they may belong to credentials or upstream responses.
+      console.warn("Liangxu usage sync failed");
+    }
     return "synced";
   }
   const result = await readOne19Finance(credentials.username, credentials.password);

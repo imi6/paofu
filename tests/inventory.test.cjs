@@ -4,7 +4,7 @@ const { db, resetDatabase } = require("./mysql-fixture.cjs");
 const { DataValidationError, deleteStations } = require("../lib/db.ts");
 const {
   claimSeat, getAdminInventory, getAllocationHistory, getAssignments,
-  getStocks, inventoryCount, saveInventory,
+  getStocks, inventoryCount, listAvailableSeats, saveInventory,
 } = require("../lib/inventory.ts");
 const { registeredSeatCount } = require("../lib/partner-stats.ts");
 
@@ -205,4 +205,27 @@ test("concurrent retries return the same receipt without consuming another seat"
   assert.equal(receipts[0].code, "FIRST");
   assert.equal(await inventoryCount(), 1);
   assert.equal((await claimSeat("other", "retry")).code, "SECOND");
+});
+
+test("admin available seats decrypt exactly the unassigned stock for one station", async () => {
+  const input = await station("seats");
+  await saveInventory({ ...input, codes: "LEGACY-1\nacct01|pass-01\nacct02|p a s s 02" });
+  await claimSeat("alice", "seats");
+  const stock = (await getAdminInventory()).find(row => row.id === "seats");
+  const seats = await listAvailableSeats("seats");
+  assert.equal(seats.length, stock.available);
+  assert.equal(seats.length, 2);
+  assert.deepEqual(seats.map(seat => [seat.username, seat.password]), [
+    ["acct01", "pass-01"],
+    ["acct02", "p a s s 02"],
+  ]);
+  assert.equal(seats.every(seat => seat.code && !seat.code.includes("|")), true);
+  // Code-only legacy stock stays visible without invented credentials.
+  await saveInventory({ ...input, revision: 1, codes: "CODE-ONLY" });
+  assert.equal((await claimSeat("bob", "seats")).credentials.username, "acct01");
+  assert.equal((await claimSeat("carol", "seats")).credentials.username, "acct02");
+  const legacy = await listAvailableSeats("seats");
+  assert.equal(legacy.length, 1);
+  assert.deepEqual(legacy[0], { code: "CODE-ONLY" });
+  await assert.rejects(listAvailableSeats("bad id"), DataValidationError);
 });

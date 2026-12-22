@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import admin from "../admin.module.css";
 import local from "./inventory.module.css";
+
+const DialogOpenContext = createContext(false);
+
+export function useInventoryDialogOpen() {
+  return useContext(DialogOpenContext);
+}
 
 interface InventoryDialogProps {
   title: string;
@@ -27,10 +33,19 @@ export function InventoryDialog({
 }: InventoryDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (defaultOpen && dialog.current && !dialog.current.open) dialog.current.showModal();
+    if (defaultOpen && dialog.current && !dialog.current.open) {
+      dialog.current.showModal();
+      setOpen(true);
+    }
   }, [defaultOpen]);
+
+  const close = () => {
+    dialog.current?.close();
+    setOpen(false);
+  };
 
   return <>
     <button
@@ -39,7 +54,10 @@ export function InventoryDialog({
       aria-label={manageAriaLabel}
       aria-haspopup="dialog"
       title={stationName}
-      onClick={() => dialog.current?.showModal()}
+      onClick={() => {
+        dialog.current?.showModal();
+        setOpen(true);
+      }}
     >
       {manageLabel}
     </button>
@@ -47,17 +65,20 @@ export function InventoryDialog({
       ref={dialog}
       className={`pf-dialog ${local.dialog}`}
       aria-labelledby={titleId}
-      onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}
+      onClose={() => setOpen(false)}
+      onClick={(event) => { if (event.target === dialog.current) close(); }}
     >
       <div className={local.dialogContent}>
         <div className={local.dialogHeader}>
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className={admin.buttonSecondary} onClick={() => dialog.current?.close()}>
+          <button type="button" className={admin.buttonSecondary} onClick={close}>
             {closeLabel}
           </button>
         </div>
-        {status}
-        {children}
+        <DialogOpenContext.Provider value={open}>
+          {status}
+          {children}
+        </DialogOpenContext.Provider>
       </div>
     </dialog>
   </>;

@@ -3,12 +3,17 @@
 import json
 import re
 import sys
+from datetime import date
 from urllib.parse import quote
 
 ROOT = "https://agy.bykey.ai"
 MAX_RESPONSE = 4 * 1024 * 1024
 MAX_PAGES = 50
 MAX_BILLS = 5000
+MAX_USAGE_PAGES = 40
+MAX_USAGE_PEOPLE = 1000
+MAX_USAGE_PAGE_ROWS = 100
+MAX_USAGE_DAYS = 31
 FORBIDDEN_HEADERS = {
     "host", "cookie", "content-length", "connection", "accept-encoding",
     "content-type", "user-agent", "origin", "referer",
@@ -27,6 +32,102 @@ def fail(code):
 
 def text(value, limit):
     return isinstance(value, str) and 0 < len(value) <= limit and not re.search(r"[\r\n\x00-\x1f\x7f]", value)
+
+
+def safe_text(value, limit, allow_empty=False):
+    return isinstance(value, str) and (allow_empty or 0 < len(value) <= limit) and len(value) <= limit and not re.search(r"[\r\n\x00-\x1f\x7f]", value)
+
+
+def read_usage_request(data):
+    product = data.get("product", "antigravity")
+    from_date = data.get("from")
+    to_date = data.get("to")
+    if not isinstance(product, str) or not re.match(r"^[A-Za-z0-9_-]{1,40}$", product):
+        fail("invalid")
+    if not isinstance(from_date, str) or not isinstance(to_date, str):
+        fail("invalid")
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", from_date) or not re.match(r"^\d{4}-\d{2}-\d{2}$", to_date):
+        fail("invalid")
+    try:
+        start = date.fromisoformat(from_date)
+        end = date.fromisoformat(to_date)
+    except Exception:
+        fail("invalid")
+    if end < start or (end - start).days + 1 > MAX_USAGE_DAYS:
+        fail("invalid")
+    return product, from_date, to_date
+
+
+def usage_count(value):
+    return not isinstance(value, bool) and isinstance(value, int) and 0 <= value <= 10 ** 15
+
+
+def usage_amount(value):
+    return isinstance(value, str) and 0 < len(value) <= 64 and bool(re.match(r"^-?\d+(?:\.\d+)?$", value))
+
+
+def usage_totals(value):
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        fail("invalid")
+    counts = {}
+    for key in ("accounts", "requests", "tokens"):
+        if not usage_count(value.get(key)):
+            fail("invalid")
+        counts[key] = value[key]
+    for key in ("usd", "cny"):
+        if not usage_amount(value.get(key)):
+            fail("invalid")
+        counts[key] = value[key]
+    return counts
+
+
+def usage_person(value):
+    if not isinstance(value, dict):
+        fail("invalid")
+    username = value.get("username")
+    name = value.get("name")
+    if username is None:
+        username = ""
+    if name is None:
+        name = ""
+    if not safe_text(username, 128, allow_empty=True) or not safe_text(name, 128, allow_empty=True):
+        fail("invalid")
+    display = username or name
+    if not re.match(r"^[A-Za-z0-9_.@-]{1,128}$", display):
+        fail("invalid")
+    team = value.get("team")
+    if team is None:
+        team = ""
+    if not safe_text(team, 128, allow_empty=True):
+        fail("invalid")
+    role = value.get("uiRole")
+    if role is None:
+        role = ""
+    if not isinstance(role, str) or not re.match(r"^[A-Za-z0-9_-]{0,32}$", role):
+        fail("invalid")
+    has_data = value.get("hasData")
+    if not isinstance(has_data, bool):
+        fail("invalid")
+    for key in ("accounts", "requests", "tokens"):
+        if not usage_count(value.get(key)):
+            fail("invalid")
+    for key in ("usd", "cny"):
+        if not usage_amount(value.get(key)):
+            fail("invalid")
+    return {
+        "username": display,
+        "name": name,
+        "team": team,
+        "uiRole": role,
+        "accounts": value["accounts"],
+        "requests": value["requests"],
+        "tokens": value["tokens"],
+        "usd": value["usd"],
+        "cny": value["cny"],
+        "hasData": has_data,
+    }
 
 
 def read_input():
@@ -79,7 +180,11 @@ def read_input():
         if not re.match(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$", name) or re.search(r"[\r\n\x00-\x1f\x7f]", value):
             continue
         safe_headers[name] = value
-    return data["username"], password, proxy, user_agent, safe_cookies, safe_headers
+    mode = data.get("mode", "bills")
+    if mode not in ("bills", "usage"):
+        fail("invalid")
+    usage_request = read_usage_request(data) if mode == "usage" else None
+    return mode, usage_request, data["username"], password, proxy, user_agent, safe_cookies, safe_headers
 
 
 def main():
@@ -88,7 +193,7 @@ def main():
     except Exception:
         fail("transport_missing")
 
-    username, password, proxy, user_agent, cookies, extra_headers = read_input()
+    mode, usage_request, username, password, proxy, user_agent, cookies, extra_headers = read_input()
     # No proxy configured: pass nothing to curl_cffi and explicitly clear CURLOPT_PROXY /
     # CURLOPT_PROXYTYPE so libcurl does not silently pick up http_proxy/https_proxy/ALL_PROXY.
     proxies = {"http": proxy, "https": proxy} if proxy else None
@@ -154,6 +259,65 @@ def main():
         fail("auth")
     if not session.cookies.get("hub_session"):
         fail("unavailable")
+
+    if mode == "usage":
+        product, from_date, to_date = usage_request
+        people = []
+        seen = set()
+        person_rows = None
+        total = None
+        uncertain_tokens = False
+        page = 1
+        while page <= MAX_USAGE_PAGES:
+            path = (f"/api/me/usage?view=stations&product={quote(product)}"
+                    f"&from={from_date}&to={to_date}&page={page}")
+            response, content_type = request("GET", path, headers={"Accept": "application/json"})
+            if response.status_code in (401, 403):
+                fail("challenge")
+            if response.status_code != 200:
+                fail("unavailable")
+            body = read_json(response, content_type)
+            if body.get("product") != product:
+                fail("invalid")
+            rows_declared = body.get("personRows")
+            if isinstance(rows_declared, bool) or not isinstance(rows_declared, int) or not (0 <= rows_declared <= MAX_USAGE_PEOPLE):
+                fail("invalid")
+            if person_rows is None:
+                person_rows = rows_declared
+                uncertain = body.get("uncertainTokens")
+                if not isinstance(uncertain, bool):
+                    fail("invalid")
+                uncertain_tokens = uncertain
+                total = usage_totals(body.get("total"))
+            elif rows_declared != person_rows:
+                fail("invalid")
+            page_people = body.get("people")
+            if not isinstance(page_people, list) or len(page_people) > MAX_USAGE_PAGE_ROWS:
+                fail("invalid")
+            for item in page_people:
+                person = usage_person(item)
+                if person["username"] in seen:
+                    fail("invalid")
+                seen.add(person["username"])
+                people.append(person)
+            if len(people) > person_rows:
+                fail("invalid")
+            if len(people) == person_rows:
+                break
+            if not page_people:
+                fail("invalid")
+            page += 1
+        if page > MAX_USAGE_PAGES or person_rows is None or len(people) != person_rows:
+            fail("invalid")
+        emit({
+            "ok": True, "mode": "usage",
+            "usage": {
+                "product": product, "from": from_date, "to": to_date,
+                "total": total, "uncertainTokens": uncertain_tokens,
+                "personRows": person_rows, "people": people,
+            },
+        })
+        return
 
     products_response, content_type = request("GET", "/api/me/products", headers={"Accept": "application/json"})
     if products_response.status_code in (401, 403):
@@ -222,7 +386,7 @@ def main():
             fail("invalid")
         bills[product] = rows
 
-    emit({"ok": True, "products": products, "bills": bills})
+    emit({"ok": True, "mode": "bills", "products": products, "bills": bills})
 
 
 if __name__ == "__main__":

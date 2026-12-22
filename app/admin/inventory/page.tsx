@@ -12,6 +12,7 @@ import { SettingsSubmitButton } from "../settings/submit-button";
 import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
 import styles from "../admin.module.css";
 import { releaseSeatAction, saveInventoryAction } from "./actions";
+import { AvailableSeats } from "./available-seats";
 import { InventoryDialog } from "./inventory-dialog";
 import local from "./inventory.module.css";
 
@@ -43,6 +44,7 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
         </div>
         <span className={styles.countPill}>{t("余量", "Available")} {station.available}</span>
       </div>
+      <AvailableSeats stationId={station.id} available={station.available} />
       <div className={styles.grid}>
         <div>
           <div className={styles.field}>

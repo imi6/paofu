@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { summarizeBykeyBills, readBykeyBills, BykeyError, bykeyErrorMessage } = require("../lib/bykey.ts");
+const { summarizeBykeyBills, readBykeyBills, readBykeyUsage, beijingUsageRange, validateBykeyUsage, BykeyError, bykeyErrorMessage } = require("../lib/bykey.ts");
 const { BykeyTransportError } = require("../lib/bykey-transport.ts");
 const { YesCaptchaError } = require("../lib/yescaptcha.ts");
 const { localizeMessage } = require("../lib/i18n-messages.ts");
@@ -239,6 +239,94 @@ test("admin action returns only summary fields and safe error messages", async t
   }
   query.mock.mockImplementation(async () => { throw Error(`private ${password} ${config.proxy}`); });
   assert.deepEqual(await queryBykeyAction(data), { ok: false, message: "量序查询失败，请稍后重试。" });
+});
+
+const usagePayload = {
+  product: "antigravity",
+  from: "2026-11-22",
+  to: "2026-12-21",
+  total: { accounts: 380, requests: 1807806, tokens: 138395038289, usd: "161860.550665925", cny: "0" },
+  uncertainTokens: true,
+  personRows: 2,
+  people: [
+    {
+      username: "zzslx34", name: "zzslx34", team: "aiff01", uiRole: "user",
+      accounts: 47, requests: 488624, tokens: 25533415538, usd: "42577.13460245", cny: "0", hasData: true,
+    },
+    {
+      username: "aiff01", name: "aiff01", team: "aiff01", uiRole: "supplier",
+      accounts: 0, requests: 0, tokens: 0, usd: "0", cny: "0", hasData: false,
+    },
+  ],
+};
+
+test("computes the inclusive Beijing-time 30-day range", () => {
+  assert.deepEqual(beijingUsageRange(new Date("2026-12-21T15:59:59.999Z")), { from: "2026-11-22", to: "2026-12-21" });
+  assert.deepEqual(beijingUsageRange(new Date("2026-12-21T16:00:00.000Z")), { from: "2026-11-23", to: "2026-12-22" });
+});
+
+test("reads Liangxu person usage with direct request, challenge retry, and raw decimal usd", async t => {
+  const solve = t.mock.fn(async () => clearance);
+  const transport = t.mock.fn(async input => {
+    assert.deepEqual(input, {
+      username, password, proxy: config.proxy, product: "antigravity", from: "2026-11-22", to: "2026-12-21",
+    });
+    return usagePayload;
+  });
+  const result = await readBykeyUsage(` ${username} `, password, config, { solve, transport, now: () => at });
+  assert.equal(solve.mock.callCount(), 0);
+  assert.equal(transport.mock.callCount(), 1);
+  assert.equal(result.fetchedAt, at.toISOString());
+  assert.equal(result.people[0].usd, "42577.13460245");
+  assert.equal(result.total.usd, "161860.550665925");
+  assert.equal(result.people[1].hasData, false);
+  assert.equal(JSON.stringify(result).includes(password), false);
+  assert.equal(JSON.stringify(result).includes(config.proxy), false);
+
+  const order = [];
+  const challengedTransport = t.mock.fn(async input => {
+    order.push("transport");
+    if (order.length === 1) throw new BykeyTransportError("challenge");
+    assert.deepEqual(input.clearance, clearance);
+    return usagePayload;
+  });
+  const challenged = await readBykeyUsage(username, password, config, {
+    solve: async () => { order.push("solve"); return clearance; },
+    transport: challengedTransport, now: () => at,
+  });
+  assert.deepEqual(order, ["transport", "solve", "transport"]);
+  assert.equal(challenged.people.length, 2);
+
+  await expectCode(readBykeyUsage(username, password, config, {
+    transport: async () => { throw new BykeyTransportError("auth"); },
+  }), "auth");
+  await expectCode(readBykeyUsage(username, password, null, {
+    transport: async () => { throw new BykeyTransportError("challenge"); },
+  }), "captcha_not_configured");
+});
+
+test("validates Liangxu usage shape strictly before acceptance", () => {
+  assert.equal(validateBykeyUsage(usagePayload).people[0].usd, "42577.13460245");
+  const clone = () => JSON.parse(JSON.stringify(usagePayload));
+  const badPayloads = [];
+  let item = clone(); item.product = "claude"; badPayloads.push(item);
+  item = clone(); item.people.pop(); badPayloads.push(item);
+  item = clone(); item.personRows = -1; badPayloads.push(item);
+  item = clone(); item.people[0].usd = 42.5; badPayloads.push(item);
+  item = clone(); item.people[0].usd = "1e3"; badPayloads.push(item);
+  item = clone(); item.people[0].username = "bad name"; badPayloads.push(item);
+  item = clone(); item.people[0].accounts = -1; badPayloads.push(item);
+  item = clone(); item.people[0].hasData = "true"; badPayloads.push(item);
+  item = clone(); item.people[1].username = item.people[0].username; badPayloads.push(item);
+  item = clone(); item.total.usd = null; badPayloads.push(item);
+  item = clone(); item.uncertainTokens = null; badPayloads.push(item);
+  item = clone(); item.from = "2026-12-22"; item.to = "2026-11-22"; badPayloads.push(item);
+  const expected = { product: "antigravity", from: "2026-11-22", to: "2026-12-21" };
+  for (const bad of badPayloads) {
+    assert.throws(() => validateBykeyUsage(bad, expected), error => error instanceof BykeyError && error.code === "invalidResponse");
+  }
+  const nullTotal = clone(); nullTotal.total = null;
+  assert.equal(validateBykeyUsage(nullTotal, expected).total, null);
 });
 
 test("all Liangxu and YesCaptcha messages have English translations", () => {

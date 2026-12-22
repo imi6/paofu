@@ -14,6 +14,7 @@ const { saveAdminSupplierSnapshot, getAdminSupplierSnapshot } = require("../lib/
 const {
   syncSupplierSnapshots, planOne19BindingSnapshots, SUPPLIER_SYNC_INTERVAL_MS,
 } = require("../lib/supplier-sync-worker.ts");
+const { getBykeyPersonUsage } = require("../lib/bykey-usage.ts");
 const bykey = require("../lib/bykey.ts");
 const one19 = require("../lib/one19.ts");
 const adminAccess = require("../lib/admin-access.ts");
@@ -24,6 +25,21 @@ const at = "2026-12-22T05:00:00.000Z";
 const bykeyResult = {
   username: "fixture_supplier", totalUsd: "13.1236", settledUsd: "2.5000", unsettledUsd: "10.6236",
   entryCount: 3, products: ["antigravity"], fetchedAt: at,
+};
+const bykeyUsageResult = {
+  product: "antigravity", from: "2026-11-23", to: "2026-12-22",
+  total: { accounts: 380, requests: 1807806, tokens: 138395038289, usd: "161860.550665925", cny: "0" },
+  uncertainTokens: true, personRows: 2, fetchedAt: "2026-12-22T05:00:00.000Z",
+  people: [
+    {
+      username: "zzslx34", name: "zzslx34", team: "aiff01", uiRole: "user",
+      accounts: 47, requests: 488624, tokens: 25533415538, usd: "42577.13460245", cny: "0", hasData: true,
+    },
+    {
+      username: "aiff01", name: "aiff01", team: "aiff01", uiRole: "supplier",
+      accounts: 0, requests: 0, tokens: 0, usd: "0", cny: "0", hasData: false,
+    },
+  ],
 };
 const one19Result = {
   username: "supplier@example.test", totalUsd: "12.5000", settledUsd: "3.0000", unsettledUsd: "9.5000",
@@ -150,10 +166,37 @@ test("scheduled sync queries saved accounts, stores encrypted results, refreshes
 
   await saveSupplierCredentials("bykey", "fixture_supplier", "fixture-pass-word");
   const readBykey = t.mock.method(bykey, "readBykeyBills", async () => bykeyResult);
+  const readBykeyUsage = t.mock.method(bykey, "readBykeyUsage", async () => bykeyUsageResult);
   assert.equal(await syncSupplierSnapshots("bykey"), "synced");
   assert.equal(readBykey.mock.callCount(), 1);
+  assert.equal(readBykeyUsage.mock.callCount(), 1);
+  assert.deepEqual(readBykeyUsage.mock.calls[0].arguments.slice(0, 2), ["fixture_supplier", "fixture-pass-word"]);
   assert.deepEqual(await getAdminSupplierSnapshot("bykey"), bykeyResult);
+  const usageRows = await getBykeyPersonUsage();
+  assert.deepEqual(usageRows.map(row => [row.username, row.usd, row.hasData, row.fromDate, row.toDate]), [
+    ["zzslx34", "42577.13460245", true, "2026-11-23", "2026-12-22"],
+    ["aiff01", "0", false, "2026-11-23", "2026-12-22"],
+  ]);
   assert.equal(Number((await stateRow("bykey")).nextSyncMs), now + SUPPLIER_SYNC_INTERVAL_MS);
+
+  // Usage failure is safe: the bills snapshot still updates, the previous usage snapshot stays,
+  // and the provider is still considered synced.
+  now += SUPPLIER_SYNC_INTERVAL_MS;
+  const changedBills = { ...bykeyResult, totalUsd: "14.0000", fetchedAt: "2026-12-22T05:06:00.000Z" };
+  readBykey.mock.mockImplementation(async () => changedBills);
+  readBykeyUsage.mock.mockImplementation(async () => { throw new bykey.BykeyError("unavailable"); });
+  assert.equal(await syncSupplierSnapshots("bykey"), "synced");
+  assert.deepEqual(await getAdminSupplierSnapshot("bykey"), changedBills);
+  assert.equal((await getBykeyPersonUsage()).length, 2);
+  assert.equal((await getBykeyPersonUsage())[0].usd, "42577.13460245");
+
+  // A partial/invalid usage payload is rejected without touching the stored snapshot.
+  now += SUPPLIER_SYNC_INTERVAL_MS;
+  readBykeyUsage.mock.mockImplementation(async () => ({ ...bykeyUsageResult, personRows: 3 }));
+  assert.equal(await syncSupplierSnapshots("bykey"), "synced");
+  assert.equal((await getBykeyPersonUsage()).length, 2);
+  assert.equal((await getBykeyPersonUsage())[0].usd, "42577.13460245");
+  assert.equal(Number((await stateRow("bykey")).leasedUntil), 0);
 });
 
 test("admin ByKey action saves credentials encrypted, queries with them when fields are empty, and clears", async t => {

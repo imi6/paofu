@@ -10,6 +10,7 @@ import { listWithdrawalRequests, listWithdrawalStations, normalizeWithdrawalStat
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
+import pageStyles from "./withdrawals.module.css";
 import { memberTime } from "../members/member-list";
 import { reviewWithdrawalAction } from "./actions";
 import { PayoutFallbackDialog, WithdrawalDetailDialog, type FallbackPayout } from "./withdrawal-detail";
@@ -87,28 +88,31 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
             <h2>{t("提现申请列表", "Withdrawal request list")}</h2>
             <span className={styles.countPill}>{t(`第 ${page} 页 · 每页 50 条`, `Page ${page} · 50 per page`)}</span>
           </div>
-          <nav className={styles.actions} aria-label={t("按提现状态筛选", "Filter withdrawals by status")}>
-            {filters.map(item => <Link key={item} href={statusHref(item)} className={status === item ? styles.button : styles.buttonSecondary}
-              aria-current={status === item ? "page" : undefined}>{labels[item]}</Link>)}
-          </nav>
-          <form className={styles.stationFilters} method="get" action={path}>
-            <input type="hidden" name="status" value={status} />
-            <label className={styles.filterField}>
-              {t("号台", "Platform")}
-              <SelectDropdown
-                name="station"
-                ariaLabel={t("按号台筛选", "Filter by platform")}
-                defaultValue={station ?? ""}
-                compact
-                options={[
-                  { value: "", label: t("全部号台", "All platforms") },
-                  ...stationOptions.map(option => ({ value: option.id, label: option.name || option.id })),
-                ]}
-              />
-            </label>
-            <button className={styles.button} type="submit">{t("筛选", "Filter")}</button>
-            <Link className={styles.buttonSecondary} href={`${path}?status=${status}`}>{t("清除", "Clear")}</Link>
-          </form>
+          <div className={pageStyles.filterBar}>
+            <form className={pageStyles.stationForm} method="get" action={path}>
+              <input type="hidden" name="status" value={status} />
+              <label className={pageStyles.filterField}>
+                {t("号台", "Platform")}
+                <SelectDropdown
+                  name="station"
+                  ariaLabel={t("按号台筛选", "Filter by platform")}
+                  defaultValue={station ?? ""}
+                  compact
+                  className={pageStyles.stationSelect}
+                  options={[
+                    { value: "", label: t("全部号台", "All platforms") },
+                    ...stationOptions.map(option => ({ value: option.id, label: option.name || option.id })),
+                  ]}
+                />
+              </label>
+              <button className={styles.button} type="submit">{t("筛选", "Filter")}</button>
+              <Link className={styles.buttonSecondary} href={`${path}?status=${status}`}>{t("清除", "Clear")}</Link>
+            </form>
+            <nav className={pageStyles.statusTabs} aria-label={t("按提现状态筛选", "Filter withdrawals by status")}>
+              {filters.map(item => <Link key={item} href={statusHref(item)} className={status === item ? styles.button : styles.buttonSecondary}
+                aria-current={status === item ? "page" : undefined}>{labels[item]}</Link>)}
+            </nav>
+          </div>
           {records.length === 0 ? <p className={styles.muted}>{stationName
             ? t(`号台「${stationName}」暂无符合条件的提现申请。`, `No matching withdrawal requests for ${stationName}.`)
             : t("暂无提现申请。", "No withdrawal requests.")}</p> : (

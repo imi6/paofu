@@ -26,32 +26,64 @@ export interface BykeyTransportResult {
   bills: Record<string, unknown[]>;
 }
 
+export interface BykeyUsageTransportTotals {
+  accounts: number;
+  requests: number;
+  tokens: number;
+  usd: string;
+  cny: string;
+}
+
+export interface BykeyUsageTransportPerson {
+  username: string;
+  name: string;
+  team: string;
+  uiRole: string;
+  accounts: number;
+  requests: number;
+  tokens: number;
+  usd: string;
+  cny: string;
+  hasData: boolean;
+}
+
+export interface BykeyUsageTransportResult {
+  product: string;
+  from: string;
+  to: string;
+  total: BykeyUsageTransportTotals | null;
+  uncertainTokens: boolean;
+  personRows: number;
+  people: BykeyUsageTransportPerson[];
+}
+
+export interface BykeyUsageTransportInput extends BykeyTransportInput {
+  product: string;
+  from: string;
+  to: string;
+}
+
 const maxOutputBytes = 16 * 1024 * 1024;
+const deliveryDate = /^\d{4}-\d{2}-\d{2}$/;
 
 function transportFailure(code: unknown): BykeyTransportFailure {
   return code === "transport_missing" || code === "unavailable" || code === "invalid" ||
     code === "auth" || code === "challenge" ? code : "unavailable";
 }
 
-export async function runBykeyTransport(
-  input: BykeyTransportInput,
-  options: { python?: string; script?: string; timeoutMs?: number } = {},
-): Promise<BykeyTransportResult> {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function spawnTransport(
+  payload: string,
+  options: { python?: string; script?: string; timeoutMs?: number },
+): Promise<Record<string, unknown>> {
   const python = options.python ?? (process.env.BYKEY_PYTHON_BIN?.trim() || (process.platform === "win32" ? "python" : "python3"));
   const script = options.script ?? join(process.cwd(), "scripts", "bykey-transport.py");
   const timeoutMs = options.timeoutMs ?? 60_000;
-  const payload = JSON.stringify({
-    username: input.username,
-    password: input.password,
-    proxy: input.proxy ?? "",
-    ...(input.clearance ? {
-      userAgent: input.clearance.userAgent,
-      cookies: input.clearance.cookies,
-      requestHeaders: input.clearance.requestHeaders,
-    } : {}),
-  });
 
-  return await new Promise<BykeyTransportResult>((resolve, reject) => {
+  return new Promise<Record<string, unknown>>((resolve, reject) => {
     let settled = false;
     let output = "";
     let outputBytes = 0;
@@ -93,34 +125,19 @@ export async function runBykeyTransport(
         }
         let parsed: unknown;
         try { parsed = JSON.parse(output); } catch { reject(new BykeyTransportError("invalid")); return; }
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        if (!isPlainObject(parsed)) {
           reject(new BykeyTransportError("invalid"));
           return;
         }
-        const result = parsed as Record<string, unknown>;
-        if (result.ok === false) {
-          reject(new BykeyTransportError(transportFailure(result.code)));
+        if (parsed.ok === false) {
+          reject(new BykeyTransportError(transportFailure(parsed.code)));
           return;
         }
-        if (result.ok !== true || !Array.isArray(result.products) || !result.bills || typeof result.bills !== "object" || Array.isArray(result.bills)) {
+        if (parsed.ok !== true) {
           reject(new BykeyTransportError("invalid"));
           return;
         }
-        const products = result.products;
-        if (products.length > 20 || products.some(p => typeof p !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(p))) {
-          reject(new BykeyTransportError("invalid"));
-          return;
-        }
-        const bills: Record<string, unknown[]> = {};
-        for (const product of products as string[]) {
-          const rows = (result.bills as Record<string, unknown>)[product];
-          if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) {
-            reject(new BykeyTransportError("invalid"));
-            return;
-          }
-          bills[product] = rows;
-        }
-        resolve({ products: products as string[], bills });
+        resolve(parsed);
       });
     });
     timer = setTimeout(() => {
@@ -129,4 +146,67 @@ export async function runBykeyTransport(
     }, timeoutMs);
     child.stdin.end(payload, "utf8");
   });
+}
+
+function clearanceFields(input: BykeyTransportInput) {
+  return input.clearance ? {
+    userAgent: input.clearance.userAgent,
+    cookies: input.clearance.cookies,
+    requestHeaders: input.clearance.requestHeaders,
+  } : {};
+}
+
+export async function runBykeyTransport(
+  input: BykeyTransportInput,
+  options: { python?: string; script?: string; timeoutMs?: number } = {},
+): Promise<BykeyTransportResult> {
+  const payload = JSON.stringify({
+    mode: "bills",
+    username: input.username,
+    password: input.password,
+    proxy: input.proxy ?? "",
+    ...clearanceFields(input),
+  });
+  const result = await spawnTransport(payload, options);
+  if (!Array.isArray(result.products) || !isPlainObject(result.bills)) {
+    throw new BykeyTransportError("invalid");
+  }
+  const products = result.products;
+  if (products.length > 20 || products.some(p => typeof p !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(p))) {
+    throw new BykeyTransportError("invalid");
+  }
+  const bills: Record<string, unknown[]> = {};
+  for (const product of products as string[]) {
+    const rows = result.bills[product];
+    if (!Array.isArray(rows) || rows.some(row => !isPlainObject(row))) {
+      throw new BykeyTransportError("invalid");
+    }
+    bills[product] = rows;
+  }
+  return { products: products as string[], bills };
+}
+
+export async function runBykeyUsageTransport(
+  input: BykeyUsageTransportInput,
+  options: { python?: string; script?: string; timeoutMs?: number } = {},
+): Promise<BykeyUsageTransportResult> {
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(input.product) || !deliveryDate.test(input.from) || !deliveryDate.test(input.to)) {
+    throw new BykeyTransportError("invalid");
+  }
+  const payload = JSON.stringify({
+    mode: "usage",
+    product: input.product,
+    from: input.from,
+    to: input.to,
+    username: input.username,
+    password: input.password,
+    proxy: input.proxy ?? "",
+    ...clearanceFields(input),
+  });
+  const result = await spawnTransport(payload, options);
+  if (result.mode !== "usage" || !isPlainObject(result.usage)) {
+    throw new BykeyTransportError("invalid");
+  }
+  // Field-level validation is performed again in lib/bykey.ts before persistence.
+  return result.usage as unknown as BykeyUsageTransportResult;
 }

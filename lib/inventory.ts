@@ -6,7 +6,7 @@ import { apiHubAccountHash } from "./apihub-account";
 import { memberBykeyStationId } from "./binding-types";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
-import type { Assignment, Stock } from "./portal-types";
+import type { Assignment, AvailableSeat, Stock } from "./portal-types";
 
 export interface InventoryStation extends Stock {
   id: string;
@@ -327,6 +327,31 @@ export async function getAssignments(memberId: string, includeCredentials = fals
         ? readBindingLogin(bindingAccountBox, bindingPasswordBox, bindingId, memberId, assignment.stationId)
         : undefined;
     return { ...assignment, ...(credentials ? { credentials } : {}) };
+  });
+}
+
+/** Unassigned seats for one station, decrypted for the admin inventory dialog only. */
+export async function listAvailableSeats(stationId: string): Promise<AvailableSeat[]> {
+  validateId(stationId, "号台");
+  const rows = await getDatabase().prepare(`
+    SELECT CAST(seat.id AS CHAR) AS seatId, seat.code,
+      secret.credential_box AS credentialsBox, secret.station_id AS credentialStationId,
+      secret.account_hash AS accountHash
+    FROM inventory_seats seat
+    LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+    WHERE seat.available_station_id = ?
+    ORDER BY seat.id
+  `).all<{
+    seatId: string;
+    code: string;
+    credentialsBox: Buffer | null;
+    credentialStationId: string | null;
+    accountHash: string | null;
+  }>(stationId);
+  return rows.map(({ seatId, code, credentialsBox, credentialStationId, accountHash: hash }) => {
+    if (!credentialsBox || credentialStationId !== stationId) return { code };
+    const credentials = readCredentials(credentialsBox, seatId, stationId, hash);
+    return { code, username: credentials.username, password: credentials.password };
   });
 }
 

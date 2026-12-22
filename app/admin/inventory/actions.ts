@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError } from "../../../lib/db";
-import { releaseSeat, saveInventory } from "../../../lib/inventory";
+import { listAvailableSeats, releaseSeat, saveInventory } from "../../../lib/inventory";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
+import type { AvailableSeat } from "../../../lib/portal-types";
 import type { AdminActionResult } from "../admin-action-form";
 
 function field(data: FormData, name: string): string {
@@ -42,6 +43,20 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
   revalidatePath("/admin/inventory");
   revalidatePath(path);
   return { redirectTo: `${path}?${params}#inventory-editor` };
+}
+
+export type AvailableSeatsResult = { seats: AvailableSeat[] } | { error: "UNAUTHORIZED" | "INVALID" | "FAILED" };
+
+/** Admin-only: decrypts unassigned seats for one station on demand when the dialog opens. */
+export async function listAvailableSeatsAction(stationId: string): Promise<AvailableSeatsResult> {
+  const target = await adminAccessRedirect();
+  if (target) return { error: "UNAUTHORIZED" };
+  if (typeof stationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) return { error: "INVALID" };
+  try {
+    return { seats: await listAvailableSeats(stationId) };
+  } catch {
+    return { error: "FAILED" };
+  }
 }
 
 export async function releaseSeatAction(data: FormData): Promise<AdminActionResult> {

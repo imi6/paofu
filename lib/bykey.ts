@@ -1,6 +1,6 @@
 import "server-only";
 import { knifeUnitsToFour } from "./knife-usd";
-import { BykeyTransportError, runBykeyTransport, type BykeyTransportResult } from "./bykey-transport";
+import { BykeyTransportError, runBykeyTransport, runBykeyUsageTransport, type BykeyTransportResult, type BykeyUsageTransportResult } from "./bykey-transport";
 import { solveYesCaptchaCloudflare, YesCaptchaError, type CloudflareClearance } from "./yescaptcha";
 import { YesCaptchaConfigError, type YesCaptchaConfig } from "./yescaptcha-config";
 
@@ -201,6 +201,196 @@ export function summarizeBykeyBills(payload: BykeyTransportResult): Omit<BykeyKn
     entryCount,
     products: [...payload.products],
   };
+}
+
+export const BYKEY_USAGE_PRODUCT = "antigravity";
+export const BYKEY_USAGE_RANGE_DAYS = 30;
+
+export interface BykeyUsageTotals {
+  accounts: number;
+  requests: number;
+  tokens: number;
+  usd: string;
+  cny: string;
+}
+
+export interface BykeyUsagePerson {
+  username: string;
+  name: string;
+  team: string;
+  uiRole: string;
+  accounts: number;
+  requests: number;
+  tokens: number;
+  usd: string;
+  cny: string;
+  hasData: boolean;
+}
+
+export interface BykeyUsageSummary {
+  product: string;
+  from: string;
+  to: string;
+  total: BykeyUsageTotals | null;
+  uncertainTokens: boolean;
+  personRows: number;
+  people: BykeyUsagePerson[];
+  fetchedAt: string;
+}
+
+const usageDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+const usageAmountPattern = /^-?\d+(?:\.\d+)?$/;
+const usageUsernamePattern = /^[A-Za-z0-9_.@-]{1,128}$/;
+const usageRolePattern = /^[A-Za-z0-9_-]{0,32}$/;
+const MAX_USAGE_PEOPLE = 1000;
+
+function validUsageDate(value: unknown): value is string {
+  if (typeof value !== "string" || !usageDatePattern.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+}
+
+function validUsageCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1e15;
+}
+
+function validUsageAmount(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 64 && usageAmountPattern.test(value);
+}
+
+function validUsageText(value: unknown, max: number, allowEmpty: boolean): value is string {
+  return typeof value === "string" && (allowEmpty || value.length > 0) && value.length <= max &&
+    !/[\r\n\x00-\x1f\x7f]/.test(value);
+}
+
+function usageTotals(value: unknown): BykeyUsageTotals | null {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return invalidResponse();
+  const row = value as Record<string, unknown>;
+  if (!validUsageCount(row.accounts) || !validUsageCount(row.requests) || !validUsageCount(row.tokens) ||
+      !validUsageAmount(row.usd) || !validUsageAmount(row.cny)) return invalidResponse();
+  return {
+    accounts: row.accounts, requests: row.requests, tokens: row.tokens,
+    usd: row.usd, cny: row.cny,
+  };
+}
+
+function usagePerson(value: unknown): BykeyUsagePerson {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return invalidResponse();
+  const row = value as Record<string, unknown>;
+  if (!validUsageText(row.username, 128, false) || !usageUsernamePattern.test(row.username)) return invalidResponse();
+  if (!validUsageText(row.name, 128, true) || !validUsageText(row.team, 128, true)) return invalidResponse();
+  if (typeof row.uiRole !== "string" || !usageRolePattern.test(row.uiRole)) return invalidResponse();
+  if (typeof row.hasData !== "boolean") return invalidResponse();
+  if (!validUsageCount(row.accounts) || !validUsageCount(row.requests) || !validUsageCount(row.tokens)) return invalidResponse();
+  if (!validUsageAmount(row.usd) || !validUsageAmount(row.cny)) return invalidResponse();
+  return {
+    username: row.username, name: row.name, team: row.team, uiRole: row.uiRole,
+    accounts: row.accounts, requests: row.requests, tokens: row.tokens,
+    usd: row.usd, cny: row.cny, hasData: row.hasData,
+  };
+}
+
+export function validateBykeyUsage(payload: unknown, expected?: { product: string; from: string; to: string }): Omit<BykeyUsageSummary, "fetchedAt" | "product"> & { product: string } {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return invalidResponse();
+  const row = payload as Record<string, unknown>;
+  const product = row.product;
+  if (typeof product !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(product)) return invalidResponse();
+  if (!validUsageDate(row.from) || !validUsageDate(row.to)) return invalidResponse();
+  const days = (Date.parse(row.to + "T00:00:00Z") - Date.parse(row.from + "T00:00:00Z")) / 86_400_000 + 1;
+  if (!Number.isInteger(days) || days < 1 || days > 31) return invalidResponse();
+  if (expected && (product !== expected.product || row.from !== expected.from || row.to !== expected.to)) return invalidResponse();
+  if (typeof row.uncertainTokens !== "boolean") return invalidResponse();
+  if (typeof row.personRows !== "number" || !Number.isSafeInteger(row.personRows) ||
+      row.personRows < 0 || row.personRows > MAX_USAGE_PEOPLE) return invalidResponse();
+  if (!Array.isArray(row.people) || row.people.length !== row.personRows) return invalidResponse();
+  const seen = new Set<string>();
+  const people: BykeyUsagePerson[] = [];
+  for (const item of row.people) {
+    const person = usagePerson(item);
+    if (seen.has(person.username)) return invalidResponse();
+    seen.add(person.username);
+    people.push(person);
+  }
+  return {
+    product,
+    from: row.from,
+    to: row.to,
+    total: usageTotals(row.total),
+    uncertainTokens: row.uncertainTokens,
+    personRows: row.personRows,
+    people,
+  };
+}
+
+/** Returns the inclusive Beijing-time date range: today back 29 days. */
+export function beijingUsageRange(now: Date): { from: string; to: string } {
+  const dayMs = 86_400_000;
+  const beijingToday = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+  const toMs = Date.parse(beijingToday + "T00:00:00Z");
+  const from = new Date(toMs - (BYKEY_USAGE_RANGE_DAYS - 1) * dayMs).toISOString().slice(0, 10);
+  return { from, to: beijingToday };
+}
+
+export async function readBykeyUsage(
+  username: unknown,
+  password: unknown,
+  config: YesCaptchaConfig | null,
+  deps: {
+    solve?: typeof solveYesCaptchaCloudflare;
+    transport?: typeof runBykeyUsageTransport;
+    now?: () => Date;
+  } = {},
+): Promise<BykeyUsageSummary> {
+  const credentials = readCredentials(username, password);
+  const solve = deps.solve ?? solveYesCaptchaCloudflare;
+  const transport = deps.transport ?? runBykeyUsageTransport;
+  const now = deps.now ?? (() => new Date());
+  const proxy = config?.proxy ?? "";
+  const current = now();
+  const range = beijingUsageRange(current);
+  const product = BYKEY_USAGE_PRODUCT;
+  const request = async (clearance?: CloudflareClearance): Promise<BykeyUsageTransportResult> => {
+    try {
+      return await transport({
+        username: credentials.username,
+        password: credentials.password,
+        proxy,
+        product,
+        from: range.from,
+        to: range.to,
+        ...(clearance ? { clearance } : {}),
+      });
+    } catch (error) {
+      if (error instanceof BykeyTransportError) {
+        if (error.code === "auth") throw new BykeyError("auth");
+        if (error.code === "challenge") throw new BykeyError("challenge");
+        if (error.code === "transport_missing") throw new BykeyError("transportMissing");
+        if (error.code === "invalid") throw new BykeyError("invalidResponse");
+      }
+      throw new BykeyError("unavailable");
+    }
+  };
+
+  let payload: BykeyUsageTransportResult;
+  try {
+    payload = await request();
+  } catch (error) {
+    if (!(error instanceof BykeyError) || error.code !== "challenge") throw error;
+    if (!config) throw new BykeyError("captcha_not_configured");
+    let clearance: CloudflareClearance;
+    try {
+      clearance = await solve(config);
+    } catch (solveError) {
+      if (solveError instanceof YesCaptchaError) throw new BykeyError(`captcha_${solveError.reason}`);
+      if (solveError instanceof YesCaptchaConfigError) throw new BykeyError("captcha_config");
+      throw new BykeyError("captcha_unavailable");
+    }
+    payload = await request(clearance);
+  }
+  const validated = validateBykeyUsage(payload, { product, ...range });
+  return { ...validated, fetchedAt: current.toISOString() };
 }
 
 export async function readBykeyBills(
