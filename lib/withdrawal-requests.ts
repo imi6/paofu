@@ -15,6 +15,8 @@ export type WithdrawalRequest = {
   stationId: string;
   stationName: string;
   accountMasked: string;
+  /** Full bound account snapshot; null only for older requests without one. */
+  accountId: string | null;
   amountUsd: string;
   totalUsd: string;
   settledUsd: string;
@@ -28,6 +30,7 @@ export type WithdrawalRequest = {
 export type WithdrawalInput = {
   stationName: string;
   accountMasked: string;
+  accountId: string;
   totalUsd: string;
   settledUsd: string;
   payout: PayoutDestination;
@@ -41,6 +44,7 @@ type Row = {
   stationId: string;
   stationName: string;
   accountMasked: string;
+  accountBox?: Buffer | null;
   amountUsd: string;
   totalUsd: string;
   settledUsd: string;
@@ -56,14 +60,31 @@ const statuses: WithdrawalStatus[] = ["pending", "approved", "rejected"];
 const qrTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 const maxQrBytes = 2 * 1024 * 1024;
 const columnsFrom = `SELECT r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
-  r.station_name AS stationName, r.account_masked AS accountMasked, r.amount_usd AS amountUsd,
-  r.total_usd AS totalUsd, r.settled_usd AS settledUsd, r.status, r.created_at AS createdAt,
+  r.station_name AS stationName, r.account_masked AS accountMasked, a.account_box AS accountBox,
+  r.amount_usd AS amountUsd, r.total_usd AS totalUsd, r.settled_usd AS settledUsd, r.status, r.created_at AS createdAt,
   r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy, d.details_box AS payoutBox
   FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
+  LEFT JOIN member_withdrawal_accounts a ON a.request_id=r.id
   LEFT JOIN member_withdrawal_payouts d ON d.request_id=r.id`;
 
 function payoutContext(requestId: string, field: "payout" | "qr") {
   return JSON.stringify(["withdrawal", requestId, field]);
+}
+
+function accountContext(requestId: string, memberId: string) {
+  return JSON.stringify(["withdrawal-account", requestId, memberId]);
+}
+
+function readAccount(requestId: string, memberId: string, box: unknown): string | null {
+  if (box === null || box === undefined) return null;
+  if (!(box instanceof Uint8Array)) throw new Error("Invalid withdrawal account");
+  const bytes = open(Buffer.from(box), accountContext(requestId, memberId));
+  try {
+    const value = bytes.toString("utf8");
+    return checkText(value, 255) ? value : null;
+  } finally {
+    bytes.fill(0);
+  }
 }
 
 function readPayout(requestId: string, box: unknown): PayoutDestination | null {
@@ -111,6 +132,7 @@ function toRecord(row: Row): WithdrawalRequest {
     stationId: row.stationId,
     stationName: row.stationName,
     accountMasked: row.accountMasked,
+    accountId: readAccount(row.id, row.memberId, row.accountBox),
     amountUsd: readAmount(row.amountUsd),
     totalUsd: readAmount(row.totalUsd),
     settledUsd: readAmount(row.settledUsd),
@@ -125,7 +147,9 @@ function toRecord(row: Row): WithdrawalRequest {
 /** Creates a pending withdrawal request for the amount currently available on one seat. */
 export async function createWithdrawalRequest(memberId: string, stationId: string, input: WithdrawalInput): Promise<WithdrawalRequest> {
   if (!checkId(memberId) || !checkId(stationId) || !input || typeof input !== "object") throw new DataValidationError(invalid);
-  if (!checkText(input.stationName, 255) || !checkText(input.accountMasked, 255)) throw new DataValidationError(invalid);
+  if (!checkText(input.stationName, 255) || !checkText(input.accountMasked, 255) || !checkText(input.accountId, 255)) {
+    throw new DataValidationError(invalid);
+  }
   if (!isPayoutDestination(input.payout)) throw new DataValidationError(invalid);
   const qr = input.payout.method === "alipay" || input.payout.method === "wechat" ? input.payoutQr : null;
   if (qr !== null && qr !== undefined) {
@@ -167,6 +191,9 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
          status, created_at, reviewed_at, reviewed_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, NULL)`)
         .run(id, memberId, stationId, input.stationName, input.accountMasked, amountUsd, totalUsd, settledUsd, createdAt);
+      await db.prepare(`INSERT INTO member_withdrawal_accounts (request_id, member_id, account_box, created_at)
+        VALUES (?, ?, ?, ?)`)
+        .run(id, memberId, seal(input.accountId, accountContext(id, memberId)), createdAt);
       await db.prepare(`INSERT INTO member_withdrawal_payouts
         (request_id, member_id, method, details_box, qr_box, qr_type, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -176,7 +203,7 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
     }
     return {
       id, memberId, memberName: member.name, stationId, stationName: input.stationName,
-      accountMasked: input.accountMasked, amountUsd, totalUsd, settledUsd,
+      accountMasked: input.accountMasked, accountId: input.accountId, amountUsd, totalUsd, settledUsd,
       status: "pending" as const, createdAt, reviewedAt: null, reviewedBy: null, payout: input.payout,
     };
   });
@@ -189,6 +216,21 @@ export async function getMemberWithdrawalRequests(memberId: string): Promise<Wit
   return rows.map(toRecord);
 }
 
+async function legacyBindingAccount(memberId: string, stationId: string): Promise<string | null> {
+  const row = await getDatabase().prepare(`SELECT id, member_id AS memberId, station_id AS stationId, account_box AS accountBox
+    FROM station_bindings WHERE member_id=? AND station_id=? AND status='approved'
+    ORDER BY reviewed_at DESC, created_at DESC LIMIT 1`)
+    .get<{ id: string; memberId: string; stationId: string; accountBox: Buffer | null }>(memberId, stationId);
+  if (!row?.accountBox) return null;
+  const bytes = open(Buffer.from(row.accountBox), JSON.stringify(["station-binding", row.id, row.memberId, row.stationId]));
+  try {
+    const value = bytes.toString("utf8");
+    return checkText(value, 255) ? value : null;
+  } finally {
+    bytes.fill(0);
+  }
+}
+
 export async function listWithdrawalRequests(status: string, page: number) {
   const selected = statuses.includes(status as WithdrawalStatus) ? status as WithdrawalStatus : "all";
   if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
@@ -197,7 +239,20 @@ export async function listWithdrawalRequests(status: string, page: number) {
     ${selected === "all" ? "" : "WHERE r.status=?"}
     ORDER BY r.created_at DESC, r.id DESC LIMIT 51 OFFSET ?`)
     .all<Row>(...(selected === "all" ? [] : [selected]), String((page - 1) * 50));
-  return { records: rows.slice(0, 50).map(toRecord), hasMore: rows.length > 50 };
+  const records = rows.slice(0, 50).map(toRecord);
+  // Older requests have no account snapshot; fall back to the member's saved binding.
+  const legacy = new Map<string, string>();
+  for (const record of records) {
+    if (record.accountId !== null) continue;
+    const key = `${record.memberId}\0${record.stationId}`;
+    let account = legacy.get(key);
+    if (account === undefined) {
+      account = await legacyBindingAccount(record.memberId, record.stationId).catch(() => null) ?? "";
+      legacy.set(key, account);
+    }
+    if (account) record.accountId = account;
+  }
+  return { records, hasMore: rows.length > 50 };
 }
 
 export async function reviewWithdrawalRequest(id: string, decision: "approve" | "reject", actor: string): Promise<WithdrawalRequest> {

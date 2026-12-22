@@ -9,7 +9,7 @@ const {
   createWithdrawalRequest, reviewWithdrawalRequest, getMemberWithdrawalRequests, listWithdrawalRequests,
   getWithdrawalPayoutQr,
 } = require("../lib/withdrawal-requests.ts");
-const { open } = require("../lib/field-vault.cjs");
+const { open, seal } = require("../lib/field-vault.cjs");
 
 function translate(sql) {
   return sql
@@ -40,6 +40,15 @@ function fixture(t) {
       amount_usd TEXT NOT NULL, total_usd TEXT NOT NULL, settled_usd TEXT NOT NULL,
       status TEXT NOT NULL, created_at TEXT NOT NULL, reviewed_at TEXT, reviewed_by TEXT
     );
+    CREATE TABLE member_withdrawal_accounts (
+      request_id TEXT PRIMARY KEY REFERENCES member_withdrawal_requests(id) ON DELETE CASCADE,
+      member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      account_box BLOB NOT NULL, created_at TEXT NOT NULL
+    );
+    CREATE TABLE station_bindings (
+      id TEXT PRIMARY KEY, member_id TEXT NOT NULL, station_id TEXT NOT NULL, station_name TEXT NOT NULL,
+      account_hash TEXT, account_box BLOB, status TEXT NOT NULL, created_at TEXT NOT NULL, reviewed_at TEXT
+    );
     CREATE TABLE member_withdrawal_payouts (
       request_id TEXT PRIMARY KEY REFERENCES member_withdrawal_requests(id) ON DELETE CASCADE,
       member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
@@ -69,7 +78,8 @@ function fixture(t) {
 }
 
 const base = {
-  stationName: "Gemini-Never", accountMasked: "xx***26", totalUsd: "10", settledUsd: "2.5",
+  stationName: "Gemini-Never", accountMasked: "xx***26", accountId: "neverxx-full-account-26",
+  totalUsd: "10", settledUsd: "2.5",
   payout: { method: "binance", binanceUid: "12345678", binanceUsername: "alice" },
 };
 
@@ -82,6 +92,7 @@ test("会员按总额减已结算提交提现申请，待处理期间不能重�
   assert.equal(created.stationId, "desk");
   assert.equal(created.stationName, "Gemini-Never");
   assert.equal(created.accountMasked, "xx***26");
+  assert.equal(created.accountId, "neverxx-full-account-26");
   assert.equal(created.amountUsd, "7.5000");
   assert.equal(created.totalUsd, "10.0000");
   assert.equal(created.settledUsd, "2.5000");
@@ -96,6 +107,7 @@ test("会员按总额减已结算提交提现申请，待处理期间不能重�
   const listed = await listWithdrawalRequests("pending", 1);
   assert.equal(listed.records.length, 1);
   assert.equal(listed.records[0].memberName, "Alice");
+  assert.equal(listed.records[0].accountId, "neverxx-full-account-26");
   assert.deepEqual(listed.records[0].payout, base.payout);
   assert.equal(listed.hasMore, false);
   // 收款方式明细在数据库中加密保存，不在明文列中出现。
@@ -103,6 +115,13 @@ test("会员按总额减已结算提交提现申请，待处理期间不能重�
   assert.equal(stored.method, "binance");
   assert.equal(Buffer.from(stored.details_box).toString("utf8").includes("12345678"), false);
   assert.deepEqual(JSON.parse(open(Buffer.from(stored.details_box), JSON.stringify(["withdrawal", created.id, "payout"])).toString()), base.payout);
+  // 绑定账号完整快照同样加密保存。
+  const storedAccount = db.prepare("SELECT member_id, account_box FROM member_withdrawal_accounts WHERE request_id=?").get(created.id);
+  assert.equal(Buffer.from(storedAccount.account_box).toString("utf8").includes("neverxx-full-account-26"), false);
+  assert.deepEqual(
+    [...open(Buffer.from(storedAccount.account_box), JSON.stringify(["withdrawal-account", created.id, "a"]))],
+    [...Buffer.from("neverxx-full-account-26")],
+  );
 
   await assert.rejects(createWithdrawalRequest("a", "desk", base), DataValidationError);
   assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM member_withdrawal_requests").get().count), 1);
@@ -121,6 +140,8 @@ test("没有可申请金额、未领取席位或非法数据时不创建提现�
     { ...base, stationName: "x".repeat(256) },
     { ...base, accountMasked: "" },
     { ...base, accountMasked: "bad\nname" },
+    { ...base, accountId: "" },
+    { ...base, accountId: "bad\nname" },
     { ...base, payout: null },
     { ...base, payout: { method: "other" } },
     { ...base, payout: { method: "binance", binanceUid: "0", binanceUsername: "alice" } },
@@ -200,4 +221,19 @@ test("选择支付宝或微信收款码时快照保存收款码，管理员可�
 
   const binance = await createWithdrawalRequest("b", "desk", { ...base, payout: { method: "okx", okxId: "87654321", okxUsername: "" } });
   assert.equal(await getWithdrawalPayoutQr(binance.id), null);
+});
+
+test("旧申请没有账号快照时回退读取会员已保存的绑定账号", async (t) => {
+  const db = fixture(t);
+  const created = await createWithdrawalRequest("a", "desk", base);
+  db.prepare("DELETE FROM member_withdrawal_accounts WHERE request_id=?").run(created.id);
+  const box = seal("legacy-full-account", JSON.stringify(["station-binding", "binding-1", "a", "desk"]));
+  db.prepare(`INSERT INTO station_bindings
+    (id, member_id, station_id, station_name, account_hash, account_box, status, created_at, reviewed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run("binding-1", "a", "desk", "Gemini-Never", "hash", box, "approved",
+      "2026-12-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z");
+  const listed = await listWithdrawalRequests("pending", 1);
+  assert.equal(listed.records[0].accountId, "legacy-full-account");
+  assert.equal((await getMemberWithdrawalRequests("a"))[0].accountId, null);
 });

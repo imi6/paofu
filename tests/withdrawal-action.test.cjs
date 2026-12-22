@@ -65,7 +65,7 @@ test("会员按可申请结算刀数提交提现申请并刷新相关页面", as
   assert.match(result.message, /7\.5000/);
   assert.equal(create.mock.callCount(), 1);
   assert.deepEqual(create.mock.calls[0].arguments, ["m-1", "desk", {
-    stationName: "Gemini-Never", accountMasked: "xx***26", totalUsd: "10.0000", settledUsd: "2.5000",
+    stationName: "Gemini-Never", accountMasked: "xx***26", accountId: "alice", totalUsd: "10.0000", settledUsd: "2.5000",
     payout: { method: "binance", binanceUid: "12345678", binanceUsername: "alice" }, payoutQr: null,
   }]);
   assert.deepEqual(revalidate.mock.calls.map(call => call.arguments[0]).sort(),

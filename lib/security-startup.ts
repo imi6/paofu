@@ -35,7 +35,7 @@ export async function checkSecurity() {
       "station_binding_snapshots",
       "inventory_seat_credentials", "admin_apihub_credentials", "apihub_guard_cookie",
       "member_emails", "member_email_codes", "member_attempts", "member_query_snapshots",
-      "apihub_suppliers", "member_withdrawal_payouts",
+      "apihub_suppliers", "member_withdrawal_payouts", "member_withdrawal_accounts",
     ]) {
       if (await db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) return true;
     }

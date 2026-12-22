@@ -1,0 +1,154 @@
+"use client";
+
+import { useId, useRef } from "react";
+import { useI18n } from "@/components/i18n";
+import adminStyles from "../admin.module.css";
+import styles from "./withdrawal-detail.module.css";
+
+export type FallbackPayout = {
+  text: string;
+  qrHref: string | null;
+};
+
+export type WithdrawalDetail = {
+  id: string;
+  memberName: string;
+  memberId: string;
+  stationName: string;
+  accountId: string;
+  payoutText: string | null;
+  qrHref: string | null;
+  fallbackPayouts: FallbackPayout[];
+  amountUsd: string;
+  totalUsd: string;
+  settledUsd: string;
+  submittedAt: string;
+  createdAt: string;
+  status: "pending" | "approved" | "rejected";
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+};
+
+function PayoutFallbackList({ payouts }: { payouts: FallbackPayout[] }) {
+  const { t } = useI18n();
+  return (
+    <div className={styles.fallback}>
+      <p className={styles.fallbackNote}>
+        {payouts.length
+          ? t("旧申请未记录申请时的收款方式，以下为会员当前绑定的收款方式，请先与会员确认后再打款。",
+            "This older request did not record the payout method chosen at submission. The member's currently linked payout methods are listed below; confirm with the member before paying.")
+          : t("旧申请未记录收款方式，且会员当前未绑定收款方式，请先联系会员确认。",
+            "This older request has no payout record and the member has no linked payout method. Contact the member before paying.")}
+      </p>
+      {payouts.length > 0 && (
+        <ul className={styles.payoutList}>
+          {payouts.map((item, index) => (
+            <li key={index}>
+              <bdi>{item.text}</bdi>
+              {item.qrHref && (
+                <a className={styles.qrLink} href={item.qrHref} target="_blank" rel="noopener noreferrer">
+                  {t("查看收款码", "View QR code")}
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail }) {
+  const { t } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const statusLabel = detail.status === "approved" ? t("已批准", "Approved")
+    : detail.status === "rejected" ? t("已拒绝", "Rejected") : t("待处理", "Pending");
+  const statusClass = detail.status === "approved" ? adminStyles.publicationpublished
+    : detail.status === "rejected" ? adminStyles.publicationarchived : "";
+
+  return (
+    <>
+      <button type="button" className={styles.eyeButton} aria-label={t("查看完整信息", "View full details")}
+        title={t("查看完整信息", "View full details")} aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}>
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 12c2.3-4.2 5.6-6.5 9.5-6.5s7.2 2.3 9.5 6.5c-2.3 4.2-5.6 6.5-9.5 6.5S4.8 16.2 2.5 12Z" />
+          <circle cx="12" cy="12" r="2.8" />
+        </svg>
+      </button>
+      <dialog ref={dialog} className={`pf-dialog ${styles.dialog}`} aria-labelledby={titleId}
+        onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}>
+        <div className={styles.content}>
+          <div className={styles.header}>
+            <h2 id={titleId}>{t("提现申请详情", "Withdrawal request details")}</h2>
+            <span className={`${adminStyles.status} ${statusClass}`}>{statusLabel}</span>
+          </div>
+          <dl className={styles.list}>
+            <div><dt>{t("会员", "Member")}</dt><dd><bdi>{detail.memberName}</bdi></dd></div>
+            <div><dt>{t("会员 ID", "Member ID")}</dt><dd><bdi>{detail.memberId}</bdi></dd></div>
+            <div><dt>{t("号台", "Platform")}</dt><dd><bdi>{detail.stationName}</bdi></dd></div>
+            <div><dt>{t("绑定账号", "Linked account")}</dt><dd><bdi>{detail.accountId}</bdi></dd></div>
+            <div>
+              <dt>{t("收款方式 / 收款信息", "Payout method / details")}</dt>
+              <dd>
+                {detail.payoutText ? <>
+                  <bdi>{detail.payoutText}</bdi>
+                  {detail.qrHref && (
+                    <a className={styles.qrLink} href={detail.qrHref} target="_blank" rel="noopener noreferrer">
+                      {t("查看收款码", "View QR code")}
+                    </a>
+                  )}
+                </> : <>
+                  <span className={styles.muted}>{t("未记录（旧申请）", "Not recorded (older request)")}</span>
+                  <PayoutFallbackList payouts={detail.fallbackPayouts} />
+                </>}
+              </dd>
+            </div>
+            <div><dt>{t("申请金额（USD）", "Requested (USD)")}</dt><dd>{detail.amountUsd}</dd></div>
+            <div><dt>{t("总额（USD）", "Total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
+            <div><dt>{t("申请前已结算（USD）", "Settled before (USD)")}</dt><dd>{detail.settledUsd}</dd></div>
+            <div><dt>{t("提交时间", "Submitted")}</dt><dd><time dateTime={detail.createdAt}>{detail.submittedAt}</time></dd></div>
+            <div><dt>{t("审核时间", "Reviewed at")}</dt><dd>{detail.reviewedAt ?? "—"}</dd></div>
+            <div><dt>{t("审核人", "Reviewed by")}</dt><dd><bdi>{detail.reviewedBy ?? "—"}</bdi></dd></div>
+          </dl>
+          <div className={styles.actions}>
+            <button type="button" className={adminStyles.buttonSecondary} onClick={() => dialog.current?.close()}>
+              {t("关闭", "Close")}
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+export function PayoutFallbackDialog({ payouts }: { payouts: FallbackPayout[] }) {
+  const { t } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  return (
+    <>
+      <button type="button" className={styles.fallbackButton} aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}>
+        {t("未记录（旧申请）", "Not recorded (older request)")}
+      </button>
+      <dialog ref={dialog} className={`pf-dialog ${styles.dialog}`} aria-labelledby={titleId}
+        onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}>
+        <div className={styles.content}>
+          <div className={styles.header}>
+            <h2 id={titleId}>{t("会员收款方式", "Member payout methods")}</h2>
+          </div>
+          <PayoutFallbackList payouts={payouts} />
+          <div className={styles.actions}>
+            <button type="button" className={adminStyles.buttonSecondary} onClick={() => dialog.current?.close()}>
+              {t("关闭", "Close")}
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}

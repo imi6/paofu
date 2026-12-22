@@ -2,14 +2,16 @@ import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-access";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { getI18n } from "@/lib/i18n-server";
-import { payoutDestinationText } from "@/lib/payout-method";
+import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
+import { getSettlementProfile } from "@/lib/settlement-profile";
 import { listWithdrawalRequests } from "@/lib/withdrawal-requests";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { memberTime } from "../members/member-list";
 import { reviewWithdrawalAction } from "./actions";
+import { PayoutFallbackDialog, WithdrawalDetailDialog, type FallbackPayout } from "./withdrawal-detail";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
@@ -36,6 +38,21 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   };
   const statusLabel = (value: string) => value === "approved" ? labels.approved : value === "rejected" ? labels.rejected : labels.pending;
   const statusHref = (next: string) => `${path}?status=${next}`;
+  // Older requests have no payout snapshot; show the member's current bound methods as a fallback.
+  const fallbackPayouts = new Map<string, FallbackPayout[]>();
+  const missingPayoutMembers = [...new Set(records.filter(record => !record.payout).map(record => record.memberId))];
+  if (missingPayoutMembers.length) {
+    const profiles = await Promise.all(missingPayoutMembers.map(memberId => getSettlementProfile(memberId).catch(() => null)));
+    missingPayoutMembers.forEach((memberId, index) => {
+      const profile = profiles[index];
+      if (!profile) return;
+      fallbackPayouts.set(memberId, boundPayoutDestinations(profile).map(destination => ({
+        text: payoutDestinationText(destination, locale === "en", false),
+        qrHref: destination.method === "alipay" || destination.method === "wechat"
+          ? `${path}/qr?member=${encodeURIComponent(memberId)}&channel=${destination.method}` : null,
+      })));
+    });
+  }
 
   return (
     <main className={styles.page}>
@@ -66,19 +83,21 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                 <thead>
                   <tr>
                     <th>{t("会员", "Member")}</th>
-                    <th>{t("号台 / 绑定账号", "Platform / account")}</th>
+                    <th>{t("号台", "Platform")}</th>
+                    <th>{t("绑定账号", "Linked account")}</th>
                     <th>{t("收款方式 / 收款信息", "Payout method / details")}</th>
                     <th>{t("申请金额（USD）", "Requested (USD)")}</th>
                     <th>{t("总额 / 申请前已结算", "Total / settled before")}</th>
                     <th>{t("提交时间", "Submitted")}</th>
-                    <th>{t("状态 / 审核", "Status / reviewed")}</th>
+                    <th>{t("状态", "Status")}</th>
                     <th>{t("操作", "Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {records.map(record => <tr key={record.id}>
-                    <td data-label={t("会员", "Member")}><bdi>{record.memberName}</bdi><small>{record.memberId}</small></td>
-                    <td data-label={t("号台 / 绑定账号", "Platform / account")}><bdi>{record.stationName}</bdi><small>{record.accountMasked}</small></td>
+                    <td data-label={t("会员", "Member")}><bdi>{record.memberName}</bdi></td>
+                    <td data-label={t("号台", "Platform")}><bdi>{record.stationName}</bdi></td>
+                    <td data-label={t("绑定账号", "Linked account")}><bdi>{record.accountId ?? record.accountMasked}</bdi></td>
                     <td data-label={t("收款方式 / 收款信息", "Payout method / details")}>
                       {record.payout ? <>
                         <bdi>{payoutDestinationText(record.payout, locale === "en", false)}</bdi>
@@ -87,30 +106,50 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                             {t("查看收款码", "View QR code")}
                           </a>
                         )}
-                      </> : <span className={styles.muted}>{t("未记录（旧申请）", "Not recorded (older request)")}</span>}
+                      </> : <PayoutFallbackDialog payouts={fallbackPayouts.get(record.memberId) ?? []} />}
                     </td>
                     <td data-label={t("申请金额（USD）", "Requested (USD)")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
                     <td data-label={t("总额 / 申请前已结算", "Total / settled before")}>{formatKnifeUsd(record.totalUsd)} / {formatKnifeUsd(record.settledUsd)}</td>
                     <td data-label={t("提交时间", "Submitted")}><time dateTime={record.createdAt}>{memberTime(record.createdAt, locale)}</time></td>
-                    <td data-label={t("状态 / 审核", "Status / reviewed")}>
+                    <td data-label={t("状态", "Status")}>
                       <span className={`${styles.status} ${record.status === "approved" ? styles.publicationpublished : record.status === "rejected" ? styles.publicationarchived : ""}`}>
                         {statusLabel(record.status)}
                       </span>
-                      {record.reviewedAt && <small>{memberTime(record.reviewedAt, locale)}{record.reviewedBy ? ` · ${record.reviewedBy}` : ""}</small>}
                     </td>
                     <td data-label={t("操作", "Actions")}>
-                      {record.status === "pending" ? (
-                        <AdminActionForm action={reviewWithdrawalAction} className={styles.rowActions}>
-                          <input type="hidden" name="id" value={record.id} />
-                          <input type="hidden" name="filter" value={status} />
-                          <button type="submit" name="decision" value="approve" className={styles.smallButton} disabled={record.status !== "pending"}>
-                            {t("批准并登记", "Approve & record")}
-                          </button>
-                          <button type="submit" name="decision" value="reject" className={`${styles.smallButton} ${styles.smallButtonDanger}`}>
-                            {t("拒绝", "Reject")}
-                          </button>
-                        </AdminActionForm>
-                      ) : "—"}
+                      <div className={styles.rowActions}>
+                        {record.status === "pending" && (
+                          <AdminActionForm action={reviewWithdrawalAction} className={styles.rowActions}>
+                            <input type="hidden" name="id" value={record.id} />
+                            <input type="hidden" name="filter" value={status} />
+                            <button type="submit" name="decision" value="approve" className={styles.smallButton} disabled={record.status !== "pending"}>
+                              {t("批准并登记", "Approve & record")}
+                            </button>
+                            <button type="submit" name="decision" value="reject" className={`${styles.smallButton} ${styles.smallButtonDanger}`}>
+                              {t("拒绝", "Reject")}
+                            </button>
+                          </AdminActionForm>
+                        )}
+                        <WithdrawalDetailDialog detail={{
+                          id: record.id,
+                          memberName: record.memberName,
+                          memberId: record.memberId,
+                          stationName: record.stationName,
+                          accountId: record.accountId ?? record.accountMasked,
+                          payoutText: record.payout ? payoutDestinationText(record.payout, locale === "en", false) : null,
+                          qrHref: record.payout && (record.payout.method === "alipay" || record.payout.method === "wechat")
+                            ? `${path}/qr?id=${encodeURIComponent(record.id)}` : null,
+                          fallbackPayouts: fallbackPayouts.get(record.memberId) ?? [],
+                          amountUsd: formatKnifeUsd(record.amountUsd),
+                          totalUsd: formatKnifeUsd(record.totalUsd),
+                          settledUsd: formatKnifeUsd(record.settledUsd),
+                          submittedAt: memberTime(record.createdAt, locale),
+                          createdAt: record.createdAt,
+                          status: record.status,
+                          reviewedAt: record.reviewedAt ? memberTime(record.reviewedAt, locale) : null,
+                          reviewedBy: record.reviewedBy,
+                        }} />
+                      </div>
                     </td>
                   </tr>)}
                 </tbody>

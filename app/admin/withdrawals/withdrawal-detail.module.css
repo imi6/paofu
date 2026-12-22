@@ -1,0 +1,137 @@
+.eyeButton {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--sp-slate-600);
+  cursor: pointer;
+}
+
+.eyeButton:hover,
+.eyeButton:focus-visible {
+  background: var(--sp-slate-100);
+  color: var(--sp-slate-900);
+}
+
+.dialog {
+  width: min(560px, 94vw);
+  overflow-wrap: anywhere;
+}
+
+.content {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 4vw, 24px);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border-top: 1px solid var(--color-line-subtle);
+}
+
+.list > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(0, 1.6fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+
+.list dt {
+  color: var(--sp-slate-500);
+  font-size: 12px;
+}
+
+.list dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sp-slate-900);
+}
+
+.muted {
+  color: var(--sp-slate-500);
+  font-weight: 400;
+}
+
+.fallbackButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sp-blue-600, #2563eb);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.fallback {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.fallbackNote {
+  margin: 0;
+  color: var(--sp-slate-600);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.payoutList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.payoutList li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  background: var(--sp-slate-50);
+  font-weight: 500;
+}
+
+.qrLink {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  color: var(--sp-blue-600, #2563eb);
+  font-size: 12.5px;
+  text-decoration: underline;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .list > div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

@@ -72,6 +72,7 @@ export async function requestWithdrawalAction(expectedMemberId: string, stationI
     const created = await createWithdrawalRequest(member.id, stationId, {
       stationName: binding.stationName,
       accountMasked: binding.masked,
+      accountId: binding.accountId,
       totalUsd: linked.summary.totalUsd,
       settledUsd,
       payout,

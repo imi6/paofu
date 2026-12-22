@@ -129,6 +129,14 @@ const vaultTables = [
     },
   },
   {
+    table: 'member_withdrawal_accounts',
+    pk: 'request_id',
+    extra: ['member_id'],
+    columns: {
+      account_box: row => JSON.stringify(['withdrawal-account', row.request_id, row.member_id]),
+    },
+  },
+  {
     table: 'member_withdrawal_payouts',
     pk: 'request_id',
     extra: ['member_id'],
