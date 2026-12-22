@@ -19,10 +19,10 @@ export async function AccountOverview({ memberId, english }: { memberId: string;
     <div className={styles.overview}>
       <section className={styles.card}>
         <div className={styles.heading}>
-          <h2>{t("外站未结算", "External balances")}</h2>
-          <Link href="/unsettled">{t("未结算查询", "Check unsettled balances")}</Link>
+          <h2>{t("账号绑定", "Account linking")}</h2>
+          <Link href="/unsettled">{t("账号绑定", "Link accounts")}</Link>
         </div>
-        <p className={styles.note}>{t("外站未结算刀数不等于本站应付金额。", "Unsettled USD on other platforms is not the amount due on this site.")}</p>
+        <p className={styles.note}>{t("绑定并验证各平台账号，供后续查询与结算使用。", "Link and verify accounts on each platform for later lookups and settlement.")}</p>
         {snapshots === null ? (
           <p className={styles.error}>{t("暂时无法读取上次查询结果。", "Previous results are temporarily unavailable.")}</p>
         ) : platforms.map(({ provider, name: label }) => {

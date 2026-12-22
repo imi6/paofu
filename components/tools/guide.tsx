@@ -37,8 +37,8 @@ export function Guide() {
     {
       title: t("查看账单", "Review your bills"),
       description: t(
-        "「我的账单」显示本站用量、结算金额和付款状态。要查号台未结算金额，请单独打开「未结算查询」（/unsettled）。绑定号台账号可选，后台只核实账号归属。",
-        "My Bills shows usage, settlement amounts and payment status on this site. For a platform’s outstanding balance, open Unsettled (/unsettled) separately. Linking a platform account is optional. Staff only verify account ownership.",
+        "「我的账单」显示本站用量、结算金额和付款状态。要绑定号台账号，请单独打开「账号绑定」（/unsettled）。绑定号台账号可选，后台只核实账号归属。",
+        "My Bills shows usage, settlement amounts and payment status on this site. To link a platform account, open Account linking (/unsettled) separately. Linking a platform account is optional. Staff only verify account ownership.",
       ),
       href: "/bills", action: t("去查看账单", "View bills"),
     },

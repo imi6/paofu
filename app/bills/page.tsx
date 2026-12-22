@@ -137,7 +137,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
           </div>
           <div className={styles.lookup}>
             <Link href="/unsettled" prefetch={false} className={`${styles.secondary} ${styles.actionBtn}`}>
-              <Icon name="search" size={14} />{t("未结算查询", "Unsettled balance lookup")}
+              <Icon name="search" size={14} />{t("账号绑定", "Account linking")}
             </Link>
           </div>
         </header>
@@ -181,7 +181,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                 )}
               </div>
             </> : <p className={styles.empty}>{linkedProvider === "119"
-                ? t("尚未保存该绑定账号的 119 平台数据，请在「未结算查询」重新查询一次 119 平台账号。", "No 119 platform summary has been saved for this linked account yet. Run the 119 platform lookup on the Unsettled balances page once.")
+                ? t("尚未保存该绑定账号的 119 平台数据，请在「账号绑定」重新查询一次 119 平台账号。", "No 119 platform summary has been saved for this linked account yet. Run the 119 platform lookup on the Account linking page once.")
                 : t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>}
           </section>
         )}

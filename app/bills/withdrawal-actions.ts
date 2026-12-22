@@ -61,7 +61,7 @@ export async function requestWithdrawalAction(expectedMemberId: string, stationI
     const binding = bindings.find(item => item.stationId === stationId && item.status === "approved");
     const linked = linkedAccountSummary(stationId, bindings, snapshots);
     if (!binding || !linked?.summary) {
-      return { ok: false, error: t("该号台暂无已保存的绑定账号摘要，请先完成未结算查询。", "No saved linked-account summary is available for this platform. Run the unsettled balance lookup first.") };
+      return { ok: false, error: t("该号台暂无已保存的绑定账号摘要，请先在「账号绑定」完成查询。", "No saved linked-account summary is available for this platform. Run the lookup on the Account linking page first.") };
     }
     const settledUsd = settlement?.settledUsd ?? "0.0000";
     const available = remainingKnifeUsd(linked.summary.totalUsd, settledUsd);

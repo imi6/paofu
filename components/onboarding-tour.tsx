@@ -67,7 +67,7 @@ const STEPS: TourStep[] = [
     icon: "ticket",
     titleZh: "自助领号与透明对账",
     titleEn: "Self-serve seats & transparent bills",
-    bodyZh: "首次领号前，在「我的账号」选一种收款方式并绑定：冷钱包、币安 ID（需填 UID 和用户名）或欧易 ID。本站账单看「我的账单」，号台未结算金额看「未结算查询」。",
+    bodyZh: "首次领号前，在「我的账号」选一种收款方式并绑定：冷钱包、币安 ID（需填 UID 和用户名）或欧易 ID。本站账单看「我的账单」，号台账号绑定看「账号绑定」。",
     bodyEn: "Before your first claim, set up one payout method in My Account: cold wallet, Binance ID (UID and username required) or OKX ID. Use My Bills for this site’s bills and Unsettled for outstanding platform balances.",
     padding: 7,
     radius: 999,

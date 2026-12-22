@@ -41,7 +41,7 @@ async function overview(t, english, snapshots) {
   const external = cards[0];
   assert.ok(find(external, 'a').some(link => link.props.href === '/unsettled'));
   assert.ok(!find(external, 'a').some(link => link.props.href === '/bills'));
-  assert.equal(text(find(external, 'h2')[0]), english ? 'External balances' : '外站未结算');
+  assert.equal(text(find(external, 'h2')[0]), english ? 'Account linking' : '账号绑定');
   assert.ok(!text(external).includes('¥'));
   return { external };
 }
@@ -70,9 +70,9 @@ for (const english of [false, true]) {
   const empty = english ? 'No previous check' : '暂无查询记录';
   const unavailable = english ? 'Previous results are temporarily unavailable.' : '暂时无法读取上次查询结果。';
 
-  test(`${locale}: 外站按平台显示脱敏未结算额`, async t => {
+  test(`${locale}: 账号绑定按平台显示脱敏查询摘要`, async t => {
     const { external } = await overview(t, english, [key, hub, one19]);
-    assert.ok(text(external).includes(english ? 'not the amount due on this site' : '不等于本站应付金额'));
+    assert.ok(text(external).includes(english ? 'Link and verify accounts' : '绑定并验证各平台账号'));
     assert.ok(!text(external).includes(empty) && !text(external).includes(unavailable));
     for (const [name, snapshot] of [['APIHub', hub], [english ? 'Liangxu' : '量序云', key], [english ? '119 platform' : '119平台', one19]]) {
       const article = find(external, 'article').find(item => text(item).includes(name));

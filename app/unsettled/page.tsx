@@ -19,14 +19,14 @@ import seats from "../claim/seats.module.css";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
   const { t } = await getI18n();
-  return { title: t("未结算查询 · 跑付平台", "Unsettled balances · Paofu"), robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+  return { title: t("账号绑定 · 跑付平台", "Account linking · Paofu"), robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 }
 
 export default async function UnsettledPage({ searchParams }: { searchParams: Promise<{ station?: string }> }) {
   const [member, { locale, t }, query] = await Promise.all([currentMember(), getI18n(), searchParams]);
   const station = typeof query.station === "string" && /^[\w-]{1,128}$/.test(query.station) ? query.station : "";
   const next = memberDestination(station ? `/unsettled?station=${station}` : "/unsettled");
-  const title = t("未结算查询", "Unsettled balances");
+  const title = t("账号绑定", "Account linking");
   if (!member) return <PortalShell member={null}>
     <div className={seats.heading}><h1>{title}</h1><p>{t("请先登录本站，再查看自己的查询记录。", "Sign in to view your saved balances.")}</p></div>
     <div className={seats.login}><MemberLogin next={next} /></div>
@@ -45,7 +45,7 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
     <div className={seats.heading}>
       <div>
         <h1>{title}</h1>
-        <p>{t("外站未结算刀数不等于本站应付金额。每个平台只保留最近一次成功查询的脱敏摘要。", "External USD balances are not site payouts. Only the most recent masked summary for each service is kept.")}</p>
+        <p>{t("绑定并验证各平台账号，每个平台只保留最近一次成功查询的脱敏摘要。", "Link and verify accounts on each platform. Only the most recent masked summary for each service is kept.")}</p>
       </div>
       <div className={seats.buttons}>
         <Link className="pf-btn pf-secondary" href="/me?tab=seats#accounts">{t("账号管理", "Manage accounts")}</Link>
