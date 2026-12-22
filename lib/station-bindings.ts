@@ -1,9 +1,10 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
-import type { AdminBinding, BindingProvider, BindingStatus, BindingView } from "./binding-types";
+import type { AdminBinding, AdminPlatformRecord, BindingProvider, BindingStatus, BindingView } from "./binding-types";
 import { memberBykeyStationId, rejectionReasons } from "./binding-types";
 import { DataValidationError, getDatabase } from "./db";
 import { apiHubAccountHash, bindingAccountHash, one19AccountHash } from "./apihub-account";
+import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 
 const invalid = "绑定申请无效或已处理，请刷新后重试。";
@@ -14,7 +15,7 @@ const accountIndex = apiHubAccountHash;
 const context = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const passwordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 
-function checkProvider(provider: unknown): asserts provider is BindingProvider {
+function checkProvider(provider: unknown): asserts provider is "apihub" | "119" {
   if (provider !== "apihub" && provider !== "119") throw new DataValidationError(invalid);
 }
 
@@ -267,6 +268,166 @@ export async function adminBindings(page: number, status: BindingStatus | "all")
     return { ...memberView(row, accountId), memberId: row.memberId, memberName: row.memberName, accountId };
   });
   return { records, hasMore: rows.length > 50 };
+}
+
+type SnapshotRow = {
+  id: string;
+  memberId: string;
+  provider: string;
+  box: Buffer;
+  fetchedAt: string;
+  memberName: string;
+};
+
+function readBykeySummary(row: SnapshotRow): ExternalSummary | null {
+  if (row.provider !== "bykey") return null;
+  try {
+    const bytes = open(Buffer.from(row.box), JSON.stringify(["member-query", row.id, row.memberId, row.provider]));
+    try {
+      const summary = parseExternalSummary(JSON.parse(bytes.toString("utf8")));
+      if (summary.provider !== "bykey" || summary.fetchedAt !== row.fetchedAt) return null;
+      return summary;
+    } finally {
+      bytes.fill(0);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Admin list across all platforms: station bindings (APIHub/119) plus masked Liangxu query snapshots. */
+export async function adminPlatformBindings(page: number, status: BindingStatus | "all") {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999 || !["all", "pending", "approved", "rejected"].includes(status)) {
+    throw new DataValidationError(invalid);
+  }
+  const db = getDatabase();
+  const window = page * 50 + 1;
+  const rows = await db.prepare(`SELECT ${columns},m.name AS memberName FROM station_bindings b
+    LEFT JOIN binding_rejections r ON r.binding_id=b.id
+    JOIN members m ON m.id=b.member_id WHERE b.station_id<>? ${status === "all" ? "" : "AND b.status=?"}
+    ORDER BY b.created_at DESC,b.id DESC LIMIT ${window}`)
+    .all<Row & { memberName: string }>(memberBykeyStationId, ...(status === "all" ? [] : [status]));
+  // Liangxu snapshots are member-side query results without a review status, so
+  // they are shown alongside every binding status filter and labeled as snapshots.
+  const snapshots = await db.prepare(`SELECT s.id, s.member_id AS memberId, s.provider,
+      s.snapshot_box AS box, s.fetched_at AS fetchedAt, m.name AS memberName
+    FROM member_query_snapshots s JOIN members m ON m.id=s.member_id
+    WHERE s.provider='bykey' ORDER BY s.fetched_at DESC, s.id DESC LIMIT ${window}`).all<SnapshotRow>();
+
+  const bindingRecords: AdminPlatformRecord[] = rows.map((row) => {
+    const accountId = identifier(row);
+    return { ...memberView(row, accountId), memberId: row.memberId, memberName: row.memberName, accountId, kind: "binding" };
+  });
+  const snapshotRecords: AdminPlatformRecord[] = snapshots.flatMap((row) => {
+    const summary = readBykeySummary(row);
+    if (!summary) return [];
+    return [{
+      kind: "bykey_snapshot" as const,
+      id: row.id,
+      memberId: row.memberId,
+      memberName: row.memberName,
+      stationId: "" as const,
+      stationName: "量序云",
+      accountId: summary.masked,
+      masked: summary.masked,
+      status: "snapshot" as const,
+      createdAt: summary.fetchedAt,
+      reviewedAt: null,
+      provider: "bykey" as const,
+    }];
+  });
+
+  const merged = [...bindingRecords, ...snapshotRecords].sort((left, right) =>
+    right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id));
+  const start = (page - 1) * 50;
+  return { records: merged.slice(start, start + 50), hasMore: merged.length > start + 50 };
+}
+
+async function deleteBindingChildren(db: ReturnType<typeof getDatabase>, id: string) {
+  await db.prepare("DELETE FROM station_binding_snapshots WHERE binding_id=?").run(id);
+  await db.prepare("DELETE FROM station_binding_secrets WHERE binding_id=?").run(id);
+  await db.prepare("DELETE FROM binding_rejections WHERE binding_id=?").run(id);
+  const result = await db.prepare("DELETE FROM station_bindings WHERE id=?").run(id);
+  if (result.changes !== 1) throw new DataValidationError(invalid);
+}
+
+async function releaseLinkedSeat(db: ReturnType<typeof getDatabase>, memberId: string, stationId: string) {
+  const seat = await db.prepare(`SELECT id, code FROM inventory_seats
+    WHERE member_id=? AND claimed_station_id=? AND code LIKE 'LINK-%' FOR UPDATE`)
+    .get<{ id: number; code: string }>(memberId, stationId);
+  if (!seat) return null;
+  await db.prepare("DELETE FROM inventory_seat_credentials WHERE seat_id=?").run(seat.id);
+  await db.prepare("DELETE FROM inventory_seats WHERE id=?").run(seat.id);
+  return seat.code;
+}
+
+function adminActor(actor: string) {
+  const name = typeof actor === "string" ? actor.trim() : "";
+  if (!name || name.length > 128 || /[\u0000-\u001f\u007f]/.test(name)) throw new DataValidationError(invalid);
+  return name;
+}
+
+async function mutateAdminBinding(id: string, actor: string, mode: "unbind" | "delete") {
+  checkId(id);
+  const admin = adminActor(actor);
+  const db = getDatabase();
+  await db.transaction(async () => {
+    const pre = await db.prepare("SELECT member_id AS memberId FROM station_bindings WHERE id=?")
+      .get<{ memberId: string }>(id);
+    if (!pre) throw new DataValidationError(invalid);
+    await db.prepare("SELECT id FROM members WHERE id=? FOR UPDATE").get(pre.memberId);
+    const row = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+        station_name AS stationName, status
+      FROM station_bindings WHERE id=? FOR UPDATE`)
+      .get<{ id: string; memberId: string; stationId: string; stationName: string; status: BindingStatus }>(id);
+    if (!row) throw new DataValidationError(invalid);
+    if (mode === "unbind" && row.status !== "pending" && row.status !== "approved") throw new DataValidationError(invalid);
+    // Only seats auto-created by an approved binding (LINK- prefix) are released.
+    // Normally claimed seats keep belonging to the member.
+    const releasedSeat = row.status === "approved" ? await releaseLinkedSeat(db, row.memberId, row.stationId) : null;
+    await deleteBindingChildren(db, id);
+    const now = new Date().toISOString();
+    const action = mode === "unbind" ? "管理员解绑账号绑定" : "管理员删除账号绑定";
+    const log = await db.prepare(`INSERT INTO change_logs (station_id,station_name,\`action\`,actor,changes_json,created_at)
+      VALUES (?,?,?,?,?,?)`).run(row.stationId, row.stationName, action, admin,
+      JSON.stringify({ binding: { oldValue: row.status, newValue: null }, linkedSeatReleased: !!releasedSeat }), now);
+    if (log.changes !== 1) throw new Error("BINDING_LOG_FAILED");
+  });
+}
+
+/** Releases a pending/approved binding so the member can bind again, clearing related credentials and snapshots. */
+export async function adminUnbindBinding(id: string, actor: string) {
+  await mutateAdminBinding(id, actor, "unbind");
+}
+
+/** Permanently removes a binding record of any status together with its child records. */
+export async function adminDeleteBinding(id: string, actor: string) {
+  await mutateAdminBinding(id, actor, "delete");
+}
+
+/** Permanently removes a member's masked Liangxu query snapshot. */
+export async function adminDeleteBykeySnapshot(id: string, actor: string) {
+  checkId(id);
+  const admin = adminActor(actor);
+  const db = getDatabase();
+  await db.transaction(async () => {
+    const pre = await db.prepare("SELECT member_id AS memberId FROM member_query_snapshots WHERE id=? AND provider='bykey'")
+      .get<{ memberId: string }>(id);
+    if (!pre) throw new DataValidationError(invalid);
+    await db.prepare("SELECT id FROM members WHERE id=? FOR UPDATE").get(pre.memberId);
+    const row = await db.prepare(`SELECT id, member_id AS memberId, provider, fetched_at AS fetchedAt
+      FROM member_query_snapshots WHERE id=? AND provider='bykey' FOR UPDATE`)
+      .get<{ id: string; memberId: string; provider: string; fetchedAt: string }>(id);
+    if (!row) throw new DataValidationError(invalid);
+    const result = await db.prepare("DELETE FROM member_query_snapshots WHERE id=? AND member_id=? AND provider='bykey'")
+      .run(id, row.memberId);
+    if (result.changes !== 1) throw new DataValidationError(invalid);
+    const now = new Date().toISOString();
+    const log = await db.prepare(`INSERT INTO change_logs (station_id,station_name,\`action\`,actor,changes_json,created_at)
+      VALUES (?,?,?,?,?,?)`).run(null, "量序云", "管理员删除量序云查询记录", admin,
+      JSON.stringify({ bykeySnapshot: { oldValue: row.fetchedAt, newValue: null } }), now);
+    if (log.changes !== 1) throw new Error("BINDING_LOG_FAILED");
+  });
 }
 
 export async function lookupBindingLogin(accountId: string): Promise<string | null> {

@@ -46,6 +46,34 @@ export async function getSeatSettlement(memberId: string, stationId: string): Pr
   return row ? { settledUsd: readSettled(row.settled_usd), updatedAt: row.updated_at } : null;
 }
 
+/** Seat settlements grouped by member, using one batch query for the whole page. */
+export async function getMemberSeatSettlementsForMembers(
+  memberIds: string[],
+): Promise<Map<string, Map<string, SeatSettlement>>> {
+  const ids = [...new Set(memberIds)];
+  for (const id of ids) if (!checkId(id)) throw new DataValidationError(invalid);
+  const result = new Map<string, Map<string, SeatSettlement>>();
+  const batchSize = 1000;
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const batch = ids.slice(i, i + batchSize);
+    if (!batch.length) continue;
+    const rows = await getDatabase().prepare(`SELECT member_id, station_id, settled_usd, updated_at
+      FROM member_seat_settlements WHERE member_id IN (${batch.map(() => "?").join(", ")})
+      ORDER BY member_id, station_id`).all<{
+      member_id: string; station_id: string; settled_usd: string; updated_at: string;
+    }>(...batch);
+    for (const row of rows) {
+      let seats = result.get(row.member_id);
+      if (!seats) {
+        seats = new Map<string, SeatSettlement>();
+        result.set(row.member_id, seats);
+      }
+      seats.set(row.station_id, { settledUsd: readSettled(row.settled_usd), updatedAt: row.updated_at });
+    }
+  }
+  return result;
+}
+
 export async function getMemberSeatSettlements(memberId: string): Promise<Map<string, SeatSettlement>> {
   if (!checkId(memberId)) throw new DataValidationError(invalid);
   const rows = await getDatabase().prepare(`SELECT station_id, settled_usd, updated_at

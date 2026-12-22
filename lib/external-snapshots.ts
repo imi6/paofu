@@ -167,6 +167,33 @@ export async function getBindingSnapshots(memberId: string): Promise<BindingSnap
   }));
 }
 
+/** Binding snapshots grouped by member, using one batch query for the whole page. */
+export async function getBindingSnapshotsForMembers(memberIds: string[]): Promise<Map<string, BindingSnapshot[]>> {
+  const ids = [...new Set(memberIds)];
+  const result = new Map<string, BindingSnapshot[]>();
+  const batchSize = 1000;
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const batch = ids.slice(i, i + batchSize);
+    if (!batch.length) continue;
+    const rows = await getDatabase().prepare(`SELECT s.binding_id, s.member_id, s.station_id, s.snapshot_box, s.fetched_at,
+        b.account_hash, b.account_box
+      FROM station_binding_snapshots s JOIN station_bindings b ON b.id=s.binding_id
+      WHERE s.member_id IN (${batch.map(() => "?").join(", ")})
+      ORDER BY s.member_id, s.station_id, s.binding_id`).all<BindingSnapshotRow>(...batch);
+    for (const row of rows) {
+      const snapshot: BindingSnapshot = {
+        bindingId: row.binding_id,
+        stationId: row.station_id,
+        summary: readBindingSnapshot(row, row.member_id, row.binding_id, row.station_id),
+      };
+      const list = result.get(row.member_id);
+      if (list) list.push(snapshot);
+      else result.set(row.member_id, [snapshot]);
+    }
+  }
+  return result;
+}
+
 export async function clearSnapshots(memberId: string): Promise<void> {
   const db = getDatabase();
   await db.transaction(async () => {

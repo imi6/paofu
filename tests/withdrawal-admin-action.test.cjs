@@ -65,3 +65,26 @@ test("非法请求、未登录和数据库异常返回对应结果", async t => 
   const failed = fixture(t, { review: async () => { throw new Error("database secret"); } });
   assert.equal((await failed.submit(form({ filter: "approved" }))).redirectTo, "/ops/withdrawals?status=approved&result=failed");
 });
+
+test("审批动作的 redirect 保留号台筛选，非法号台安全忽略", async t => {
+  const kept = fixture(t);
+  const result = await kept.submit(form({ station: "desk-1", filter: "approved" }));
+  assert.equal(result.redirectTo, "/ops/withdrawals?status=approved&station=desk-1&result=approved");
+
+  const rejected = fixture(t);
+  const rejectResult = await rejected.submit(form({ station: "desk-1", decision: "reject" }));
+  assert.equal(rejectResult.redirectTo, "/ops/withdrawals?status=pending&station=desk-1&result=rejected");
+
+  const failed = fixture(t, { review: async () => { throw new Error("database secret"); } });
+  assert.equal((await failed.submit(form({ station: "desk-1" }))).redirectTo,
+    "/ops/withdrawals?status=pending&station=desk-1&result=failed");
+
+  for (const station of ["bad id", "x".repeat(129), ["desk-1", "desk-2"]]) {
+    const plain = fixture(t);
+    const invalidStation = await plain.submit(form({ station }));
+    assert.equal(invalidStation.redirectTo, "/ops/withdrawals?status=pending&result=approved");
+  }
+  const invalid = fixture(t, { review: async () => { throw new DataValidationError("bad"); } });
+  assert.equal((await invalid.submit(form({ station: "desk-1" }))).redirectTo,
+    "/ops/withdrawals?status=pending&station=desk-1&result=invalid");
+});

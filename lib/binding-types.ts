@@ -1,5 +1,6 @@
 export type BindingStatus = "pending" | "approved" | "rejected";
 export type BindingProvider = "apihub" | "119";
+export type PlatformProvider = BindingProvider | "bykey";
 export type BindingView = {
   id: string;
   stationId: string;
@@ -14,6 +15,23 @@ export type BindingView = {
   provider?: BindingProvider;
 };
 export type AdminBinding = BindingView & { memberId: string; memberName: string };
+
+export type AdminPlatformRecord =
+  | (AdminBinding & { kind: "binding" })
+  | {
+      kind: "bykey_snapshot";
+      id: string;
+      memberId: string;
+      memberName: string;
+      stationId: "";
+      stationName: string;
+      accountId: string;
+      masked: string;
+      status: "snapshot";
+      createdAt: string;
+      reviewedAt: null;
+      provider: "bykey";
+    };
 export type BindingKnifeSummary = {
   username: string;
   totalUsd: string;
@@ -25,12 +43,14 @@ export type BindingKnifeSummary = {
 
 export const memberBykeyStationId = "__member_bykey__";
 
-export function bindingProviderOf(value: { provider?: BindingProvider } | null | undefined): BindingProvider {
-  return value?.provider === "119" ? "119" : "apihub";
+export function bindingProviderOf(value: { provider?: PlatformProvider } | null | undefined): PlatformProvider {
+  return value?.provider === "119" ? "119" : value?.provider === "bykey" ? "bykey" : "apihub";
 }
 
-export function bindingProviderLabel(provider: BindingProvider, english: boolean): string {
-  return provider === "119" ? (english ? "119 platform" : "119 平台") : "APIHub";
+export function bindingProviderLabel(provider: PlatformProvider, english: boolean): string {
+  if (provider === "119") return english ? "119 platform" : "119 平台";
+  if (provider === "bykey") return english ? "Liangxu" : "量序云";
+  return "APIHub";
 }
 export const accountPage = "https://apihub.nicoai.store/users";
 

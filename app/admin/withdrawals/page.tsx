@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { SelectDropdown } from "@/components/select-dropdown";
 import { requireAdminPage } from "@/lib/admin-access";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { getI18n } from "@/lib/i18n-server";
 import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSettlementProfile } from "@/lib/settlement-profile";
-import { listWithdrawalRequests } from "@/lib/withdrawal-requests";
+import { listWithdrawalRequests, listWithdrawalStations, normalizeWithdrawalStation } from "@/lib/withdrawal-requests";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
@@ -27,8 +28,21 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const status = filters.find(item => item === rawStatus) ?? "pending";
   const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
   const page = typeof rawPage === "string" && /^[1-9]\d{0,7}$/.test(rawPage) ? Number(rawPage) : 1;
+  const rawStation = Array.isArray(params.station) ? params.station[0] : params.station;
+  const station = normalizeWithdrawalStation(rawStation);
   const path = adminPath + "/withdrawals";
-  const { records, hasMore } = await listWithdrawalRequests(status, page);
+  const [{ records, hasMore }, stationOptions] = await Promise.all([
+    listWithdrawalRequests(status, page, station),
+    listWithdrawalStations(),
+  ]);
+  const stationName = station ? stationOptions.find(option => option.id === station)?.name ?? station : null;
+  const queryHref = (overrides: { status?: string; page?: number } = {}) => {
+    const query = new URLSearchParams();
+    query.set("status", overrides.status ?? status);
+    if (station) query.set("station", station);
+    if (overrides.page && overrides.page > 1) query.set("page", String(overrides.page));
+    return `${path}?${query}`;
+  };
   const result = Array.isArray(params.result) ? params.result[0] : params.result;
   const labels = {
     pending: t("待处理", "Pending"),
@@ -37,7 +51,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
     all: t("全部", "All"),
   };
   const statusLabel = (value: string) => value === "approved" ? labels.approved : value === "rejected" ? labels.rejected : labels.pending;
-  const statusHref = (next: string) => `${path}?status=${next}`;
+  const statusHref = (next: string) => queryHref({ status: next });
   // Older requests have no payout snapshot; show the member's current bound methods as a fallback.
   const fallbackPayouts = new Map<string, FallbackPayout[]>();
   const missingPayoutMembers = [...new Set(records.filter(record => !record.payout).map(record => record.memberId))];
@@ -77,7 +91,27 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
             {filters.map(item => <Link key={item} href={statusHref(item)} className={status === item ? styles.button : styles.buttonSecondary}
               aria-current={status === item ? "page" : undefined}>{labels[item]}</Link>)}
           </nav>
-          {records.length === 0 ? <p className={styles.muted}>{t("暂无提现申请。", "No withdrawal requests.")}</p> : (
+          <form className={styles.stationFilters} method="get" action={path}>
+            <input type="hidden" name="status" value={status} />
+            <label className={styles.filterField}>
+              {t("号台", "Platform")}
+              <SelectDropdown
+                name="station"
+                ariaLabel={t("按号台筛选", "Filter by platform")}
+                defaultValue={station ?? ""}
+                compact
+                options={[
+                  { value: "", label: t("全部号台", "All platforms") },
+                  ...stationOptions.map(option => ({ value: option.id, label: option.name || option.id })),
+                ]}
+              />
+            </label>
+            <button className={styles.button} type="submit">{t("筛选", "Filter")}</button>
+            <Link className={styles.buttonSecondary} href={`${path}?status=${status}`}>{t("清除", "Clear")}</Link>
+          </form>
+          {records.length === 0 ? <p className={styles.muted}>{stationName
+            ? t(`号台「${stationName}」暂无符合条件的提现申请。`, `No matching withdrawal requests for ${stationName}.`)
+            : t("暂无提现申请。", "No withdrawal requests.")}</p> : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead>
@@ -122,6 +156,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           <AdminActionForm action={reviewWithdrawalAction} className={styles.rowActions}>
                             <input type="hidden" name="id" value={record.id} />
                             <input type="hidden" name="filter" value={status} />
+                            {station && <input type="hidden" name="station" value={station} />}
                             <button type="submit" name="decision" value="approve" className={styles.smallButton} disabled={record.status !== "pending"}>
                               {t("批准并登记", "Approve & record")}
                             </button>
@@ -157,8 +192,8 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
             </div>
           )}
           <div className={styles.actions}>
-            {page > 1 && <Link className={styles.buttonSecondary} href={`${path}?status=${status}&page=${page - 1}`}>{t("上一页", "Previous")}</Link>}
-            {hasMore && <Link className={styles.buttonSecondary} href={`${path}?status=${status}&page=${page + 1}`}>{t("下一页", "Next")}</Link>}
+            {page > 1 && <Link className={styles.buttonSecondary} href={queryHref({ page: page - 1 })}>{t("上一页", "Previous")}</Link>}
+            {hasMore && <Link className={styles.buttonSecondary} href={queryHref({ page: page + 1 })}>{t("下一页", "Next")}</Link>}
           </div>
         </section>
       </div>

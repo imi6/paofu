@@ -12,6 +12,7 @@ const proxyContext = "yescaptcha-settings:proxy";
 type SettingsRow = {
   api_node: string;
   client_key_box: Buffer;
+  proxy_box: Buffer;
 };
 
 function decrypt(box: Buffer, context: string): string {
@@ -22,21 +23,19 @@ function decrypt(box: Buffer, context: string): string {
 
 async function readSettings() {
   return await getDatabase().prepare(
-    "SELECT api_node, client_key_box FROM yescaptcha_settings WHERE id = 1",
+    "SELECT api_node, client_key_box, proxy_box FROM yescaptcha_settings WHERE id = 1",
   ).get<SettingsRow>() ?? null;
 }
 
-// The admin form no longer offers a solver proxy, and nothing else configures one. Legacy encrypted
-// proxy_box values are intentionally ignored on read so a stored proxy can never block or redirect a
-// query again: every config returned here runs without a proxy. The column is kept for schema
-// compatibility (it is still a vault column) and is overwritten with an encrypted empty string on save.
 export async function getYesCaptchaConfig(): Promise<YesCaptchaConfig | null> {
   const row = await readSettings();
   if (!row) return null;
   try {
     return {
       clientKey: validateYesCaptchaClientKey(decrypt(row.client_key_box, clientKeyContext)),
-      proxy: "",
+      // A legacy row may hold an empty proxy; keep returning it so a direct query still works
+      // and the solver reports the missing proxy instead of treating the whole config as absent.
+      proxy: decrypt(row.proxy_box, proxyContext).trim(),
       node: validateYesCaptchaNode(row.api_node),
     };
   } catch (error) {
@@ -45,17 +44,23 @@ export async function getYesCaptchaConfig(): Promise<YesCaptchaConfig | null> {
   }
 }
 
-export async function getYesCaptchaSettingsForm(): Promise<{ configured: boolean; node: YesCaptchaNode }> {
+export async function getYesCaptchaSettingsForm(): Promise<{
+  configured: boolean;
+  node: YesCaptchaNode;
+  proxyConfigured: boolean;
+}> {
   const row = await readSettings();
-  if (!row) return { configured: false, node: "intl" };
+  if (!row) return { configured: false, node: "intl", proxyConfigured: false };
   let node: YesCaptchaNode = "intl";
   try { node = validateYesCaptchaNode(row.api_node); } catch { /* Fall back to the international node label. */ }
-  return { configured: true, node };
+  let proxyConfigured = false;
+  try { proxyConfigured = Boolean(decrypt(row.proxy_box, proxyContext).trim()); } catch { /* Unreadable proxy counts as missing. */ }
+  return { configured: true, node, proxyConfigured };
 }
 
 export async function saveYesCaptchaSettings(input: {
   clientKey: string;
-  /** Legacy field: validated when non-empty, but never persisted. Saving always clears any stored proxy. */
+  /** Leave blank to keep the saved proxy; YesCaptcha's CloudFlareTaskS3 requires one. */
   proxy?: string;
   node: string;
   clear: boolean;
@@ -67,12 +72,13 @@ export async function saveYesCaptchaSettings(input: {
   }
   const previous = await readSettings();
   const previousKey = previous ? decrypt(previous.client_key_box, clientKeyContext) : "";
+  const previousProxy = previous ? decrypt(previous.proxy_box, proxyContext) : "";
   const clientKey = validateYesCaptchaClientKey(input.clientKey.trim() || previousKey);
-  // Keep rejecting a malformed legacy proxy value, but do not retain it: the proxy is no longer configurable.
-  validateYesCaptchaProxy(input.proxy ?? "");
+  const proxyInput = (input.proxy ?? "").trim();
+  const proxy = validateYesCaptchaProxy(proxyInput || previousProxy);
   const node = validateYesCaptchaNode(input.node);
   const keyBox = seal(clientKey, clientKeyContext);
-  const proxyBox = seal("", proxyContext);
+  const proxyBox = seal(proxy, proxyContext);
   const now = new Date().toISOString();
   await db.transaction(async () => {
     await db.prepare(`

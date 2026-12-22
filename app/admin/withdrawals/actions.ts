@@ -22,7 +22,15 @@ export async function reviewWithdrawalAction(form: FormData): Promise<AdminActio
 
   const filterValue = single("filter");
   const filter = filters.find(item => item === filterValue) ?? "pending";
-  const invalid = { redirectTo: `${path}?status=${filter}&result=invalid` };
+  const stationValue = single("station");
+  const station = typeof stationValue === "string" && /^[^\s\0]{1,128}$/.test(stationValue) ? stationValue : null;
+  const query = (result: string) => {
+    const params = new URLSearchParams({ status: filter });
+    if (station) params.set("station", station);
+    params.set("result", result);
+    return `${path}?${params}`;
+  };
+  const invalid = { redirectTo: query("invalid") };
   if (!(form instanceof FormData)) return invalid;
   const id = single("id");
   const decision = single("decision");
@@ -33,7 +41,7 @@ export async function reviewWithdrawalAction(form: FormData): Promise<AdminActio
     await reviewWithdrawalRequest(id.trim(), decision, actor);
   } catch (error) {
     if (error instanceof DataValidationError) return invalid;
-    return { redirectTo: `${path}?status=${filter}&result=failed` };
+    return { redirectTo: query("failed") };
   }
 
   revalidatePath("/bills");
@@ -42,5 +50,5 @@ export async function reviewWithdrawalAction(form: FormData): Promise<AdminActio
   revalidatePath(adminPath + "/members");
   revalidatePath("/admin/withdrawals");
   revalidatePath(path);
-  return { redirectTo: `${path}?status=${filter}&result=${decision === "approve" ? "approved" : "rejected"}` };
+  return { redirectTo: query(decision === "approve" ? "approved" : "rejected") };
 }

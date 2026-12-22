@@ -12,6 +12,7 @@ import { SettingsSubmitButton } from "../settings/submit-button";
 import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
 import styles from "../admin.module.css";
 import { releaseSeatAction, saveInventoryAction } from "./actions";
+import { InventoryDialog } from "./inventory-dialog";
 import local from "./inventory.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -35,7 +36,6 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
       <input type="hidden" name="revision" value={station.revision} />
       <div className={styles.tableHeading}>
         <div>
-          <h2>{station.name} · {t("库存设置", "Inventory settings")}</h2>
           <p className={styles.muted}>
             {station.publicationStatus !== "published" && t("此号台尚未发布，设置开放后也不能领取。", "Members cannot claim seats on this unpublished platform, even if claims are open. ")}
             {t("暂停或仅保留历史时，不再分配新席位，已领记录仍可查看。", "In paused or history-only mode, no new seats are assigned. Past claims remain visible.")}
@@ -153,16 +153,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           </div>
         </div>
 
-        <div id="inventory-editor" className={local.anchor}>
-          {error && <p className={styles.error} role="alert">{localizeMessage(error, locale)}</p>}
-          {selected && !error && added !== null && (
-            <p className={styles.notice} role="status">
-              {t(`${selected.name} 的库存设置已保存。`, `Inventory settings saved for ${selected.name}.`)}
-              {added > 0 && t(`已新增 ${added} 个席位。`, ` Added ${added} ${added === 1 ? "seat" : "seats"}.`)}
-            </p>
-          )}
-          {selected && <section className={styles.card}><InventoryEditor station={selected} modeLabels={modeLabels} t={t} /></section>}
-        </div>
+        {!selected && error && <p className={styles.error} role="alert">{localizeMessage(error, locale)}</p>}
 
         <section className={styles.card}>
           <div className={styles.tableHeading}>
@@ -173,25 +164,44 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
             <span className={styles.countPill}>{t("已发布台余量", "Available on published platforms:")} {publicStock}</span>
           </div>
           {stations.length === 0 && <p className={styles.muted}>{t("暂无号台，请先在号台管理中新增。", "No platforms yet. Add one in Platform management first.")}</p>}
-          {stations.map((station) => (
-            <div key={station.id} className={local.row}>
-              <div className={local.name}>
-                <strong>{station.name}</strong>
-                <span className={`${styles.status} ${styles[`publication${station.publicationStatus}`]}`}>
-                  {publicationLabels[station.publicationStatus]}
+          {stations.map((station) => {
+            const isSelected = selected?.id === station.id;
+            const status = isSelected ? <>
+              {error && <p className={styles.error} role="alert">{localizeMessage(error, locale)}</p>}
+              {!error && added !== null && (
+                <p className={styles.notice} role="status">
+                  {t(`${station.name} 的库存设置已保存。`, `Inventory settings saved for ${station.name}.`)}
+                  {added > 0 && t(`已新增 ${added} 个席位。`, ` Added ${added} ${added === 1 ? "seat" : "seats"}.`)}
+                </p>
+              )}
+            </> : null;
+            return (
+              <div key={station.id} className={local.row}>
+                <div className={local.name}>
+                  <strong>{station.name}</strong>
+                  <span className={`${styles.status} ${styles[`publication${station.publicationStatus}`]}`}>
+                    {publicationLabels[station.publicationStatus]}
+                  </span>
+                </div>
+                <span className={local.mode}>{modeLabels[station.mode]}</span>
+                <span className={local.stock}>{t("剩余", "Available")} <strong>{station.available}</strong></span>
+                <span className={local.time}>
+                  {station.updatedAt ? <time dateTime={station.updatedAt}>{t("更新于", "Updated")} {dateFormat.format(new Date(station.updatedAt))}</time> : t("未设置", "Not set")}
                 </span>
+                <InventoryDialog
+                  title={`${station.name} · ${t("库存设置", "Inventory settings")}`}
+                  stationName={station.name}
+                  manageLabel={t("管理", "Manage")}
+                  manageAriaLabel={t(`管理 ${station.name} 库存`, `Manage inventory for ${station.name}`)}
+                  closeLabel={t("关闭", "Close")}
+                  defaultOpen={isSelected && (added !== null || !!error)}
+                  status={status}
+                >
+                  <InventoryEditor station={station} modeLabels={modeLabels} t={t} />
+                </InventoryDialog>
               </div>
-              <span className={local.mode}>{modeLabels[station.mode]}</span>
-              <span className={local.stock}>{t("剩余", "Available")} <strong>{station.available}</strong></span>
-              <span className={local.time}>
-                {station.updatedAt ? <time dateTime={station.updatedAt}>{t("更新于", "Updated")} {dateFormat.format(new Date(station.updatedAt))}</time> : t("未设置", "Not set")}
-              </span>
-              <Link className={local.manage} href={`${path}?station=${encodeURIComponent(station.id)}#inventory-editor`}
-                prefetch={false} aria-label={t(`管理 ${station.name} 库存`, `Manage inventory for ${station.name}`)} aria-current={selected?.id === station.id ? "true" : undefined}>
-                {t("管理", "Manage")}
-              </Link>
-            </div>
-          ))}
+            );
+          })}
         </section>
 
         <section className={`${styles.card} ${local.anchor}`} id="claimed-seats">

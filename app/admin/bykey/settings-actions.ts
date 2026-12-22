@@ -15,6 +15,7 @@ export async function saveYesCaptchaSettingsAction(formData: FormData): Promise<
   try {
     await saveYesCaptchaSettings({
       clientKey: String(formData.get("clientKey") ?? ""),
+      proxy: String(formData.get("proxy") ?? ""),
       node: String(formData.get("node") ?? ""),
       clear: formData.get("clear") === "on",
     });

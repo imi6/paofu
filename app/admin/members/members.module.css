@@ -1,8 +1,37 @@
 .filters.filters { grid-template-columns: minmax(175px, 2fr) repeat(2, minmax(110px, 1fr)) auto auto; }
 .filters:lang(en) { grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(138px, 1fr)) auto auto; }
 .table.table { min-width: 0; overflow-wrap: anywhere; }
-.seats { scroll-margin-top: 14px; overflow-wrap: anywhere; }
+.table td > button { white-space: nowrap; }
+.seats { overflow-wrap: anywhere; }
 .seats a, .table a { white-space: nowrap; }
+.claimedSummary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.claimedSummary span { color: var(--sp-slate-600); }
+.dialog { width: min(900px, 94vw); overflow: auto; }
+.dialogContent {
+  display: grid;
+  gap: 14px;
+  padding: clamp(18px, 3vw, 26px);
+}
+.dialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dialogHeader h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
 .settlement {
   grid-column: 1 / -1;
   display: flex;
@@ -35,5 +64,5 @@
   .table tr { display: grid; gap: 8px; padding-block: 16px; border-bottom: 1px solid var(--color-line-subtle); }
   .table.table td { padding: 0; border: none; }
   .table td[data-label]::before { content: attr(data-label); margin-right: 12px; color: var(--sp-slate-500); }
-  .table a { display: inline-block; padding: 8px 0; }
+  .table a, .table td > button { display: inline-block; padding: 8px 0; }
 }

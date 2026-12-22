@@ -12,9 +12,9 @@ const contextProxy = "yescaptcha-settings:proxy";
 
 test.beforeEach(resetDatabase);
 
-test("stores YesCaptcha key encrypted, ignores and clears any stored proxy, and supports partial updates", async () => {
+test("stores YesCaptcha key and proxy encrypted and supports partial updates", async () => {
   assert.equal(await getYesCaptchaConfig(), null);
-  assert.deepEqual(await getYesCaptchaSettingsForm(), { configured: false, node: "intl" });
+  assert.deepEqual(await getYesCaptchaSettingsForm(), { configured: false, node: "intl", proxyConfigured: false });
   await saveYesCaptchaSettings({ clientKey: ` ${key} `, proxy: ` ${proxy} `, node: "cn", clear: false });
   const row = await db.prepare("SELECT api_node, client_key_box, proxy_box FROM yescaptcha_settings WHERE id=1").get();
   assert.equal(row.api_node, "cn");
@@ -23,36 +23,45 @@ test("stores YesCaptcha key encrypted, ignores and clears any stored proxy, and 
     for (const secret of [key, proxy, "synthetic-pass"]) assert.equal(box.includes(secret), false);
     assert.equal(box.includes("yescaptcha"), false);
   }
-  assert.equal(open(row.proxy_box, contextProxy).toString("utf8"), "");
-  assert.deepEqual(await getYesCaptchaConfig(), { clientKey: key, proxy: "", node: "cn" });
-  assert.deepEqual(await getYesCaptchaSettingsForm(), { configured: true, node: "cn" });
-  assert.equal(JSON.stringify(await getYesCaptchaSettingsForm()).includes(key), false);
+  assert.equal(open(row.proxy_box, contextProxy).toString("utf8"), proxy);
+  assert.deepEqual(await getYesCaptchaConfig(), { clientKey: key, proxy, node: "cn" });
+  assert.deepEqual(await getYesCaptchaSettingsForm(), { configured: true, node: "cn", proxyConfigured: true });
+  const form = JSON.stringify(await getYesCaptchaSettingsForm());
+  assert.equal(form.includes(key), false);
+  assert.equal(form.includes(proxy), false);
 
-  await saveYesCaptchaSettings({ clientKey: "", proxy: "http://other.example.invalid:3128", node: "intl", clear: false });
-  assert.deepEqual(await getYesCaptchaConfig(), { clientKey: key, proxy: "", node: "intl" });
+  const otherProxy = "http://other.example.invalid:3128";
+  await saveYesCaptchaSettings({ clientKey: "", proxy: otherProxy, node: "intl", clear: false });
+  assert.deepEqual(await getYesCaptchaConfig(), { clientKey: key, proxy: otherProxy, node: "intl" });
   await saveYesCaptchaSettings({ clientKey: "second-yescaptcha-key", proxy: "", node: "cn", clear: false });
-  assert.deepEqual(await getYesCaptchaConfig(), { clientKey: "second-yescaptcha-key", proxy: "", node: "cn" });
+  assert.deepEqual(await getYesCaptchaConfig(), { clientKey: "second-yescaptcha-key", proxy: otherProxy, node: "cn" });
   const saved = await db.prepare("SELECT proxy_box FROM yescaptcha_settings WHERE id=1").get();
-  assert.equal(open(saved.proxy_box, contextProxy).toString("utf8"), "");
+  assert.equal(open(saved.proxy_box, contextProxy).toString("utf8"), otherProxy);
 
   await saveYesCaptchaSettings({ clientKey: "", proxy: "", node: "cn", clear: true });
   assert.equal(await getYesCaptchaConfig(), null);
   assert.equal(await db.prepare("SELECT 1 FROM yescaptcha_settings WHERE id=1").get(), undefined);
 });
 
-test("ignores a legacy stored proxy on read without requiring a save", async () => {
+test("honors a stored proxy on read and flags a legacy empty proxy as missing", async () => {
   const keyBox = seal(key, contextKey);
   const legacyProxyBox = seal(proxy, contextProxy);
   await db.prepare(
     "INSERT INTO yescaptcha_settings (id, api_node, client_key_box, proxy_box, updated_at) VALUES (1, ?, ?, ?, ?)",
   ).run("intl", keyBox, legacyProxyBox, new Date().toISOString());
+  assert.deepEqual(await getYesCaptchaConfig(), { clientKey: key, proxy, node: "intl" });
+  assert.deepEqual(await getYesCaptchaSettingsForm(), { configured: true, node: "intl", proxyConfigured: true });
+
+  await db.prepare("UPDATE yescaptcha_settings SET proxy_box=? WHERE id=1").run(seal("", contextProxy));
   assert.deepEqual(await getYesCaptchaConfig(), { clientKey: key, proxy: "", node: "intl" });
-  assert.deepEqual(await getYesCaptchaSettingsForm(), { configured: true, node: "intl" });
+  assert.deepEqual(await getYesCaptchaSettingsForm(), { configured: true, node: "intl", proxyConfigured: false });
+  await assert.rejects(saveYesCaptchaSettings({ clientKey: "", proxy: "", node: "intl", clear: false }));
 });
 
 test("rejects invalid settings without writing or partially replacing data", async () => {
   for (const input of [
     { clientKey: "", proxy: "", node: "intl", clear: false },
+    { clientKey: key, proxy: "", node: "intl", clear: false },
     { clientKey: "bad key", proxy, node: "intl", clear: false },
     { clientKey: key, proxy: "https://proxy.example.invalid:8080", node: "intl", clear: false },
     { clientKey: key, proxy: "http://127.0.0.1:8080", node: "intl", clear: false },

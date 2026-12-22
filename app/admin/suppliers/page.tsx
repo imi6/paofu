@@ -43,6 +43,7 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("119").catch(() => null),
   ]);
   const activeTab = resolveSupplierProvider(params.tab);
+  const captchaReady = captcha.configured && captcha.proxyConfigured;
 
   return (
     <main className={base.page}>
@@ -118,8 +119,8 @@ export default async function SuppliersPage({ searchParams }: {
                     <p className={base.muted}>
                       {t("针对量序云（agy.bykey.ai）供应商账号的只读查询。直接请求量序读取未结算刀数，遇到 Cloudflare 验证时才自动用 YesCaptcha 过盾重试；账号密码可加密保存并定时查询。", "A read-only lookup for Liangxu (agy.bykey.ai) supplier accounts. It requests Liangxu directly and only uses YesCaptcha when Cloudflare challenges the request. Credentials can be saved encrypted and queried on a schedule.")}
                     </p>
-                    <span className={captcha.configured ? base.statusPillOk : base.statusPillOff}>
-                      YesCaptcha · {captcha.configured ? t("已配置", "Configured") : t("未配置", "Off")}
+                    <span className={captchaReady ? base.statusPillOk : base.statusPillOff}>
+                      YesCaptcha · {captchaReady ? t("已配置", "Configured") : t("未配置", "Off")}
                     </span>
                   </div>
 
@@ -131,19 +132,25 @@ export default async function SuppliersPage({ searchParams }: {
                           {t("仅在量序返回 Cloudflare 验证时才调用 YesCaptcha 过盾。", "YesCaptcha is only called when Liangxu returns a Cloudflare challenge.")}
                         </p>
                       </div>
-                      <span className={captcha.configured ? base.statusPillOk : base.statusPillOff}>
-                        {captcha.configured ? t("已保存", "Saved") : t("待配置", "Not configured")}
+                      <span className={captchaReady ? base.statusPillOk : base.statusPillOff}>
+                        {captchaReady ? t("已保存", "Saved") : captcha.configured ? t("缺少代理", "Proxy missing") : t("待配置", "Not configured")}
                       </span>
                     </div>
                     {params.captchaError && <p className={base.error} role="alert">{localizeMessage(params.captchaError, locale)}</p>}
                     {params.captchaSaved && <p className={base.notice} role="status">{t("过盾配置已加密保存。", "Challenge settings saved encrypted.")}</p>}
-                    <AdminActionForm key={`yescaptcha:${captcha.configured}:${captcha.node}`} action={saveYesCaptchaSettingsAction}>
+                    <AdminActionForm key={`yescaptcha:${captcha.configured}:${captcha.proxyConfigured}:${captcha.node}`} action={saveYesCaptchaSettingsAction}>
                       <div className={base.grid}>
                         <div className={base.field}>
                           <label htmlFor="yescaptcha-client-key">{t("YesCaptcha Client Key", "YesCaptcha Client Key")}</label>
                           <input className={base.input} id="yescaptcha-client-key" name="clientKey" type="password"
                             maxLength={500} autoComplete="new-password" spellCheck={false}
                             placeholder={captcha.configured ? t("已配置，留空保持不变", "Configured. Leave blank to keep it") : t("输入 YesCaptcha Client Key", "Enter the YesCaptcha Client Key")} />
+                        </div>
+                        <div className={base.field}>
+                          <label htmlFor="yescaptcha-proxy">{t("过盾代理", "Solver proxy")}</label>
+                          <input className={base.input} id="yescaptcha-proxy" name="proxy" type="password"
+                            maxLength={1000} autoComplete="new-password" spellCheck={false}
+                            placeholder={captcha.proxyConfigured ? t("已配置，留空保持不变", "Configured. Leave blank to keep it") : t("公网代理 http:// 或 socks5://", "Public proxy http:// or socks5://")} />
                         </div>
                         <div className={base.field}>
                           <label htmlFor="yescaptcha-node">{t("YesCaptcha 接口节点", "YesCaptcha API node")}</label>
@@ -158,14 +165,14 @@ export default async function SuppliersPage({ searchParams }: {
                           <input type="checkbox" name="clear" />{t("清除已保存的过盾配置", "Clear the saved challenge settings")}
                         </label>
                       )}
-                      <p className={base.muted}>{t("Client Key 会加密保存；修改时留空会保留原值。", "The Client Key is stored encrypted. Leave it blank to keep the current value.")}</p>
-                      <p className={base.muted}>{t("过盾查询无需填写代理，将直接使用服务器网络访问 YesCaptcha 和量序；保存配置会同时清除此前保存的代理。", "No proxy is needed: the server connects directly to YesCaptcha and Liangxu. Saving clears any previously stored proxy.")}</p>
+                      <p className={base.muted}>{t("Client Key 和过盾代理会加密保存；修改时留空会保留原值。", "The Client Key and solver proxy are stored encrypted. Leave a field blank to keep its current value.")}</p>
+                      <p className={base.muted}>{t("YesCaptcha 的 CloudFlareTaskS3 必须使用公网代理，过盾得到的 cf_clearance 与该代理出口绑定；同一个代理也会用于量序请求，不能留空。", "YesCaptcha's CloudFlareTaskS3 requires a public proxy. The returned cf_clearance is bound to that proxy's exit IP, and the same proxy is reused for Liangxu requests, so it cannot be blank.")}</p>
                       <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存配置", "Save settings")}</SettingsSubmitButton>
                     </AdminActionForm>
                   </section>
 
                   <section className={base.card}>
-                    <BykeyQuery configured={captcha.configured} initialCredentials={bykeyCredentials} initialResult={bykeyResult} />
+                    <BykeyQuery configured={captchaReady} initialCredentials={bykeyCredentials} initialResult={bykeyResult} />
                   </section>
                   <p className={base.muted}>
                     {t("流程：先直接请求量序；只有遇到 Cloudflare 验证时才用 YesCaptcha 过盾后重试。加密保存的账号密码每 5 分钟由后台自动查询一次；量序会话 Cookie 和 cf_clearance 不保存、不写日志。YesCaptcha 约每千次 20 点，实际以官网为准。", "Flow: request Liangxu directly first; only use YesCaptcha when Cloudflare challenges the request. Saved encrypted credentials are queried automatically every five minutes. Liangxu session cookies and cf_clearance are never stored or logged. YesCaptcha currently charges about 20 points per 1,000 tasks; refer to its site for current pricing.")}

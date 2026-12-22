@@ -237,3 +237,61 @@ test("旧申请没有账号快照时回退读取会员已保存的绑定账号",
   assert.equal(listed.records[0].accountId, "legacy-full-account");
   assert.equal((await getMemberWithdrawalRequests("a"))[0].accountId, null);
 });
+
+test("管理员可按号台筛选提现申请，并与状态筛选组合", async (t) => {
+  const db = fixture(t);
+  const deskA = await createWithdrawalRequest("a", "desk", base);
+  db.prepare(`INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at)
+    VALUES ('SEAT-A2', '2026-12-01T00:00:00.000Z', 'a', 'other', 'Other', '2026-12-01T00:00:00.000Z')`).run();
+  const otherA = await createWithdrawalRequest("a", "other", { ...base, stationName: "Other" });
+  const deskB = await createWithdrawalRequest("b", "desk", { ...base, accountMasked: "bb***01", accountId: "b-full-account" });
+
+  const { listWithdrawalStations } = require("../lib/withdrawal-requests.ts");
+  assert.deepEqual(await listWithdrawalStations(), [
+    { id: "desk", name: "Gemini-Never" },
+    { id: "other", name: "Other" },
+  ]);
+
+  const other = await listWithdrawalRequests("all", 1, "other");
+  assert.deepEqual(other.records.map(item => item.id), [otherA.id]);
+  assert.equal(other.hasMore, false);
+
+  const desk = await listWithdrawalRequests("pending", 1, "desk");
+  assert.deepEqual(new Set(desk.records.map(item => item.id)), new Set([deskA.id, deskB.id]));
+  assert.ok(desk.records.every(item => item.stationId === "desk"));
+
+  await reviewWithdrawalRequest(otherA.id, "reject", "admin");
+  assert.deepEqual((await listWithdrawalRequests("rejected", 1, "other")).records.map(item => item.id), [otherA.id]);
+  assert.deepEqual((await listWithdrawalRequests("approved", 1, "other")).records, []);
+  assert.deepEqual((await listWithdrawalRequests("all", 1, "desk")).records.length, 2);
+
+  // Invalid or missing station filters are safely ignored.
+  for (const station of [null, undefined, "", "bad id", "x".repeat(129), 42]) {
+    assert.equal((await listWithdrawalRequests("all", 1, station)).records.length, 3, String(station));
+  }
+});
+
+test("按号台筛选时保持每页 50 条与 hasMore", async (t) => {
+  const db = fixture(t);
+  const insert = db.prepare(`INSERT INTO member_withdrawal_requests
+    (id, member_id, station_id, station_name, account_masked, amount_usd, total_usd, settled_usd,
+     status, created_at, reviewed_at, reviewed_by)
+    VALUES (?, 'a', ?, ?, 'xx***26', '1.0000', '2.0000', '1.0000', 'pending', ?, NULL, NULL)`);
+  for (let index = 0; index < 51; index += 1) {
+    insert.run(`other-${String(index).padStart(2, "0")}`, "other", "Other",
+      `2026-12-01T00:00:${String(index).padStart(2, "0")}.000Z`);
+  }
+  insert.run("desk-01", "desk", "Gemini-Never", "2026-12-01T00:01:00.000Z");
+
+  const first = await listWithdrawalRequests("pending", 1, "other");
+  assert.equal(first.records.length, 50);
+  assert.equal(first.hasMore, true);
+  assert.ok(first.records.every(item => item.stationId === "other"));
+  const second = await listWithdrawalRequests("pending", 2, "other");
+  assert.equal(second.records.length, 1);
+  assert.equal(second.hasMore, false);
+  assert.equal(second.records[0].id, "other-00");
+  const desk = await listWithdrawalRequests("pending", 1, "desk");
+  assert.deepEqual(desk.records.map(item => item.id), ["desk-01"]);
+  assert.equal(desk.hasMore, false);
+});

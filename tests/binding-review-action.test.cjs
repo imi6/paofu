@@ -4,8 +4,11 @@ const Module = require("node:module");
 
 class DataValidationError extends Error {}
 
-function fixture(t, redirect = null) {
-  const review = t.mock.fn(async () => {});
+function fixture(t, redirect = null, handlers = {}) {
+  const review = t.mock.fn(handlers.review ?? (async () => {}));
+  const unbind = t.mock.fn(handlers.unbind ?? (async () => {}));
+  const deleteBinding = t.mock.fn(handlers.deleteBinding ?? (async () => {}));
+  const deleteSnapshot = t.mock.fn(handlers.deleteSnapshot ?? (async () => {}));
   const refresh = t.mock.fn();
   const adminPath = t.mock.fn(async () => "/ops");
   const imports = {
@@ -14,7 +17,10 @@ function fixture(t, redirect = null) {
     "@/lib/binding-types": require("../lib/binding-types.ts"),
     "@/lib/db": { DataValidationError },
     "@/lib/request-admin-path": { getRequestAdminPath: adminPath },
-    "@/lib/station-bindings": { reviewBinding: review },
+    "@/lib/station-bindings": {
+      reviewBinding: review, adminUnbindBinding: unbind,
+      adminDeleteBinding: deleteBinding, adminDeleteBykeySnapshot: deleteSnapshot,
+    },
   };
   const filename = require.resolve("../app/admin/openings/binding-actions.ts");
   const action = new Module(filename);
@@ -23,7 +29,12 @@ function fixture(t, redirect = null) {
     return imports[name];
   };
   require.extensions[".ts"](action, filename);
-  return { submit: action.exports.reviewBindingAction, review, refresh, adminPath };
+  return {
+    submit: action.exports.reviewBindingAction,
+    unbindAction: action.exports.unbindBindingAction,
+    deleteAction: action.exports.deleteBindingAction,
+    review, unbind, deleteBinding, deleteSnapshot, refresh, adminPath,
+  };
 }
 
 function form(fields) {
@@ -112,3 +123,82 @@ for (const [error, code] of [[new DataValidationError("stale review"), "invalid"
     assert.equal(refresh.mock.callCount(), 0);
   });
 }
+
+test("review action preserves status and pagination when provided", async t => {
+  const { submit, review } = fixture(t);
+  const input = form({ decision: "approve", confirmed: "on", status: "all", page: "2", bindingPage: "3" });
+  assert.deepEqual(await submit(input), {
+    redirectTo: "/ops/openings?status=all&page=2&bindingPage=3&binding=approved",
+  });
+  assert.equal(review.mock.callCount(), 1);
+  const bad = await submit(form({ reason: "other", status: "unknown", page: "0", bindingPage: "x" }));
+  assert.deepEqual(bad, { redirectTo: "/ops/openings?binding=rejected" });
+});
+
+test("unbind action calls the service and preserves filters and pagination", async t => {
+  const { unbindAction, unbind, refresh, adminPath } = fixture(t);
+  const input = form({ status: "approved", page: "2", bindingPage: "4" });
+  assert.deepEqual(await unbindAction(input), {
+    redirectTo: "/ops/openings?status=approved&page=2&bindingPage=4&binding=unbound",
+  });
+  assert.deepEqual(unbind.mock.calls.map(call => call.arguments), [["b-7", "管理员"]]);
+  assert.deepEqual(refresh.mock.calls.map(call => call.arguments[0]).sort(),
+    ["/admin/openings", "/bills", "/claim", "/me", "/ops/openings", "/unsettled"]);
+  assert.equal(adminPath.mock.callCount(), 1);
+
+  for (const bad of [null, {}, form({ id: "" }), form({ id: ["b-7", "b-8"] }), form({ id: new File([], "id") })]) {
+    const { unbindAction: action, unbind: service, refresh: r } = fixture(t);
+    assert.deepEqual(await action(bad), { error: "invalid", redirectTo: "/ops/openings?binding=invalid" });
+    assert.equal(service.mock.callCount(), 0);
+    assert.equal(r.mock.callCount(), 0);
+  }
+  const invalid = fixture(t, null, { unbind: async () => { throw new DataValidationError("gone"); } });
+  assert.deepEqual(await invalid.unbindAction(form({ status: "all" })), {
+    error: "invalid", redirectTo: "/ops/openings?status=all&binding=invalid",
+  });
+  const failed = fixture(t, null, { unbind: async () => { throw new Error("database detail"); } });
+  assert.deepEqual(await failed.unbindAction(form({ bindingPage: "2" })), {
+    error: "failed", redirectTo: "/ops/openings?bindingPage=2&binding=failed",
+  });
+  for (const target of ["/ops/login", "/ops/settings?securityRequired=1"]) {
+    const { unbindAction, unbind: service } = fixture(t, target);
+    assert.deepEqual(await unbindAction(form()), { redirectTo: target, scroll: true });
+    assert.equal(service.mock.callCount(), 0);
+  }
+});
+
+test("delete action deletes bindings or bykey snapshots and preserves filters", async t => {
+  const binding = fixture(t);
+  assert.deepEqual(await binding.deleteAction(form({ kind: "binding", status: "rejected", page: "3", bindingPage: "2" })), {
+    redirectTo: "/ops/openings?status=rejected&page=3&bindingPage=2&binding=deleted",
+  });
+  assert.deepEqual(binding.deleteBinding.mock.calls.map(call => call.arguments), [["b-7", "管理员"]]);
+  assert.equal(binding.deleteSnapshot.mock.callCount(), 0);
+  assert.deepEqual(binding.refresh.mock.calls.map(call => call.arguments[0]).sort(),
+    ["/admin/openings", "/bills", "/claim", "/me", "/ops/openings", "/unsettled"]);
+
+  const snapshot = fixture(t);
+  assert.deepEqual(await snapshot.deleteAction(form({ kind: "bykey_snapshot", status: "all" })), {
+    redirectTo: "/ops/openings?status=all&binding=deleted",
+  });
+  assert.deepEqual(snapshot.deleteSnapshot.mock.calls.map(call => call.arguments), [["b-7", "管理员"]]);
+  assert.equal(snapshot.deleteBinding.mock.callCount(), 0);
+
+  for (const bad of [null, {}, form({ kind: "other" }), form({ kind: ["binding", "bykey_snapshot"] }), form({ id: "" })]) {
+    const { deleteAction, deleteBinding, deleteSnapshot } = fixture(t);
+    assert.deepEqual(await deleteAction(bad), { error: "invalid", redirectTo: "/ops/openings?binding=invalid" });
+    assert.equal(deleteBinding.mock.callCount(), 0);
+    assert.equal(deleteSnapshot.mock.callCount(), 0);
+  }
+  const invalid = fixture(t, null, { deleteBinding: async () => { throw new DataValidationError("gone"); } });
+  assert.deepEqual(await invalid.deleteAction(form({ kind: "binding", status: "pending" })), {
+    error: "invalid", redirectTo: "/ops/openings?status=pending&binding=invalid",
+  });
+  const failed = fixture(t, null, { deleteSnapshot: async () => { throw new Error("database detail"); } });
+  assert.deepEqual(await failed.deleteAction(form({ kind: "bykey_snapshot" })), {
+    error: "failed", redirectTo: "/ops/openings?binding=failed",
+  });
+  const redirected = fixture(t, "/ops/login");
+  assert.deepEqual(await redirected.deleteAction(form({ kind: "binding" })), { redirectTo: "/ops/login", scroll: true });
+  assert.equal(redirected.deleteBinding.mock.callCount(), 0);
+});

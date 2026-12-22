@@ -231,14 +231,36 @@ async function legacyBindingAccount(memberId: string, stationId: string): Promis
   }
 }
 
-export async function listWithdrawalRequests(status: string, page: number) {
+/** Returns the requested station filter, or null when it is absent or invalid. */
+export function normalizeWithdrawalStation(value: unknown): string | null {
+  return checkId(value) ? value : null;
+}
+
+export async function listWithdrawalStations(): Promise<{ id: string; name: string }[]> {
+  const rows = await getDatabase().prepare(`SELECT r.station_id AS id, MAX(r.station_name) AS name
+    FROM member_withdrawal_requests r GROUP BY r.station_id ORDER BY name, id`).all<{ id: string; name: string }>();
+  return rows.filter(row => checkId(row.id)).map(row => ({ id: row.id, name: row.name ?? row.id }));
+}
+
+export async function listWithdrawalRequests(status: string, page: number, station?: string | null) {
   const selected = statuses.includes(status as WithdrawalStatus) ? status as WithdrawalStatus : "all";
+  const stationId = normalizeWithdrawalStation(station);
   if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
   const db = getDatabase();
+  const conditions: string[] = [];
+  const params: string[] = [];
+  if (selected !== "all") {
+    conditions.push("r.status=?");
+    params.push(selected);
+  }
+  if (stationId) {
+    conditions.push("r.station_id=?");
+    params.push(stationId);
+  }
   const rows = await db.prepare(`${columnsFrom}
-    ${selected === "all" ? "" : "WHERE r.status=?"}
+    ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
     ORDER BY r.created_at DESC, r.id DESC LIMIT 51 OFFSET ?`)
-    .all<Row>(...(selected === "all" ? [] : [selected]), String((page - 1) * 50));
+    .all<Row>(...params, String((page - 1) * 50));
   const records = rows.slice(0, 50).map(toRecord);
   // Older requests have no account snapshot; fall back to the member's saved binding.
   const legacy = new Map<string, string>();

@@ -47,6 +47,7 @@ function invalidResponse(): never {
 function kindFor(errorCode: string): YesCaptchaFailure {
   if (/ERROR_ZERO_BALANCE|ERROR_KEY_QUOTA_EXCEEDED|ERROR_SETTLEMENT_FAILED/i.test(errorCode)) return "balance";
   if (/^ERROR_KEY_/i.test(errorCode)) return "config";
+  if (/ERROR_REQUIRED_FIELDS/i.test(errorCode)) return "config";
   if (/^ERROR_PROXY_/i.test(errorCode)) return "proxy";
   if (/ERROR_CAPTCHA_UNSOLVABLE|ERROR_RECAPTCHA_TIMEOUT|ERROR_RECAPTCHA_INVALID_/i.test(errorCode)) return "challenge";
   if (/ERROR_TASK_TIMEOUT/i.test(errorCode)) return "timeout";
@@ -147,7 +148,9 @@ function readSolution(solution: unknown): CloudflareClearance {
     const headerEntries = Object.entries(rawHeaders);
     if (headerEntries.length > 80) invalidResponse();
     for (const [name, value] of headerEntries) {
-      if (typeof value !== "string" || value.length > 1024 || /[\r\n\p{Cc}]/u.test(value)) invalidResponse();
+      // request_headers is optional replay data; skip individual malformed entries instead of
+      // discarding an otherwise valid clearance (cookies + user_agent are what Cloudflare checks).
+      if (typeof value !== "string" || value.length > 1024 || /[\r\n\p{Cc}]/u.test(value)) continue;
       if (validHeaderName(name)) requestHeaders[name.toLowerCase()] = value;
     }
   }
@@ -159,6 +162,7 @@ export async function solveYesCaptchaCloudflare(
   deps: { fetcher?: Fetcher; sleep?: (ms: number) => Promise<void> } = {},
 ): Promise<CloudflareClearance> {
   const clientKey = validateYesCaptchaClientKey(config.clientKey);
+  if (!(config.proxy ?? "").trim()) throw new YesCaptchaError("proxy");
   const proxy = validateYesCaptchaProxy(config.proxy ?? "");
   const fetcher = deps.fetcher ?? fetch;
   const sleep = deps.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)));
@@ -168,8 +172,9 @@ export async function solveYesCaptchaCloudflare(
     task: {
       type: "CloudFlareTaskS3",
       websiteURL: "https://agy.bykey.ai/",
-      // Omit "proxy" entirely when unset so YesCaptcha uses its own egress; never send an empty string.
-      ...(proxy ? { proxy } : {}),
+      // CloudFlareTaskS3 requires a proxy; cf_clearance is bound to this exit IP, so the
+      // Liangxu transport must reuse the same proxy.
+      proxy,
       requiredCookies: ["cf_clearance"],
       blockImage: true,
     },

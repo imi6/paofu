@@ -189,6 +189,8 @@ const messages = new Map([
   ["已删除保存的 APIHub 账号密码。", "Saved APIHub credentials were deleted."],
   ["YesCaptcha Client Key 格式无效。", "The YesCaptcha Client Key format is invalid."],
   ["过盾代理格式无效，应为 http:// 或 socks5:// 公网代理地址。", "The solver proxy is invalid. Use a public http:// or socks5:// proxy address."],
+  ["请填写过盾代理：YesCaptcha 过盾必须使用公网 http:// 或 socks5:// 代理。", "Enter a solver proxy: YesCaptcha clearance requires a public http:// or socks5:// proxy."],
+  ["尚未完整配置 YesCaptcha（Client Key 与过盾代理）：直接请求通常可用，但遇到 Cloudflare 验证时将无法自动过盾。", "YesCaptcha is not fully configured (Client Key and solver proxy). Direct requests usually work, but a Cloudflare challenge cannot be solved automatically."],
   ["过盾代理只支持 http:// 或 socks5://。", "The solver proxy must use http:// or socks5://."],
   ["过盾代理必须是带端口的公网代理地址。", "The solver proxy must be a public address with a port."],
   ["带账号密码的代理请使用 http://，socks5:// 不支持认证。", "Use http:// for a proxy with credentials; socks5:// authentication is not supported."],

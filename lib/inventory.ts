@@ -330,6 +330,29 @@ export async function getAssignments(memberId: string, includeCredentials = fals
   });
 }
 
+/** Claimed seats grouped by member, using one batch query for the whole page. */
+export async function getAssignmentsForMembers(memberIds: string[]): Promise<Map<string, Assignment[]>> {
+  const ids = [...new Set(memberIds)];
+  for (const id of ids) validateId(id, "会员");
+  const result = new Map<string, Assignment[]>();
+  const batchSize = 1000;
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const batch = ids.slice(i, i + batchSize);
+    if (!batch.length) continue;
+    const rows = await getDatabase().prepare(`
+      SELECT ${assignmentFields}, member_id AS memberId FROM inventory_seats
+      WHERE member_id IN (${batch.map(() => "?").join(", ")})
+      ORDER BY claimed_at DESC, inventory_seats.id DESC
+    `).all<Assignment & { memberId: string }>(...batch);
+    for (const { memberId, ...assignment } of rows) {
+      const list = result.get(memberId);
+      if (list) list.push(assignment);
+      else result.set(memberId, [assignment]);
+    }
+  }
+  return result;
+}
+
 export async function getAllocationHistory(page: number): Promise<{ records: AllocationRecord[]; hasMore: boolean }> {
   const size = 50;
   const offset = (page - 1) * size;

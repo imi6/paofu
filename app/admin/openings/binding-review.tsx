@@ -18,7 +18,7 @@ export function BindingReview({ accountId }: Pick<AdminBinding, "accountId">) {
       <label>
         <input type="checkbox" name="confirmed" value="on" required checked={confirmed}
           onChange={(event) => setConfirmed(event.currentTarget.checked)} />
-        {t("已核实 APIHub 账号及归属", "APIHub account and ownership verified")}
+        {t("已核实平台账号及归属", "Platform account and ownership verified")}
       </label>
       <select name="reason" aria-label={t("拒绝原因", "Rejection reason")} value={reason}
         onChange={(event) => setReason(event.currentTarget.value)}>

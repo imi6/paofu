@@ -135,7 +135,7 @@ export function BykeyQuery({ configured, initialCredentials, initialResult }: {
             {t("账号密码可加密保存到本站数据库，后台每 5 分钟自动查询；手动查询结束后清空密码框，不写日志。", "Credentials can be saved encrypted in this site’s database and queried automatically every five minutes. Manual queries clear the password field and never log credentials.")}
           </p>
           {!configured && (
-            <p className={styles.notice}>{t("尚未配置 YesCaptcha Client Key：直接请求通常可用，但遇到 Cloudflare 验证时将无法自动过盾。", "No YesCaptcha Client Key is configured. Direct requests usually work, but a Cloudflare challenge cannot be solved automatically.")}</p>
+            <p className={styles.notice}>{t("尚未完整配置 YesCaptcha（Client Key 与过盾代理）：直接请求通常可用，但遇到 Cloudflare 验证时将无法自动过盾。", "YesCaptcha is not fully configured (Client Key and solver proxy). Direct requests usually work, but a Cloudflare challenge cannot be solved automatically.")}</p>
           )}
           <div className={local.submitRow}>
             <button type="submit" className={`${styles.button} ${local.submit}`} disabled={busy}>

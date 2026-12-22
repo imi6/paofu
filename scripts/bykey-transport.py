@@ -71,12 +71,13 @@ def read_input():
         fail("invalid")
     safe_headers = {}
     for name, value in headers.items():
+        # Optional replay headers: skip malformed entries instead of failing the whole request.
         if not isinstance(name, str) or not isinstance(value, str) or len(name) > 128 or len(value) > 1024:
-            fail("invalid")
+            continue
         if name.lower() in FORBIDDEN_HEADERS:
             continue
         if not re.match(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$", name) or re.search(r"[\r\n\x00-\x1f\x7f]", value):
-            fail("invalid")
+            continue
         safe_headers[name] = value
     return data["username"], password, proxy, user_agent, safe_cookies, safe_headers
 
