@@ -6,9 +6,10 @@ import { getBindingSnapshots } from "@/lib/external-snapshots";
 import { getI18n } from "@/lib/i18n-server";
 import { remainingKnifeUsd } from "@/lib/knife-usd";
 import { currentMember } from "@/lib/members";
+import { boundPayoutDestinations } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSeatSettlement } from "@/lib/seat-settlements";
-import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
+import { getSettlementImage, getSettlementProfile } from "@/lib/settlement-profile";
 import { memberBindings } from "@/lib/station-bindings";
 import { createWithdrawalRequest, getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
 import { linkedAccountSummary } from "./statement";
@@ -17,7 +18,7 @@ export type WithdrawalActionResult =
   | { ok: true; message: string }
   | { ok: false; error: string; sessionChanged?: boolean };
 
-export async function requestWithdrawalAction(expectedMemberId: string, stationId: string): Promise<WithdrawalActionResult> {
+export async function requestWithdrawalAction(expectedMemberId: string, stationId: string, payoutMethod: unknown): Promise<WithdrawalActionResult> {
   const { t } = await getI18n();
   try {
     const member = await currentMember();
@@ -27,8 +28,25 @@ export async function requestWithdrawalAction(expectedMemberId: string, stationI
     if (typeof stationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) {
       return { ok: false, error: t("号台信息无效，请刷新页面后重试。", "Invalid platform. Refresh and try again.") };
     }
-    if (!hasPayoutAddress(await getSettlementProfile(member.id))) {
+    const profile = await getSettlementProfile(member.id);
+    const destinations = boundPayoutDestinations(profile);
+    if (!destinations.length) {
       return { ok: false, error: t("请先在个人中心绑定收款方式。", "Add a payout method in My Account first.") };
+    }
+    if (typeof payoutMethod !== "string") {
+      return { ok: false, error: t("请选择已绑定的收款方式。", "Choose one of your linked payout methods.") };
+    }
+    const payout = destinations.find(item => item.method === payoutMethod);
+    if (!payout) {
+      return { ok: false, error: t("请选择已绑定的收款方式。", "Choose one of your linked payout methods.") };
+    }
+    let payoutQr: { bytes: Buffer; type: string } | null = null;
+    if (payout.method === "alipay" || payout.method === "wechat") {
+      const image = await getSettlementImage(member.id, payout.method, profile.revision);
+      if (!image) {
+        return { ok: false, error: t("所选收款码不存在，请先在个人中心重新上传。", "The selected QR code is unavailable. Upload it again in My Account first.") };
+      }
+      payoutQr = image;
     }
 
     const [bindings, snapshots, settlement, requests] = await Promise.all([
@@ -56,6 +74,8 @@ export async function requestWithdrawalAction(expectedMemberId: string, stationI
       accountMasked: binding.masked,
       totalUsd: linked.summary.totalUsd,
       settledUsd,
+      payout,
+      payoutQr,
     });
 
     const adminPath = await getRequestAdminPath();

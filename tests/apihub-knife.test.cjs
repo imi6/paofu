@@ -183,6 +183,11 @@ test("redirected, non-JSON, malformed or oversized login responses fail closed",
   const html = t.mock.fn(async () => new Response("<html>login</html>", { headers: { "Content-Type": "text/html" } }));
   await expectCode(readApiHubKnife(username, password, html), "invalidResponse");
 
+  const guard = t.mock.fn(async () => new Response('<script src="/_guard/html.js?js=click_html"></script>', {
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  }));
+  await expectCode(readApiHubKnife(username, password, guard), "verification");
+
   const redirectedResponse = Object.defineProperty(login(), "redirected", { value: true });
   const redirect = t.mock.fn(async () => redirectedResponse);
   await expectCode(readApiHubKnife(username, password, redirect), "invalidResponse");
@@ -251,7 +256,7 @@ test("the admin action returns only summary fields and maps failures to safe mes
   assert.equal(JSON.stringify(result).includes(token), false);
   assert.deepEqual(Object.keys(result.result).sort(), ["entryCount", "fetchedAt", "settledUsd", "totalUsd", "unsettledUsd", "username"]);
 
-  for (const code of ["invalidUsername", "invalidPassword", "auth", "notSupplier", "unavailable", "invalidResponse"]) {
+  for (const code of ["invalidUsername", "invalidPassword", "auth", "notSupplier", "unavailable", "verification", "invalidResponse"]) {
     read.mock.mockImplementation(async () => { throw new core.ApiHubKnifeError(code); });
     const failed = await queryApiHubKnifeAction(data);
     assert.equal(failed.ok, false);
@@ -269,6 +274,7 @@ test("all new admin query messages have English translations without leaking Chi
   for (const zh of [
     "请填写有效的 APIHub 账号。", "请填写有效的 APIHub 密码。", "APIHub 账号或密码不正确。",
     "APIHub 登录成功，但当前账号没有读取供应商账单的权限。请确认使用的是供货账号。", "暂时无法从 APIHub 获取数据，请稍后重试。",
+    "APIHub 当前要求完成人机验证，服务器暂时无法自动获取数据，请稍后重试。",
     "APIHub 返回的数据不完整，暂时无法确认未结算刀数。", "APIHub 查询失败，请稍后重试。",
   ]) {
     const en = localizeMessage(zh, "en");

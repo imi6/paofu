@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-access";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { getI18n } from "@/lib/i18n-server";
+import { payoutDestinationText } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { listWithdrawalRequests } from "@/lib/withdrawal-requests";
 import { AdminActionForm } from "../admin-action-form";
@@ -43,7 +44,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
         <div className={styles.heading}>
           <div>
             <h1>{t("提现申请", "Withdrawal requests")}</h1>
-            <p className={styles.muted}>{t("会员在账单页按可申请结算刀数提交。批准后会把申请金额累计登记到该席位的已结算刀数；拒绝不会修改已结算刀数。", "Members submit requests from My Bills for the amount available to settle. Approval adds the requested amount to the seat's settled knife USD; rejection leaves settled amounts unchanged.")}</p>
+            <p className={styles.muted}>{t("会员在账单页按可申请结算刀数提交，并选择已绑定的收款方式。批准后会把申请金额累计登记到该席位的已结算刀数；拒绝不会修改已结算刀数。", "Members submit requests from My Bills for the amount available to settle and choose one of their linked payout methods. Approval adds the requested amount to the seat's settled knife USD; rejection leaves settled amounts unchanged.")}</p>
           </div>
         </div>
         {result === "approved" && <p className={styles.notice} role="status">{t("已批准提现申请并登记已结算刀数。", "Withdrawal request approved and settled knife USD recorded.")}</p>}
@@ -66,6 +67,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                   <tr>
                     <th>{t("会员", "Member")}</th>
                     <th>{t("号台 / 绑定账号", "Platform / account")}</th>
+                    <th>{t("收款方式 / 收款信息", "Payout method / details")}</th>
                     <th>{t("申请金额（USD）", "Requested (USD)")}</th>
                     <th>{t("总额 / 申请前已结算", "Total / settled before")}</th>
                     <th>{t("提交时间", "Submitted")}</th>
@@ -77,6 +79,16 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                   {records.map(record => <tr key={record.id}>
                     <td data-label={t("会员", "Member")}><bdi>{record.memberName}</bdi><small>{record.memberId}</small></td>
                     <td data-label={t("号台 / 绑定账号", "Platform / account")}><bdi>{record.stationName}</bdi><small>{record.accountMasked}</small></td>
+                    <td data-label={t("收款方式 / 收款信息", "Payout method / details")}>
+                      {record.payout ? <>
+                        <bdi>{payoutDestinationText(record.payout, locale === "en", false)}</bdi>
+                        {(record.payout.method === "alipay" || record.payout.method === "wechat") && (
+                          <a className={styles.payoutLink} href={`${path}/qr?id=${encodeURIComponent(record.id)}`} target="_blank" rel="noopener noreferrer">
+                            {t("查看收款码", "View QR code")}
+                          </a>
+                        )}
+                      </> : <span className={styles.muted}>{t("未记录（旧申请）", "Not recorded (older request)")}</span>}
+                    </td>
                     <td data-label={t("申请金额（USD）", "Requested (USD)")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
                     <td data-label={t("总额 / 申请前已结算", "Total / settled before")}>{formatKnifeUsd(record.totalUsd)} / {formatKnifeUsd(record.settledUsd)}</td>
                     <td data-label={t("提交时间", "Submitted")}><time dateTime={record.createdAt}>{memberTime(record.createdAt, locale)}</time></td>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
+import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
 import { Icon } from "@/components/portal-icons";
 import { PortalShell } from "@/components/portal-shell";
 import { StationMark } from "@/components/station-mark";
@@ -162,8 +163,13 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
   const availableUsd = linked?.summary ? remainingKnifeUsd(linked.summary.totalUsd, settledUsd) : null;
   const stationWithdrawals = withdrawals.filter(item => item.stationId === station);
   const pendingWithdrawal = stationWithdrawals.find(item => item.status === "pending");
+  const displayedWithdrawals = withdrawals.filter(item => !station || item.stationId === station);
   const withdrawalStatus = (status: string) => status === "pending" ? t("待处理", "Pending")
     : status === "approved" ? t("已打款", "Paid") : t("已拒绝", "Rejected");
+  const payoutOptions = boundPayoutDestinations(profile).map(destination => ({
+    value: destination.method,
+    label: payoutDestinationText(destination, locale === "en", true),
+  }));
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
@@ -254,19 +260,15 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
               <div className={styles.linkedAmounts}>
                 <div>
                   <span>{t("未结算金额（USD）", "Unsettled (USD)")}</span>
-                  <strong className={styles.accent}>{formatKnifeUsd(linked.summary.unsettledUsd)}</strong>
+                  <strong className={styles.accent}>{availableUsd ? formatKnifeUsd(availableUsd) : "—"}</strong>
                 </div>
                 <div>
                   <span>{t("总额", "Total")}</span>
                   <strong>{formatKnifeUsd(linked.summary.totalUsd)}</strong>
                 </div>
                 <div>
-                  <span>{linkedProvider === "119" ? t("119平台已结算", "Settled on 119 platform") : t("APIHub 已结算", "Settled on APIHub")}</span>
-                  <strong>{formatKnifeUsd(linked.summary.settledUsd)}</strong>
-                </div>
-                <div>
-                  <span>{t("可申请结算刀数", "Available to settle")}</span>
-                  <strong className={styles.accent}>{availableUsd ? formatKnifeUsd(availableUsd) : "—"}</strong>
+                  <span>{t("已结算刀数", "Settled")}</span>
+                  <strong>{formatKnifeUsd(settledUsd)}</strong>
                 </div>
                 <div>
                   <span>{t("更新时间（北京时间）", "Updated (Beijing time)")}</span>
@@ -282,16 +284,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                       : <p>{t("当前暂无可申请结算刀数。", "There is no amount available to settle right now.")}</p>}
                 </div>
                 {!pendingWithdrawal && availableUsd && availableUsd !== "0.0000" && (
-                  <WithdrawalForm memberId={member.id} stationId={station} english={locale === "en"} />
+                  <WithdrawalForm memberId={member.id} stationId={station} options={payoutOptions} english={locale === "en"} />
                 )}
               </div>
-              {stationWithdrawals.length > 0 && <ul className={styles.withdrawList}>
-                {stationWithdrawals.slice(0, 5).map(item => <li key={item.id}>
-                  <span>{billTime(item.createdAt, locale)}</span>
-                  <strong>{formatKnifeUsd(item.amountUsd)}</strong>
-                  <span>{withdrawalStatus(item.status)}{item.reviewedAt ? ` · ${billTime(item.reviewedAt, locale)}` : ""}</span>
-                </li>)}
-              </ul>}
             </> : <p className={styles.empty}>{linkedProvider === "119"
                 ? t("尚未保存该绑定账号的 119 平台数据，请在「未结算查询」重新查询一次 119 平台账号。", "No 119 platform summary has been saved for this linked account yet. Run the 119 platform lookup on the Unsettled balances page once.")
                 : t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>}
@@ -310,7 +305,33 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
         )}
         <section className={styles.panel}>
           <div className={styles.head}>
-            <h2>{t("提现明细", "Withdrawal details")} <span>{t(`共 ${bills.length} 笔`, `${billCount(bills.length)} total`)}</span></h2>
+            <h2>{t("提现明细", "Withdrawal details")} <span>{t(`共 ${displayedWithdrawals.length} 笔`, `${displayedWithdrawals.length} ${displayedWithdrawals.length === 1 ? "request" : "requests"} total`)}</span></h2>
+            <span>{t("提现申请记录 · 北京时间", "Withdrawal requests · Beijing time")}</span>
+          </div>
+          {displayedWithdrawals.length ? <ul className={styles.withdrawDetailList}>
+            {displayedWithdrawals.map(item => <li key={item.id}>
+              <div>
+                <strong>{item.stationName}</strong>
+                <span>{item.accountMasked}</span>
+                {item.payout && <span>{t("收款方式：", "Payout: ")}{payoutDestinationText(item.payout, locale === "en", true)}</span>}
+              </div>
+              <div>
+                <span>{t("申请金额", "Requested")}</span>
+                <strong>{formatKnifeUsd(item.amountUsd)}</strong>
+              </div>
+              <div>
+                <span>{t("提交时间", "Submitted")}</span>
+                <time dateTime={item.createdAt}>{billTime(item.createdAt, locale)}</time>
+              </div>
+              <div>
+                <span>{t("状态", "Status")}</span>
+                <strong>{withdrawalStatus(item.status)}</strong>
+                {item.reviewedAt && <small>{billTime(item.reviewedAt, locale)}</small>}
+              </div>
+            </li>)}
+          </ul> : <p className={styles.empty}>{t("暂无提现申请。", "No withdrawal requests yet.")}</p>}
+          <div className={styles.subsectionHead}>
+            <h3>{t("账单明细", "Bill details")} <span>{t(`共 ${bills.length} 笔`, `${billCount(bills.length)} total`)}</span></h3>
             <span>{t("明细和 CSV 按当前筛选显示 · 北京时间", "Details and CSV reflect the current filters · Beijing time")}</span>
           </div>
           <BillsFilterForm

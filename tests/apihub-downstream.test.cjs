@@ -130,6 +130,22 @@ test("empty or absent supplier lists produce a real zero without requests beyond
   assert.equal(fetch.mock.callCount(), 2);
 });
 
+test("suppliers entries using the newer `username` field are included when absent from items", async t => {
+  const fetch = api(t, statement({
+    items: [{ supplier_username: "supplier-a", knife_usd: 4, settled_knife_usd: 1 }],
+    suppliers: [
+      { username: "supplier-a", knife_usd: 4, settled_knife_usd: 1 },
+      { username: "supplier-f", knife_usd: 2.5, knife_own_usd: 2.5, settled_knife_usd: 0 },
+      { username: "supplier-zero", knife_usd: 0, knife_own_usd: 0, settled_knife_usd: 0 },
+    ],
+  }));
+  const result = await readApiHubDownstream(adminUsername, adminPassword, fetch, () => new Date(fetchedAt));
+  assert.deepEqual(result.perSupplier, [
+    supplier("supplier-a", "4.0000", "1.0000", "3.0000"),
+    supplier("supplier-f", "2.5000", "0.0000", "2.5000"),
+  ]);
+});
+
 test("malformed downstream rows and amounts fail closed without exposing upstream data", async t => {
   for (const payload of [
     { items: [], suppliers: {} },

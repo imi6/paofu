@@ -129,6 +129,15 @@ const vaultTables = [
     },
   },
   {
+    table: 'member_withdrawal_payouts',
+    pk: 'request_id',
+    extra: ['member_id'],
+    columns: {
+      details_box: row => JSON.stringify(['withdrawal', row.request_id, 'payout']),
+      qr_box: row => JSON.stringify(['withdrawal', row.request_id, 'qr']),
+    },
+  },
+  {
     table: 'admin_apihub_credentials',
     pk: 'id',
     extra: [],

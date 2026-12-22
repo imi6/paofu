@@ -16,6 +16,7 @@ export type ApiHubKnifeErrorCode =
   | "auth"
   | "notSupplier"
   | "unavailable"
+  | "verification"
   | "invalidResponse";
 
 export class ApiHubKnifeError extends Error {
@@ -74,6 +75,29 @@ function discard(response: Response) {
   }
 }
 
+async function looksLikeGuardPage(response: Response): Promise<boolean> {
+  if (!response.body) return false;
+  const reader = response.body.getReader();
+  const bytes = new Uint8Array(4096);
+  let length = 0;
+  try {
+    while (length < bytes.length) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) break;
+      const take = Math.min(value.byteLength, bytes.length - length);
+      bytes.set(value.subarray(0, take), length);
+      length += take;
+      if (take < value.byteLength) break;
+    }
+  } catch {
+    return false;
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+  return new TextDecoder("utf-8").decode(bytes.subarray(0, length)).includes("/_guard/");
+}
+
 async function readJson(response: Response, maxBytes: number): Promise<unknown> {
   if (response.status !== 200) {
     discard(response);
@@ -84,7 +108,14 @@ async function readJson(response: Response, maxBytes: number): Promise<unknown> 
     invalidResponse();
   }
   const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json") invalidResponse();
+  if (contentType !== "application/json") {
+    // APIHub's anti-bot guard answers JSON endpoints with a small HTML click-verification page.
+    if (contentType === "text/html" && await looksLikeGuardPage(response)) {
+      throw new ApiHubKnifeError("verification");
+    }
+    discard(response);
+    invalidResponse();
+  }
   const declaredLength = response.headers.get("content-length");
   if (declaredLength !== null && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) invalidResponse();
   if (!response.body) invalidResponse();
@@ -269,7 +300,8 @@ function summarizeDownstream(body: Record<string, unknown>): ApiHubDownstreamSup
     if (!Array.isArray(body.suppliers) || body.suppliers.length > maxItems) invalidResponse();
     for (const rawSupplier of body.suppliers) {
       const supplier = objectValue(rawSupplier);
-      const username = supplier.supplier_username;
+      // Newer payloads name this field `username`; keep the legacy `supplier_username` first.
+      const username = typeof supplier.supplier_username === "string" ? supplier.supplier_username : supplier.username;
       if (typeof username !== "string" || totals.has(username.toLowerCase())) continue;
       const total = supplier.knife_usd == null ? 0n : exactUnits(supplier.knife_usd);
       const settled = supplier.settled_knife_usd == null ? 0n : exactUnits(supplier.settled_knife_usd);

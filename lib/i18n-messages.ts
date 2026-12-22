@@ -169,6 +169,7 @@ const messages = new Map([
   ["APIHub 登录成功，但该账号没有供应商权限。未结算刀数查询需要供应商账号，请确认输入的是供货后台账号。", "APIHub signed in, but this account does not have supplier access. Unsettled balances require an APIHub supplier account. Check that you entered the supplier account."],
   ["APIHub 登录成功，但当前账号没有读取供应商账单的权限。请确认使用的是供货账号。", "APIHub signed in, but this account cannot read supplier bills. Check that you used a supplier account."],
   ["暂时无法从 APIHub 获取数据，请稍后重试。", "Could not retrieve data from APIHub. Try again later."],
+  ["APIHub 当前要求完成人机验证，服务器暂时无法自动获取数据，请稍后重试。", "APIHub is currently asking for a human verification, so the server cannot fetch data automatically right now. Try again later."],
   ["APIHub 返回的数据不完整，暂时无法确认未结算刀数。", "APIHub returned incomplete data. Unsettled knife USD cannot be confirmed right now."],
   ["APIHub 查询失败，请稍后重试。", "The APIHub query failed. Try again later."],
   ["APIHub 数据已拉取，但保存到数据库失败，请稍后重试。", "APIHub data was fetched, but could not be saved to the database. Try again later."],

@@ -1,8 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DataValidationError } from "./db";
+import { open, seal } from "./field-vault.cjs";
 import { canonicalKnifeUsd, remainingKnifeUsd } from "./knife-usd";
 import { getDatabase } from "./mysql";
+import { isPayoutDestination, type PayoutDestination } from "./payout-method";
 
 export type WithdrawalStatus = "pending" | "approved" | "rejected";
 
@@ -20,6 +22,7 @@ export type WithdrawalRequest = {
   createdAt: string;
   reviewedAt: string | null;
   reviewedBy: string | null;
+  payout: PayoutDestination | null;
 };
 
 export type WithdrawalInput = {
@@ -27,6 +30,8 @@ export type WithdrawalInput = {
   accountMasked: string;
   totalUsd: string;
   settledUsd: string;
+  payout: PayoutDestination;
+  payoutQr?: { bytes: Buffer; type: string } | null;
 };
 
 type Row = {
@@ -43,14 +48,32 @@ type Row = {
   createdAt: string;
   reviewedAt: string | null;
   reviewedBy: string | null;
+  payoutBox?: Buffer | null;
 };
 
 const invalid = "提现申请无效。";
 const statuses: WithdrawalStatus[] = ["pending", "approved", "rejected"];
-const columns = `r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
+const qrTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+const maxQrBytes = 2 * 1024 * 1024;
+const columnsFrom = `SELECT r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
   r.station_name AS stationName, r.account_masked AS accountMasked, r.amount_usd AS amountUsd,
   r.total_usd AS totalUsd, r.settled_usd AS settledUsd, r.status, r.created_at AS createdAt,
-  r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy`;
+  r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy, d.details_box AS payoutBox
+  FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
+  LEFT JOIN member_withdrawal_payouts d ON d.request_id=r.id`;
+
+function payoutContext(requestId: string, field: "payout" | "qr") {
+  return JSON.stringify(["withdrawal", requestId, field]);
+}
+
+function readPayout(requestId: string, box: unknown): PayoutDestination | null {
+  if (box === null || box === undefined) return null;
+  if (!(box instanceof Uint8Array)) throw new Error("Invalid withdrawal payout");
+  const bytes = open(Buffer.from(box), payoutContext(requestId, "payout"));
+  const parsed: unknown = JSON.parse(bytes.toString("utf8"));
+  if (!isPayoutDestination(parsed)) throw new Error("Invalid withdrawal payout");
+  return parsed;
+}
 
 function checkId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 128 && !/[\s\0]/.test(value);
@@ -95,6 +118,7 @@ function toRecord(row: Row): WithdrawalRequest {
     createdAt: row.createdAt,
     reviewedAt: row.reviewedAt ?? null,
     reviewedBy: row.reviewedBy ?? null,
+    payout: readPayout(row.id, row.payoutBox),
   };
 }
 
@@ -102,6 +126,14 @@ function toRecord(row: Row): WithdrawalRequest {
 export async function createWithdrawalRequest(memberId: string, stationId: string, input: WithdrawalInput): Promise<WithdrawalRequest> {
   if (!checkId(memberId) || !checkId(stationId) || !input || typeof input !== "object") throw new DataValidationError(invalid);
   if (!checkText(input.stationName, 255) || !checkText(input.accountMasked, 255)) throw new DataValidationError(invalid);
+  if (!isPayoutDestination(input.payout)) throw new DataValidationError(invalid);
+  const qr = input.payout.method === "alipay" || input.payout.method === "wechat" ? input.payoutQr : null;
+  if (qr !== null && qr !== undefined) {
+    if (!(qr.bytes instanceof Uint8Array) || qr.bytes.length === 0 || qr.bytes.length > maxQrBytes ||
+        !qrTypes.has(qr.type)) throw new DataValidationError(invalid);
+  } else if (input.payout.method === "alipay" || input.payout.method === "wechat") {
+    throw new DataValidationError(invalid);
+  }
   let totalUsd: string;
   let settledUsd: string;
   try {
@@ -127,27 +159,32 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
 
     const id = randomUUID();
     const createdAt = new Date().toISOString();
+    const payoutBox = seal(JSON.stringify(input.payout), payoutContext(id, "payout"));
+    const qrBox = qr ? seal(Buffer.from(qr.bytes), payoutContext(id, "qr")) : null;
     try {
       await db.prepare(`INSERT INTO member_withdrawal_requests
         (id, member_id, station_id, station_name, account_masked, amount_usd, total_usd, settled_usd,
          status, created_at, reviewed_at, reviewed_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, NULL)`)
         .run(id, memberId, stationId, input.stationName, input.accountMasked, amountUsd, totalUsd, settledUsd, createdAt);
+      await db.prepare(`INSERT INTO member_withdrawal_payouts
+        (request_id, member_id, method, details_box, qr_box, qr_type, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, memberId, input.payout.method, payoutBox, qrBox, qr ? qr.type : null, createdAt);
     } catch {
       throw new DataValidationError(invalid);
     }
     return {
       id, memberId, memberName: member.name, stationId, stationName: input.stationName,
       accountMasked: input.accountMasked, amountUsd, totalUsd, settledUsd,
-      status: "pending" as const, createdAt, reviewedAt: null, reviewedBy: null,
+      status: "pending" as const, createdAt, reviewedAt: null, reviewedBy: null, payout: input.payout,
     };
   });
 }
 
 export async function getMemberWithdrawalRequests(memberId: string): Promise<WithdrawalRequest[]> {
   if (!checkId(memberId)) throw new DataValidationError(invalid);
-  const rows = await getDatabase().prepare(`SELECT ${columns}
-    FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
+  const rows = await getDatabase().prepare(`${columnsFrom}
     WHERE r.member_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT 100`).all<Row>(memberId);
   return rows.map(toRecord);
 }
@@ -156,8 +193,7 @@ export async function listWithdrawalRequests(status: string, page: number) {
   const selected = statuses.includes(status as WithdrawalStatus) ? status as WithdrawalStatus : "all";
   if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
   const db = getDatabase();
-  const rows = await db.prepare(`SELECT ${columns}
-    FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
+  const rows = await db.prepare(`${columnsFrom}
     ${selected === "all" ? "" : "WHERE r.status=?"}
     ORDER BY r.created_at DESC, r.id DESC LIMIT 51 OFFSET ?`)
     .all<Row>(...(selected === "all" ? [] : [selected]), String((page - 1) * 50));
@@ -170,11 +206,7 @@ export async function reviewWithdrawalRequest(id: string, decision: "approve" | 
   if (!checkText(reviewer, 128)) throw new DataValidationError(invalid);
   const db = getDatabase();
   return db.transaction(async () => {
-    const row = await db.prepare(`SELECT r.id, r.member_id AS memberId, m.name AS memberName,
-      r.station_id AS stationId, r.station_name AS stationName, r.account_masked AS accountMasked,
-      r.amount_usd AS amountUsd, r.total_usd AS totalUsd, r.settled_usd AS settledUsd,
-      r.status, r.created_at AS createdAt, r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy
-      FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
+    const row = await db.prepare(`${columnsFrom}
       WHERE r.id=? FOR UPDATE`).get<Row>(id);
     if (!row || row.status !== "pending") throw new DataValidationError(invalid);
     const record = toRecord(row);
@@ -196,4 +228,14 @@ export async function reviewWithdrawalRequest(id: string, decision: "approve" | 
       .run(status, reviewedAt, reviewer, id);
     return { ...record, status, reviewedAt, reviewedBy: reviewer };
   });
+}
+
+/** Decrypts the QR image snapshot attached to an Alipay or WeChat withdrawal request. */
+export async function getWithdrawalPayoutQr(requestId: string): Promise<{ bytes: Buffer; type: string } | null> {
+  if (!checkId(requestId)) return null;
+  const row = await getDatabase().prepare(`SELECT qr_box AS qrBox, qr_type AS qrType
+    FROM member_withdrawal_payouts WHERE request_id=? AND method IN ('alipay','wechat')`).get<{ qrBox: Buffer | null; qrType: string | null }>(requestId);
+  if (!row || row.qrBox === null || !row.qrType || !qrTypes.has(row.qrType)) return null;
+  const bytes = open(Buffer.from(row.qrBox), payoutContext(requestId, "qr"));
+  return { bytes, type: row.qrType };
 }

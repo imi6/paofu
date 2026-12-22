@@ -7,7 +7,9 @@ const mysql = require("../lib/mysql.ts");
 const { DataValidationError } = require("../lib/db.ts");
 const {
   createWithdrawalRequest, reviewWithdrawalRequest, getMemberWithdrawalRequests, listWithdrawalRequests,
+  getWithdrawalPayoutQr,
 } = require("../lib/withdrawal-requests.ts");
+const { open } = require("../lib/field-vault.cjs");
 
 function translate(sql) {
   return sql
@@ -38,9 +40,15 @@ function fixture(t) {
       amount_usd TEXT NOT NULL, total_usd TEXT NOT NULL, settled_usd TEXT NOT NULL,
       status TEXT NOT NULL, created_at TEXT NOT NULL, reviewed_at TEXT, reviewed_by TEXT
     );
+    CREATE TABLE member_withdrawal_payouts (
+      request_id TEXT PRIMARY KEY REFERENCES member_withdrawal_requests(id) ON DELETE CASCADE,
+      member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      method TEXT NOT NULL, details_box BLOB NOT NULL, qr_box BLOB, qr_type TEXT, created_at TEXT NOT NULL
+    );
     INSERT INTO members VALUES ('a', 'Alice', 'alice'), ('b', 'Bob', 'bob');
     INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at)
-      VALUES ('SEAT-A1', '2026-12-01T00:00:00.000Z', 'a', 'desk', 'Gemini-Never', '2026-12-01T00:00:00.000Z');
+      VALUES ('SEAT-A1', '2026-12-01T00:00:00.000Z', 'a', 'desk', 'Gemini-Never', '2026-12-01T00:00:00.000Z'),
+             ('SEAT-B1', '2026-12-01T00:00:00.000Z', 'b', 'desk', 'Gemini-Never', '2026-12-01T00:00:00.000Z');
   `);
   t.mock.method(mysql, "getDatabase", () => ({
     prepare(sql) {
@@ -60,7 +68,10 @@ function fixture(t) {
   return db;
 }
 
-const base = { stationName: "Gemini-Never", accountMasked: "xx***26", totalUsd: "10", settledUsd: "2.5" };
+const base = {
+  stationName: "Gemini-Never", accountMasked: "xx***26", totalUsd: "10", settledUsd: "2.5",
+  payout: { method: "binance", binanceUid: "12345678", binanceUsername: "alice" },
+};
 
 test("会员按总额减已结算提交提现申请，待处理期间不能重复申请", async (t) => {
   const db = fixture(t);
@@ -75,6 +86,7 @@ test("会员按总额减已结算提交提现申请，待处理期间不能重�
   assert.equal(created.totalUsd, "10.0000");
   assert.equal(created.settledUsd, "2.5000");
   assert.equal(created.status, "pending");
+  assert.deepEqual(created.payout, base.payout);
   assert.ok(Number.isFinite(Date.parse(created.createdAt)));
   assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM member_withdrawal_requests").get().count), 1);
 
@@ -84,7 +96,13 @@ test("会员按总额减已结算提交提现申请，待处理期间不能重�
   const listed = await listWithdrawalRequests("pending", 1);
   assert.equal(listed.records.length, 1);
   assert.equal(listed.records[0].memberName, "Alice");
+  assert.deepEqual(listed.records[0].payout, base.payout);
   assert.equal(listed.hasMore, false);
+  // 收款方式明细在数据库中加密保存，不在明文列中出现。
+  const stored = db.prepare("SELECT method, details_box FROM member_withdrawal_payouts").get();
+  assert.equal(stored.method, "binance");
+  assert.equal(Buffer.from(stored.details_box).toString("utf8").includes("12345678"), false);
+  assert.deepEqual(JSON.parse(open(Buffer.from(stored.details_box), JSON.stringify(["withdrawal", created.id, "payout"])).toString()), base.payout);
 
   await assert.rejects(createWithdrawalRequest("a", "desk", base), DataValidationError);
   assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM member_withdrawal_requests").get().count), 1);
@@ -103,6 +121,14 @@ test("没有可申请金额、未领取席位或非法数据时不创建提现�
     { ...base, stationName: "x".repeat(256) },
     { ...base, accountMasked: "" },
     { ...base, accountMasked: "bad\nname" },
+    { ...base, payout: null },
+    { ...base, payout: { method: "other" } },
+    { ...base, payout: { method: "binance", binanceUid: "0", binanceUsername: "alice" } },
+    { ...base, payout: { method: "wallet", bscAddress: "", tronAddress: "" } },
+    { ...base, payout: { method: "alipay" } },
+    { ...base, payout: { method: "wechat" }, payoutQr: { bytes: Buffer.alloc(0), type: "image/png" } },
+    { ...base, payout: { method: "wechat" }, payoutQr: { bytes: Buffer.from("x"), type: "text/plain" } },
+    { ...base, payout: { method: "okx", okxId: "abc", okxUsername: "" } },
   ]) {
     await assert.rejects(createWithdrawalRequest("a", "desk", input), DataValidationError);
   }
@@ -153,4 +179,25 @@ test("管理员拒绝提现不修改已结算刀数，会员可以重新申请",
     await assert.rejects(reviewWithdrawalRequest(...bad), DataValidationError);
   }
   assert.equal((await listWithdrawalRequests("unknown", 1)).records.length, 2);
+});
+
+test("选择支付宝或微信收款码时快照保存收款码，管理员可按申请读取", async (t) => {
+  const db = fixture(t);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const created = await createWithdrawalRequest("a", "desk", {
+    ...base, payout: { method: "wechat" }, payoutQr: { bytes: png, type: "image/png" },
+  });
+  assert.deepEqual(created.payout, { method: "wechat" });
+  const image = await getWithdrawalPayoutQr(created.id);
+  assert.equal(image.type, "image/png");
+  assert.deepEqual(Buffer.from(image.bytes), png);
+  const stored = db.prepare("SELECT method, details_box, qr_box, qr_type FROM member_withdrawal_payouts WHERE request_id=?").get(created.id);
+  assert.equal(stored.method, "wechat");
+  assert.equal(Buffer.from(stored.qr_box).toString("utf8").includes("PNG"), false);
+  assert.equal(stored.qr_type, "image/png");
+  assert.equal(await getWithdrawalPayoutQr("missing"), null);
+  assert.equal(await getWithdrawalPayoutQr("bad id"), null);
+
+  const binance = await createWithdrawalRequest("b", "desk", { ...base, payout: { method: "okx", okxId: "87654321", okxUsername: "" } });
+  assert.equal(await getWithdrawalPayoutQr(binance.id), null);
 });

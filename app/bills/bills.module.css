@@ -303,25 +303,52 @@
 .withdrawPanel h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--sp-slate-900); }
 .withdrawPanel p { margin: 0; }
 .withdrawAction { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.withdrawPayoutField { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--sp-slate-600); }
+.withdrawPayoutField select {
+  min-width: 220px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--sp-slate-900);
+  font: inherit;
+}
 .withdrawNotice { flex-basis: 100%; margin: 0; }
-.withdrawList {
+.withdrawDetailList {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
-.withdrawList li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 14px;
-  padding: 8px 12px;
+.withdrawDetailList li {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) repeat(3, minmax(110px, 1fr));
+  gap: 10px 16px;
+  align-items: center;
+  padding: 12px 14px;
   border: 1px solid var(--color-line-subtle);
   border-radius: var(--radius-control);
   background: var(--color-surface);
 }
-.withdrawList strong { color: var(--sp-slate-900); font-weight: 600; font-variant-numeric: tabular-nums; }
+.withdrawDetailList li > div { display: grid; gap: 3px; min-width: 0; }
+.withdrawDetailList strong { color: var(--sp-slate-900); font-weight: 600; font-variant-numeric: tabular-nums; }
+.subsectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line-subtle);
+}
+.subsectionHead h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
+.subsectionHead h3 span { margin-left: 6px; color: var(--sp-slate-500); font-size: 12.5px; font-weight: 400; }
+@media (max-width: 760px) {
+  .withdrawDetailList li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
   .linkedAmounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
