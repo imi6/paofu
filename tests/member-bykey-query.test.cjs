@@ -65,7 +65,7 @@ test("member query saves only a masked result, not credentials, and cools down",
   assert.equal(ctx.save.mock.callCount(), 1);
 });
 
-test("member Liangxu query validates form fields and configuration before any upstream request", async t => {
+test("member Liangxu query validates form fields before any upstream request and allows direct queries without YesCaptcha", async t => {
   const ctx = mockContext(t);
   const user = { id: "member-invalid" };
   t.mock.method(members, "currentMember", async () => user);
@@ -82,10 +82,11 @@ test("member Liangxu query validates form fields and configuration before any up
   assert.equal(ctx.read.mock.callCount(), 0);
 
   ctx.config.mock.mockImplementationOnce(async () => null);
-  const missing = await queryMemberBykeyAction(user.id, form());
-  assert.deepEqual(missing, { ok: false, message: "量序查询服务暂未配置，请联系管理员。" });
-  assert.equal(ctx.read.mock.callCount(), 0);
-  assert.equal(ctx.save.mock.callCount(), 0);
+  const direct = await queryMemberBykeyAction(user.id, form());
+  assert.deepEqual(direct, { ok: true, result: publicSummary });
+  assert.equal(ctx.read.mock.callCount(), 1);
+  assert.deepEqual(ctx.read.mock.calls[0].arguments, ["fixture_supplier", "fixture pass word", null]);
+  assert.equal(ctx.save.mock.callCount(), 1);
 });
 
 test("member Liangxu query maps upstream failures safely and never stores credentials on failure", async t => {
@@ -127,11 +128,12 @@ test("a snapshot failure does not discard an already retrieved amount or expose 
 
 test("member Liangxu query messages localize to English without leaking Chinese", async t => {
   const ctx = mockContext(t, "en");
-  const user = { id: "member-english" };
+  let user = { id: "member-english-challenge" };
   t.mock.method(members, "currentMember", async () => user);
-  ctx.config.mock.mockImplementationOnce(async () => null);
-  const missing = await queryMemberBykeyAction(user.id, form());
-  assert.doesNotMatch(missing.message, /[\p{Script=Han}]/u);
+  ctx.read.mock.mockImplementationOnce(async () => { throw new core.BykeyError("challenge"); });
+  const challenge = await queryMemberBykeyAction(user.id, form());
+  assert.doesNotMatch(challenge.message, /[\p{Script=Han}]/u);
+  user = { id: "member-english-auth" };
   ctx.read.mock.mockImplementationOnce(async () => { throw new core.BykeyError("auth"); });
   const auth = await queryMemberBykeyAction(user.id, form());
   assert.equal(auth.message, "The Liangxu username or password is incorrect.");

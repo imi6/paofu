@@ -81,9 +81,6 @@ export async function queryMemberBykeyAction(
       if (error instanceof YesCaptchaConfigError) config = null;
       else throw error;
     }
-    if (!config) {
-      return { ok: false, message: t("量序查询服务暂未配置，请联系管理员。", "Liangxu lookup is not configured yet. Contact the administrator.") };
-    }
 
     recentQueries.set(member.id, now + cooldownMs);
     const result = await readBykeyBills(username, password, config);

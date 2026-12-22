@@ -214,34 +214,46 @@ export async function readBykeyBills(
   } = {},
 ): Promise<BykeyKnifeSummary> {
   const credentials = readCredentials(username, password);
-  if (!config) throw new BykeyError("captcha_not_configured");
   const solve = deps.solve ?? solveYesCaptchaCloudflare;
   const transport = deps.transport ?? runBykeyTransport;
   const now = deps.now ?? (() => new Date());
-  let clearance: CloudflareClearance;
-  try {
-    clearance = await solve(config);
-  } catch (error) {
-    if (error instanceof YesCaptchaError) throw new BykeyError(`captcha_${error.reason}`);
-    if (error instanceof YesCaptchaConfigError) throw new BykeyError("captcha_config");
-    throw new BykeyError("captcha_unavailable");
-  }
+  const proxy = config?.proxy ?? "";
+  const request = async (clearance?: CloudflareClearance): Promise<BykeyTransportResult> => {
+    try {
+      return await transport({
+        username: credentials.username,
+        password: credentials.password,
+        proxy,
+        ...(clearance ? { clearance } : {}),
+      });
+    } catch (error) {
+      if (error instanceof BykeyTransportError) {
+        if (error.code === "auth") throw new BykeyError("auth");
+        if (error.code === "challenge") throw new BykeyError("challenge");
+        if (error.code === "transport_missing") throw new BykeyError("transportMissing");
+        if (error.code === "invalid") throw new BykeyError("invalidResponse");
+      }
+      throw new BykeyError("unavailable");
+    }
+  };
+
+  // Try a direct request first. YesCaptcha is only invoked when Liangxu actually
+  // answers with a Cloudflare challenge; otherwise no solver points are spent.
   let payload: BykeyTransportResult;
   try {
-    payload = await transport({
-      username: credentials.username,
-      password: credentials.password,
-      proxy: config.proxy,
-      clearance,
-    });
+    payload = await request();
   } catch (error) {
-    if (error instanceof BykeyTransportError) {
-      if (error.code === "auth") throw new BykeyError("auth");
-      if (error.code === "challenge") throw new BykeyError("challenge");
-      if (error.code === "transport_missing") throw new BykeyError("transportMissing");
-      if (error.code === "invalid") throw new BykeyError("invalidResponse");
+    if (!(error instanceof BykeyError) || error.code !== "challenge") throw error;
+    if (!config) throw new BykeyError("captcha_not_configured");
+    let clearance: CloudflareClearance;
+    try {
+      clearance = await solve(config);
+    } catch (solveError) {
+      if (solveError instanceof YesCaptchaError) throw new BykeyError(`captcha_${solveError.reason}`);
+      if (solveError instanceof YesCaptchaConfigError) throw new BykeyError("captcha_config");
+      throw new BykeyError("captcha_unavailable");
     }
-    throw new BykeyError("unavailable");
+    payload = await request(clearance);
   }
   return {
     username: credentials.username,
@@ -263,7 +275,7 @@ export function bykeyErrorMessage(code: BykeyErrorCode): string {
     case "captcha_unavailable": return "YesCaptcha 服务暂时不可用，请稍后重试。";
     case "captcha_invalidResponse": return "YesCaptcha 返回的数据不完整，无法完成过盾。";
     case "auth": return "量序账号或密码不正确。";
-    case "challenge": return "过盾后仍被 Cloudflare 拦截，请稍后重试或切换 YesCaptcha 接口节点。";
+    case "challenge": return "量序要求 Cloudflare 验证，请稍后重试或切换 YesCaptcha 接口节点。";
     case "unavailable": return "暂时无法从量序获取数据，请稍后重试。";
     case "invalidResponse": return "量序返回的数据不完整，暂时无法确认未结算刀数。";
     case "transportMissing": return "服务器缺少量序查询组件，请联系管理员。";

@@ -89,20 +89,15 @@ test("rejects unknown, incomplete or contradictory bill data instead of reportin
   }
 });
 
-test("solves the challenge before sending Liangxu credentials and returns no secrets", async t => {
-  const order = [];
-  const solve = t.mock.fn(async received => {
-    order.push("solve");
-    assert.deepEqual(received, config);
-    return clearance;
-  });
+test("requests Liangxu directly first and never calls YesCaptcha when no challenge is returned", async t => {
+  const solve = t.mock.fn(async () => clearance);
   const transport = t.mock.fn(async input => {
-    order.push("transport");
-    assert.deepEqual(input, { username, password, proxy: config.proxy, clearance });
+    assert.deepEqual(input, { username, password, proxy: config.proxy });
     return payload;
   });
   const result = await readBykeyBills(` ${username} `, password, config, { solve, transport, now: () => at });
-  assert.deepEqual(order, ["solve", "transport"]);
+  assert.equal(solve.mock.callCount(), 0);
+  assert.equal(transport.mock.callCount(), 1);
   assert.deepEqual(result, {
     username, totalUsd: "0.0000", settledUsd: "0.0000", unsettledUsd: "0.0000",
     entryCount: 0, products: ["antigravity", "claude"], fetchedAt: at.toISOString(),
@@ -113,15 +108,44 @@ test("solves the challenge before sending Liangxu credentials and returns no sec
   }
 });
 
-test("validates credentials and configuration before calling YesCaptcha", async t => {
+test("solves Cloudflare with YesCaptcha only after a direct request is challenged, then retries with clearance", async t => {
+  const order = [];
+  const solve = t.mock.fn(async received => {
+    order.push("solve");
+    assert.deepEqual(received, config);
+    return clearance;
+  });
+  const transport = t.mock.fn(async input => {
+    order.push("transport");
+    if (order.length === 1) {
+      assert.deepEqual(input, { username, password, proxy: config.proxy });
+      throw new BykeyTransportError("challenge");
+    }
+    assert.deepEqual(input, { username, password, proxy: config.proxy, clearance });
+    return payload;
+  });
+  const result = await readBykeyBills(username, password, config, { solve, transport, now: () => at });
+  assert.deepEqual(order, ["transport", "solve", "transport"]);
+  assert.equal(result.username, username);
+});
+
+test("validates credentials before any request and allows direct queries without YesCaptcha config", async t => {
   const solve = t.mock.fn(async () => clearance);
   const transport = t.mock.fn(async () => payload);
   for (const [name, pass] of [[null, password], ["", password], ["two words", password], [username, ""], [username, "line\nbreak"]]) {
     await assert.rejects(readBykeyBills(name, pass, config, { solve, transport }), error => error instanceof BykeyError);
   }
-  await expectCode(readBykeyBills(username, password, null, { solve, transport }), "captcha_not_configured");
   assert.equal(solve.mock.callCount(), 0);
   assert.equal(transport.mock.callCount(), 0);
+
+  const direct = await readBykeyBills(username, password, null, { solve, transport, now: () => at });
+  assert.equal(direct.username, username);
+  assert.equal(solve.mock.callCount(), 0);
+  assert.equal(transport.mock.callCount(), 1);
+
+  const challenged = t.mock.fn(async () => { throw new BykeyTransportError("challenge"); });
+  await expectCode(readBykeyBills(username, password, null, { solve, transport: challenged }), "captcha_not_configured");
+  assert.equal(solve.mock.callCount(), 0);
 });
 
 test("maps solver and transport failures to safe codes", async t => {
@@ -130,17 +154,32 @@ test("maps solver and transport failures to safe codes", async t => {
     ["challenge", "captcha_challenge"], ["timeout", "captcha_timeout"],
     ["unavailable", "captcha_unavailable"], ["invalidResponse", "captcha_invalidResponse"],
   ]) {
-    const transport = t.mock.fn(async () => payload);
+    const transport = t.mock.fn(async () => { throw new BykeyTransportError("challenge"); });
     const solve = t.mock.fn(async () => { throw new YesCaptchaError(reason); });
     await expectCode(readBykeyBills(username, password, config, { solve, transport }), code);
-    assert.equal(transport.mock.callCount(), 0);
+    assert.equal(transport.mock.callCount(), 1);
+    assert.equal(solve.mock.callCount(), 1);
   }
   for (const [reason, code] of [
-    ["auth", "auth"], ["challenge", "challenge"], ["transport_missing", "transportMissing"],
+    ["auth", "auth"], ["transport_missing", "transportMissing"],
     ["invalid", "invalidResponse"], ["unavailable", "unavailable"],
   ]) {
+    const solve = t.mock.fn(async () => clearance);
     const transport = t.mock.fn(async () => { throw new BykeyTransportError(reason); });
-    await expectCode(readBykeyBills(username, password, config, { solve: async () => clearance, transport }), code);
+    await expectCode(readBykeyBills(username, password, config, { solve, transport }), code);
+    assert.equal(solve.mock.callCount(), 0);
+  }
+  {
+    const solve = t.mock.fn(async () => clearance);
+    let calls = 0;
+    const transport = t.mock.fn(async () => {
+      calls++;
+      if (calls === 1) throw new BykeyTransportError("challenge");
+      throw new BykeyTransportError("challenge");
+    });
+    await expectCode(readBykeyBills(username, password, config, { solve, transport }), "challenge");
+    assert.equal(solve.mock.callCount(), 1);
+    assert.equal(transport.mock.callCount(), 2);
   }
   await expectCode(readBykeyBills(username, password, config, {
     solve: async () => clearance, transport: async () => { throw Error(`leak ${password}`); },
@@ -209,7 +248,13 @@ test("all Liangxu and YesCaptcha messages have English translations", () => {
     "YesCaptcha 过盾代理不可用，请检查过盾配置或稍后重试。", "Cloudflare 过盾失败，请稍后重试或切换 YesCaptcha 接口节点。",
     "Cloudflare 过盾超时，请重试。", "YesCaptcha 服务暂时不可用，请稍后重试。",
     "YesCaptcha 返回的数据不完整，无法完成过盾。", "量序账号或密码不正确。",
-    "过盾后仍被 Cloudflare 拦截，请稍后重试或切换 YesCaptcha 接口节点。", "暂时无法从量序获取数据，请稍后重试。",
+    "过盾后仍被 Cloudflare 拦截，请稍后重试或切换 YesCaptcha 接口节点。",
+    "量序要求 Cloudflare 验证，请稍后重试或切换 YesCaptcha 接口节点。",
+    "量序账号密码保存失败，请稍后重试。", "删除已保存的量序账号失败，请稍后重试。",
+    "还没有保存量序账号密码，请先填写并保存。", "请同时填写量序账号和密码，或使用已保存的账号。",
+    "量序数据已拉取，但保存到数据库失败，请稍后重试。",
+    "量序账号密码已加密保存，后台会定时查询。", "已删除保存的量序账号密码。",
+    "暂时无法从量序获取数据，请稍后重试。",
     "量序返回的数据不完整，暂时无法确认未结算刀数。", "服务器缺少量序查询组件，请联系管理员。",
     "量序账单字段格式无法识别，暂时无法确认未结算刀数。", "量序查询失败，请稍后重试。",
     "YesCaptcha Client Key 格式无效。", "过盾代理格式无效，应为 http:// 或 socks5:// 公网代理地址。",

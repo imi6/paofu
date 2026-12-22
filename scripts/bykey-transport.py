@@ -47,11 +47,17 @@ def read_input():
         fail("invalid")
     if proxy and not re.match(r"^(?:http|socks5)://", proxy):
         fail("invalid")
+    # Clearance is optional: the transport always tries a direct request first and only
+    # receives a Cloudflare clearance when a previous attempt hit a challenge.
     user_agent = data.get("userAgent")
-    if not text(user_agent, 512):
+    if user_agent is None or user_agent == "":
+        user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+    elif not text(user_agent, 512):
         fail("invalid")
     cookies = data.get("cookies")
-    if not isinstance(cookies, dict) or not text(cookies.get("cf_clearance"), 4096) or len(cookies) > 100:
+    if cookies is None:
+        cookies = {}
+    if not isinstance(cookies, dict) or len(cookies) > 100:
         fail("invalid")
     safe_cookies = {}
     for name, value in cookies.items():
@@ -108,14 +114,22 @@ def main():
         if len(response.content) > MAX_RESPONSE:
             fail("invalid")
         content_type = (response.headers.get("content-type") or "").lower()
-        if response.status_code in (401, 403) and (
-            "text/html" in content_type or response.headers.get("cf-mitigated") == "challenge"
+        if (response.headers.get("cf-mitigated") or "").lower() == "challenge" or (
+            response.status_code in (401, 403, 429, 503) and "text/html" in content_type
         ):
             fail("challenge")
         return response, content_type
 
     def read_json(response, content_type):
         if "application/json" not in content_type:
+            if (response.headers.get("cf-mitigated") or "").lower() == "challenge":
+                fail("challenge")
+            marker = response.content[:8192].lower()
+            if any(part in marker for part in (
+                b"just a moment", b"cf-chl", b"challenge-platform",
+                b"enable javascript and cookies", b"checking your browser",
+            )):
+                fail("challenge")
             fail("challenge" if response.status_code in (401, 403) else "invalid")
         try:
             # Keep original decimal tokens as strings for exact downstream summing.

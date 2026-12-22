@@ -1,0 +1,133 @@
+import "server-only";
+import type { BykeyKnifeSummary } from "./bykey";
+import type { One19ChildAccount, One19KnifeSummary } from "./one19";
+import { open, seal } from "./field-vault.cjs";
+import { getDatabase } from "./mysql";
+import type { SupplierCredentialProvider } from "./admin-supplier-credentials";
+
+export type AdminSupplierResult =
+  | { provider: "bykey"; result: BykeyKnifeSummary }
+  | { provider: "119"; result: One19KnifeSummary };
+
+type SnapshotRow = { provider: string; snapshot_box: Buffer; fetched_at: string };
+
+const context = (provider: SupplierCredentialProvider) =>
+  JSON.stringify(["admin-supplier-snapshot", provider]);
+const usd = /^-?\d+\.\d{4}$/;
+const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
+function isText(value: unknown, max = 256): value is string {
+  return typeof value === "string" && !!value && value.length <= max && !/[\s\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(value);
+}
+function isUsd(value: unknown): value is string {
+  return typeof value === "string" && usd.test(value);
+}
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+function isFetchedAt(value: unknown): value is string {
+  if (typeof value !== "string" || !timestamp.test(value)) return false;
+  const date = new Date(value);
+  const canonical = value.length === 20 ? value.slice(0, -1) + ".000Z" : value;
+  return Number.isFinite(date.getTime()) && date.toISOString() === canonical;
+}
+
+function validBykey(value: unknown): BykeyKnifeSummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isUsd(row.settledUsd) || !isUsd(row.unsettledUsd) ||
+      !isCount(row.entryCount) || !isFetchedAt(row.fetchedAt) || !Array.isArray(row.products) ||
+      row.products.length > 20 || row.products.some(product => typeof product !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(product))) {
+    return null;
+  }
+  return {
+    username: row.username,
+    totalUsd: row.totalUsd,
+    settledUsd: row.settledUsd,
+    unsettledUsd: row.unsettledUsd,
+    entryCount: row.entryCount,
+    products: [...row.products as string[]],
+    fetchedAt: row.fetchedAt,
+  };
+}
+
+function validChild(value: unknown): One19ChildAccount | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username) || !isUsd(row.modelBillUsd) ||
+      !(row.pricedPayableUsd === null || isUsd(row.pricedPayableUsd)) ||
+      !isCount(row.pendingCount) || !isUsd(row.prepaidUsd) || !isUsd(row.settledUsd) ||
+      !isUsd(row.unsettledUsd) || !isCount(row.entryCount)) return null;
+  return {
+    username: row.username,
+    modelBillUsd: row.modelBillUsd,
+    pricedPayableUsd: row.pricedPayableUsd as string | null,
+    pendingCount: row.pendingCount,
+    prepaidUsd: row.prepaidUsd,
+    settledUsd: row.settledUsd,
+    unsettledUsd: row.unsettledUsd,
+    entryCount: row.entryCount,
+  };
+}
+
+function validOne19(value: unknown): One19KnifeSummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isUsd(row.settledUsd) || !isUsd(row.unsettledUsd) ||
+      !isCount(row.entryCount) || !isFetchedAt(row.fetchedAt) || !Array.isArray(row.children) ||
+      row.children.length > 10_000) return null;
+  const children: One19ChildAccount[] = [];
+  for (const child of row.children) {
+    const parsed = validChild(child);
+    if (!parsed) return null;
+    children.push(parsed);
+  }
+  return {
+    username: row.username,
+    totalUsd: row.totalUsd,
+    settledUsd: row.settledUsd,
+    unsettledUsd: row.unsettledUsd,
+    entryCount: row.entryCount,
+    fetchedAt: row.fetchedAt,
+    children,
+  };
+}
+
+export async function saveAdminSupplierSnapshot(
+  provider: SupplierCredentialProvider,
+  result: BykeyKnifeSummary | One19KnifeSummary,
+): Promise<void> {
+  const validated = provider === "bykey" ? validBykey(result) : validOne19(result);
+  if (!validated) throw new TypeError("Invalid admin supplier result");
+  const box = seal(JSON.stringify({ provider, result: validated }), context(provider));
+  await getDatabase().prepare(`INSERT INTO admin_supplier_snapshots (provider, snapshot_box, fetched_at)
+    VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE snapshot_box=VALUES(snapshot_box), fetched_at=VALUES(fetched_at)`)
+    .run(provider, box, validated.fetchedAt);
+}
+
+export async function getAdminSupplierSnapshot(provider: "bykey"): Promise<BykeyKnifeSummary | null>;
+export async function getAdminSupplierSnapshot(provider: "119"): Promise<One19KnifeSummary | null>;
+export async function getAdminSupplierSnapshot(
+  provider: SupplierCredentialProvider,
+): Promise<BykeyKnifeSummary | One19KnifeSummary | null>;
+export async function getAdminSupplierSnapshot(
+  provider: SupplierCredentialProvider,
+): Promise<BykeyKnifeSummary | One19KnifeSummary | null> {
+  const row = await getDatabase().prepare(
+    "SELECT provider, snapshot_box, fetched_at FROM admin_supplier_snapshots WHERE provider = ?",
+  ).get<SnapshotRow>(provider);
+  if (!row || row.provider !== provider) return null;
+  let plaintext: Buffer | null = null;
+  try {
+    plaintext = open(row.snapshot_box, context(provider));
+    const parsed = JSON.parse(plaintext.toString("utf8")) as { provider?: unknown; result?: unknown };
+    if (parsed.provider !== provider) return null;
+    const result = provider === "bykey" ? validBykey(parsed.result) : validOne19(parsed.result);
+    if (!result || result.fetchedAt !== row.fetched_at) return null;
+    return result;
+  } catch {
+    return null;
+  } finally {
+    plaintext?.fill(0);
+  }
+}

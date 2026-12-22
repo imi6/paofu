@@ -4,33 +4,98 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import { formatKnifeUsd } from "@/lib/knife-usd";
+import type { One19KnifeSummary } from "@/lib/one19";
 import { useAdminActionRedirect } from "../admin-action-form";
 import { queryOne19Action, type One19AdminQueryResult } from "./one19-actions";
 import styles from "../admin.module.css";
 import local from "../apihub/apihub.module.css";
 
-export function One19Query() {
+type SavedCredentials = { configured: boolean; usernameMasked: string; updatedAt?: string | null };
+
+export function One19Query({ initialCredentials, initialResult }: {
+  initialCredentials?: SavedCredentials;
+  initialResult?: One19KnifeSummary | null;
+} = {}) {
   const { locale, t } = useI18n();
   const [state, setState] = useState<One19AdminQueryResult | null>(null);
+  const [saved, setSaved] = useState<SavedCredentials>(initialCredentials ?? { configured: false, usernameMasked: "" });
+  const [latest, setLatest] = useState<One19KnifeSummary | null>(initialResult ?? null);
+  const [feedback, setFeedback] = useState("");
   const [pending, startTransition] = useTransition();
+  const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const navPending = useAdminActionRedirect(state && !state.ok ? state : null);
   const busy = pending || navPending;
   const error = state && !state.ok ? state.message : "";
-  const summary = state?.ok ? state.result : null;
+  const summary = state?.ok ? (state.result ?? latest) : latest;
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const data = new FormData(event.currentTarget);
+  function run(data: FormData, after: (result: One19AdminQueryResult) => void) {
     setState(null);
     startTransition(async () => {
       try {
         const result = await queryOne19Action(data);
-        if (result.ok && passwordRef.current) passwordRef.current.value = "";
+        after(result);
         setState(result);
       } catch {
         setState({ ok: false, message: "119 查询失败，请稍后重试。" });
+      }
+    });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const username = usernameRef.current?.value ?? "";
+    const password = passwordRef.current?.value ?? "";
+    setFeedback("");
+    if ((!username && !password) && !saved.configured) {
+      setState({ ok: false, message: "还没有保存 119 平台账号密码，请先填写并保存。" });
+      return;
+    }
+    if (Boolean(username) !== Boolean(password)) {
+      setState({ ok: false, message: "请同时填写 119 平台账号和密码，或使用已保存的账号。" });
+      return;
+    }
+    const data = new FormData();
+    data.set("action", "query");
+    if (username && password) {
+      data.set("username", username);
+      data.set("password", password);
+    }
+    run(data, result => {
+      if (passwordRef.current) passwordRef.current.value = "";
+      if (result.ok && result.result) setLatest(result.result);
+      if (!result.ok && usernameRef.current) usernameRef.current.value = "";
+    });
+  }
+
+  function saveCredentials() {
+    if (busy) return;
+    const data = new FormData();
+    data.set("action", "save");
+    data.set("username", usernameRef.current?.value ?? "");
+    data.set("password", passwordRef.current?.value ?? "");
+    setFeedback("");
+    run(data, result => {
+      if (result.ok && result.saved) {
+        setSaved(result.saved);
+        if (passwordRef.current) passwordRef.current.value = "";
+        setFeedback("119 平台账号密码已加密保存，后台会定时查询。");
+      }
+    });
+  }
+
+  function clearCredentials() {
+    if (busy || !saved.configured) return;
+    const data = new FormData();
+    data.set("action", "clear");
+    setFeedback("");
+    run(data, result => {
+      if (result.ok && result.saved) {
+        setSaved(result.saved);
+        if (usernameRef.current) usernameRef.current.value = "";
+        if (passwordRef.current) passwordRef.current.value = "";
+        setFeedback("已删除保存的 119 平台账号密码。");
       }
     });
   }
@@ -54,27 +119,38 @@ export function One19Query() {
             <fieldset className={local.fields} disabled={busy}>
               <div className={styles.field}>
                 <label htmlFor="one19-username">{t("119 平台账号", "119 platform username")}</label>
-                <input className={styles.input} id="one19-username" name="username" type="text"
-                  required maxLength={128} autoCapitalize="none" spellCheck={false} autoComplete="off"
+                <input ref={usernameRef} className={styles.input} id="one19-username" name="username" type="text"
+                  maxLength={128} autoCapitalize="none" spellCheck={false} autoComplete="off"
                   placeholder={t("输入 119 平台登录账号", "Enter the 119 platform username")}
                   aria-describedby="one19-credentials-help" />
               </div>
               <div className={styles.field}>
                 <label htmlFor="one19-password">{t("119 平台密码", "119 platform password")}</label>
                 <input ref={passwordRef} className={styles.input} id="one19-password" name="password" type="password"
-                  required maxLength={256} autoComplete="off" placeholder={t("输入 119 平台登录密码", "Enter the 119 platform password")}
+                  maxLength={256} autoComplete="off" placeholder={t("输入 119 平台登录密码", "Enter the 119 platform password")}
                   aria-describedby="one19-credentials-help" />
               </div>
             </fieldset>
             <p id="one19-credentials-help" className={local.help}>
-              {t("账号密码只用于本次查询，不保存、不写日志；查询成功后清空密码框。", "Credentials are used only for this lookup. They are not saved or logged, and the password field is cleared after success.")}
+              {t("账号密码可加密保存到本站数据库，后台每 5 分钟自动查询；手动查询结束后清空密码框，不写日志。", "Credentials can be saved encrypted in this site’s database and queried automatically every five minutes. Manual queries clear the password field and never log credentials.")}
             </p>
             <div className={local.submitRow}>
               <button type="submit" className={`${styles.button} ${local.submit}`} disabled={busy}>
                 {busy ? t("正在查询…", "Querying…") : t("查询 119 未结算刀数", "Get 119 unsettled knife USD")}
               </button>
-              <span className={styles.muted}>{t("查询 119 平台子账号财务数据", "Reads 119 platform sub-account finance data")}</span>
+              <button type="button" className={styles.button} onClick={saveCredentials} disabled={busy}>
+                {t("加密保存账号密码", "Save credentials encrypted")}
+              </button>
+              {saved.configured && (
+                <button type="button" className={styles.button} onClick={clearCredentials} disabled={busy}>
+                  {t("删除已保存账号", "Remove saved credentials")}
+                </button>
+              )}
+              <span className={styles.muted}>{saved.configured
+                ? t(`已保存账号：${saved.usernameMasked} · 留空可使用`, `Saved account: ${saved.usernameMasked} · leave fields empty to use it`)
+                : t("账号密码可选择加密保存", "Credentials can be saved encrypted")}</span>
             </div>
+            {feedback && <p className={local.help} role="status">{localizeMessage(feedback, locale)}</p>}
           </form>
         </div>
 
@@ -106,6 +182,7 @@ export function One19Query() {
               <p className={local.caption}>
                 {t("来自 119「子账号财务概览」：模型账单合计 − 已结算（子账号结算中应付 − 未付）", "From 119 sub-account overview: total model bill USD minus settled (payable minus unpaid in sub-account settlements)")}
               </p>
+              {state?.ok && state.warning && <p className={local.warningNote} role="alert">{localizeMessage(state.warning, locale)}</p>}
               <dl className={local.breakdown}>
                 <div>
                   <dt>{t("模型账单合计", "Total model bill USD")}</dt>
@@ -133,8 +210,10 @@ export function One19Query() {
           {!busy && !error && !summary && (
             <div className={local.placeholder}>
               <span className={local.placeholderMark} aria-hidden="true">$</span>
-              <strong>{t("等待查询", "Ready to query")}</strong>
-              <p>{t("填写左侧 119 平台账号密码，查看各子账号的模型账单与未结算刀数。", "Enter the 119 platform credentials on the left to view each sub-account’s model bill and unsettled knife USD.")}</p>
+              <strong>{saved.configured ? t("等待查询", "Ready to query") : t("尚未保存账号", "No saved account")}</strong>
+              <p>{saved.configured
+                ? t("可直接点击查询使用已保存账号，也可填写账号密码临时查询。", "Use the saved account directly, or enter credentials for a one-off query.")
+                : t("填写左侧 119 平台账号密码并加密保存后，后台会定时查询。", "Save the 119 platform credentials on the left and the background worker will query them periodically.")}</p>
             </div>
           )}
         </div>

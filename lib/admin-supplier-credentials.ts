@@ -1,0 +1,98 @@
+import "server-only";
+import { getDatabase } from "./mysql";
+import { open, seal } from "./field-vault.cjs";
+
+export type SupplierCredentialProvider = "bykey" | "119";
+
+export type SupplierCredentials = { username: string; password: string };
+export type SupplierCredentialsSummary = {
+  configured: boolean;
+  usernameMasked: string;
+  updatedAt: string | null;
+};
+
+type CredentialsRow = { username_box: Buffer; password_box: Buffer; updated_at: string };
+
+const usernameContext = (provider: SupplierCredentialProvider) =>
+  JSON.stringify(["admin-supplier-credentials", provider, "username"]);
+const passwordContext = (provider: SupplierCredentialProvider) =>
+  JSON.stringify(["admin-supplier-credentials", provider, "password"]);
+
+function checkProvider(provider: unknown): asserts provider is SupplierCredentialProvider {
+  if (provider !== "bykey" && provider !== "119") throw new TypeError("Invalid supplier provider");
+}
+
+function reveal(box: Buffer, context: string): string {
+  const plain = open(box, context);
+  try { return plain.toString("utf8"); }
+  finally { plain.fill(0); }
+}
+
+export function normalizeSupplierCredentials(
+  provider: SupplierCredentialProvider,
+  username: unknown,
+  password: unknown,
+): SupplierCredentials {
+  checkProvider(provider);
+  const accountLabel = provider === "119" ? "119 平台账号" : "量序账号";
+  const passwordLabel = provider === "119" ? "119 平台密码" : "量序密码";
+  if (typeof username !== "string") throw new Error(`请填写有效的${accountLabel}。`);
+  const cleanUsername = username.trim();
+  if (!cleanUsername || cleanUsername.length > 128 || /[\s\p{Cc}\p{Cf}]/u.test(cleanUsername)) {
+    throw new Error(`请填写有效的${accountLabel}。`);
+  }
+  if (typeof password !== "string" || !password || password.length > 256 || /\p{Cc}/u.test(password)) {
+    throw new Error(`请填写有效的${passwordLabel}。`);
+  }
+  return { username: cleanUsername, password };
+}
+
+async function readRow(provider: SupplierCredentialProvider): Promise<CredentialsRow | null> {
+  return await getDatabase().prepare(
+    "SELECT username_box, password_box, updated_at FROM admin_supplier_credentials WHERE provider = ?",
+  ).get<CredentialsRow>(provider) ?? null;
+}
+
+function maskUsername(username: string): string {
+  if (username.length <= 2) return `${username.slice(0, 1)}*`;
+  return `${username.slice(0, 1)}${"*".repeat(Math.min(username.length - 2, 8))}${username.slice(-1)}`;
+}
+
+export async function getSupplierCredentialsSummary(provider: SupplierCredentialProvider): Promise<SupplierCredentialsSummary> {
+  checkProvider(provider);
+  const row = await readRow(provider);
+  if (!row) return { configured: false, usernameMasked: "", updatedAt: null };
+  const username = reveal(row.username_box, usernameContext(provider));
+  return { configured: true, usernameMasked: maskUsername(username), updatedAt: row.updated_at };
+}
+
+export async function getSavedSupplierCredentials(provider: SupplierCredentialProvider): Promise<SupplierCredentials | null> {
+  checkProvider(provider);
+  const row = await readRow(provider);
+  if (!row) return null;
+  return {
+    username: reveal(row.username_box, usernameContext(provider)),
+    password: reveal(row.password_box, passwordContext(provider)),
+  };
+}
+
+export async function saveSupplierCredentials(
+  provider: SupplierCredentialProvider,
+  username: unknown,
+  password: unknown,
+): Promise<SupplierCredentialsSummary> {
+  const credentials = normalizeSupplierCredentials(provider, username, password);
+  const now = new Date().toISOString();
+  await getDatabase().prepare(`INSERT INTO admin_supplier_credentials
+    (provider, username_box, password_box, updated_at) VALUES (?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE username_box=VALUES(username_box), password_box=VALUES(password_box),
+      updated_at=VALUES(updated_at)`)
+    .run(provider, seal(credentials.username, usernameContext(provider)),
+      seal(credentials.password, passwordContext(provider)), now);
+  return { configured: true, usernameMasked: maskUsername(credentials.username), updatedAt: now };
+}
+
+export async function clearSupplierCredentials(provider: SupplierCredentialProvider): Promise<void> {
+  checkProvider(provider);
+  await getDatabase().prepare("DELETE FROM admin_supplier_credentials WHERE provider = ?").run(provider);
+}

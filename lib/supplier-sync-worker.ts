@@ -1,0 +1,219 @@
+import "server-only";
+import { getSavedSupplierCredentials, type SupplierCredentialProvider } from "./admin-supplier-credentials";
+import { saveAdminSupplierSnapshot } from "./admin-supplier-snapshots";
+import { readBykeyBills } from "./bykey";
+import { readOne19Finance, type One19ChildAccount, type One19KnifeSummary } from "./one19";
+import { memberBykeyStationId } from "./binding-types";
+import { one19AccountHash } from "./apihub-account";
+import { displaySummary, type ExternalSummary } from "./external-summary";
+import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
+import { YesCaptchaConfigError } from "./yescaptcha-config";
+import { getYesCaptchaConfig } from "./yescaptcha-settings";
+import { getDatabase } from "./mysql";
+
+// Every five minutes one worker queries each saved supplier account (Liangxu and
+// 119) and stores the latest encrypted result. The per-provider state row holds the
+// next due time and a lease so concurrent instances never query upstream together.
+export const SUPPLIER_SYNC_INTERVAL_MS = 300_000;
+const RETRY_INTERVAL_MS = 60_000;
+const SYNC_LEASE_MS = 300_000;
+const TICK_MS = 5_000;
+const providers: readonly SupplierCredentialProvider[] = ["bykey", "119"];
+
+export type SupplierSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
+
+export type One19BindingRow = {
+  id: string;
+  memberId: string;
+  stationId: string;
+  accountHash: string;
+  reviewedAt: string | null;
+  createdAt: string;
+};
+
+export type PlannedBindingSnapshot = {
+  bindingId: string;
+  memberId: string;
+  stationId: string;
+  summary: ExternalSummary;
+};
+export type PlannedMemberSnapshot = { memberId: string; summary: ExternalSummary };
+
+function bindingTime(value: unknown): number {
+  if (typeof value !== "string") return -Infinity;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? -Infinity : parsed;
+}
+
+function isNewerBinding(candidate: One19BindingRow, current: One19BindingRow): boolean {
+  const reviewed = bindingTime(candidate.reviewedAt);
+  const reviewedCurrent = bindingTime(current.reviewedAt);
+  if (reviewed !== reviewedCurrent) return reviewed > reviewedCurrent;
+  const created = bindingTime(candidate.createdAt);
+  const createdCurrent = bindingTime(current.createdAt);
+  if (created !== createdCurrent) return created > createdCurrent;
+  return candidate.id > current.id;
+}
+
+/**
+ * Maps 119 sub-accounts to approved 119 bindings by account hash. Only the member's
+ * newest approved 119 binding updates their personal summary, while every matching
+ * binding keeps its own station snapshot.
+ */
+export function planOne19BindingSnapshots(
+  children: readonly One19ChildAccount[],
+  bindings: readonly One19BindingRow[],
+  fetchedAt: string,
+): { bindingSnapshots: PlannedBindingSnapshot[]; memberSnapshots: PlannedMemberSnapshot[] } {
+  const byHash = new Map<string, One19BindingRow[]>();
+  for (const binding of bindings) {
+    if (typeof binding.id !== "string" || typeof binding.memberId !== "string" ||
+        typeof binding.stationId !== "string" || typeof binding.accountHash !== "string") continue;
+    const list = byHash.get(binding.accountHash) ?? [];
+    list.push(binding);
+    byHash.set(binding.accountHash, list);
+  }
+  const bindingSnapshots = new Map<string, PlannedBindingSnapshot>();
+  const newestByMember = new Map<string, { binding: One19BindingRow; summary: ExternalSummary }>();
+  for (const child of children) {
+    if (!child || typeof child.username !== "string") continue;
+    const matches = byHash.get(one19AccountHash(child.username));
+    if (!matches?.length) continue;
+    let summary: ExternalSummary;
+    try {
+      summary = displaySummary("119", {
+        username: child.username,
+        totalUsd: child.modelBillUsd,
+        settledUsd: child.settledUsd,
+        unsettledUsd: child.unsettledUsd,
+        entryCount: child.entryCount,
+        fetchedAt,
+      });
+    } catch {
+      // Fail closed per child: never store a summary that cannot be validated and masked.
+      continue;
+    }
+    for (const binding of matches) {
+      if (!bindingSnapshots.has(binding.id)) {
+        bindingSnapshots.set(binding.id, {
+          bindingId: binding.id,
+          memberId: binding.memberId,
+          stationId: binding.stationId,
+          summary,
+        });
+      }
+      const current = newestByMember.get(binding.memberId);
+      if (!current || isNewerBinding(binding, current.binding)) {
+        newestByMember.set(binding.memberId, { binding, summary });
+      }
+    }
+  }
+  return {
+    bindingSnapshots: [...bindingSnapshots.values()].sort((left, right) =>
+      left.bindingId < right.bindingId ? -1 : left.bindingId > right.bindingId ? 1 : 0),
+    memberSnapshots: [...newestByMember.entries()]
+      .map(([memberId, value]) => ({ memberId, summary: value.summary }))
+      .sort((left, right) => left.memberId < right.memberId ? -1 : left.memberId > right.memberId ? 1 : 0),
+  };
+}
+
+/** Saves the 119 admin result and refreshes every matching member/binding snapshot. */
+export async function persistOne19AdminResult(result: One19KnifeSummary): Promise<void> {
+  await saveAdminSupplierSnapshot("119", result);
+  const db = getDatabase();
+  const bindings = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+    account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
+    FROM station_bindings WHERE status='approved' AND station_id<>?`).all<One19BindingRow>(memberBykeyStationId);
+  const planned = planOne19BindingSnapshots(result.children, bindings, result.fetchedAt);
+  const saved = await Promise.allSettled([
+    ...planned.bindingSnapshots.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => saveSnapshot(plan.memberId, plan.summary)),
+  ]);
+  if (saved.some(item => item.status === "rejected")) throw new Error("119 snapshot save failed");
+}
+
+export async function persistBykeyAdminResult(result: Awaited<ReturnType<typeof readBykeyBills>>): Promise<void> {
+  await saveAdminSupplierSnapshot("bykey", result);
+}
+
+async function refreshProvider(provider: SupplierCredentialProvider): Promise<"synced" | "unconfigured"> {
+  const credentials = await getSavedSupplierCredentials(provider);
+  if (!credentials) return "unconfigured";
+  if (provider === "bykey") {
+    let config = null;
+    try {
+      config = await getYesCaptchaConfig();
+    } catch (error) {
+      if (!(error instanceof YesCaptchaConfigError)) throw error;
+    }
+    const result = await readBykeyBills(credentials.username, credentials.password, config);
+    await persistBykeyAdminResult(result);
+    return "synced";
+  }
+  const result = await readOne19Finance(credentials.username, credentials.password);
+  await persistOne19AdminResult(result);
+  return "synced";
+}
+
+/** Claims the provider's lease and, when due, performs one upstream query. */
+export async function syncSupplierSnapshots(provider: SupplierCredentialProvider): Promise<SupplierSyncOutcome> {
+  const db = getDatabase();
+  const now = Date.now();
+  const leaseUntil = now + SYNC_LEASE_MS;
+  await db.prepare(`INSERT IGNORE INTO admin_supplier_sync_state (provider, next_sync_ms, leased_until)
+    VALUES (?, 0, 0)`).run(provider);
+  const lease = await db.prepare(`UPDATE admin_supplier_sync_state SET next_sync_ms=?, leased_until=?
+    WHERE provider=? AND next_sync_ms<=? AND leased_until<=?`).run(leaseUntil, leaseUntil, provider, now, now);
+  if (lease.changes !== 1) return "idle";
+
+  let outcome: SupplierSyncOutcome;
+  let nextSyncMs: number;
+  try {
+    outcome = await refreshProvider(provider);
+    nextSyncMs = now + (outcome === "synced" ? SUPPLIER_SYNC_INTERVAL_MS : RETRY_INTERVAL_MS);
+  } catch {
+    // Never log error details: they may belong to credentials or upstream responses.
+    outcome = "deferred";
+    nextSyncMs = now + RETRY_INTERVAL_MS;
+    console.warn("Supplier sync deferred");
+  }
+  try {
+    await db.prepare(`UPDATE admin_supplier_sync_state SET next_sync_ms=?, leased_until=0
+      WHERE provider=? AND leased_until=?`).run(nextSyncMs, provider, leaseUntil);
+  } catch {
+    console.warn("Supplier sync deferred");
+  }
+  return outcome;
+}
+
+export async function syncAllSupplierSnapshots(): Promise<Record<SupplierCredentialProvider, SupplierSyncOutcome>> {
+  const result = {} as Record<SupplierCredentialProvider, SupplierSyncOutcome>;
+  for (const provider of providers) {
+    try {
+      result[provider] = await syncSupplierSnapshots(provider);
+    } catch {
+      result[provider] = "deferred";
+    }
+  }
+  return result;
+}
+
+export function startSupplierSyncWorker() {
+  const runtime = globalThis as typeof globalThis & { paofuSupplierSyncTimer?: NodeJS.Timeout };
+  if (runtime.paofuSupplierSyncTimer) return;
+  let busy = false;
+  const tick = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await syncAllSupplierSnapshots();
+    } catch {
+      console.warn("Supplier sync deferred");
+    } finally {
+      busy = false;
+    }
+  };
+  runtime.paofuSupplierSyncTimer = setInterval(tick, TICK_MS);
+  runtime.paofuSupplierSyncTimer.unref();
+  void tick();
+}

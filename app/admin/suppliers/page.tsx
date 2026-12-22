@@ -1,5 +1,7 @@
 import { requireAdminPage } from "@/lib/admin-access";
 import { getApiHubCredentialsSummary } from "@/lib/admin-apihub-credentials";
+import { getSupplierCredentialsSummary } from "@/lib/admin-supplier-credentials";
+import { getAdminSupplierSnapshot } from "@/lib/admin-supplier-snapshots";
 import { getApiHubGuardCookieSummary } from "@/lib/apihub-guard-cookie";
 import { getApiHubSuppliers } from "@/lib/apihub-suppliers";
 import { localizeMessage } from "@/lib/i18n";
@@ -26,7 +28,8 @@ export default async function SuppliersPage({ searchParams }: {
   searchParams: Promise<{ tab?: string | string[]; captchaSaved?: string; captchaError?: string; cookieSaved?: string; cookieError?: string }>;
 }) {
   await requireAdminPage();
-  const [{ locale, t }, params, adminPath, credentials, suppliers, captcha, guardCookie] = await Promise.all([
+  const [{ locale, t }, params, adminPath, credentials, suppliers, captcha, guardCookie,
+    bykeyCredentials, one19Credentials, bykeyResult, one19Result] = await Promise.all([
     getI18n(),
     searchParams,
     getRequestAdminPath(),
@@ -34,6 +37,10 @@ export default async function SuppliersPage({ searchParams }: {
     getApiHubSuppliers().catch(() => []),
     getYesCaptchaSettingsForm(),
     getApiHubGuardCookieSummary(),
+    getSupplierCredentialsSummary("bykey").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getSupplierCredentialsSummary("119").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getAdminSupplierSnapshot("bykey").catch(() => null),
+    getAdminSupplierSnapshot("119").catch(() => null),
   ]);
   const activeTab = resolveSupplierProvider(params.tab);
 
@@ -109,7 +116,7 @@ export default async function SuppliersPage({ searchParams }: {
                 <>
                   <div className={styles.panelIntro}>
                     <p className={base.muted}>
-                      {t("针对量序云（agy.bykey.ai）供应商账号的只读查询。输入量序账号密码，自动过 Cloudflare 5 秒盾并获取未结算刀数。", "A read-only lookup for Liangxu (agy.bykey.ai) supplier accounts. Enter the Liangxu username and password to pass the Cloudflare challenge and retrieve unsettled knife USD.")}
+                      {t("针对量序云（agy.bykey.ai）供应商账号的只读查询。直接请求量序读取未结算刀数，遇到 Cloudflare 验证时才自动用 YesCaptcha 过盾重试；账号密码可加密保存并定时查询。", "A read-only lookup for Liangxu (agy.bykey.ai) supplier accounts. It requests Liangxu directly and only uses YesCaptcha when Cloudflare challenges the request. Credentials can be saved encrypted and queried on a schedule.")}
                     </p>
                     <span className={captcha.configured ? base.statusPillOk : base.statusPillOff}>
                       YesCaptcha · {captcha.configured ? t("已配置", "Configured") : t("未配置", "Off")}
@@ -121,7 +128,7 @@ export default async function SuppliersPage({ searchParams }: {
                       <div>
                         <h2>{t("YesCaptcha 配置", "YesCaptcha settings")}</h2>
                         <p className={base.muted}>
-                          {t("查询量序账单前会自动完成 Cloudflare 验证。", "Cloudflare verification runs automatically before Liangxu bills are queried.")}
+                          {t("仅在量序返回 Cloudflare 验证时才调用 YesCaptcha 过盾。", "YesCaptcha is only called when Liangxu returns a Cloudflare challenge.")}
                         </p>
                       </div>
                       <span className={captcha.configured ? base.statusPillOk : base.statusPillOff}>
@@ -158,10 +165,10 @@ export default async function SuppliersPage({ searchParams }: {
                   </section>
 
                   <section className={base.card}>
-                    <BykeyQuery configured={captcha.configured} />
+                    <BykeyQuery configured={captcha.configured} initialCredentials={bykeyCredentials} initialResult={bykeyResult} />
                   </section>
                   <p className={base.muted}>
-                    {t("流程：量序账号密码只在过盾成功后提交给量序；量序登录、量序密码、Cookie 和 cf_clearance 均不保存、不写日志。YesCaptcha 约每千次 20 点，实际以官网为准。", "Flow: Liangxu credentials are sent only after the challenge is solved. Liangxu credentials, session cookies and cf_clearance are never stored or logged. YesCaptcha currently charges about 20 points per 1,000 tasks; refer to its site for current pricing.")}
+                    {t("流程：先直接请求量序；只有遇到 Cloudflare 验证时才用 YesCaptcha 过盾后重试。加密保存的账号密码每 5 分钟由后台自动查询一次；量序会话 Cookie 和 cf_clearance 不保存、不写日志。YesCaptcha 约每千次 20 点，实际以官网为准。", "Flow: request Liangxu directly first; only use YesCaptcha when Cloudflare challenges the request. Saved encrypted credentials are queried automatically every five minutes. Liangxu session cookies and cf_clearance are never stored or logged. YesCaptcha currently charges about 20 points per 1,000 tasks; refer to its site for current pricing.")}
                   </p>
                 </>
               ),
@@ -172,10 +179,10 @@ export default async function SuppliersPage({ searchParams }: {
               content: (
                 <>
                   <section className={base.card}>
-                    <One19Query />
+                    <One19Query initialCredentials={one19Credentials} initialResult={one19Result} />
                   </section>
                   <p className={base.muted}>
-                    {t("口径：119 平台「子账号财务概览」中全部子账号的模型账单 USD 合计，减去「子账号结算」已付部分（应付 USD − 未付 USD），未结算 = max(0, 模型账单合计 − 已结算)。查询账号密码不保存、不写日志。", "Scope: total model bill USD across all sub-accounts in the 119 sub-account finance overview, minus settled amounts (payable USD minus unpaid USD) from sub-account settlements; unsettled = max(0, total model bill USD − settled). Query credentials are never saved or logged.")}
+                    {t("口径：119 平台「子账号财务概览」中全部子账号的模型账单 USD 合计，减去「子账号结算」已付部分（应付 USD − 未付 USD），未结算 = max(0, 模型账单合计 − 已结算)。加密保存的账号密码每 5 分钟由后台自动查询，并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: total model bill USD across all sub-accounts in the 119 sub-account finance overview, minus settled amounts (payable USD minus unpaid USD) from sub-account settlements; unsettled = max(0, total model bill USD − settled). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
                   </p>
                 </>
               ),

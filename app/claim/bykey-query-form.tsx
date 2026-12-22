@@ -39,8 +39,8 @@ export function BykeyQueryForm({ memberId, english, initial }: { memberId: strin
       <div>
       <p id="member-bykey-hint">
         {t(
-          "只查询本人账单，不创建绑定。账号和密码不保存，验证可能需要一些时间。",
-          "Check your own bills without linking an account. Sign-in details are not saved. Verification may take a moment.",
+          "只查询本人账单，不创建绑定。直接请求量序，遇到 Cloudflare 验证时会自动过盾重试；账号和密码不保存。",
+          "Check your own bills without linking an account. Liangxu is requested directly and a Cloudflare challenge is solved automatically; sign-in details are not saved.",
         )}
       </p>
       <form id="member-bykey-query" className={css.queryFields} method="post" autoComplete="off"

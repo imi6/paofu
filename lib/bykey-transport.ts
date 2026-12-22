@@ -17,7 +17,8 @@ export interface BykeyTransportInput {
   password: string;
   /** Empty or omitted means the transport connects directly without a proxy. */
   proxy?: string;
-  clearance: CloudflareClearance;
+  /** Omitted on the first direct attempt; only supplied after Cloudflare challenges it. */
+  clearance?: CloudflareClearance;
 }
 
 export interface BykeyTransportResult {
@@ -43,9 +44,11 @@ export async function runBykeyTransport(
     username: input.username,
     password: input.password,
     proxy: input.proxy ?? "",
-    userAgent: input.clearance.userAgent,
-    cookies: input.clearance.cookies,
-    requestHeaders: input.clearance.requestHeaders,
+    ...(input.clearance ? {
+      userAgent: input.clearance.userAgent,
+      cookies: input.clearance.cookies,
+      requestHeaders: input.clearance.requestHeaders,
+    } : {}),
   });
 
   return await new Promise<BykeyTransportResult>((resolve, reject) => {

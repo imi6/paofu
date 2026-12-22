@@ -162,6 +162,23 @@ const vaultTables = [
       cookie_box: () => 'apihub-guard-cookie:cookie',
     },
   },
+  {
+    table: 'admin_supplier_credentials',
+    pk: 'provider',
+    extra: [],
+    columns: {
+      username_box: row => JSON.stringify(['admin-supplier-credentials', row.provider, 'username']),
+      password_box: row => JSON.stringify(['admin-supplier-credentials', row.provider, 'password']),
+    },
+  },
+  {
+    table: 'admin_supplier_snapshots',
+    pk: 'provider',
+    extra: [],
+    columns: {
+      snapshot_box: row => JSON.stringify(['admin-supplier-snapshot', row.provider]),
+    },
+  },
 ];
 
 module.exports = { vaultTables };

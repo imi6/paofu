@@ -4,33 +4,99 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import { formatKnifeUsd } from "@/lib/knife-usd";
+import type { BykeyKnifeSummary } from "@/lib/bykey";
 import { useAdminActionRedirect } from "../admin-action-form";
 import { queryBykeyAction, type BykeyQueryResult } from "./actions";
 import styles from "../admin.module.css";
 import local from "../apihub/apihub.module.css";
 
-export function BykeyQuery({ configured }: { configured: boolean }) {
+type SavedCredentials = { configured: boolean; usernameMasked: string; updatedAt?: string | null };
+
+export function BykeyQuery({ configured, initialCredentials, initialResult }: {
+  configured: boolean;
+  initialCredentials?: SavedCredentials;
+  initialResult?: BykeyKnifeSummary | null;
+}) {
   const { locale, t } = useI18n();
   const [state, setState] = useState<BykeyQueryResult | null>(null);
+  const [saved, setSaved] = useState<SavedCredentials>(initialCredentials ?? { configured: false, usernameMasked: "" });
+  const [latest, setLatest] = useState<BykeyKnifeSummary | null>(initialResult ?? null);
+  const [feedback, setFeedback] = useState("");
   const [pending, startTransition] = useTransition();
+  const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const navPending = useAdminActionRedirect(state && !state.ok ? state : null);
   const busy = pending || navPending;
   const error = state && !state.ok ? state.message : "";
-  const summary = state?.ok ? state.result : null;
+  const summary = state?.ok ? (state.result ?? latest) : latest;
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || !configured) return;
-    const data = new FormData(event.currentTarget);
+  function run(data: FormData, after: (result: BykeyQueryResult) => void) {
     setState(null);
     startTransition(async () => {
       try {
         const result = await queryBykeyAction(data);
-        if (result.ok && passwordRef.current) passwordRef.current.value = "";
+        after(result);
         setState(result);
       } catch {
         setState({ ok: false, message: "量序查询失败，请稍后重试。" });
+      }
+    });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const username = usernameRef.current?.value ?? "";
+    const password = passwordRef.current?.value ?? "";
+    setFeedback("");
+    if ((!username && !password) && !saved.configured) {
+      setState({ ok: false, message: "还没有保存量序账号密码，请先填写并保存。" });
+      return;
+    }
+    if (Boolean(username) !== Boolean(password)) {
+      setState({ ok: false, message: "请同时填写量序账号和密码，或使用已保存的账号。" });
+      return;
+    }
+    const data = new FormData();
+    data.set("action", "query");
+    if (username && password) {
+      data.set("username", username);
+      data.set("password", password);
+    }
+    run(data, result => {
+      if (passwordRef.current) passwordRef.current.value = "";
+      if (result.ok && result.result) setLatest(result.result);
+      if (!result.ok && usernameRef.current) usernameRef.current.value = "";
+    });
+  }
+
+  function saveCredentials() {
+    if (busy) return;
+    const data = new FormData();
+    data.set("action", "save");
+    data.set("username", usernameRef.current?.value ?? "");
+    data.set("password", passwordRef.current?.value ?? "");
+    setFeedback("");
+    run(data, result => {
+      if (result.ok && result.saved) {
+        setSaved(result.saved);
+        if (passwordRef.current) passwordRef.current.value = "";
+        setFeedback("量序账号密码已加密保存，后台会定时查询。");
+      }
+    });
+  }
+
+  function clearCredentials() {
+    if (busy || !saved.configured) return;
+    const data = new FormData();
+    data.set("action", "clear");
+    setFeedback("");
+    run(data, result => {
+      if (result.ok && result.saved) {
+        setSaved(result.saved);
+        if (usernameRef.current) usernameRef.current.value = "";
+        if (passwordRef.current) passwordRef.current.value = "";
+        setFeedback("已删除保存的量序账号密码。");
       }
     });
   }
@@ -43,40 +109,51 @@ export function BykeyQuery({ configured }: { configured: boolean }) {
   return (
     <div className={local.layout}>
       <div className={local.formPane}>
-        <p className={local.eyebrow}>LIANGXU · CLOUDFLARE TASK S3</p>
+        <p className={local.eyebrow}>LIANGXU · BILLS</p>
         <h2 id="bykey-query-title">{t("查询量序账号", "Query a Liangxu account")}</h2>
         <p className={styles.muted}>
-          {t("先用 YesCaptcha 通过 Cloudflare 5 秒盾，再读取量序「我的账单」中的未结算刀数。", "Solve the Cloudflare 5-second challenge with YesCaptcha, then read unsettled knife USD from Liangxu “My bills”.")}
+          {t("直接请求量序「我的账单」；只有遇到 Cloudflare 验证时才会调用 YesCaptcha 过盾后重试。", "Requests Liangxu “My bills” directly; YesCaptcha is only used to pass a Cloudflare challenge when one is returned.")}
         </p>
         <form id="bykey-knife-query" className={local.form} method="post" autoComplete="off"
           aria-labelledby="bykey-query-title" onSubmit={submit}>
-          <fieldset className={local.fields} disabled={busy || !configured}>
+          <fieldset className={local.fields} disabled={busy}>
             <div className={styles.field}>
               <label htmlFor="bykey-username">{t("量序账号", "Liangxu username")}</label>
-              <input className={styles.input} id="bykey-username" name="username" type="text"
-                required maxLength={128} autoCapitalize="none" spellCheck={false} autoComplete="off"
+              <input ref={usernameRef} className={styles.input} id="bykey-username" name="username" type="text"
+                maxLength={128} autoCapitalize="none" spellCheck={false} autoComplete="off"
                 placeholder={t("输入量序登录账号", "Enter the Liangxu username")}
                 aria-describedby="bykey-credentials-help" />
             </div>
             <div className={styles.field}>
               <label htmlFor="bykey-password">{t("量序密码", "Liangxu password")}</label>
               <input ref={passwordRef} className={styles.input} id="bykey-password" name="password" type="password"
-                required maxLength={256} autoComplete="off" placeholder={t("输入量序登录密码", "Enter the Liangxu password")}
+                maxLength={256} autoComplete="off" placeholder={t("输入量序登录密码", "Enter the Liangxu password")}
                 aria-describedby="bykey-credentials-help" />
             </div>
           </fieldset>
           <p id="bykey-credentials-help" className={local.help}>
-            {t("过盾成功后才向量序提交账号密码；账号密码只用于本次查询，不保存、不写日志，成功后清空密码框。", "Liangxu credentials are sent only after clearance succeeds. They are not saved or logged, and the password field is cleared after success.")}
+            {t("账号密码可加密保存到本站数据库，后台每 5 分钟自动查询；手动查询结束后清空密码框，不写日志。", "Credentials can be saved encrypted in this site’s database and queried automatically every five minutes. Manual queries clear the password field and never log credentials.")}
           </p>
           {!configured && (
-            <p className={styles.notice}>{t("请先在上方保存 YesCaptcha Client Key，再查询量序账号。", "Save the YesCaptcha Client Key above before querying Liangxu.")}</p>
+            <p className={styles.notice}>{t("尚未配置 YesCaptcha Client Key：直接请求通常可用，但遇到 Cloudflare 验证时将无法自动过盾。", "No YesCaptcha Client Key is configured. Direct requests usually work, but a Cloudflare challenge cannot be solved automatically.")}</p>
           )}
           <div className={local.submitRow}>
-            <button type="submit" className={`${styles.button} ${local.submit}`} disabled={busy || !configured}>
-              {busy ? t("过盾并查询中…", "Solving and querying…") : t("过盾并查询未结算刀数", "Solve and get unsettled knife USD")}
+            <button type="submit" className={`${styles.button} ${local.submit}`} disabled={busy}>
+              {busy ? t("查询中…", "Querying…") : t("查询未结算刀数", "Get unsettled knife USD")}
             </button>
-            <span className={styles.muted}>{t("过盾可能耗时约 6–35 秒", "The challenge usually takes about 6–35 seconds")}</span>
+            <button type="button" className={styles.button} onClick={saveCredentials} disabled={busy}>
+              {t("加密保存账号密码", "Save credentials encrypted")}
+            </button>
+            {saved.configured && (
+              <button type="button" className={styles.button} onClick={clearCredentials} disabled={busy}>
+                {t("删除已保存账号", "Remove saved credentials")}
+              </button>
+            )}
+            <span className={styles.muted}>{saved.configured
+              ? t(`已保存账号：${saved.usernameMasked} · 留空可使用`, `Saved account: ${saved.usernameMasked} · leave fields empty to use it`)
+              : t("账号密码可选择加密保存", "Credentials can be saved encrypted")}</span>
           </div>
+          {feedback && <p className={local.help} role="status">{localizeMessage(feedback, locale)}</p>}
         </form>
       </div>
 
@@ -85,8 +162,8 @@ export function BykeyQuery({ configured }: { configured: boolean }) {
         {busy && (
           <div className={local.placeholder} role="status">
             <span className={local.pulse} aria-hidden="true" />
-            <strong>{t("正在过盾并读取账单…", "Solving the challenge and reading bills…")}</strong>
-            <p>{t("YesCaptcha 正在通过 Cloudflare 5 秒盾；通过后会登录量序并核对账单。", "YesCaptcha is passing the Cloudflare 5-second challenge; next we sign in to Liangxu and reconcile the bills.")}</p>
+            <strong>{t("正在读取账单…", "Reading bills…")}</strong>
+            <p>{t("正在登录量序并核对「我的账单」；如遇 Cloudflare 验证会自动过盾后重试。", "Signing in to Liangxu and reconciling “My bills”; a Cloudflare challenge is solved and retried automatically.")}</p>
           </div>
         )}
         {!busy && error && (
@@ -108,6 +185,7 @@ export function BykeyQuery({ configured }: { configured: boolean }) {
             <p className={local.caption}>
               {t("来自量序「我的账单」：未结算账单合计", "From Liangxu “My bills”: total unsettled bills")}
             </p>
+            {state?.ok && state.warning && <p className={local.warningNote} role="alert">{localizeMessage(state.warning, locale)}</p>}
             <dl className={local.breakdown}>
               <div>
                 <dt>{t("账单总额", "Total billed")}</dt>
@@ -135,10 +213,10 @@ export function BykeyQuery({ configured }: { configured: boolean }) {
         {!busy && !error && !summary && (
           <div className={local.placeholder}>
             <span className={local.placeholderMark} aria-hidden="true">$</span>
-            <strong>{configured ? t("等待过盾查询", "Ready to solve and query") : t("尚未配置过盾", "Captcha solver not configured")}</strong>
-            <p>{configured
-              ? t("填写左侧量序账号密码，先通过 Cloudflare 验证，再读取该账号的未结算刀数。", "Enter the Liangxu credentials to pass the Cloudflare check and view unsettled knife USD.")
-              : t("请先保存 YesCaptcha Client Key；密钥会以加密形式保存。", "Save the YesCaptcha Client Key first. It is stored encrypted.")}</p>
+            <strong>{saved.configured ? t("等待查询", "Ready to query") : t("尚未保存账号", "No saved account")}</strong>
+            <p>{saved.configured
+              ? t("可直接点击查询使用已保存账号，也可填写账号密码临时查询。", "Use the saved account directly, or enter credentials for a one-off query.")
+              : t("填写左侧量序账号密码并加密保存后，后台会定时查询。", "Save the Liangxu credentials on the left and the background worker will query them periodically.")}</p>
           </div>
         )}
       </div>

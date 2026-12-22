@@ -67,6 +67,8 @@ test('PFV3 binding probe and production-size fields fit their VARBINARY(2048) co
     'runtime_settings.agentdata_supplier_token_box': 's'.repeat(255), // Settings form limit
     'admin_apihub_credentials.username_box': 'u'.repeat(128),
     'admin_apihub_credentials.password_box': 'p'.repeat(256),
+    'admin_supplier_credentials.username_box': 'u'.repeat(128),
+    'admin_supplier_credentials.password_box': 'p'.repeat(256),
     'apihub_guard_cookie.cookie_box': 'c'.repeat(512), // Settings form limit
     'member_withdrawal_accounts.account_box': 'a'.repeat(128),
     'yescaptcha_settings.client_key_box': 'y'.repeat(500), // Settings form limit
