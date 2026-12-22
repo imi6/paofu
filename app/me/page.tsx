@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { Icon } from "@/components/portal-icons";
 import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/portal-shell";
 import { MemberLogin, MemberLogout } from "@/components/member-login";
@@ -126,16 +124,12 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
     </div>
     <div className={css.side}>
       <AccountTabs initialTab={initialTab} ariaLabel={t("我的账号栏目", "My Account sections")}
-        extraLink={<Link className="pf-btn pf-secondary" href="/bills"><Icon name="bill"/>{t("我的账单", "My Bills")}</Link>}
         tabs={[
           { id: "overview", label: t("总览", "Overview"), content: <div className={account.tabContent}>
             <AccountOverview memberId={member.id} english={locale === "en"}/>
             <AccountTodos bindings={bindings} english={locale === "en"}/>
           </div> },
           { id: "seats", label: t("号台与绑定账号", "Seats and linked accounts"), content: <div className={account.tabContent}>
-            <div className={account.tabActions}>
-              <Link className="pf-btn" href="/claim"><Icon name="ticket"/>{t("自助领号", "Claim a Seat")}</Link>
-            </div>
             <section className={`${css.panel} ${account.seats}`}>
               <h2 className={account.counts}>
                 {t("已领席位", "My Seats")}

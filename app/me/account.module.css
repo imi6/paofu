@@ -2,7 +2,6 @@
 .identity, .seats, .bindings { overflow-wrap: anywhere; }
 
 .tabContent { display: grid; gap: 16px; min-width: 0; }
-.tabActions { display: flex; justify-content: flex-end; }
 .panelGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -50,8 +49,4 @@
 
 @media (max-width: 760px) {
   .panelGrid { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 540px) {
-  .tabActions a { font-size: 13px; }
 }

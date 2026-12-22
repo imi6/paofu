@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useI18n } from "@/components/i18n";
 import { Icon } from "@/components/portal-icons";
 import { SelectDropdown } from "@/components/select-dropdown";
@@ -49,7 +50,10 @@ export function SeatList({ seats }: { seats: Seat[] }) {
   }
 
   if (!seats.length) {
-    return <p>{t("还没有领取席位。先从大厅确认套餐要求，再前往自助领号。", "You haven't claimed a seat yet. Check the plan requirements under Platforms, then go to Claim a Seat.")}</p>;
+    return <div className={css.seatEmpty}>
+      <p>{t("还没有领取席位。先从大厅确认套餐要求，再前往自助领号。", "You haven't claimed a seat yet. Check the plan requirements under Platforms, then go to Claim a Seat.")}</p>
+      <Link className="pf-btn" href="/claim"><Icon name="ticket"/>{t("自助领号", "Claim a Seat")}</Link>
+    </div>;
   }
 
   return <>
@@ -73,7 +77,13 @@ export function SeatList({ seats }: { seats: Seat[] }) {
         ]}
       />
     </div>
-    {current.length > 0 && <div className={css.seatGrid}>{current.map(renderSeat)}</div>}
+    {current.length > 0 && <div className={css.seatGrid}>
+      {current.map(renderSeat)}
+      {!term && scope !== "history" && <Link href="/claim" className={css.seatAddCard} aria-label={t("自助领号", "Claim a Seat")}>
+        <Icon name="plus" size={30}/>
+        <span>{t("自助领号", "Claim a Seat")}</span>
+      </Link>}
+    </div>}
     {history.length > 0 && <details className={css.history} open={scope === "history" || !!term}>
       <summary>{t(`历史账号 ${history.length}`, `Past accounts (${history.length})`)}</summary>
       <div className={css.seatGrid}>{history.map(renderSeat)}</div>

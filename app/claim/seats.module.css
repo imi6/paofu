@@ -260,6 +260,40 @@
   margin-top: 12px;
 }
 .seatGrid .row.accountRow { margin: 0; }
+.seatEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px 16px;
+  text-align: center;
+}
+.seatEmpty p { margin: 0; max-width: 36rem; }
+.seatAddCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 180px;
+  padding: 20px;
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--sp-slate-50);
+  color: var(--sp-operational-ink);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.seatAddCard:hover {
+  border-color: var(--sp-operational-ink);
+  background: var(--sp-operational-soft);
+}
+.seatAddCard:focus-visible { outline: 2px solid var(--brand-forest); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .seatAddCard { transition: none; }
+}
 .row.accountRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
