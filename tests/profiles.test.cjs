@@ -434,7 +434,10 @@ test("会员先查 APIHub，立即绑定引用本人本次验证的账号和密�
   assert.equal(result.summary.unsettledUsd, "10.3400");
   assert.doesNotMatch(JSON.stringify(result), /fixture-pass|fixture-account/);
   assert.deepEqual(save.mock.calls[0].arguments, ["a", result.summary]);
-  assert.deepEqual(read.mock.calls[1].arguments, ["fixture-account", "fixture-pass word"]);
+  assert.deepEqual(read.mock.calls[1].arguments.slice(0, 2), ["fixture-account", "fixture-pass word"]);
+  assert.equal(read.mock.calls[1].arguments.length, 5);
+  assert.equal(typeof read.mock.calls[1].arguments[4].read, "function");
+  assert.equal(typeof read.mock.calls[1].arguments[4].write, "function");
   assert.equal(submit.mock.callCount(), 0);
   const binding = new FormData();
   binding.set("action", "submit");

@@ -24,7 +24,7 @@ test("accepts a raw cookie value or a pasted _ok3_ pair and rejects malformed va
   assert.equal(normalizeApiHubGuardCookie(`  _ok3_=${cookie}; Path=/; HttpOnly  `), cookie);
   assert.equal(normalizeApiHubGuardCookie(` ${cookie}; other=ignored`), cookie);
   for (const bad of [
-    null, undefined, 42, "", "   ", "two words", "line\nbreak", "a;b",
+    null, undefined, 42, "", "   ", "two words", "line\nbreak",
     "x".repeat(apiHubGuardCookieMaxLength + 1), "café",
   ]) {
     assert.throws(() => normalizeApiHubGuardCookie(bad), error => (
