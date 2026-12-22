@@ -384,7 +384,8 @@
 .credentialRates strong { margin-right: 8px; color: var(--sp-slate-600); }
 .credentialRates ul { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .credentialRates li { padding: 4px 8px; border-radius: var(--radius-control); background: var(--sp-operational-soft); color: var(--sp-operational-ink); font-weight: 600; }
-.claimedCredentialRates ul { display: grid; gap: 4px; }
+.claimedCredentialRates { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+.claimedCredentialRates ul { display: inline-flex; flex-wrap: wrap; gap: 6px 12px; }
 .claimedCredentialRates li { padding: 0; border-radius: 0; background: transparent; color: var(--sp-slate-700); font-weight: 400; }
 .credentialActions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .credentialActions a { min-height: 40px; }
