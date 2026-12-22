@@ -270,12 +270,104 @@ test("the admin action returns only summary fields and maps failures to safe mes
   assert.deepEqual(unknown, { ok: false, message: "APIHub 查询失败，请稍后重试。" });
 });
 
+test("reads, sends and rotates the APIHub _ok3_ cookie across login and statements", async t => {
+  const writes = [];
+  const jar = { read: async () => "cookie-before", write: async value => { writes.push(value); } };
+  const fetched = [];
+  const fetch = t.mock.fn(async (url, init) => {
+    fetched.push({ url, cookie: new Headers(init.headers).get("cookie") });
+    const response = url === urls.login ? login() : statement([]);
+    const next = url === urls.login ? "cookie-from-login" : "cookie-from-statements";
+    response.headers.append("set-cookie", `_ok3_=${next}; Path=/; Max-Age=604800; HttpOnly; Secure`);
+    return response;
+  });
+  const result = await readApiHubKnife(username, password, fetch, () => at, jar);
+  assert.equal(result.unsettledUsd, "0.0000");
+  assert.deepEqual(fetched, [
+    { url: urls.login, cookie: "_ok3_=cookie-before" },
+    { url: urls.statements, cookie: "_ok3_=cookie-from-login" },
+  ]);
+  assert.deepEqual(writes, ["cookie-from-login", "cookie-from-statements"]);
+  assert.equal(writes.some(value => value.includes(token)), false);
+});
+
+test("omits the cookie header when none is stored and ignores empty or invalid rotations", async t => {
+  const writes = [];
+  const jar = { read: async () => null, write: async value => { writes.push(value); } };
+  const seen = [];
+  const fetch = t.mock.fn(async (url, init) => {
+    seen.push(new Headers(init.headers).get("cookie"));
+    const response = url === urls.login ? login() : statement([]);
+    if (url === urls.login) {
+      response.headers.append("set-cookie", "guard=abc; Path=/");
+      response.headers.append("set-cookie", "_ok3_=; Max-Age=0; Path=/");
+      response.headers.append("set-cookie", "_ok3_=bad value; Path=/");
+    } else {
+      response.headers.append("set-cookie", "guardret=xyz; Path=/");
+      response.headers.append("set-cookie", "_ok3_=cookie-later; Path=/");
+    }
+    return response;
+  });
+  const result = await readApiHubKnife(username, password, fetch, () => at, jar);
+  assert.equal(result.entryCount, 0);
+  assert.deepEqual(seen, [null, null]);
+  assert.deepEqual(writes, ["cookie-later"]);
+});
+
+test("a failure to persist a rotated cookie fails closed without leaking secrets", async t => {
+  const jar = { read: async () => "cookie-before", write: async () => { throw new Error(`database leaked ${password}`); } };
+  const fetch = t.mock.fn(async url => {
+    const response = url === urls.login ? login() : statement([]);
+    response.headers.append("set-cookie", "_ok3_=cookie-next; Path=/");
+    return response;
+  });
+  await expectCode(readApiHubKnife(username, password, fetch, () => at, jar), "unavailable");
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("serializes concurrent APIHub queries so each one uses the latest rotated cookie", async t => {
+  let stored = null;
+  let reads = 0;
+  const jar = {
+    read: async () => { reads++; return stored; },
+    write: async value => { stored = value; },
+  };
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let startedResolve;
+  const started = new Promise(resolve => { startedResolve = resolve; });
+  let first = true;
+  const seen = [];
+  const fetch = t.mock.fn(async (url, init) => {
+    if (first) { first = false; startedResolve(); await gate; }
+    seen.push({ url, cookie: new Headers(init.headers).get("cookie") });
+    const response = url === urls.login ? login() : statement([]);
+    response.headers.append("set-cookie", `_ok3_=rotated-${seen.length}; Path=/`);
+    return response;
+  });
+
+  const one = readApiHubKnife(username, password, fetch, () => at, jar);
+  const two = readApiHubKnife(username, password, fetch, () => at, jar);
+  await started;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(reads, 1);
+  release();
+  await Promise.all([one, two]);
+
+  const logins = seen.filter(entry => entry.url === urls.login);
+  assert.equal(logins.length, 2);
+  assert.equal(logins[0].cookie, null);
+  assert.equal(logins[1].cookie, "_ok3_=rotated-2");
+  assert.equal(stored, "rotated-4");
+});
+
 test("all new admin query messages have English translations without leaking Chinese", () => {
   for (const zh of [
     "请填写有效的 APIHub 账号。", "请填写有效的 APIHub 密码。", "APIHub 账号或密码不正确。",
     "APIHub 登录成功，但当前账号没有读取供应商账单的权限。请确认使用的是供货账号。", "暂时无法从 APIHub 获取数据，请稍后重试。",
-    "APIHub 当前要求完成人机验证，服务器暂时无法自动获取数据，请稍后重试。",
+    "APIHub 当前要求完成人机验证，请先在供应商查询页配置有效的验证 Cookie 后重试。",
     "APIHub 返回的数据不完整，暂时无法确认未结算刀数。", "APIHub 查询失败，请稍后重试。",
+    "请粘贴有效的 APIHub 验证 Cookie（_ok3_）。", "APIHub 验证 Cookie 保存失败，请稍后重试。",
   ]) {
     const en = localizeMessage(zh, "en");
     assert.notEqual(en, zh);

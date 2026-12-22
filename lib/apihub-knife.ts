@@ -27,6 +27,49 @@ export class ApiHubKnifeError extends Error {
   }
 }
 
+/** Encrypted rotating `_ok3_` cookie store used to pass APIHub's browser verification. */
+export interface ApiHubCookieJar {
+  read(): Promise<string | null>;
+  write(cookie: string): Promise<void>;
+}
+
+const guardCookiePattern = /^[A-Za-z0-9._~+/=-]{1,512}$/;
+let guardCookieQueue: Promise<void> = Promise.resolve();
+
+async function withGuardCookieLock<T>(cookies: ApiHubCookieJar | undefined, task: () => Promise<T>): Promise<T> {
+  if (!cookies) return task();
+  const previous = guardCookieQueue;
+  let release!: () => void;
+  guardCookieQueue = new Promise<void>(resolve => { release = resolve; });
+  await previous;
+  try { return await task(); }
+  finally { release(); }
+}
+
+function responseGuardCookie(response: Response): string | null {
+  const headers = response.headers as Headers & { getSetCookie?: () => string[] };
+  const lines = typeof headers.getSetCookie === "function"
+    ? headers.getSetCookie()
+    : [headers.get("set-cookie") ?? ""];
+  for (const line of lines) {
+    const match = /(?:^|[,;]\s*)_ok3_=([^;,]*)/.exec(line);
+    if (match && guardCookiePattern.test(match[1])) return match[1];
+  }
+  return null;
+}
+
+async function syncGuardCookie(response: Response, cookies: ApiHubCookieJar | undefined): Promise<string | null> {
+  if (!cookies) return null;
+  const next = responseGuardCookie(response);
+  if (!next) return null;
+  try {
+    await cookies.write(next);
+  } catch {
+    throw new ApiHubKnifeError("unavailable");
+  }
+  return next;
+}
+
 export interface ApiHubKnifeSummary {
   username: string;
   totalUsd: string;
@@ -210,16 +253,25 @@ function summarizeStatements(payload: unknown): Omit<ApiHubKnifeSummary, "userna
   };
 }
 
-async function fetchStatementsPayload(credentials: { username: string; password: string }, fetcher: typeof fetch): Promise<unknown> {
+async function fetchStatementsPayload(
+  credentials: { username: string; password: string },
+  fetcher: typeof fetch,
+  cookies?: ApiHubCookieJar,
+): Promise<unknown> {
   const signal = AbortSignal.timeout(timeoutMs);
+  let cookie = cookies ? await cookies.read() : null;
+  const loginHeaders: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
+  if (cookie) loginHeaders.Cookie = `_ok3_=${cookie}`;
   const loginResponse = await fetcher(loginUrl, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    headers: loginHeaders,
     body: JSON.stringify(credentials),
     redirect: "error",
     cache: "no-store",
     signal,
   });
+  const rotatedLogin = await syncGuardCookie(loginResponse, cookies);
+  if (rotatedLogin) cookie = rotatedLogin;
   if (loginResponse.status === 401 || loginResponse.status === 403) {
     discard(loginResponse);
     throw new ApiHubKnifeError("auth");
@@ -231,13 +283,16 @@ async function fetchStatementsPayload(credentials: { username: string; password:
   }
   objectValue(loginPayload.user);
 
+  const statementsHeaders: Record<string, string> = { Accept: "application/json", Authorization: `Bearer ${token}` };
+  if (cookie) statementsHeaders.Cookie = `_ok3_=${cookie}`;
   const statementsResponse = await fetcher(statementsUrl, {
     method: "GET",
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    headers: statementsHeaders,
     redirect: "error",
     cache: "no-store",
     signal,
   });
+  await syncGuardCookie(statementsResponse, cookies);
   if (statementsResponse.status === 401) {
     discard(statementsResponse);
     throw new ApiHubKnifeError("auth");
@@ -254,15 +309,18 @@ export async function readApiHubKnife(
   password: unknown,
   fetcher: typeof fetch = fetch,
   now: () => Date = () => new Date(Date.now()),
+  cookies?: ApiHubCookieJar,
 ): Promise<ApiHubKnifeSummary> {
   const credentials = readCredentials(username, password);
-  try {
-    const summary = summarizeStatements(await fetchStatementsPayload(credentials, fetcher));
-    return { username: credentials.username, ...summary, fetchedAt: now().toISOString() };
-  } catch (error) {
-    if (error instanceof ApiHubKnifeError) throw error;
-    throw new ApiHubKnifeError("unavailable");
-  }
+  return withGuardCookieLock(cookies, async () => {
+    try {
+      const summary = summarizeStatements(await fetchStatementsPayload(credentials, fetcher, cookies));
+      return { username: credentials.username, ...summary, fetchedAt: now().toISOString() };
+    } catch (error) {
+      if (error instanceof ApiHubKnifeError) throw error;
+      throw new ApiHubKnifeError("unavailable");
+    }
+  });
 }
 
 // Matches the account ids accepted for station bindings; anything else cannot map to a member.
@@ -327,18 +385,21 @@ export async function readApiHubDownstream(
   password: unknown,
   fetcher: typeof fetch = fetch,
   now: () => Date = () => new Date(Date.now()),
+  cookies?: ApiHubCookieJar,
 ): Promise<ApiHubDownstreamResult> {
   const credentials = readCredentials(username, password);
-  try {
-    const payload = await fetchStatementsPayload(credentials, fetcher);
-    const summary = summarizeStatements(payload);
-    const perSupplier = summarizeDownstream(objectValue(payload));
-    return {
-      summary: { username: credentials.username, ...summary, fetchedAt: now().toISOString() },
-      perSupplier,
-    };
-  } catch (error) {
-    if (error instanceof ApiHubKnifeError) throw error;
-    throw new ApiHubKnifeError("unavailable");
-  }
+  return withGuardCookieLock(cookies, async () => {
+    try {
+      const payload = await fetchStatementsPayload(credentials, fetcher, cookies);
+      const summary = summarizeStatements(payload);
+      const perSupplier = summarizeDownstream(objectValue(payload));
+      return {
+        summary: { username: credentials.username, ...summary, fetchedAt: now().toISOString() },
+        perSupplier,
+      };
+    } catch (error) {
+      if (error instanceof ApiHubKnifeError) throw error;
+      throw new ApiHubKnifeError("unavailable");
+    }
+  });
 }

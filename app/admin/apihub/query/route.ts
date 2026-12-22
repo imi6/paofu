@@ -7,6 +7,7 @@ import {
   saveApiHubCredentials,
 } from "@/lib/admin-apihub-credentials";
 import { ApiHubKnifeError, readApiHubDownstream } from "@/lib/apihub-knife";
+import { apiHubGuardCookieJar } from "@/lib/apihub-guard-cookie";
 import { persistApiHubDownstream } from "@/lib/apihub-sync-worker";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ const errors: Record<ApiHubKnifeError["code"], string> = {
   auth: "APIHub 账号或密码不正确。",
   notSupplier: "APIHub 登录成功，但当前账号没有读取供应商账单的权限。请确认使用的是供货账号。",
   unavailable: "暂时无法从 APIHub 获取数据，请稍后重试。",
-  verification: "APIHub 当前要求完成人机验证，服务器暂时无法自动获取数据，请稍后重试。",
+  verification: "APIHub 当前要求完成人机验证，请先在供应商查询页配置有效的验证 Cookie 后重试。",
   invalidResponse: "APIHub 返回的数据不完整，暂时无法确认未结算刀数。",
 };
 
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
       ? await getSavedApiHubCredentials()
       : { username: input.username, password: input.password };
     if (!credentials) return reply({ ok: false, message: "还没有保存 APIHub 账号密码，请先填写并保存。" }, 400);
-    const result = await readApiHubDownstream(credentials.username, credentials.password);
+    const result = await readApiHubDownstream(credentials.username, credentials.password, undefined, undefined, apiHubGuardCookieJar);
     let warning: string | undefined;
     try {
       await persistApiHubDownstream(result);

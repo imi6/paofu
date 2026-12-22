@@ -386,7 +386,10 @@ test("worker syncs due rows only, skips excluded bindings, and schedules the nex
 
   assert.equal(await syncApiHubSnapshots(), "synced");
   assert.equal(read.mock.callCount(), 1);
-  assert.deepEqual(read.mock.calls[0].arguments, [adminUsername, adminPassword]);
+  assert.deepEqual(read.mock.calls[0].arguments.slice(0, 2), [adminUsername, adminPassword]);
+  assert.equal(read.mock.calls[0].arguments.length, 5);
+  assert.equal(typeof read.mock.calls[0].arguments[4].read, "function");
+  assert.equal(typeof read.mock.calls[0].arguments[4].write, "function");
   assert.deepEqual(saved, [
     {
       memberId: "alice",

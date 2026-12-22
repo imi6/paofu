@@ -146,6 +146,14 @@ const vaultTables = [
       password_box: () => 'admin-apihub-credentials:password',
     },
   },
+  {
+    table: 'apihub_guard_cookie',
+    pk: 'id',
+    extra: [],
+    columns: {
+      cookie_box: () => 'apihub-guard-cookie:cookie',
+    },
+  },
 ];
 
 module.exports = { vaultTables };

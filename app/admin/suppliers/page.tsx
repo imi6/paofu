@@ -1,5 +1,6 @@
 import { requireAdminPage } from "@/lib/admin-access";
 import { getApiHubCredentialsSummary } from "@/lib/admin-apihub-credentials";
+import { getApiHubGuardCookieSummary } from "@/lib/apihub-guard-cookie";
 import { getApiHubSuppliers } from "@/lib/apihub-suppliers";
 import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
@@ -10,6 +11,7 @@ import { AdminActionForm } from "../admin-action-form";
 import { BykeyQuery } from "../bykey/query-form";
 import { One19Query } from "./one19-query-form";
 import { saveYesCaptchaSettingsAction } from "../bykey/settings-actions";
+import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { SettingsSubmitButton } from "../settings/submit-button";
 import base from "../admin.module.css";
@@ -21,16 +23,17 @@ export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 export default async function SuppliersPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string | string[]; captchaSaved?: string; captchaError?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; captchaSaved?: string; captchaError?: string; cookieSaved?: string; cookieError?: string }>;
 }) {
   await requireAdminPage();
-  const [{ locale, t }, params, adminPath, credentials, suppliers, captcha] = await Promise.all([
+  const [{ locale, t }, params, adminPath, credentials, suppliers, captcha, guardCookie] = await Promise.all([
     getI18n(),
     searchParams,
     getRequestAdminPath(),
     getApiHubCredentialsSummary(),
     getApiHubSuppliers().catch(() => []),
     getYesCaptchaSettingsForm(),
+    getApiHubGuardCookieSummary(),
   ]);
   const activeTab = resolveSupplierProvider(params.tab);
 
@@ -56,6 +59,40 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("APIHub", "APIHub"),
               content: (
                 <>
+                  <section className={base.card} id="apihub-guard-cookie">
+                    <div className={base.tableHeading}>
+                      <div>
+                        <h2>{t("APIHub 验证 Cookie", "APIHub verification cookie")}</h2>
+                        <p className={base.muted}>
+                          {t("APIHub 要求人机验证时，粘贴浏览器中 apihub.nicoai.store 的 _ok3_ Cookie 值即可恢复服务器查询。", "When APIHub asks for verification, paste the _ok3_ cookie value for apihub.nicoai.store from your browser to restore server-side queries.")}
+                        </p>
+                      </div>
+                      <span className={guardCookie.configured ? base.statusPillOk : base.statusPillOff}>
+                        {guardCookie.configured ? t("已配置", "Configured") : t("未配置", "Not configured")}
+                      </span>
+                    </div>
+                    {params.cookieError && <p className={base.error} role="alert">{localizeMessage(params.cookieError, locale)}</p>}
+                    {params.cookieSaved && <p className={base.notice} role="status">{t("APIHub 验证 Cookie 已保存。", "APIHub verification cookie saved.")}</p>}
+                    <AdminActionForm key={`apihub-cookie:${guardCookie.configured}:${guardCookie.updatedAt ?? ""}`} action={saveApiHubGuardCookieAction}>
+                      <div className={base.field}>
+                        <label htmlFor="apihub-guard-cookie-input">{t("_ok3_ Cookie", "_ok3_ cookie")}</label>
+                        <input className={base.input} id="apihub-guard-cookie-input" name="cookie" type="password"
+                          maxLength={512} autoComplete="off" spellCheck={false}
+                          placeholder={guardCookie.configured
+                            ? t("已配置，留空保持不变", "Configured. Leave blank to keep it")
+                            : t("粘贴 _ok3_ 的值", "Paste the _ok3_ value")} />
+                      </div>
+                      {guardCookie.configured && (
+                        <label className={base.check}>
+                          <input type="checkbox" name="clear" />{t("清除已保存的验证 Cookie", "Clear the saved verification cookie")}
+                        </label>
+                      )}
+                      <p className={base.muted}>
+                        {t("Cookie 会加密保存，不会显示；服务器每次请求后会自动保存轮换后的新值。获取方式：浏览器开发者工具 → Application → Cookies → apihub.nicoai.store → 复制 _ok3_ 的值。", "The cookie is stored encrypted and never displayed. The server automatically saves each rotated value after every request. To get it, open browser DevTools → Application → Cookies → apihub.nicoai.store → copy the _ok3_ value.")}
+                      </p>
+                      <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存验证 Cookie", "Save verification cookie")}</SettingsSubmitButton>
+                    </AdminActionForm>
+                  </section>
                   <section className={base.card}>
                     <ApiHubQuery endpoint={`${adminPath}/apihub/query`} initialCredentials={credentials} initialSuppliers={suppliers} />
                   </section>

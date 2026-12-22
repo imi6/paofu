@@ -33,7 +33,7 @@ export async function checkSecurity() {
       "settlement_vault", "usage_meters", "member_mfa", "member_mfa_recovery",
       "admin_totp_steps", "billing_receipt_vault", "station_bindings", "station_binding_secrets",
       "station_binding_snapshots",
-      "inventory_seat_credentials", "admin_apihub_credentials",
+      "inventory_seat_credentials", "admin_apihub_credentials", "apihub_guard_cookie",
       "member_emails", "member_email_codes", "member_attempts", "member_query_snapshots",
       "apihub_suppliers", "member_withdrawal_payouts",
     ]) {

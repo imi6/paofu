@@ -3,6 +3,7 @@ import { getSavedApiHubCredentials } from "./admin-apihub-credentials";
 import { saveApiHubSuppliers } from "./apihub-suppliers";
 import { apiHubAccountHash } from "./apihub-account";
 import { readApiHubDownstream, type ApiHubDownstreamResult, type ApiHubDownstreamSupplier } from "./apihub-knife";
+import { apiHubGuardCookieJar } from "./apihub-guard-cookie";
 import { memberBykeyStationId } from "./binding-types";
 import { displaySummary, type ExternalSummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
@@ -161,7 +162,7 @@ export async function persistApiHubDownstream(result: ApiHubDownstreamResult): P
 async function refreshSnapshots(db: Database): Promise<"synced" | "unconfigured"> {
   const credentials = await getSavedApiHubCredentials();
   if (!credentials) return "unconfigured";
-  const result = await readApiHubDownstream(credentials.username, credentials.password);
+  const result = await readApiHubDownstream(credentials.username, credentials.password, undefined, undefined, apiHubGuardCookieJar);
   await persistApiHubDownstream(result);
   return "synced";
 }

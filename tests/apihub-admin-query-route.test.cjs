@@ -27,6 +27,7 @@ function fixture(t, overrides = {}) {
     "@/lib/admin-access": { adminAccessRedirect: async () => null },
     "@/lib/admin-apihub-credentials": credentialsModule,
     "@/lib/apihub-knife": knifeModule,
+    "@/lib/apihub-guard-cookie": { apiHubGuardCookieJar: { read: async () => null, write: async () => {} } },
     "@/lib/apihub-sync-worker": { persistApiHubDownstream: persist },
   };
   const filename = require.resolve("../app/admin/apihub/query/route.ts");

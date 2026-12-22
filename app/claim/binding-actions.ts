@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { ApiHubKnifeError, readApiHubKnife } from "@/lib/apihub-knife";
+import { apiHubGuardCookieJar } from "@/lib/apihub-guard-cookie";
 import { bindingProof, verifiedBinding } from "@/lib/binding-proof";
 import { DataValidationError } from "@/lib/db";
 import { displaySummary, type ExternalSummary } from "@/lib/external-summary";
@@ -19,7 +20,7 @@ const apiHubErrors: Record<ApiHubKnifeError["code"], string> = {
   auth: "APIHub 账号或密码不正确。",
   notSupplier: "APIHub 登录成功，但当前账号没有读取供应商账单的权限。请确认使用的是供货账号。",
   unavailable: "暂时无法从 APIHub 获取数据，请稍后重试。",
-  verification: "APIHub 当前要求完成人机验证，服务器暂时无法自动获取数据，请稍后重试。",
+  verification: "APIHub 当前要求完成人机验证，请先在供应商查询页配置有效的验证 Cookie 后重试。",
   invalidResponse: "APIHub 返回的数据不完整，暂时无法确认未结算刀数。",
 };
 
@@ -52,7 +53,7 @@ export async function bindingAction(expectedMemberId: string, form: FormData): P
     if (action === "query") {
       const account = String(form.get("accountId")).trim();
       try {
-        const reading = await readApiHubKnife(account, form.get("password"));
+        const reading = await readApiHubKnife(account, form.get("password"), undefined, undefined, apiHubGuardCookieJar);
         const summary = displaySummary("apihub", reading);
         const history = await rememberReading(member.id, summary, t);
         try {
