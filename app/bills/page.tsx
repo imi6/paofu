@@ -13,11 +13,14 @@ import { securityEvent } from "@/lib/security-events";
 import { formatUnits } from "@/lib/usage-math";
 import { listMeters } from "@/lib/usage-meters";
 import { getAssignments } from "@/lib/inventory";
+import { getSnapshots } from "@/lib/external-snapshots";
+import { memberBindings } from "@/lib/station-bindings";
+import { formatKnifeUsd } from "@/lib/knife-usd";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { BillsDateExport, BillsFilterForm, BillsRefreshButton } from "./bill-controls";
 import { ReadingTime, SegmentDetails } from "./segments";
-import { billPrice, getStatement, meterDays, statementCsv, statementTotals, type BillFilters } from "./statement";
+import { billPrice, getStatement, linkedAccountSummary, meterDays, statementCsv, statementTotals, type BillFilters } from "./statement";
 import styles from "./bills.module.css";
 
 export const dynamic = "force-dynamic";
@@ -137,15 +140,18 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  const [profile, statement, meters, assignments] = await Promise.all([
+  const [profile, statement, meters, assignments, snapshots, bindings] = await Promise.all([
     getSettlementProfile(member.id),
     getStatement(member.id, filters),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
     getAssignments(member.id).catch(() => []),
+    getSnapshots(member.id).catch(() => null),
+    memberBindings(member.id).catch(() => null),
   ]);
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
   await marketPromise;
   const { bills, stations, station, status, month, date, query, yesterday, yesterdayDue } = statement;
+  const linked = linkedAccountSummary(station, bindings ?? [], snapshots ?? []);
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
@@ -225,6 +231,40 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <span>{due.count ? `${due.usdt} U` : t("暂无待付金额", "No payments due")}</span>
           </div>
         </section>
+        {linked && (
+          <section className={styles.panel} aria-labelledby="linked-bill-heading">
+            <div className={styles.head}>
+              <h2 id="linked-bill-heading">
+                {t("绑定账号账单", "Linked account bill")}
+                <span>{displayContent(stationNames.get(station) ?? "", locale)} · {linked.masked}</span>
+              </h2>
+              <a className={styles.secondary} href={`/unsettled?station=${encodeURIComponent(station)}#apihub`}>
+                {t("查询 / 刷新未结算", "Check / refresh balance")}
+              </a>
+            </div>
+            {linked.summary ? <>
+              <p className={styles.linkedNote}>{t("外站未结算刀数不等于本站应付金额；显示该绑定账号最近一次成功同步或查询的脱敏摘要。", "External USD balances are not site payouts. Showing the last successfully synced or queried masked summary for this linked account.")}</p>
+              <div className={styles.linkedAmounts}>
+                <div>
+                  <span>{t("未结算金额（USD）", "Unsettled (USD)")}</span>
+                  <strong className={styles.accent}>{formatKnifeUsd(linked.summary.unsettledUsd)}</strong>
+                </div>
+                <div>
+                  <span>{t("总额", "Total")}</span>
+                  <strong>{formatKnifeUsd(linked.summary.totalUsd)}</strong>
+                </div>
+                <div>
+                  <span>{t("已结算", "Settled")}</span>
+                  <strong>{formatKnifeUsd(linked.summary.settledUsd)}</strong>
+                </div>
+                <div>
+                  <span>{t("更新时间（北京时间）", "Updated (Beijing time)")}</span>
+                  <strong>{billTime(linked.summary.fetchedAt, locale)}</strong>
+                </div>
+              </div>
+            </> : <p className={styles.empty}>{t("该绑定账号暂无 APIHub 账单摘要，请前往未结算查询获取最新数据。", "No APIHub bill summary for this linked account yet. Run the balance lookup to fetch it.")}</p>}
+          </section>
+        )}
         {meters === null ? (
           <p className={styles.unavailable} role="status">{t("暂时无法读取绑定账号用量，请稍后刷新。", "Linked account usage is unavailable. Please refresh later.")}</p>
         ) : meters.length > 0 && (

@@ -267,3 +267,27 @@
 @media (max-width: 420px) {
   .filters { grid-template-columns: minmax(0, 1fr); }
 }
+
+.linkedNote { margin: 12px 0; }
+.linkedAmounts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.linkedAmounts > div {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+  background: var(--sp-slate-50);
+}
+.linkedAmounts strong {
+  color: var(--sp-slate-900);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .linkedAmounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
