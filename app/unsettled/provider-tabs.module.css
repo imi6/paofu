@@ -1,0 +1,82 @@
+.providerTabs {
+  margin-top: 18px;
+  min-width: 0;
+}
+
+.tabList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.tab {
+  position: relative;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: transparent;
+  color: var(--sp-slate-600);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.tab:hover {
+  background: var(--sp-slate-50);
+  color: var(--sp-slate-900);
+}
+
+.tab[aria-selected="true"] {
+  border-color: var(--color-line);
+  background: var(--color-surface);
+  color: var(--sp-slate-900);
+  font-weight: 700;
+}
+
+.tab[aria-selected="true"]::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--brand-forest);
+  content: "";
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--brand-forest);
+  outline-offset: 2px;
+}
+
+.tabPanel {
+  min-width: 0;
+}
+
+.tabPanel[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 620px) {
+  .tabList {
+    flex-wrap: nowrap;
+  }
+  .tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
+}

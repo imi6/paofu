@@ -13,6 +13,7 @@ import { memberBindings } from "@/lib/station-bindings";
 import { BindingForm } from "../claim/binding-form";
 import { BykeyQueryForm } from "../claim/bykey-query-form";
 import { One19BindingForm } from "../claim/one19-binding-form";
+import { ProviderTabs, type ProviderTabId } from "./provider-tabs";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
 
@@ -22,7 +23,7 @@ export async function generateMetadata() {
   return { title: t("账号绑定 · 跑付平台", "Account linking · Paofu"), robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 }
 
-export default async function UnsettledPage({ searchParams }: { searchParams: Promise<{ station?: string }> }) {
+export default async function UnsettledPage({ searchParams }: { searchParams: Promise<{ station?: string; tab?: string }> }) {
   const [member, { locale, t }, query] = await Promise.all([currentMember(), getI18n(), searchParams]);
   const station = typeof query.station === "string" && /^[\w-]{1,128}$/.test(query.station) ? query.station : "";
   const next = memberDestination(station ? `/unsettled?station=${station}` : "/unsettled");
@@ -41,6 +42,7 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const english = locale === "en";
   const apiHubRequests = requests?.filter(item => bindingProviderOf(item) === "apihub") ?? null;
   const one19Requests = requests?.filter(item => bindingProviderOf(item) === "119") ?? null;
+  const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ? query.tab : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
       <div>
@@ -48,30 +50,31 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
         <p>{t("绑定并验证各平台账号，每个平台只保留最近一次成功查询的脱敏摘要。", "Link and verify accounts on each platform. Only the most recent masked summary for each service is kept.")}</p>
       </div>
       <div className={seats.buttons}>
-        <Link className="pf-btn pf-secondary" href="/me?tab=seats#accounts">{t("账号管理", "Manage accounts")}</Link>
+        <Link className="pf-btn pf-secondary" href="/me?tab=seats">{t("账号管理", "Manage accounts")}</Link>
         <Link className="pf-btn pf-secondary" href="/bills">{t("本站账单", "Site bills")}</Link>
       </div>
     </div>
-    <nav className={styles.jump} aria-label={t("查询平台", "Balance providers")}>
-      <a href="#apihub">APIHub</a><a href="#bykey">{t("量序云", "Liangxu")}</a><a href="#119">{t("119平台", "119 platform")}</a>
-      <a href="#applications">{t("我的绑定申请", "Link requests")}</a>
-    </nav>
     {!history && <p role="alert">{t("历史摘要暂时无法读取，仍可重新查询。", "Saved results are unavailable. You can still run a new lookup.")}</p>}
     {station && !selected && <p role="status">{t("原号台已下架或不存在，申请绑定时请选择其他号台。", "The requested platform is no longer available. Choose another when linking.")}</p>}
-    <section id="apihub" className={`${seats.panel} ${styles.section}`} aria-labelledby="api-title" tabIndex={-1}>
-      <h2 id="api-title">APIHub</h2>
-      <BindingForm key={`api:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
-        requests={apiHubRequests} initial={history?.find(row => row.provider === "apihub") ?? null} />
-    </section>
-    <section id="bykey" className={`${seats.panel} ${styles.section}`} aria-labelledby="bykey-title" tabIndex={-1}>
-      <h2 id="bykey-title">{t("量序云", "Liangxu")}</h2>
-      <BykeyQueryForm key={`bykey:${member.id}`} memberId={member.id} english={english}
-        initial={history?.find(row => row.provider === "bykey") ?? null} />
-    </section>
-    <section id="119" className={`${seats.panel} ${styles.section}`} aria-labelledby="119-title" tabIndex={-1}>
-      <h2 id="119-title">{t("119平台", "119 platform")}</h2>
-      <One19BindingForm key={`119:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
-        requests={one19Requests} initial={history?.find(row => row.provider === "119") ?? null} />
-    </section>
+    <ProviderTabs defaultTab={defaultTab} ariaLabel={t("查询平台", "Balance providers")} tabs={[
+      { id: "apihub", label: "APIHub", content:
+        <section id="apihub" className={`${seats.panel} ${styles.section}`} aria-labelledby="api-title" tabIndex={-1}>
+          <h2 id="api-title">APIHub</h2>
+          <BindingForm key={`api:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={apiHubRequests} initial={history?.find(row => row.provider === "apihub") ?? null} />
+        </section> },
+      { id: "bykey", label: t("量序云", "Liangxu"), content:
+        <section id="bykey" className={`${seats.panel} ${styles.section}`} aria-labelledby="bykey-title" tabIndex={-1}>
+          <h2 id="bykey-title">{t("量序云", "Liangxu")}</h2>
+          <BykeyQueryForm key={`bykey:${member.id}`} memberId={member.id} english={english}
+            initial={history?.find(row => row.provider === "bykey") ?? null} />
+        </section> },
+      { id: "119", label: t("119平台", "119 platform"), content:
+        <section id="119" className={`${seats.panel} ${styles.section}`} aria-labelledby="119-title" tabIndex={-1}>
+          <h2 id="119-title">{t("119平台", "119 platform")}</h2>
+          <One19BindingForm key={`119:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={one19Requests} initial={history?.find(row => row.provider === "119") ?? null} />
+        </section> },
+    ]} />
   </PortalShell>;
 }

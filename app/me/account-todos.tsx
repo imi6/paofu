@@ -29,12 +29,12 @@ export function AccountTodos({ bindings, english }: { bindings: BindingView[]; e
 
   const retryHref = retryable.length === 1
     ? `/unsettled?station=${encodeURIComponent(retryable[0].stationId)}#apihub`
-    : "/me?tab=seats#accounts";
+    : "/unsettled#apihub";
   return (
     <nav className={styles.todos} aria-label={english ? "Account tasks and alerts" : "个人待办与提醒"}>
       {(pending > 0 || retryable.length > 0) && <div className={styles.row}>
         <strong>{english ? "Account review" : "绑定审核"}</strong>
-        {pending > 0 && <a href="/me?tab=seats#accounts">{english ? "Pending" : "待审核"} · {pending}</a>}
+        {pending > 0 && <a href="/unsettled#apihub">{english ? "Pending" : "待审核"} · {pending}</a>}
         {retryable.length > 0 && <Link href={retryHref}>
           {english ? "Rejected · Resubmit" : "被拒可重提"} · {retryable.length}
         </Link>}

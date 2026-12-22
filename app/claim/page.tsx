@@ -99,6 +99,9 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       <div className={css.cardAction}>
         {user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details}/>
           : <Link className={css.cardButton} href={`/claim?station=${id}#login`}>{t("登录后领取", "Sign in to claim")}</Link>}
+        <Link className={`${css.cardButton} pf-btn pf-secondary`} href={`/unsettled?station=${id}#apihub`}>
+          {t("已有账号点击绑定", "Already have an account? Link it")}
+        </Link>
       </div>
     </article>;
   }

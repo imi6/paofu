@@ -145,14 +145,16 @@
 }
 .detailLink:hover { text-decoration: underline; text-underline-offset: 3px; }
 .stockCount { color: var(--sp-slate-500); font-size: 12.5px; }
-.cardAction { display: flex; flex-direction: column; gap: 10px; }
+.cardAction { display: flex; flex-wrap: wrap; gap: 10px; }
 .cardAction > a,
 .cardAction > button {
+  flex: 1 1 7.5rem;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 100%;
+  width: auto;
   min-height: 44px;
   padding: 10px 16px;
   border: 1px solid color-mix(in srgb, var(--sp-maintenance) 35%, var(--color-line));
@@ -173,6 +175,11 @@
   border-color: var(--sp-maintenance);
 }
 .cardAction > button:disabled { opacity: 0.6; cursor: not-allowed; }
+.cardAction > section { flex: 1 1 100%; min-width: 0; }
+@media (max-width: 360px) {
+  .cardAction > a,
+  .cardAction > button { flex-basis: 100%; }
+}
 .bottomGrid {
   display: grid;
   gap: 18px;

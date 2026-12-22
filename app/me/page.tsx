@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { Icon, InlineIcon } from "@/components/portal-icons";
+import { Icon } from "@/components/portal-icons";
 import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/portal-shell";
-import { StationMark } from "@/components/station-mark";
 import { MemberLogin, MemberLogout } from "@/components/member-login";
 import { LoginForm } from "../member-auth/login-form";
 import { mfaAction } from "./mfa-actions";
@@ -14,7 +13,7 @@ import { SettlementProfile } from "@/components/settlement-profile";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { getAssignments } from "@/lib/inventory";
 import { memberBindings } from "@/lib/station-bindings";
-import { bindingProviderLabel, bindingProviderOf, bindingReasonText, type BindingStatus, type BindingView } from "@/lib/binding-types";
+import { bindingProviderLabel, bindingProviderOf, bindingReasonText, type BindingView } from "@/lib/binding-types";
 import { getMarket } from "@/lib/market";
 import { currentMember, memberDestination } from "@/lib/members";
 import { memberEmailViews } from "@/lib/member-email";
@@ -114,12 +113,6 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   const historicalCount = seatRows.filter(seat => seat.historical).length;
   const currentCount = seatRows.length - historicalCount;
   const bindings: BindingView[] = profile ? await memberBindings(member.id) : [];
-  const activeStations = new Set(bindings.filter(item => item.status !== "rejected").map(item => item.stationId));
-  const bindingStatus: Record<BindingStatus, string> = {
-    pending: t("待审核", "Pending review"),
-    approved: t("已通过", "Approved"),
-    rejected: t("已拒绝", "Rejected"),
-  };
   const initialTab: AccountTabId = query.tab === "overview" || query.tab === "account" || query.tab === "payout"
     ? query.tab
     : query.bind === "1" ? "account" : "seats";
@@ -143,45 +136,14 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
             <div className={account.tabActions}>
               <Link className="pf-btn" href="/claim"><Icon name="ticket"/>{t("自助领号", "Claim a Seat")}</Link>
             </div>
-            <div className={account.panelGrid}>
-              <section className={`${css.panel} ${account.seats}`}>
-                <h2 className={account.counts}>
-                  {t("已领席位", "My Seats")}
-                  <span>{t(`当前 ${currentCount}`, `Current ${currentCount}`)}</span>
-                  <span>{t(`历史 ${historicalCount}`, `Past ${historicalCount}`)}</span>
-                </h2>
-                <SeatList key={member.id} seats={seatRows}/>
-              </section>
-              <section id="accounts" className={`${css.side} ${account.bindingSection}`} aria-labelledby="accounts-title">
-                <div className={`${css.panel} ${account.bindings}`}>
-                  <div className={account.title}>
-                    <h2 id="accounts-title">{t("账号管理", "Manage Accounts")}</h2>
-                    <Link className="pf-textlink" href="/unsettled#apihub">
-                      {t("管理绑定", "Manage links")} <InlineIcon name="arrow"/>
-                    </Link>
-                  </div>
-                  {!bindings.length && <p>{t("暂无账号绑定记录。", "No accounts linked yet.")}</p>}
-                  {bindings.map(item => (
-                    <article key={item.id} className={css.row}>
-                      <div className={account.station}>
-                        <h3>
-                          <StationMark stationId={item.stationId} name={item.stationName} size={22}/>
-                          <span>{displayContent(item.stationName, locale)}</span>
-                        </h3>
-                        <p>{t("绑定账号：", "Linked username: ")}<bdi>{item.accountId}</bdi>{bindingProviderOf(item) === "119" && <span> · {bindingProviderLabel("119", locale === "en")}</span>}</p>
-                      </div>
-                      <small data-status={item.status}>{bindingStatus[item.status]}</small>
-                      {item.status === "rejected" && <div className={account.rejection}>
-                        <p>{t("拒绝原因：", "Reason: ")}{bindingReasonText(item.rejectionReason, locale === "en")}</p>
-                        {!activeStations.has(item.stationId) && <Link className="pf-textlink" href={`/unsettled?station=${encodeURIComponent(item.stationId)}#${bindingProviderOf(item)}`}>
-                          {t("重新申请", "Reapply")} <InlineIcon name="arrow"/>
-                        </Link>}
-                      </div>}
-                    </article>
-                  ))}
-                </div>
-              </section>
-            </div>
+            <section className={`${css.panel} ${account.seats}`}>
+              <h2 className={account.counts}>
+                {t("已领席位", "My Seats")}
+                <span>{t(`当前 ${currentCount}`, `Current ${currentCount}`)}</span>
+                <span>{t(`历史 ${historicalCount}`, `Past ${historicalCount}`)}</span>
+              </h2>
+              <SeatList key={member.id} seats={seatRows}/>
+            </section>
           </div> },
           { id: "account", label: t("账号设置", "Account settings"), content: <div className={account.panelGrid}>
             <AccountPrivacy memberId={member.id} english={locale === "en"}/>
