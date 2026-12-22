@@ -87,6 +87,23 @@ const vaultTables = [
     },
   },
   {
+    table: 'apihub_suppliers',
+    pk: 'account_hash',
+    extra: [],
+    columns: {
+      username_box: row => JSON.stringify(['apihub-supplier-username', row.account_hash]),
+      summary_box: row => JSON.stringify(['apihub-supplier-summary', row.account_hash]),
+    },
+  },
+  {
+    table: 'station_binding_snapshots',
+    pk: 'binding_id',
+    extra: ['member_id', 'station_id'],
+    columns: {
+      snapshot_box: row => JSON.stringify(['station-binding-snapshot', row.binding_id, row.member_id, row.station_id]),
+    },
+  },
+  {
     table: 'station_bindings',
     pk: 'id',
     extra: ['member_id', 'station_id'],

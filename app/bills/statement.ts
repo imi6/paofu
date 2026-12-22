@@ -62,18 +62,21 @@ export function buildStatement(memberId: string, rows: Bill[], filters: BillFilt
   return { bills, stations, station, status, month, date, query: params.toString(), yesterday, yesterdayDue };
 }
 
-// The station filter comes from a claimed seat / linked account. Show the APIHub
-// summary only when the member's saved snapshot belongs to that station's bound account.
+export type LinkedBindingSnapshot = { bindingId: string; stationId: string; summary: ExternalSummary };
+
+// The station filter comes from a claimed seat / linked account. Show only the
+// background-synced summary stored for that station's approved binding.
 export function linkedAccountSummary(
   stationId: string,
-  bindings: ReadonlyArray<{ stationId: string; status: string; masked: string }>,
-  snapshots: readonly ExternalSummary[],
+  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string }>,
+  snapshots: readonly LinkedBindingSnapshot[],
 ) {
   if (!stationId) return null;
   const binding = bindings.find(item => item.stationId === stationId && item.status === "approved");
   if (!binding) return null;
-  const snapshot = snapshots.find(item => item.provider === "apihub");
-  return { masked: binding.masked, summary: snapshot && snapshot.masked === binding.masked ? snapshot : null };
+  const snapshot = snapshots.find(item =>
+    item.bindingId === binding.id && item.stationId === stationId && item.summary.masked === binding.masked);
+  return { masked: binding.masked, summary: snapshot?.summary ?? null };
 }
 
 function sumDecimals(values: string[]) {

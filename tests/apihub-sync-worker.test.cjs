@@ -7,7 +7,8 @@ const { saveStation } = require("../lib/db.ts");
 const { saveInventory, claimSeat } = require("../lib/inventory.ts");
 const { bindVerifiedAccount } = require("../lib/station-bindings.ts");
 const { saveApiHubCredentials, clearApiHubCredentials } = require("../lib/admin-apihub-credentials.ts");
-const { getSnapshots } = require("../lib/external-snapshots.ts");
+const { getSnapshots, getBindingSnapshots } = require("../lib/external-snapshots.ts");
+const { getApiHubSuppliers, saveApiHubSuppliers } = require("../lib/apihub-suppliers.ts");
 const { apiHubAccountHash } = require("../lib/apihub-account.ts");
 const { memberBykeyStationId } = require("../lib/binding-types.ts");
 const { seal } = require("../lib/field-vault.cjs");
@@ -109,12 +110,36 @@ test("同步用已保存凭据拉取下游账单，按最新已批准绑定写�
     ["su***ol", "7.7500", "2.2500", "5.5000", 1]);
   assert.equal(carol.fetchedAt, alice.fetchedAt);
 
+  // 每个已批准绑定都保存自己的摘要，多号台会员的旧账号也可在账单页读取。
+  const byStation = async member => (await getBindingSnapshots(member))
+    .map(item => [item.stationId, item.summary.masked, item.summary.totalUsd, item.summary.unsettledUsd]);
+  assert.deepEqual(await byStation("alice"), [[desk.id, "Su***ha", "30.5000", "25.3766"]]);
+  assert.deepEqual(await byStation("bob"), [[desk2.id, "su***ta", "12.2500", "12.2500"]]);
+  assert.deepEqual((await byStation("carol")).sort(), [
+    [desk.id, "su***ma", "100.0000", "100.0000"],
+    [desk2.id, "su***ol", "7.7500", "5.5000"],
+  ].sort());
+
+  // 总供应商返回的全部用户（包括未绑定本站的账号）都会加密保存。
+  const directory = new Map((await getApiHubSuppliers()).map(item => [item.username, item]));
+  assert.equal(directory.size, 5);
+  assert.deepEqual(
+    ["supplier_unknown", "Supplier_Alpha", "supplier_beta", "supplier-gamma", "supplier_carol"]
+      .map(name => directory.get(name) && [directory.get(name).totalUsd, directory.get(name).settledUsd,
+        directory.get(name).unsettledUsd, directory.get(name).entryCount]),
+    [["50.0000", "0.0000", "50.0000", 1], ["30.5000", "5.1234", "25.3766", 1],
+      ["12.2500", "0.0000", "12.2500", 1], ["100.0000", "0.0000", "100.0000", 1],
+      ["7.7500", "2.2500", "5.5000", 1]],
+  );
+
   const state = await stateRow();
   assert.equal(Number(state.nextSyncMs), now + APAIHUB_SYNC_INTERVAL_MS);
   assert.equal(Number(state.leasedUntil), 0);
 
   const stored = [
     ...await db.prepare("SELECT * FROM member_query_snapshots").all(),
+    ...await db.prepare("SELECT * FROM station_binding_snapshots").all(),
+    ...await db.prepare("SELECT * FROM apihub_suppliers").all(),
     ...await db.prepare("SELECT * FROM apihub_sync_state").all(),
   ];
   for (const row of stored) {
@@ -214,4 +239,30 @@ test("上游请求进行中时租约阻止其他 worker 同步", async () => {
   assert.equal((await onlySnapshot("alice")).totalUsd, "10.0000");
   const done = await stateRow();
   assert.deepEqual([Number(done.nextSyncMs), Number(done.leasedUntil)], [now + APAIHUB_SYNC_INTERVAL_MS, 0]);
+});
+
+test("供应商目录保存全部上游用户，后续同步移除消失账号，迟到或非法结果不覆盖", async () => {
+  await saveApiHubCredentials(adminUsername, adminPassword);
+  items = [
+    { supplier_username: "supplier-a", knife_usd: 10, knife_own_usd: 10, settled_knife_usd: 1 },
+    { supplier_username: "supplier-b", knife_usd: 20, knife_own_usd: 20, settled_knife_usd: 0 },
+  ];
+  assert.equal(await syncApiHubSnapshots(), "synced");
+  assert.deepEqual((await getApiHubSuppliers()).map(item => item.username).sort(), ["supplier-a", "supplier-b"]);
+  const newer = (await getApiHubSuppliers()).find(item => item.username === "supplier-a").fetchedAt;
+
+  now += APAIHUB_SYNC_INTERVAL_MS;
+  items = [{ supplier_username: "supplier-b", knife_usd: 21, knife_own_usd: 21, settled_knife_usd: 0 }];
+  assert.equal(await syncApiHubSnapshots(), "synced");
+  assert.deepEqual((await getApiHubSuppliers()).map(item => [item.username, item.totalUsd]), [["supplier-b", "21.0000"]]);
+
+  const latest = (await getApiHubSuppliers())[0].fetchedAt;
+  await saveApiHubSuppliers([
+    { username: "supplier-old", totalUsd: "1.0000", settledUsd: "0.0000", unsettledUsd: "1.0000", entryCount: 1 },
+  ], "2020-01-01T00:00:00.000Z");
+  await assert.rejects(saveApiHubSuppliers([
+    { username: "supplier-bad", totalUsd: "bad", settledUsd: "0.0000", unsettledUsd: "0.0000", entryCount: 1 },
+  ], latest));
+  assert.deepEqual((await getApiHubSuppliers()).map(item => [item.username, item.totalUsd]), [["supplier-b", "21.0000"]]);
+  assert.ok(newer);
 });

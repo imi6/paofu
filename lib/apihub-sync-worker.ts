@@ -1,10 +1,11 @@
 import "server-only";
 import { getSavedApiHubCredentials } from "./admin-apihub-credentials";
+import { saveApiHubSuppliers } from "./apihub-suppliers";
 import { apiHubAccountHash } from "./apihub-account";
 import { readApiHubDownstream, type ApiHubDownstreamSupplier } from "./apihub-knife";
 import { memberBykeyStationId } from "./binding-types";
 import { displaySummary, type ExternalSummary } from "./external-summary";
-import { saveSnapshot } from "./external-snapshots";
+import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { getDatabase, type Database } from "./mysql";
 
 // Every five minutes one worker pulls the org_admin downstream statement and refreshes
@@ -20,12 +21,19 @@ export type ApiHubSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
 export type ApiHubBindingRow = {
   id: string;
   memberId: string;
+  stationId: string;
   accountHash: string;
   reviewedAt: string | null;
   createdAt: string;
 };
 
 type PlannedSnapshot = { memberId: string; summary: ExternalSummary };
+export type PlannedBindingSnapshot = {
+  bindingId: string;
+  memberId: string;
+  stationId: string;
+  summary: ExternalSummary;
+};
 
 function bindingTime(value: unknown): number {
   if (typeof value !== "string") return -Infinity;
@@ -91,15 +99,63 @@ export function planApiHubSnapshots(
     left.memberId < right.memberId ? -1 : left.memberId > right.memberId ? 1 : 0);
 }
 
+/**
+ * Maps every approved binding account to its upstream supplier summary so any
+ * bound platform can show its own linked account balance from the database.
+ */
+export function planApiHubBindingSnapshots(
+  perSupplier: readonly ApiHubDownstreamSupplier[],
+  bindings: readonly ApiHubBindingRow[],
+  fetchedAt: string,
+): PlannedBindingSnapshot[] {
+  const byHash = new Map<string, ApiHubBindingRow>();
+  for (const binding of bindings) {
+    if (typeof binding.id !== "string" || typeof binding.memberId !== "string" ||
+        typeof binding.stationId !== "string" || typeof binding.accountHash !== "string") continue;
+    if (!byHash.has(binding.accountHash)) byHash.set(binding.accountHash, binding);
+  }
+  const planned = new Map<string, PlannedBindingSnapshot>();
+  for (const supplier of perSupplier) {
+    if (typeof supplier.username !== "string") continue;
+    const binding = byHash.get(apiHubAccountHash(supplier.username));
+    if (!binding || planned.has(binding.id)) continue;
+    try {
+      const summary = displaySummary("apihub", {
+        username: supplier.username,
+        totalUsd: supplier.totalUsd,
+        settledUsd: supplier.settledUsd,
+        unsettledUsd: supplier.unsettledUsd,
+        entryCount: supplier.entryCount,
+        fetchedAt,
+      });
+      planned.set(binding.id, {
+        bindingId: binding.id,
+        memberId: binding.memberId,
+        stationId: binding.stationId,
+        summary,
+      });
+    } catch {
+      // Fail closed per supplier: never store a summary that cannot be validated and masked.
+    }
+  }
+  return [...planned.values()].sort((left, right) =>
+    left.bindingId < right.bindingId ? -1 : left.bindingId > right.bindingId ? 1 : 0);
+}
+
 async function refreshSnapshots(db: Database): Promise<"synced" | "unconfigured"> {
   const credentials = await getSavedApiHubCredentials();
   if (!credentials) return "unconfigured";
   const result = await readApiHubDownstream(credentials.username, credentials.password);
-  const bindings = await db.prepare(`SELECT id, member_id AS memberId, account_hash AS accountHash,
-    reviewed_at AS reviewedAt, created_at AS createdAt FROM station_bindings
-    WHERE status='approved' AND station_id<>?`).all<ApiHubBindingRow>(memberBykeyStationId);
+  const bindings = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+    account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
+    FROM station_bindings WHERE status='approved' AND station_id<>?`).all<ApiHubBindingRow>(memberBykeyStationId);
   const planned = planApiHubSnapshots(result.perSupplier, bindings, result.summary.fetchedAt);
-  const saved = await Promise.allSettled(planned.map(plan => saveSnapshot(plan.memberId, plan.summary)));
+  const plannedBindings = planApiHubBindingSnapshots(result.perSupplier, bindings, result.summary.fetchedAt);
+  const saved = await Promise.allSettled([
+    saveApiHubSuppliers(result.perSupplier, result.summary.fetchedAt),
+    ...planned.map(plan => saveSnapshot(plan.memberId, plan.summary)),
+    ...plannedBindings.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+  ]);
   if (saved.some(item => item.status === "rejected")) throw new Error("APIHub snapshot save failed");
   return "synced";
 }

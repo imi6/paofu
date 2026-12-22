@@ -32,6 +32,11 @@ function fixture(t) {
     insert.run(`${member}-rejected`, member, memberBykeyStationId, "rejected");
   }
   db.exec("INSERT INTO station_binding_secrets SELECT id FROM station_bindings");
+  db.exec(`CREATE TABLE station_binding_snapshots (
+    binding_id TEXT PRIMARY KEY REFERENCES station_bindings(id) ON DELETE CASCADE,
+    member_id TEXT REFERENCES members(id), station_id TEXT
+  )`);
+  db.exec("INSERT INTO station_binding_snapshots VALUES ('a-api','a','apihub'), ('b-api','b','apihub')");
   const database = t.mock.method(mysql, "getDatabase", () => ({
     prepare: sql => db.prepare(sql.replace(/ FOR UPDATE$/, "")),
     async transaction(work) {
@@ -51,7 +56,8 @@ function fixture(t) {
   const bindings = () => db.prepare("SELECT * FROM station_bindings ORDER BY id").all();
   const secrets = () => db.prepare("SELECT binding_id FROM station_binding_secrets ORDER BY binding_id").all().map(row => row.binding_id);
   const snapshots = () => db.prepare("SELECT member_id FROM member_query_snapshots ORDER BY member_id").all().map(row => row.member_id);
-  return { db, database, session, refresh, bindings, secrets, snapshots };
+  const bindingSnapshots = () => db.prepare("SELECT binding_id FROM station_binding_snapshots ORDER BY binding_id").all().map(row => row.binding_id);
+  return { db, database, session, refresh, bindings, secrets, snapshots, bindingSnapshots };
 }
 
 test("both privacy actions reject signed-out and mismatched sessions before storage access", async t => {
@@ -79,10 +85,11 @@ test("credential cleanup clears only own secrets and reserved rows, keeping ordi
 });
 
 test("snapshot cleanup removes only own summaries, not credentials or bindings", async t => {
-  const { bindings, secrets, snapshots, refresh } = fixture(t);
+  const { bindings, secrets, snapshots, bindingSnapshots, refresh } = fixture(t);
   const before = [bindings(), secrets()];
   assert.deepEqual(await clearSnapshotsAction("a"), { ok: true });
   assert.deepEqual(snapshots(), ["b"]);
+  assert.deepEqual(bindingSnapshots(), ["b-api"]);
   assert.deepEqual([bindings(), secrets()], before);
   assert.ok(refresh.mock.calls.some(call => call.arguments[0] === "/me"));
 });

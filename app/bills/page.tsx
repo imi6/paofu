@@ -13,7 +13,7 @@ import { securityEvent } from "@/lib/security-events";
 import { formatUnits } from "@/lib/usage-math";
 import { listMeters } from "@/lib/usage-meters";
 import { getAssignments } from "@/lib/inventory";
-import { getSnapshots } from "@/lib/external-snapshots";
+import { getBindingSnapshots } from "@/lib/external-snapshots";
 import { memberBindings } from "@/lib/station-bindings";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import type { MeterView } from "@/lib/usage-types";
@@ -145,7 +145,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     getStatement(member.id, filters),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
     getAssignments(member.id).catch(() => []),
-    getSnapshots(member.id).catch(() => null),
+    getBindingSnapshots(member.id).catch(() => null),
     memberBindings(member.id).catch(() => null),
   ]);
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
@@ -238,12 +238,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                 {t("绑定账号账单", "Linked account bill")}
                 <span>{displayContent(stationNames.get(station) ?? "", locale)} · {linked.masked}</span>
               </h2>
-              <a className={styles.secondary} href={`/unsettled?station=${encodeURIComponent(station)}#apihub`}>
-                {t("查询 / 刷新未结算", "Check / refresh balance")}
-              </a>
             </div>
             {linked.summary ? <>
-              <p className={styles.linkedNote}>{t("外站未结算刀数不等于本站应付金额；显示该绑定账号最近一次成功同步或查询的脱敏摘要。", "External USD balances are not site payouts. Showing the last successfully synced or queried masked summary for this linked account.")}</p>
+              <p className={styles.linkedNote}>{t("外站未结算刀数不等于本站应付金额；显示后台定时同步的该绑定账号最近一次脱敏摘要。", "External USD balances are not site payouts. Showing the last masked summary synced in the background for this linked account.")}</p>
               <div className={styles.linkedAmounts}>
                 <div>
                   <span>{t("未结算金额（USD）", "Unsettled (USD)")}</span>
@@ -262,7 +259,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <strong>{billTime(linked.summary.fetchedAt, locale)}</strong>
                 </div>
               </div>
-            </> : <p className={styles.empty}>{t("该绑定账号暂无 APIHub 账单摘要，请前往未结算查询获取最新数据。", "No APIHub bill summary for this linked account yet. Run the balance lookup to fetch it.")}</p>}
+            </> : <p className={styles.empty}>{t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>}
           </section>
         )}
         {meters === null ? (

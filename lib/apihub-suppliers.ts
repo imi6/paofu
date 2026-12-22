@@ -1,0 +1,96 @@
+import "server-only";
+import { apiHubAccountHash } from "./apihub-account";
+import { displaySummary, parseExternalSummary } from "./external-summary";
+import { open, seal } from "./field-vault.cjs";
+import { getDatabase } from "./mysql";
+
+export type ApiHubSupplierInput = {
+  username: string;
+  totalUsd: string;
+  settledUsd: string;
+  unsettledUsd: string;
+  entryCount: number;
+};
+
+export type ApiHubSupplierRecord = ApiHubSupplierInput & { fetchedAt: string };
+
+type SupplierRow = { account_hash: string; username_box: Buffer; summary_box: Buffer; fetched_at: string };
+
+const usernameContext = (accountHash: string) => JSON.stringify(["apihub-supplier-username", accountHash]);
+const summaryContext = (accountHash: string) => JSON.stringify(["apihub-supplier-summary", accountHash]);
+
+function readText(box: Buffer, context: string) {
+  const plaintext = open(box, context);
+  try { return plaintext.toString("utf8"); } finally { plaintext.fill(0); }
+}
+
+/**
+ * Saves every supplier returned by the org_admin downstream statement, not only
+ * accounts already linked to members. Validation happens before the transaction
+ * so malformed upstream rows never replace previously saved data.
+ */
+export async function saveApiHubSuppliers(
+  suppliers: readonly ApiHubSupplierInput[],
+  fetchedAt: string,
+): Promise<number> {
+  const entries = suppliers.map(supplier => {
+    if (typeof supplier?.username !== "string") throw new TypeError("Invalid supplier username");
+    const summary = displaySummary("apihub", {
+      username: supplier.username,
+      totalUsd: supplier.totalUsd,
+      settledUsd: supplier.settledUsd,
+      unsettledUsd: supplier.unsettledUsd,
+      entryCount: supplier.entryCount,
+      fetchedAt,
+    });
+    const accountHash = apiHubAccountHash(supplier.username);
+    return {
+      accountHash,
+      usernameBox: seal(supplier.username, usernameContext(accountHash)),
+      summaryBox: seal(JSON.stringify(summary), summaryContext(accountHash)),
+      fetchedAt,
+    };
+  });
+  const db = getDatabase();
+  await db.transaction(async () => {
+    // A stale worker can finish after a newer sync; ignore its entire result.
+    const latest = await db.prepare(`SELECT fetched_at FROM apihub_suppliers
+      ORDER BY fetched_at DESC LIMIT 1 FOR UPDATE`).get<{ fetched_at: string }>();
+    if (latest && latest.fetched_at > fetchedAt) return;
+    await db.prepare("DELETE FROM apihub_suppliers WHERE fetched_at < ?").run(fetchedAt);
+    for (const entry of entries) {
+      await db.prepare(`INSERT INTO apihub_suppliers (account_hash, username_box, summary_box, fetched_at)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+          username_box = IF(VALUES(fetched_at) > fetched_at, VALUES(username_box), username_box),
+          summary_box = IF(VALUES(fetched_at) > fetched_at, VALUES(summary_box), summary_box),
+          fetched_at = IF(VALUES(fetched_at) > fetched_at, VALUES(fetched_at), fetched_at)`)
+        .run(entry.accountHash, entry.usernameBox, entry.summaryBox, entry.fetchedAt);
+    }
+  });
+  return entries.length;
+}
+
+export async function getApiHubSuppliers(): Promise<ApiHubSupplierRecord[]> {
+  const rows = await getDatabase().prepare(`SELECT account_hash, username_box, summary_box, fetched_at
+    FROM apihub_suppliers ORDER BY account_hash`).all<SupplierRow>();
+  return rows.map(row => {
+    const username = readText(row.username_box, usernameContext(row.account_hash));
+    if (apiHubAccountHash(username) !== row.account_hash) throw new Error("Invalid supplier record");
+    let raw: unknown;
+    try { raw = JSON.parse(readText(row.summary_box, summaryContext(row.account_hash))); }
+    catch { throw new Error("Invalid supplier record"); }
+    const summary = parseExternalSummary(raw);
+    if (summary.provider !== "apihub" || summary.fetchedAt !== row.fetched_at) {
+      throw new Error("Invalid supplier record");
+    }
+    return {
+      username,
+      totalUsd: summary.totalUsd,
+      settledUsd: summary.settledUsd,
+      unsettledUsd: summary.unsettledUsd,
+      entryCount: summary.entryCount,
+      fetchedAt: summary.fetchedAt,
+    };
+  });
+}

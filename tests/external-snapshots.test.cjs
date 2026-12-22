@@ -6,7 +6,7 @@ const { db, resetDatabase } = require('./mysql-fixture.cjs');
 const vault = require('../lib/field-vault.cjs');
 const { checkSecurity } = require('../lib/security-startup.ts');
 const { displaySummary } = require('../lib/external-summary.ts');
-const { saveSnapshot, getSnapshots, clearSnapshots } = require('../lib/external-snapshots.ts');
+const { saveSnapshot, getSnapshots, clearSnapshots, saveBindingSnapshot, getBindingSnapshots } = require('../lib/external-snapshots.ts');
 
 const hub = {
   provider: 'apihub', masked: 'ab***yz', totalUsd: '9007199254740993.1234',
@@ -138,3 +138,41 @@ test('清理可重复且限当前会员；删除会员由外键级联清除所�
   assert.deepEqual(await rows('a'), []);
   await expectSnapshots('b', other);
 });
+
+test('绑定摘要按绑定隔离加密，拒绝非 APIHub、错绑或迟到结果，清理同时移除', async () => {
+  const binding = (id, memberId, stationId) => ({
+    id, memberId, stationId, stationName: '号台', accountHash: id.padEnd(64, '0').slice(0, 64),
+    accountBox: Buffer.from('synthetic'), status: 'approved', createdAt: '2026-05-01T00:00:00.000Z',
+    reviewedAt: '2026-05-01T00:00:00.000Z',
+  });
+  for (const row of [binding('b-a', 'a', 'desk-a'), binding('b-a2', 'a', 'desk-a2'), binding('b-b', 'b', 'desk-b')]) {
+    await db.prepare(`INSERT INTO station_bindings
+      (id, member_id, station_id, station_name, account_hash, account_box, status, created_at, reviewed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, row.memberId, row.stationId, row.stationName,
+      row.accountHash, row.accountBox, row.status, row.createdAt, row.reviewedAt);
+  }
+  await saveBindingSnapshot('b-a', 'a', 'desk-a', hub);
+  await saveBindingSnapshot('b-a2', 'a', 'desk-a2', other);
+  assert.deepEqual((await getBindingSnapshots('a')).map(item => [item.bindingId, item.stationId, item.summary]),
+    [['b-a', 'desk-a', hub], ['b-a2', 'desk-a2', other]]);
+  assert.deepEqual(await getBindingSnapshots('b'), []);
+  await assert.rejects(saveBindingSnapshot('b-a', 'a', 'desk-a', { ...hub, provider: 'bykey' }), TypeError);
+  await assert.rejects(saveBindingSnapshot('b-a', 'b', 'desk-a', hub));
+  await assert.rejects(saveBindingSnapshot('b-a', 'a', 'desk-a2', hub));
+  await saveBindingSnapshot('b-a', 'a', 'desk-a', newer);
+  await saveBindingSnapshot('b-a', 'a', 'desk-a', hub);
+  assert.deepEqual((await getBindingSnapshots('a'))[0].summary, newer);
+
+  const [stored] = await db.prepare('SELECT * FROM station_binding_snapshots WHERE binding_id=?').all('b-a');
+  assert.ok(Buffer.isBuffer(stored.snapshot_box));
+  for (const value of [hub.masked, hub.totalUsd, newer.totalUsd, 'synthetic', 'desk-a']) {
+    assert.equal(stored.snapshot_box.includes(value), false);
+  }
+  await saveBindingSnapshot('b-b', 'b', 'desk-b', hub);
+  await clearSnapshots('a');
+  assert.deepEqual(await getBindingSnapshots('a'), []);
+  assert.deepEqual((await getBindingSnapshots('b')).map(item => item.bindingId), ['b-b']);
+  await db.exec("DELETE FROM members WHERE id='b'");
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM station_binding_snapshots WHERE member_id=?').get('b')).n, 0);
+});
+

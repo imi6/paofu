@@ -5,10 +5,11 @@ const assert = require("node:assert/strict");
 const { DatabaseSync } = require("node:sqlite");
 const { ApiHubKnifeError, readApiHubDownstream } = require("../lib/apihub-knife.ts");
 const { apiHubAccountHash } = require("../lib/apihub-account.ts");
-const { planApiHubSnapshots, syncApiHubSnapshots, startApiHubSyncWorker, APAIHUB_SYNC_INTERVAL_MS } = require("../lib/apihub-sync-worker.ts");
+const { planApiHubSnapshots, planApiHubBindingSnapshots, syncApiHubSnapshots, startApiHubSyncWorker, APAIHUB_SYNC_INTERVAL_MS } = require("../lib/apihub-sync-worker.ts");
 const knife = require("../lib/apihub-knife.ts");
 const credentials = require("../lib/admin-apihub-credentials.ts");
 const snapshots = require("../lib/external-snapshots.ts");
+const supplierStore = require("../lib/apihub-suppliers.ts");
 const mysql = require("../lib/mysql.ts");
 
 const urls = {
@@ -40,8 +41,8 @@ function supplier(username, totalUsd, settledUsd, unsettledUsd, entryCount = 1) 
   return { username, totalUsd, settledUsd, unsettledUsd, entryCount };
 }
 
-function binding(id, memberId, account, reviewedAt, createdAt = reviewedAt) {
-  return { id, memberId, accountHash: apiHubAccountHash(account), reviewedAt, createdAt };
+function binding(id, memberId, account, reviewedAt, createdAt = reviewedAt, stationId = "desk") {
+  return { id, memberId, stationId, accountHash: apiHubAccountHash(account), reviewedAt, createdAt };
 }
 
 // ---------------------------------------------------------------------------
@@ -246,6 +247,39 @@ test("planner ignores suppliers without a matching binding and tolerates malform
   assert.deepEqual(planApiHubSnapshots([{ username: null, totalUsd: "1.0000" }], [], fetchedAt), []);
 });
 
+test("binding planner stores one summary per approved binding, including older accounts of the same member", () => {
+  const bindings = [
+    binding("b-old", "carol", "supplier-c", "2026-12-19T00:00:00.000Z", undefined, "desk-old"),
+    binding("b-new", "carol", "supplier-d", "2026-12-20T01:00:00.000Z", undefined, "desk-new"),
+    binding("b-alice", "alice", "Supplier-A", "2026-12-20T00:00:00.000Z", undefined, "desk-a"),
+  ];
+  const planned = planApiHubBindingSnapshots([
+    supplier("supplier-c", "99.0000", "0.0000", "99.0000"),
+    supplier("supplier-d", "7.7500", "2.2500", "5.5000"),
+    supplier("Supplier-A", "30.0000", "5.0000", "25.0000", 2),
+    supplier("supplier-unmapped", "50.0000", "0.0000", "50.0000"),
+  ], bindings, fetchedAt);
+  assert.deepEqual(planned, [
+    {
+      bindingId: "b-alice", memberId: "alice", stationId: "desk-a",
+      summary: { provider: "apihub", masked: "Su***-A", totalUsd: "30.0000", settledUsd: "5.0000", unsettledUsd: "25.0000", entryCount: 2, fetchedAt },
+    },
+    {
+      bindingId: "b-new", memberId: "carol", stationId: "desk-new",
+      summary: { provider: "apihub", masked: "su***-d", totalUsd: "7.7500", settledUsd: "2.2500", unsettledUsd: "5.5000", entryCount: 1, fetchedAt },
+    },
+    {
+      bindingId: "b-old", memberId: "carol", stationId: "desk-old",
+      summary: { provider: "apihub", masked: "su***-c", totalUsd: "99.0000", settledUsd: "0.0000", unsettledUsd: "99.0000", entryCount: 1, fetchedAt },
+    },
+  ]);
+  assert.deepEqual(planApiHubBindingSnapshots([{ username: null, totalUsd: "1.0000" }], bindings, fetchedAt), []);
+  assert.deepEqual(planApiHubBindingSnapshots([supplier("supplier-z", "1.0000", "0.0000", "1.0000")], bindings, fetchedAt), []);
+  assert.deepEqual(planApiHubBindingSnapshots([
+    supplier("supplier-h", "bad", "0.0000", "0.0000"),
+  ], [binding("h-1", "heidi", "supplier-h", "2026-12-20T00:00:00.000Z")], fetchedAt), []);
+});
+
 // ---------------------------------------------------------------------------
 // Worker orchestration against an in-memory sqlite schema and mocked collaborators
 // ---------------------------------------------------------------------------
@@ -286,15 +320,24 @@ function fixture(t) {
     return row && { next_sync_ms: row.nextSyncMs, leased_until: row.leasedUntil };
   };
   const saved = [];
+  const savedBindings = [];
+  const savedSuppliers = [];
   const savedCredentials = t.mock.method(credentials, "getSavedApiHubCredentials", async () => (
     { username: adminUsername, password: adminPassword }
   ));
   const save = t.mock.method(snapshots, "saveSnapshot", async (memberId, summary) => {
     saved.push({ memberId, summary });
   });
+  const saveBinding = t.mock.method(snapshots, "saveBindingSnapshot", async (bindingId, memberId, stationId, summary) => {
+    savedBindings.push({ bindingId, memberId, stationId, summary });
+  });
+  const saveSuppliers = t.mock.method(supplierStore, "saveApiHubSuppliers", async (list, fetchedAt) => {
+    savedSuppliers.push({ list, fetchedAt });
+    return list.length;
+  });
   const warn = t.mock.method(console, "warn", () => {});
   const warnText = () => warn.mock.calls.map(call => call.arguments.map(String).join(" ")).join("\n");
-  return { db, addBinding, state, saved, savedCredentials, save, warn, warnText };
+  return { db, addBinding, state, saved, savedBindings, savedSuppliers, savedCredentials, save, saveBinding, saveSuppliers, warn, warnText };
 }
 
 function readMock(t, perSupplier, error) {
@@ -308,7 +351,7 @@ function readMock(t, perSupplier, error) {
 }
 
 test("worker syncs due rows only, skips excluded bindings, and schedules the next run five minutes later", async t => {
-  const { addBinding, state, saved, save } = fixture(t);
+  const { addBinding, state, saved, savedSuppliers, save } = fixture(t);
   let now = Date.parse("2026-12-21T03:00:00.000Z");
   t.mock.method(Date, "now", () => now);
   addBinding({ id: "b-1", memberId: "alice", account: "supplier-a" });
@@ -339,6 +382,10 @@ test("worker syncs due rows only, skips excluded bindings, and schedules the nex
     },
   ]);
   assert.equal(save.mock.callCount(), 2);
+  assert.equal(savedSuppliers.length, 1);
+  assert.deepEqual(savedSuppliers[0].list.map(item => item.username).sort(),
+    ["supplier-a", "supplier-b", "supplier-c", "supplier-d", "supplier-e", "supplier-z"]);
+  assert.equal(savedSuppliers[0].fetchedAt, fetchedAt);
   assert.deepEqual(state(), { next_sync_ms: now + APAIHUB_SYNC_INTERVAL_MS, leased_until: 0 });
 
   const between = now + APAIHUB_SYNC_INTERVAL_MS - 1;
