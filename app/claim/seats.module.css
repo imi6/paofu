@@ -252,6 +252,14 @@
   user-select: all;
 }
 
+.seatGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  margin-top: 12px;
+}
+.seatGrid .row.accountRow { margin: 0; }
 .row.accountRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -398,6 +406,9 @@
 .credentialActions a { min-height: 40px; }
 .seatActions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 7px; }
 .seatActions a { min-height: 38px; }
+@media (max-width: 960px) {
+  .seatGrid { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 640px) {
   .credentialCard { padding: 12px; }
   .accountHeader { align-items: flex-start; flex-direction: column; }

@@ -73,10 +73,10 @@ export function SeatList({ seats }: { seats: Seat[] }) {
         ]}
       />
     </div>
-    {current.map(renderSeat)}
+    {current.length > 0 && <div className={css.seatGrid}>{current.map(renderSeat)}</div>}
     {history.length > 0 && <details className={css.history} open={scope === "history" || !!term}>
       <summary>{t(`历史账号 ${history.length}`, `Past accounts (${history.length})`)}</summary>
-      {history.map(renderSeat)}
+      <div className={css.seatGrid}>{history.map(renderSeat)}</div>
     </details>}
     {!current.length && !history.length && <p role="status">{t("没有找到匹配的席位。", "No matching seats.")}</p>}
   </>;
