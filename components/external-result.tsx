@@ -19,10 +19,12 @@ export function ExternalResult({ provider, summary, english, pending, error, war
 }) {
   const t = (zh: string, en: string) => english ? en : zh;
   const data = summary?.provider === provider ? summary : null;
-  const platform = provider === "apihub" ? "APIHub" : t("量序云", "Liangxu");
+  const platform = provider === "apihub" ? "APIHub" : provider === "bykey" ? t("量序云", "Liangxu") : t("119平台", "119 platform");
   const scope = provider === "apihub"
     ? t("全部号台合计，不重复计算展开明细", "All platforms combined, excluding expanded detail rows")
-    : t("全产品有效账单", "Valid bills across all products");
+    : provider === "bykey"
+      ? t("全产品有效账单", "Valid bills across all products")
+      : t("119 供应商子账号账单汇总", "119 supplier sub-account bills");
   const stale = data && (previous || pending || !!error);
 
   return (

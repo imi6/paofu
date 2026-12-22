@@ -171,6 +171,7 @@ const messages = new Map([
   ["暂时无法从 APIHub 获取数据，请稍后重试。", "Could not retrieve data from APIHub. Try again later."],
   ["APIHub 返回的数据不完整，暂时无法确认未结算刀数。", "APIHub returned incomplete data. Unsettled knife USD cannot be confirmed right now."],
   ["APIHub 查询失败，请稍后重试。", "The APIHub query failed. Try again later."],
+  ["APIHub 数据已拉取，但保存到数据库失败，请稍后重试。", "APIHub data was fetched, but could not be saved to the database. Try again later."],
   ["请求来源无效，请刷新页面后重试。", "Invalid request origin. Refresh the page and try again."],
   ["后台登录状态已过期，请重新登录。", "Your admin session expired. Sign in again."],
   ["请求格式无效，请刷新页面后重试。", "Invalid request format. Refresh the page and try again."],

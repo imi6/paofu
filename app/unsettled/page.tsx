@@ -8,9 +8,11 @@ import { getI18n } from "@/lib/i18n-server";
 import { getMarket } from "@/lib/market";
 import { currentMember, memberDestination } from "@/lib/members";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
+import { bindingProviderOf } from "@/lib/binding-types";
 import { memberBindings } from "@/lib/station-bindings";
 import { BindingForm } from "../claim/binding-form";
 import { BykeyQueryForm } from "../claim/bykey-query-form";
+import { One19BindingForm } from "../claim/one19-binding-form";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
 
@@ -37,6 +39,8 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const stations = market.stations.map(s => ({ id: s.id, name: displayContent(s.name, locale) }));
   const selected = stations.find(s => s.id === station)?.id;
   const english = locale === "en";
+  const apiHubRequests = requests?.filter(item => bindingProviderOf(item) === "apihub") ?? null;
+  const one19Requests = requests?.filter(item => bindingProviderOf(item) === "119") ?? null;
   return <PortalShell member={member}>
     <div className={seats.heading}>
       <div>
@@ -49,7 +53,7 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
       </div>
     </div>
     <nav className={styles.jump} aria-label={t("查询平台", "Balance providers")}>
-      <a href="#apihub">APIHub</a><a href="#bykey">{t("量序云", "Liangxu")}</a>
+      <a href="#apihub">APIHub</a><a href="#bykey">{t("量序云", "Liangxu")}</a><a href="#119">{t("119平台", "119 platform")}</a>
       <a href="#applications">{t("我的绑定申请", "Link requests")}</a>
     </nav>
     {!history && <p role="alert">{t("历史摘要暂时无法读取，仍可重新查询。", "Saved results are unavailable. You can still run a new lookup.")}</p>}
@@ -57,12 +61,17 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
     <section id="apihub" className={`${seats.panel} ${styles.section}`} aria-labelledby="api-title" tabIndex={-1}>
       <h2 id="api-title">APIHub</h2>
       <BindingForm key={`api:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
-        requests={requests} initial={history?.find(row => row.provider === "apihub") ?? null} />
+        requests={apiHubRequests} initial={history?.find(row => row.provider === "apihub") ?? null} />
     </section>
     <section id="bykey" className={`${seats.panel} ${styles.section}`} aria-labelledby="bykey-title" tabIndex={-1}>
       <h2 id="bykey-title">{t("量序云", "Liangxu")}</h2>
       <BykeyQueryForm key={`bykey:${member.id}`} memberId={member.id} english={english}
         initial={history?.find(row => row.provider === "bykey") ?? null} />
+    </section>
+    <section id="119" className={`${seats.panel} ${styles.section}`} aria-labelledby="119-title" tabIndex={-1}>
+      <h2 id="119-title">{t("119平台", "119 platform")}</h2>
+      <One19BindingForm key={`119:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+        requests={one19Requests} initial={history?.find(row => row.provider === "119") ?? null} />
     </section>
   </PortalShell>;
 }

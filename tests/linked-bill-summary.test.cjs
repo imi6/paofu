@@ -37,3 +37,16 @@ test("未选号台、没有已批准绑定或摘要不属于该绑定账号时�
     { bindingId: "b-desk", stationId: "desk", summary: { ...summary, masked: "ab***yz" } },
   ]).summary, null);
 });
+
+
+test("119 平台绑定摘要附带 provider 供账单页使用不同文案", () => {
+  const one19Summary = { ...summary, provider: "119", masked: "on***19" };
+  const binding = { id: "b-119", stationId: "desk119", status: "approved", masked: "on***19", provider: "119" };
+  const snapshots119 = [{ bindingId: "b-119", stationId: "desk119", summary: one19Summary }];
+  assert.deepEqual(linkedAccountSummary("desk119", [binding], snapshots119), {
+    masked: "on***19", summary: one19Summary, provider: "119",
+  });
+  assert.deepEqual(linkedAccountSummary("desk119", [binding], []), {
+    masked: "on***19", summary: null, provider: "119",
+  });
+});

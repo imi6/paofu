@@ -1,7 +1,7 @@
 require("./register.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { bindingProof, verifiedBinding } = require("../lib/binding-proof.ts");
+const { bindingProof, verifiedBinding, one19BindingProof, verifiedOne19Binding } = require("../lib/binding-proof.ts");
 const { bindingAction } = require("../app/claim/binding-actions.ts");
 const { seal } = require("../lib/field-vault.cjs");
 
@@ -169,4 +169,19 @@ test("存储层拒绝时返回通用错误且不泄露密码", async (t) => {
     error: "绑定未完成。请检查号台是否仍已发布，以及该账号是否已绑定到其他会员。",
   });
   assert.doesNotMatch(JSON.stringify(result), /fixture-pass|fixture-account/);
+});
+
+
+test("119 平台凭证按会员与平台隔离，并携带脱敏摘要", (t) => {
+  clock(t);
+  const summary = {
+    provider: "119", masked: "fi***01", totalUsd: "12.5000", settledUsd: "3.0000",
+    unsettledUsd: "9.5000", entryCount: 2, fetchedAt: "2026-12-22T05:00:00.000Z",
+  };
+  const proof = one19BindingProof(owner, account, password, summary);
+  assert.deepEqual(verifiedOne19Binding(owner, proof), { accountId: account, password, summary });
+  assert.equal(verifiedOne19Binding(other, proof), null);
+  assert.equal(verifiedBinding(owner, proof), null);
+  assert.throws(() => one19BindingProof(owner, account, password, { ...summary, provider: "apihub" }), TypeError);
+  assert.equal(verifiedOne19Binding(owner, bindingProof(owner, account, password)), null);
 });

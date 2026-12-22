@@ -1,14 +1,19 @@
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-access";
+import { getBindingSnapshots, type BindingSnapshot } from "@/lib/external-snapshots";
 import { getI18n } from "@/lib/i18n-server";
 import { getAssignments } from "@/lib/inventory";
+import { formatKnifeUsd, remainingKnifeUsd } from "@/lib/knife-usd";
 import { memberEmailViews } from "@/lib/member-email";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
+import { getMemberSeatSettlements, type SeatSettlement } from "@/lib/seat-settlements";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { memberFilters, memberLabels, memberList, memberTime } from "./member-list";
 import local from "./members.module.css";
+import { saveSeatSettlementAction } from "./settlement-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
@@ -33,7 +38,18 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const query = new URLSearchParams(filters).toString();
   const pageUrl = (n: number) => `${path}?${query}&page=${n}`;
   const selected = visible.find((member) => member.id === first(params.seats));
-  const seats = selected ? await getAssignments(selected.id) : [];
+  const selectedData = selected
+    ? await Promise.all([
+        getAssignments(selected.id),
+        getBindingSnapshots(selected.id).catch(() => [] as BindingSnapshot[]),
+        getMemberSeatSettlements(selected.id).catch(() => new Map<string, SeatSettlement>()),
+      ])
+    : null;
+  const seats = selectedData?.[0] ?? [];
+  const snapshots = selectedData?.[1] ?? [];
+  const settlements = selectedData?.[2] ?? new Map<string, SeatSettlement>();
+  const settlementResult = first(params.settlement);
+  const seatReturnTo = selected ? `${pageUrl(page)}&seats=${encodeURIComponent(selected.id)}#seats` : "";
 
   function renderEmail(memberId: string) {
     const email = emails.get(memberId);
@@ -59,23 +75,47 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           </div>
           <a className={styles.button} href={`${path}/export?${query}`} download>{t("导出筛选结果 CSV", "Export filtered results as CSV")}</a>
         </div>
+        {settlementResult === "saved" && <p className={styles.notice} role="status">{t("已保存该席位的已结算刀数。", "Saved the settled knife USD for this seat.")}</p>}
+        {settlementResult === "invalid" && <p className={styles.error} role="alert">{t("已结算刀数无效，请填写非负数字，最多保留 4 位小数。", "Enter a nonnegative settled knife USD amount with up to four decimal places.")}</p>}
+        {settlementResult === "failed" && <p className={styles.error} role="alert">{t("保存已结算刀数失败，请稍后重试。", "Could not save the settled knife USD. Try again later.")}</p>}
         {selected && (
           <section className={`${styles.card} ${local.seats}`} id="seats">
             <div className={styles.tableHeading}>
               <div>
                 <h2>{t(`${selected.name} 的领取席位`, `Seats claimed by ${selected.name}`)} · {seats.length}</h2>
                 <p className={styles.muted}>{t("会员编号：", "Member ID: ")}{selected.id}</p>
+                <p className={styles.muted}>{t("可在此登记每个席位账号的已结算刀数，前台按「总供应刀数 − 已结算刀数」计算可申请结算刀数。", "Record the settled knife USD for each seat account here. The member portal calculates available settlement as total supplied minus settled.")}</p>
               </div>
               <Link className={styles.smallButton} href={pageUrl(page)}>{t("收起", "Collapse")}</Link>
             </div>
             {seats.length === 0 && <p className={styles.muted}>{t("该会员尚未领取席位。", "This member has not claimed any seats yet.")}</p>}
-            {seats.map((seat) => (
-              <div className={styles.changeRow} key={seat.id}>
-                <time dateTime={seat.claimedAt}>{memberTime(seat.claimedAt, locale)}</time>
-                <strong>{seat.stationName}</strong>
-                <span>{t("席位：", "Seat: ")}<code>{seat.code}</code></span>
-              </div>
-            ))}
+            {seats.map((seat) => {
+              const snapshot = snapshots.find((item) => item.stationId === seat.stationId);
+              const settled = settlements.get(seat.stationId)?.settledUsd ?? "0.0000";
+              const remaining = snapshot ? remainingKnifeUsd(snapshot.summary.totalUsd, settled) : null;
+              return (
+                <div className={styles.changeRow} key={seat.id}>
+                  <time dateTime={seat.claimedAt}>{memberTime(seat.claimedAt, locale)}</time>
+                  <strong>{seat.stationName}</strong>
+                  <span>{t("席位：", "Seat: ")}<code>{seat.code}</code></span>
+                  <div className={local.settlement}>
+                    <span>{t("总供应刀数：", "Total supplied: ")}<strong>{snapshot ? formatKnifeUsd(snapshot.summary.totalUsd) : "—"}</strong></span>
+                    <span>{t("可申请结算：", "Available to settle: ")}<strong>{remaining ? formatKnifeUsd(remaining) : "—"}</strong></span>
+                    <AdminActionForm action={saveSeatSettlementAction} className={local.settlementForm}>
+                      <input type="hidden" name="memberId" value={selected.id} />
+                      <input type="hidden" name="stationId" value={seat.stationId} />
+                      <input type="hidden" name="returnTo" value={seatReturnTo} />
+                      <label className={local.settlementLabel}>
+                        {t("已结算刀数", "Settled knife USD")}
+                        <input className={styles.input} name="settledUsd" inputMode="decimal" required maxLength={20}
+                          defaultValue={settled} autoComplete="off" spellCheck={false} />
+                      </label>
+                      <button type="submit" className={styles.smallButton}>{t("保存", "Save")}</button>
+                    </AdminActionForm>
+                  </div>
+                </div>
+              );
+            })}
           </section>
         )}
         <section className={styles.card}>

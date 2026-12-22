@@ -9,6 +9,7 @@ import styles from "./account-overview.module.css";
 const platforms = [
   { provider: "apihub", name: "APIHub" },
   { provider: "bykey", name: "ByKey" },
+  { provider: "119", name: "119" },
 ] as const satisfies readonly { provider: ExternalSummary["provider"]; name: string }[];
 
 async function billingSummary(memberId: string) {
@@ -58,7 +59,7 @@ export async function AccountOverview({ memberId, english }: { memberId: string;
         {snapshots === null ? (
           <p className={styles.error}>{t("暂时无法读取上次查询结果。", "Previous results are temporarily unavailable.")}</p>
         ) : platforms.map(({ provider, name: label }) => {
-          const name = provider === "bykey" ? t("量序云", "Liangxu") : label;
+          const name = provider === "bykey" ? t("量序云", "Liangxu") : provider === "119" ? t("119平台", "119 platform") : label;
           const snapshot = snapshots.find(item => item.provider === provider);
           const action = snapshot ? t("查看详情", "View details") : t("去查询", "Check now");
           return (

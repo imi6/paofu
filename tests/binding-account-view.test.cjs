@@ -8,7 +8,7 @@ const { DatabaseSync } = require("node:sqlite");
 const mysql = require("../lib/mysql.ts");
 const { DataValidationError } = require("../lib/db.ts");
 const { activeKeyId, envelopeKeyId, fingerprint, open, seal } = require("../lib/field-vault.cjs");
-const { bindVerifiedAccount, submitBinding, reviewBinding, memberBindings, adminBindings } = require("../lib/station-bindings.ts");
+const { bindVerifiedAccount, submitBinding, reviewBinding, memberBindings, adminBindings, lookupBindingLogin } = require("../lib/station-bindings.ts");
 const { getAssignments } = require("../lib/inventory.ts");
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -25,7 +25,7 @@ function fixture(t) {
   t.after(() => db.close());
   db.exec(`
     PRAGMA foreign_keys = ON;
-    CREATE TABLE members (id TEXT PRIMARY KEY, name TEXT);
+    CREATE TABLE members (id TEXT PRIMARY KEY, name TEXT, local_login TEXT);
     CREATE TABLE stations (id TEXT PRIMARY KEY, name TEXT, publication_status TEXT);
     CREATE TABLE station_bindings (
       id TEXT PRIMARY KEY, member_id TEXT REFERENCES members(id), station_id TEXT, station_name TEXT,
@@ -52,7 +52,7 @@ function fixture(t) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, station_id TEXT, station_name TEXT, action TEXT, actor TEXT,
       changes_json TEXT, created_at TEXT
     );
-    INSERT INTO members VALUES ('a', 'Alice'), ('b', 'Bob');
+    INSERT INTO members VALUES ('a', 'Alice', 'alice-login'), ('b', 'Bob', NULL);
     INSERT INTO stations VALUES ('desk', '号台-desk', 'published'), ('other', '号台-other', 'published'), ('draft', '草稿', 'draft');
   `);
   const upsert = /^\s*INSERT INTO station_binding_secrets \(binding_id, password_box\) VALUES \(\?, \?\)\s+ON DUPLICATE KEY UPDATE password_box = VALUES\(password_box\)\s*$/i;
@@ -224,4 +224,28 @@ test("已保存的损坏或旧格式密码不会在账号视图中返回，量�
   const byStation = Object.fromEntries(rows.map(row => [row.stationId, row]));
   assert.equal("credentials" in byStation[memberBykeyStationId], false);
   assert.deepEqual(byStation.desk.credentials, { username: "Corrupt_01" });
+});
+
+
+test("119 平台绑定使用独立账号哈希命名空间并标记 provider", async (t) => {
+  const db = fixture(t);
+  const account = "SupplierUser01";
+  const id = await bindVerifiedAccount("a", "desk", account, "one19-password", "119");
+  const row = db.prepare("SELECT * FROM station_bindings WHERE id=?").get(id);
+  assert.equal(row.account_hash, fingerprint("station-binding:119", account.toLowerCase()));
+  assert.notEqual(row.account_hash, fingerprint("station-binding:apihub", account.toLowerCase()));
+  const memberView = (await memberBindings("a")).find(item => item.id === id);
+  const adminView = (await adminBindings(1, "approved")).records.find(item => item.id === id);
+  assert.equal(memberView.provider, "119");
+  assert.equal(adminView.provider, "119");
+  assert.equal(memberView.accountId, account);
+  assert.equal(await lookupBindingLogin(account), "alice-login");
+
+  // The same account string may still bind as an APIHub account on another platform.
+  const apiHubId = await bindVerifiedAccount("b", "other", account, "apihub-password");
+  const apiView = (await memberBindings("b")).find(item => item.id === apiHubId);
+  assert.equal(apiView.provider, undefined);
+
+  // A 119 binding cannot silently overwrite an APIHub binding on the same platform.
+  await assert.rejects(bindVerifiedAccount("a", "desk", account, "another", "apihub"), DataValidationError);
 });

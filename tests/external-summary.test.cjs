@@ -22,7 +22,7 @@ test("masks whole Unicode graphemes at the four/five boundary", () => {
 
 test("both paths retain only display fields and preserve independent four-place rounding", () => {
   const extra = { token: "private", password: "private", entries: [raw], toJSON: () => raw };
-  for (const provider of ["apihub", "bykey"]) {
+  for (const provider of ["apihub", "bykey", "119"]) {
     const expected = { ...summary, provider };
     const shown = displaySummary(provider, { ...raw, ...extra, provider: "other", masked: raw.username });
     const parsed = parseExternalSummary({ ...raw, ...expected, ...extra });

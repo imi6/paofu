@@ -1,4 +1,5 @@
 export type BindingStatus = "pending" | "approved" | "rejected";
+export type BindingProvider = "apihub" | "119";
 export type BindingView = {
   id: string;
   stationId: string;
@@ -9,6 +10,8 @@ export type BindingView = {
   createdAt: string;
   reviewedAt: string | null;
   rejectionReason?: string | null;
+  /** Omitted for APIHub bindings; present for additional providers. */
+  provider?: BindingProvider;
 };
 export type AdminBinding = BindingView & { memberId: string; memberName: string };
 export type BindingKnifeSummary = {
@@ -21,6 +24,14 @@ export type BindingKnifeSummary = {
 };
 
 export const memberBykeyStationId = "__member_bykey__";
+
+export function bindingProviderOf(value: { provider?: BindingProvider } | null | undefined): BindingProvider {
+  return value?.provider === "119" ? "119" : "apihub";
+}
+
+export function bindingProviderLabel(provider: BindingProvider, english: boolean): string {
+  return provider === "119" ? (english ? "119 platform" : "119 平台") : "APIHub";
+}
 export const accountPage = "https://apihub.nicoai.store/users";
 
 export const rejectionReasons = ["account", "station", "ownership", "other"] as const;

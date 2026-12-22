@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Icon, InlineIcon } from "@/components/portal-icons";
 import { requireAdminPage } from "@/lib/admin-access";
-import { accountPage, bindingReasonText, type AdminBinding } from "@/lib/binding-types";
+import { accountPage, bindingProviderLabel, bindingProviderOf, bindingReasonText, type AdminBinding } from "@/lib/binding-types";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminOpenings, type Opening } from "@/lib/opening";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -196,6 +196,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
                     <td data-label={columns.station}><bdi>{record.stationName}</bdi><small>{record.stationId}</small></td>
                     <td data-label={columns.account}>
                       <bdi>{record.accountId}</bdi>
+                      {bindingProviderOf(record) === "119" && <small>{bindingProviderLabel("119", locale === "en")}</small>}
                       {record.masked !== record.accountId && <small>{record.masked}</small>}
                     </td>
                     <td data-label={columns.submitted}>{timestamp(record.createdAt)}</td>

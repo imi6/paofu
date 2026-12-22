@@ -1,0 +1,12 @@
+export const SUPPLIER_PROVIDERS = [
+  { id: "apihub", zh: "APIHub", en: "APIHub" },
+  { id: "bykey", zh: "量序云", en: "Liangxu" },
+  { id: "119", zh: "119平台", en: "119 platform" },
+] as const;
+
+export type SupplierProviderId = (typeof SUPPLIER_PROVIDERS)[number]["id"];
+
+export function resolveSupplierProvider(value: string | string[] | undefined): SupplierProviderId {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return SUPPLIER_PROVIDERS.find(provider => provider.id === raw)?.id ?? SUPPLIER_PROVIDERS[0].id;
+}

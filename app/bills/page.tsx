@@ -15,7 +15,8 @@ import { listMeters } from "@/lib/usage-meters";
 import { getAssignments } from "@/lib/inventory";
 import { getBindingSnapshots } from "@/lib/external-snapshots";
 import { memberBindings } from "@/lib/station-bindings";
-import { formatKnifeUsd } from "@/lib/knife-usd";
+import { formatKnifeUsd, remainingKnifeUsd } from "@/lib/knife-usd";
+import { getSeatSettlement } from "@/lib/seat-settlements";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { BillsDateExport, BillsFilterForm, BillsRefreshButton } from "./bill-controls";
@@ -152,6 +153,10 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
   await marketPromise;
   const { bills, stations, station, status, month, date, query, yesterday, yesterdayDue } = statement;
   const linked = linkedAccountSummary(station, bindings ?? [], snapshots ?? []);
+  const linkedProvider = linked?.provider === "119" ? "119" : "apihub";
+  const seatSettlement = linked ? await getSeatSettlement(member.id, station).catch(() => null) : null;
+  const settledUsd = seatSettlement?.settledUsd ?? "0.0000";
+  const availableUsd = linked?.summary ? remainingKnifeUsd(linked.summary.totalUsd, settledUsd) : null;
   const due = statementTotals(bills, "verified");
   const paid = statementTotals(bills, "paid");
   const pendingCount = bills.length - due.count - paid.count;
@@ -190,10 +195,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <p>{member.name} · {t("只显示你的账单。计量账单按各段单价结算，汇率在出账时锁定。", "Only your bills are shown. Metered usage uses each segment’s price and the exchange rate locked at billing.")}</p>
           </div>
           <div className={styles.lookup}>
-            <Link href="/unsettled" prefetch={false} className={`${styles.secondary} ${styles.actionBtn}`} aria-describedby="lookup-note">
+            <Link href="/unsettled" prefetch={false} className={`${styles.secondary} ${styles.actionBtn}`}>
               <Icon name="search" size={14} />{t("未结算查询", "Unsettled balance lookup")}
             </Link>
-            <p id="lookup-note">{t("外站未结算金额不等于本站应付金额。", "External balances are distinct from amounts due here.")}</p>
           </div>
           <div className={styles.tools}>
             <BillsRefreshButton month={month} station={station} status={status} date={date} />
@@ -240,7 +244,6 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
               </h2>
             </div>
             {linked.summary ? <>
-              <p className={styles.linkedNote}>{t("外站未结算刀数不等于本站应付金额；显示后台定时同步的该绑定账号最近一次脱敏摘要。", "External USD balances are not site payouts. Showing the last masked summary synced in the background for this linked account.")}</p>
               <div className={styles.linkedAmounts}>
                 <div>
                   <span>{t("未结算金额（USD）", "Unsettled (USD)")}</span>
@@ -251,15 +254,25 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <strong>{formatKnifeUsd(linked.summary.totalUsd)}</strong>
                 </div>
                 <div>
-                  <span>{t("已结算", "Settled")}</span>
+                  <span>{linkedProvider === "119" ? t("119平台已结算", "Settled on 119 platform") : t("APIHub 已结算", "Settled on APIHub")}</span>
                   <strong>{formatKnifeUsd(linked.summary.settledUsd)}</strong>
+                </div>
+                <div>
+                  <span>{t("已结算刀数（管理员登记）", "Settled (admin recorded)")}</span>
+                  <strong>{formatKnifeUsd(settledUsd)}</strong>
+                </div>
+                <div>
+                  <span>{t("可申请结算刀数", "Available to settle")}</span>
+                  <strong className={styles.accent}>{availableUsd ? formatKnifeUsd(availableUsd) : "—"}</strong>
                 </div>
                 <div>
                   <span>{t("更新时间（北京时间）", "Updated (Beijing time)")}</span>
                   <strong>{billTime(linked.summary.fetchedAt, locale)}</strong>
                 </div>
               </div>
-            </> : <p className={styles.empty}>{t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>}
+            </> : <p className={styles.empty}>{linkedProvider === "119"
+                ? t("尚未保存该绑定账号的 119 平台数据，请在「未结算查询」重新查询一次 119 平台账号。", "No 119 platform summary has been saved for this linked account yet. Run the 119 platform lookup on the Unsettled balances page once.")
+                : t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>}
           </section>
         )}
         {meters === null ? (
@@ -275,7 +288,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
         )}
         <section className={styles.panel}>
           <div className={styles.head}>
-            <h2>{t("对账明细", "Bill details")} <span>{t(`共 ${bills.length} 笔`, `${billCount(bills.length)} total`)}</span></h2>
+            <h2>{t("提现明细", "Withdrawal details")} <span>{t(`共 ${bills.length} 笔`, `${billCount(bills.length)} total`)}</span></h2>
             <span>{t("明细和 CSV 按当前筛选显示 · 北京时间", "Details and CSV reflect the current filters · Beijing time")}</span>
           </div>
           <BillsFilterForm

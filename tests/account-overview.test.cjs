@@ -73,6 +73,7 @@ const hub = {
   totalUsd: '30.0000', settledUsd: '22.8766', unsettledUsd: '7.1234',
 };
 const key = { ...hub, provider: 'bykey', masked: 'cd***wx', settledUsd: '30.0000', unsettledUsd: '0.0000' };
+const one19 = { ...hub, provider: '119', masked: 'ef***gh', totalUsd: '18.0000', settledUsd: '5.0000', unsettledUsd: '13.0000' };
 
 for (const english of [false, true]) {
   const locale = english ? 'en' : 'zh-CN';
@@ -89,15 +90,15 @@ for (const english of [false, true]) {
   }
 
   test(`${locale}: 只汇总本人已核待付、待核笔数和已登记付款，外站按平台显示脱敏未结算额`, async t => {
-    const { site, external } = await overview(t, english, rows, [key, hub]);
+    const { site, external } = await overview(t, english, rows, [key, hub, one19]);
     amounts(site, '¥12.03', '1', '¥5.01');
     assert.ok(text(external).includes(english ? 'not the amount due on this site' : '不等于本站应付金额'));
     assert.ok(!text(external).includes(empty) && !text(external).includes(unavailable));
-    for (const [name, snapshot] of [['APIHub', hub], [english ? 'Liangxu' : '量序云', key]]) {
+    for (const [name, snapshot] of [['APIHub', hub], [english ? 'Liangxu' : '量序云', key], [english ? '119 platform' : '119平台', one19]]) {
       const article = find(external, 'article').find(item => text(item).includes(name));
       assert.ok(text(article).includes(snapshot.masked));
       assert.ok(text(article).includes(english ? 'Last unsettled balance' : '上次未结算'));
-      assert.deepEqual(find(article, 'strong').map(text), [snapshot === key ? '$0.00' : '$7.1234']);
+      assert.deepEqual(find(article, 'strong').map(text), [snapshot === key ? '$0.00' : snapshot === one19 ? '$13.00' : '$7.1234']);
       assert.equal(find(article, 'time')[0].props.dateTime, snapshot.fetchedAt);
       assert.equal(find(article, 'a')[0].props.href, `/unsettled#${snapshot.provider}`);
     }

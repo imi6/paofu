@@ -2,7 +2,7 @@ import "server-only";
 import { getSavedApiHubCredentials } from "./admin-apihub-credentials";
 import { saveApiHubSuppliers } from "./apihub-suppliers";
 import { apiHubAccountHash } from "./apihub-account";
-import { readApiHubDownstream, type ApiHubDownstreamSupplier } from "./apihub-knife";
+import { readApiHubDownstream, type ApiHubDownstreamResult, type ApiHubDownstreamSupplier } from "./apihub-knife";
 import { memberBykeyStationId } from "./binding-types";
 import { displaySummary, type ExternalSummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
@@ -142,10 +142,9 @@ export function planApiHubBindingSnapshots(
     left.bindingId < right.bindingId ? -1 : left.bindingId > right.bindingId ? 1 : 0);
 }
 
-async function refreshSnapshots(db: Database): Promise<"synced" | "unconfigured"> {
-  const credentials = await getSavedApiHubCredentials();
-  if (!credentials) return "unconfigured";
-  const result = await readApiHubDownstream(credentials.username, credentials.password);
+/** Saves the full supplier directory and refreshes every mapped member/binding snapshot. */
+export async function persistApiHubDownstream(result: ApiHubDownstreamResult): Promise<void> {
+  const db = getDatabase();
   const bindings = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
     account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
     FROM station_bindings WHERE status='approved' AND station_id<>?`).all<ApiHubBindingRow>(memberBykeyStationId);
@@ -157,6 +156,13 @@ async function refreshSnapshots(db: Database): Promise<"synced" | "unconfigured"
     ...plannedBindings.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
   ]);
   if (saved.some(item => item.status === "rejected")) throw new Error("APIHub snapshot save failed");
+}
+
+async function refreshSnapshots(db: Database): Promise<"synced" | "unconfigured"> {
+  const credentials = await getSavedApiHubCredentials();
+  if (!credentials) return "unconfigured";
+  const result = await readApiHubDownstream(credentials.username, credentials.password);
+  await persistApiHubDownstream(result);
   return "synced";
 }
 

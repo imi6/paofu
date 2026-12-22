@@ -1,4 +1,5 @@
 import "server-only";
+import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 
 const lifetime = 10 * 60_000;
@@ -6,6 +7,8 @@ const lifetime = 10 * 60_000;
 // the 2 KB ceiling so truncated or oversized receipts are rejected up front.
 const maxProofLength = 2048;
 const context = (memberId: string) => JSON.stringify(["apihub-binding-proof", memberId]);
+const one19Context = (memberId: string) => JSON.stringify(["119-binding-proof", memberId]);
+const maxOne19ProofLength = 4096;
 
 function wellFormed(value: string) {
   for (let i = 0; i < value.length; i++) {
@@ -47,6 +50,39 @@ export function verifiedBinding(memberId: string, proof: string): VerifiedBindin
       return Number.isSafeInteger(issued) && age >= 0 && age < lifetime &&
         typeof accountId === "string" && !!accountId && wellFormed(accountId) && validPassword(password)
         ? { accountId, password } : null;
+    } finally { bytes.fill(0); }
+  } catch { return null; }
+}
+
+
+export type VerifiedOne19Binding = VerifiedBinding & { summary: ExternalSummary };
+
+// Short-lived receipt for a verified 119 supplier account. The already-masked
+// summary travels inside the sealed blob so linking can persist the binding
+// snapshot without another upstream sign-in.
+export function one19BindingProof(memberId: string, accountId: string, password: string, summary: ExternalSummary): string {
+  if (typeof accountId !== "string" || !accountId || !wellFormed(accountId) || !validPassword(password)) {
+    throw new TypeError("Invalid binding proof input");
+  }
+  const parsed = parseExternalSummary(summary);
+  if (parsed.provider !== "119") throw new TypeError("Invalid binding proof input");
+  const proof = seal(JSON.stringify({ accountId, password, summary: parsed, issued: Date.now() }), one19Context(memberId))
+    .toString("base64url");
+  if (proof.length > maxOne19ProofLength) throw new RangeError("Binding proof too large");
+  return proof;
+}
+
+export function verifiedOne19Binding(memberId: string, proof: string): VerifiedOne19Binding | null {
+  if (!proof || proof.length > maxOne19ProofLength || !/^[A-Za-z0-9_-]+$/.test(proof)) return null;
+  try {
+    const bytes = open(Buffer.from(proof, "base64url"), one19Context(memberId));
+    try {
+      const { accountId, password, summary, issued } = JSON.parse(bytes.toString("utf8"));
+      const age = Date.now() - issued;
+      if (!(Number.isSafeInteger(issued) && age >= 0 && age < lifetime) ||
+          typeof accountId !== "string" || !accountId || !wellFormed(accountId) || !validPassword(password)) return null;
+      const parsed = parseExternalSummary(summary);
+      return parsed.provider === "119" ? { accountId, password, summary: parsed } : null;
     } finally { bytes.fill(0); }
   } catch { return null; }
 }

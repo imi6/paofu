@@ -92,5 +92,9 @@ export async function getApiHubSuppliers(): Promise<ApiHubSupplierRecord[]> {
       entryCount: summary.entryCount,
       fetchedAt: summary.fetchedAt,
     };
+  }).sort((left, right) => {
+    const a = left.username.toLowerCase();
+    const b = right.username.toLowerCase();
+    return a < b ? -1 : a > b ? 1 : left.username < right.username ? -1 : left.username > right.username ? 1 : 0;
   });
 }

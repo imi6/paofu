@@ -19,3 +19,30 @@ export function formatKnifeUsd(value: string): string {
   const zero = /^0+$/.test(whole) && /^0+$/.test(four);
   return `${sign && !zero ? "-" : ""}$${grouped}.${fraction}`;
 }
+
+/** Normalizes an operator-entered nonnegative amount to the four-decimal knife format. */
+export function canonicalKnifeUsd(value: string): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const match = /^(\d{1,12})(?:\.(\d{1,4}))?$/.exec(text);
+  if (!match) return null;
+  const whole = match[1].replace(/^0+(?=\d)/, "");
+  return `${whole}.${(match[2] ?? "").padEnd(4, "0")}`;
+}
+
+function fourDecimalUnits(value: string): bigint | null {
+  const match = /^(-?)(\d+)\.(\d{4})$/.exec(value);
+  if (!match) return null;
+  const units = BigInt(match[2]) * 10_000n + BigInt(match[3]);
+  return match[1] ? -units : units;
+}
+
+/** Amount still available to settle: max(0, total supplied − already settled). */
+export function remainingKnifeUsd(totalUsd: string, settledUsd: string | null | undefined): string | null {
+  const total = fourDecimalUnits(totalUsd);
+  const settled = fourDecimalUnits(settledUsd ?? "0.0000");
+  if (total === null || settled === null) return null;
+  const remaining = total - settled;
+  const units = remaining > 0n ? remaining : 0n;
+  return `${units / 10_000n}.${String(units % 10_000n).padStart(4, "0")}`;
+}

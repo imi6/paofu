@@ -1,28 +1,34 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
-import type { AdminBinding, BindingStatus, BindingView } from "./binding-types";
+import type { AdminBinding, BindingProvider, BindingStatus, BindingView } from "./binding-types";
 import { memberBykeyStationId, rejectionReasons } from "./binding-types";
 import { DataValidationError, getDatabase } from "./db";
-import { apiHubAccountHash } from "./apihub-account";
+import { apiHubAccountHash, bindingAccountHash, one19AccountHash } from "./apihub-account";
 import { open, seal } from "./field-vault.cjs";
 
 const invalid = "绑定申请无效或已处理，请刷新后重试。";
 const duplicate = "已有绑定或待处理申请，请核对后再试。";
-const accountPattern = /^[A-Za-z0-9_-]{1,128}$/;
+const apiHubAccountPattern = /^[A-Za-z0-9_-]{1,128}$/;
+const one19AccountPattern = /^[A-Za-z0-9._%+@-]{1,128}$/;
 const accountIndex = apiHubAccountHash;
 const context = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const passwordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 
-function checkPassword(password: string) {
+function checkProvider(provider: unknown): asserts provider is BindingProvider {
+  if (provider !== "apihub" && provider !== "119") throw new DataValidationError(invalid);
+}
+
+function checkPassword(password: string, provider: BindingProvider = "apihub") {
   if (typeof password !== "string" || !password || password.length > 256 || /\p{Cc}/u.test(password)) {
-    throw new DataValidationError("请填写有效的 APIHub 密码。");
+    throw new DataValidationError(provider === "119" ? "请填写有效的 119 平台密码。" : "请填写有效的 APIHub 密码。");
   }
 }
 
-function checkAccountId(accountId: string) {
-  if (typeof accountId !== "string" || !accountPattern.test(accountId) || !/[a-z0-9]/i.test(accountId) ||
+function checkAccountId(accountId: string, provider: BindingProvider = "apihub") {
+  const pattern = provider === "119" ? one19AccountPattern : apiHubAccountPattern;
+  if (typeof accountId !== "string" || !pattern.test(accountId) || !/[a-z0-9]/i.test(accountId) ||
       /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16})/i.test(accountId)) {
-    throw new DataValidationError("请填写有效的 APIHub 账号。");
+    throw new DataValidationError(provider === "119" ? "请填写有效的 119 平台账号。" : "请填写有效的 APIHub 账号。");
   }
 }
 
@@ -69,13 +75,20 @@ export async function submitBinding(memberId: string, stationId: string, account
   });
 }
 
-/** 查询已验证 APIHub 凭据后，直接绑定账号并建立会员席位记录；密码加密保存，仅供本人查看。 */
-export async function bindVerifiedAccount(memberId: string, stationId: string, accountId: string, password: string): Promise<string> {
+/** 查询已验证的供应商凭据后，直接绑定账号并建立会员席位记录；密码加密保存，仅供本人查看。 */
+export async function bindVerifiedAccount(
+  memberId: string,
+  stationId: string,
+  accountId: string,
+  password: string,
+  provider: BindingProvider = "apihub",
+): Promise<string> {
   checkId(memberId);
   checkId(stationId);
-  checkAccountId(accountId);
-  checkPassword(password);
-  const hash = accountIndex(accountId);
+  checkProvider(provider);
+  checkAccountId(accountId, provider);
+  checkPassword(password, provider);
+  const hash = bindingAccountHash(provider, accountId);
   const db = getDatabase();
   async function savePassword(bindingId: string) {
     const plain = Buffer.from(password, "utf8");
@@ -105,15 +118,22 @@ export async function bindVerifiedAccount(memberId: string, stationId: string, a
       throw new DataValidationError(duplicate);
     }
 
-    const memberBinding = await db.prepare(`SELECT id, account_hash AS accountHash, status FROM station_bindings
-      WHERE member_id=? AND station_id=? AND status IN ('pending','approved') FOR UPDATE`)
-      .get<{ id: string; accountHash: string; status: BindingStatus }>(memberId, stationId);
+    const memberBinding = await db.prepare(`SELECT id, account_hash AS accountHash, account_box AS accountBox, status
+      FROM station_bindings WHERE member_id=? AND station_id=? AND status IN ('pending','approved') FOR UPDATE`)
+      .get<{ id: string; accountHash: string; accountBox: Buffer; status: BindingStatus }>(memberId, stationId);
     if (memberBinding?.status === "approved") {
       if (memberBinding.accountHash === hash) {
         await savePassword(memberBinding.id);
         return memberBinding.id;
       }
       throw new DataValidationError(duplicate);
+    }
+    if (memberBinding) {
+      // A pending application from another provider cannot be repurposed silently.
+      const existingAccount = openText(memberBinding.accountBox, context(memberBinding.id, memberId, stationId));
+      const existingProvider = existingAccount && memberBinding.accountHash === one19AccountHash(existingAccount)
+        ? "119" : "apihub";
+      if (existingProvider !== provider) throw new DataValidationError(duplicate);
     }
 
     const now = new Date().toISOString();
@@ -141,15 +161,16 @@ export async function bindVerifiedAccount(memberId: string, stationId: string, a
         VALUES (?,?,?,?,?,?)`).run(`LINK-${randomBytes(12).toString("hex")}`, now, memberId, stationId, station.name, now);
     }
     await db.prepare(`INSERT INTO change_logs (station_id,station_name,\`action\`,actor,changes_json,created_at)
-      VALUES (?,?,?,?,?,?)`).run(stationId, station.name, "会员 APIHub 账号自动绑定", "会员自动验证",
+      VALUES (?,?,?,?,?,?)`).run(stationId, station.name, provider === "119" ? "会员 119 平台账号自动绑定" : "会员 APIHub 账号自动绑定", "会员自动验证",
       JSON.stringify({ binding: { oldValue: memberBinding ? "pending" : null, newValue: "approved" } }), now);
     return id;
   });
 }
 
-type Row = Omit<AdminBinding, "masked" | "accountId" | "memberName"> & { box: Buffer };
+type Row = Omit<AdminBinding, "masked" | "accountId" | "memberName"> & { box: Buffer; accountHash: string };
 const columns = `b.id, b.member_id AS memberId, b.station_id AS stationId, b.station_name AS stationName,
-  b.status, b.created_at AS createdAt, b.reviewed_at AS reviewedAt, b.account_box AS box, r.reason AS rejectionReason`;
+  b.account_hash AS accountHash, b.status, b.created_at AS createdAt, b.reviewed_at AS reviewedAt,
+  b.account_box AS box, r.reason AS rejectionReason`;
 
 function openText(box: Buffer, contextValue: string) {
   const bytes = open(box, contextValue);
@@ -215,10 +236,11 @@ export async function reviewBinding(id: string, approve: boolean, actor: string,
 }
 
 function memberView(row: Row, account: string): BindingView {
-  const { id, stationId, stationName, status, createdAt, reviewedAt } = row;
+  const { id, stationId, stationName, status, createdAt, reviewedAt, accountHash } = row;
   const masked = account.length < 5 ? "***" : `${account.slice(0, 2)}***${account.slice(-2)}`;
   const view: BindingView = { id, stationId, stationName, status, createdAt, reviewedAt, masked, accountId: account };
   if (status === "rejected" && isRejectionReason(row.rejectionReason)) view.rejectionReason = row.rejectionReason;
+  if (accountHash === one19AccountHash(account)) view.provider = "119";
   return view;
 }
 
@@ -248,9 +270,9 @@ export async function adminBindings(page: number, status: BindingStatus | "all")
 }
 
 export async function lookupBindingLogin(accountId: string): Promise<string | null> {
-  if (typeof accountId !== "string" || !accountPattern.test(accountId)) return null;
+  if (typeof accountId !== "string" || !accountId || accountId.length > 128 || /[\s\p{Cc}\p{Cf}]/u.test(accountId)) return null;
   const row = await getDatabase().prepare(`SELECT m.local_login FROM station_bindings b JOIN members m ON m.id=b.member_id
-    WHERE b.account_hash=? AND b.approved=1 AND b.station_id<>? AND m.local_login IS NOT NULL`)
-    .get<{ local_login: string }>(accountIndex(accountId), memberBykeyStationId);
+    WHERE b.account_hash IN (?, ?) AND b.approved=1 AND b.station_id<>? AND m.local_login IS NOT NULL`)
+    .get<{ local_login: string }>(accountIndex(accountId), one19AccountHash(accountId), memberBykeyStationId);
   return row?.local_login ?? null;
 }

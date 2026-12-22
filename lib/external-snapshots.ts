@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { apiHubAccountHash, one19AccountHash } from "./apihub-account";
 import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase, type Database } from "./mysql";
@@ -8,22 +9,51 @@ type SnapshotKey = { id: string; member_id: string; provider: string };
 type SnapshotRow = SnapshotKey & { snapshot_box: Buffer; fetched_at: string };
 
 type BindingSnapshotKey = { binding_id: string; member_id: string; station_id: string };
-type BindingSnapshotRow = BindingSnapshotKey & { snapshot_box: Buffer; fetched_at: string };
+type BindingEvidence = { account_hash: string | null; account_box: Buffer | null };
+type BindingSnapshotRow = BindingSnapshotKey & { snapshot_box: Buffer; fetched_at: string } & Partial<BindingEvidence>;
 
 const context = (row: SnapshotKey) => JSON.stringify(["member-query", row.id, row.member_id, row.provider]);
 const bindingContext = (row: BindingSnapshotKey) =>
   JSON.stringify(["station-binding-snapshot", row.binding_id, row.member_id, row.station_id]);
+const bindingAccountContext = (bindingId: string, memberId: string, stationId: string) =>
+  JSON.stringify(["station-binding", bindingId, memberId, stationId]);
 
-function readBindingSnapshot(row: BindingSnapshotRow, memberId: string, bindingId: string, stationId: string): ExternalSummary {
+function bindingProvider(row: Partial<BindingEvidence>, bindingId: string, memberId: string, stationId: string) {
+  if (!row.account_hash || !row.account_box) return null;
+  try {
+    const plain = open(row.account_box, bindingAccountContext(bindingId, memberId, stationId));
+    try {
+      const account = plain.toString("utf8");
+      if (row.account_hash === one19AccountHash(account)) return "119" as const;
+      if (row.account_hash === apiHubAccountHash(account)) return "apihub" as const;
+      return null;
+    } finally {
+      plain.fill(0);
+    }
+  } catch {
+    return null;
+  }
+}
+
+function readBindingSnapshot(
+  row: BindingSnapshotRow,
+  memberId: string,
+  bindingId: string,
+  stationId: string,
+  evidence?: Partial<BindingEvidence>,
+): ExternalSummary {
   if (row.binding_id !== bindingId || row.member_id !== memberId || row.station_id !== stationId) {
     throw new Error("Snapshot owner mismatch");
   }
   const plaintext = open(row.snapshot_box, bindingContext(row));
   try {
     const summary = parseExternalSummary(JSON.parse(plaintext.toString("utf8")));
-    if (summary.provider !== "apihub" || summary.fetchedAt !== row.fetched_at) {
-      throw new Error("Snapshot metadata mismatch");
-    }
+    if (summary.fetchedAt !== row.fetched_at) throw new Error("Snapshot metadata mismatch");
+    if (summary.provider !== "apihub" && summary.provider !== "119") throw new Error("Snapshot provider mismatch");
+    const source = evidence ?? row;
+    const actual = bindingProvider(source, bindingId, memberId, stationId);
+    if (actual !== null && actual !== summary.provider) throw new Error("Snapshot provider mismatch");
+    if (summary.provider === "119" && actual !== "119") throw new Error("Snapshot provider mismatch");
     return summary;
   } catch {
     // Do not expose JSON fragments from an invalid payload or substitute zero amounts.
@@ -98,15 +128,19 @@ export async function saveBindingSnapshot(
   summary: ExternalSummary,
 ): Promise<void> {
   const stored = parseExternalSummary(summary);
-  if (stored.provider !== "apihub") throw new TypeError("Invalid binding snapshot provider");
+  if (stored.provider !== "apihub" && stored.provider !== "119") throw new TypeError("Invalid binding snapshot provider");
   const db = getDatabase();
   await db.transaction(async () => {
-    const binding = await db.prepare(`SELECT id FROM station_bindings
-      WHERE id=? AND member_id=? AND station_id=? FOR UPDATE`).get<{ id: string }>(bindingId, memberId, stationId);
+    const binding = await db.prepare(`SELECT id, account_hash, account_box FROM station_bindings
+      WHERE id=? AND member_id=? AND station_id=? FOR UPDATE`)
+      .get<{ id: string; account_hash: string | null; account_box: Buffer | null }>(bindingId, memberId, stationId);
     if (!binding || binding.id !== bindingId) throw new Error("Unknown snapshot binding");
+    const actual = bindingProvider(binding, bindingId, memberId, stationId);
+    if (actual !== null && actual !== stored.provider) throw new TypeError("Invalid binding snapshot provider");
+    if (stored.provider === "119" && actual !== "119") throw new TypeError("Invalid binding snapshot provider");
     const current = await db.prepare(`SELECT binding_id, member_id, station_id, snapshot_box, fetched_at
       FROM station_binding_snapshots WHERE binding_id=? FOR UPDATE`).get<BindingSnapshotRow>(bindingId);
-    if (current && Date.parse(readBindingSnapshot(current, memberId, bindingId, stationId).fetchedAt) >= Date.parse(stored.fetchedAt)) return;
+    if (current && Date.parse(readBindingSnapshot(current, memberId, bindingId, stationId, binding).fetchedAt) >= Date.parse(stored.fetchedAt)) return;
 
     const key = { binding_id: bindingId, member_id: memberId, station_id: stationId };
     const box = seal(JSON.stringify(stored), bindingContext(key));
@@ -122,8 +156,10 @@ export async function saveBindingSnapshot(
 }
 
 export async function getBindingSnapshots(memberId: string): Promise<BindingSnapshot[]> {
-  const rows = await getDatabase().prepare(`SELECT binding_id, member_id, station_id, snapshot_box, fetched_at
-    FROM station_binding_snapshots WHERE member_id=? ORDER BY station_id, binding_id`).all<BindingSnapshotRow>(memberId);
+  const rows = await getDatabase().prepare(`SELECT s.binding_id, s.member_id, s.station_id, s.snapshot_box, s.fetched_at,
+      b.account_hash, b.account_box
+    FROM station_binding_snapshots s JOIN station_bindings b ON b.id=s.binding_id
+    WHERE s.member_id=? ORDER BY s.station_id, s.binding_id`).all<BindingSnapshotRow>(memberId);
   return rows.map(row => ({
     bindingId: row.binding_id,
     stationId: row.station_id,

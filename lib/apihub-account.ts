@@ -1,6 +1,14 @@
 import { fingerprint } from "./field-vault.cjs";
+import type { BindingProvider } from "./binding-types";
 
 // Shared account index for APIHub account ids. Bound accounts (station_bindings)
 // and claimed seat credentials must hash identically so the sync worker can map
 // an upstream supplier username back to its member without storing raw names.
 export const apiHubAccountHash = (accountId: string) => fingerprint("station-binding:apihub", accountId.toLowerCase());
+
+// Additional supplier platforms use their own hash namespace so two providers can
+// never collide on the same account identifier.
+export const one19AccountHash = (accountId: string) => fingerprint("station-binding:119", accountId.toLowerCase());
+
+export const bindingAccountHash = (provider: BindingProvider, accountId: string) =>
+  provider === "119" ? one19AccountHash(accountId) : apiHubAccountHash(accountId);

@@ -14,7 +14,7 @@ import { SettlementProfile } from "@/components/settlement-profile";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { getAssignments } from "@/lib/inventory";
 import { memberBindings } from "@/lib/station-bindings";
-import { bindingReasonText, type BindingStatus, type BindingView } from "@/lib/binding-types";
+import { bindingProviderLabel, bindingProviderOf, bindingReasonText, type BindingStatus, type BindingView } from "@/lib/binding-types";
 import { getMarket } from "@/lib/market";
 import { currentMember, memberDestination } from "@/lib/members";
 import { memberEmailViews } from "@/lib/member-email";
@@ -160,7 +160,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
                       {t("管理绑定", "Manage links")} <InlineIcon name="arrow"/>
                     </Link>
                   </div>
-                  {!bindings.length && <p>{t("暂无 APIHub 账号绑定记录。", "No APIHub accounts linked yet.")}</p>}
+                  {!bindings.length && <p>{t("暂无账号绑定记录。", "No accounts linked yet.")}</p>}
                   {bindings.map(item => (
                     <article key={item.id} className={css.row}>
                       <div className={account.station}>
@@ -168,12 +168,12 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
                           <StationMark stationId={item.stationId} name={item.stationName} size={22}/>
                           <span>{displayContent(item.stationName, locale)}</span>
                         </h3>
-                        <p>{t("绑定账号：", "Linked username: ")}<bdi>{item.accountId}</bdi></p>
+                        <p>{t("绑定账号：", "Linked username: ")}<bdi>{item.accountId}</bdi>{bindingProviderOf(item) === "119" && <span> · {bindingProviderLabel("119", locale === "en")}</span>}</p>
                       </div>
                       <small data-status={item.status}>{bindingStatus[item.status]}</small>
                       {item.status === "rejected" && <div className={account.rejection}>
                         <p>{t("拒绝原因：", "Reason: ")}{bindingReasonText(item.rejectionReason, locale === "en")}</p>
-                        {!activeStations.has(item.stationId) && <Link className="pf-textlink" href={`/unsettled?station=${encodeURIComponent(item.stationId)}#apihub`}>
+                        {!activeStations.has(item.stationId) && <Link className="pf-textlink" href={`/unsettled?station=${encodeURIComponent(item.stationId)}#${bindingProviderOf(item)}`}>
                           {t("重新申请", "Reapply")} <InlineIcon name="arrow"/>
                         </Link>}
                       </div>}

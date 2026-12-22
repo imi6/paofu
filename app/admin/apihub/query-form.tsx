@@ -8,17 +8,32 @@ import styles from "../admin.module.css";
 import local from "./apihub.module.css";
 
 type SavedCredentials = { configured: boolean; usernameMasked: string };
+type SupplierRow = {
+  username: string;
+  totalUsd: string;
+  settledUsd: string;
+  unsettledUsd: string;
+  entryCount: number;
+  fetchedAt?: string;
+};
 type ApiHubResult = {
   ok: boolean;
   message?: string;
   redirectTo?: string;
+  warning?: string;
   result?: { username: string; totalUsd: string; settledUsd: string; unsettledUsd: string; entryCount: number; fetchedAt: string };
+  suppliers?: SupplierRow[];
   saved?: SavedCredentials;
 };
 
-export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string; initialCredentials: SavedCredentials }) {
+export function ApiHubQuery({ endpoint, initialCredentials, initialSuppliers }: {
+  endpoint: string;
+  initialCredentials: SavedCredentials;
+  initialSuppliers: SupplierRow[];
+}) {
   const { locale, t } = useI18n();
   const [state, setState] = useState<ApiHubResult | null>(null);
+  const [suppliers, setSuppliers] = useState<SupplierRow[]>(initialSuppliers);
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState(initialCredentials);
   const [feedback, setFeedback] = useState("");
@@ -44,6 +59,9 @@ export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string
           return;
         }
         setState(result);
+        if (body.action === "query" && result.ok && Array.isArray(result.suppliers)) {
+          setSuppliers(result.suppliers);
+        }
         after?.(result);
       } catch {
         setState({ ok: false, message: "APIHub 查询失败，请稍后重试。" });
@@ -110,6 +128,7 @@ export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string
   });
 
   return (
+    <>
     <div className={local.layout}>
       <div className={local.formPane}>
         <p className={local.eyebrow}>APIHUB · DOWNSTREAM BILLS</p>
@@ -185,6 +204,7 @@ export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string
             <p className={local.caption}>
               {t("来自「对下结账（给子供应商）」全部下游账单：总供应刀数 − 已结算刀数", "From all downstream bills in “Settle downstream (to sub-suppliers)”: total supplied knife USD minus settled knife USD")}
             </p>
+            {state?.warning && <p className={local.warningNote} role="alert">{localizeMessage(state.warning, locale)}</p>}
             <dl className={local.breakdown}>
               <div>
                 <dt>{t("总供应刀数", "Total supplied")}</dt>
@@ -218,5 +238,49 @@ export function ApiHubQuery({ endpoint, initialCredentials }: { endpoint: string
         )}
       </div>
     </div>
+    <section className={local.supplierSection} aria-labelledby="apihub-suppliers-title">
+      <div className={local.supplierHead}>
+        <div>
+          <h2 id="apihub-suppliers-title">{t("供应商账号列表", "Supplier accounts")}</h2>
+          <p className={styles.muted}>
+            {t("后台拉取的全部 APIHub 用户名及对应刀数，已写入本站数据库。", "All APIHub usernames and knife USD pulled by the admin panel, saved to this site’s database.")}
+          </p>
+        </div>
+        <span className={styles.countPill}>
+          {t(`${suppliers.length} 个账号`, `${suppliers.length} ${suppliers.length === 1 ? "account" : "accounts"}`)}
+        </span>
+      </div>
+      {suppliers.length ? (
+        <div className={styles.tableWrap}>
+          <table className={`${styles.table} ${local.supplierTable}`}>
+            <thead>
+              <tr>
+                <th>{t("用户名", "Username")}</th>
+                <th>{t("未结算刀数", "Unsettled knife USD")}</th>
+                <th>{t("总供应刀数", "Total supplied")}</th>
+                <th>{t("已结算刀数", "Settled")}</th>
+                <th>{t("笔数", "Entries")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {suppliers.map(item => (
+                <tr key={item.username}>
+                  <td><bdi>{item.username}</bdi></td>
+                  <td className={local.numberCell}>{formatKnifeUsd(item.unsettledUsd)}</td>
+                  <td className={local.numberCell}>{formatKnifeUsd(item.totalUsd)}</td>
+                  <td className={local.numberCell}>{formatKnifeUsd(item.settledUsd)}</td>
+                  <td className={local.numberCell}>{item.entryCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className={local.emptyNote}>
+          {t("暂无已保存的供应商账号。点击上方查询后会写入并在此展示。", "No supplier accounts saved yet. Run a query above to save and show them here.")}
+        </p>
+      )}
+    </section>
+    </>
   );
 }

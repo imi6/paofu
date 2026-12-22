@@ -6,7 +6,8 @@ import {
   getSavedApiHubCredentials,
   saveApiHubCredentials,
 } from "@/lib/admin-apihub-credentials";
-import { ApiHubKnifeError, readApiHubKnife } from "@/lib/apihub-knife";
+import { ApiHubKnifeError, readApiHubDownstream } from "@/lib/apihub-knife";
+import { persistApiHubDownstream } from "@/lib/apihub-sync-worker";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -92,8 +93,16 @@ export async function POST(request: NextRequest) {
       ? await getSavedApiHubCredentials()
       : { username: input.username, password: input.password };
     if (!credentials) return reply({ ok: false, message: "还没有保存 APIHub 账号密码，请先填写并保存。" }, 400);
-    const result = await readApiHubKnife(credentials.username, credentials.password);
-    return reply({ ok: true, result });
+    const result = await readApiHubDownstream(credentials.username, credentials.password);
+    let warning: string | undefined;
+    try {
+      await persistApiHubDownstream(result);
+    } catch {
+      // Never log database details: they may belong to encrypted supplier records.
+      console.warn("APIHub query save failed");
+      warning = "APIHub 数据已拉取，但保存到数据库失败，请稍后重试。";
+    }
+    return reply({ ok: true, result: result.summary, suppliers: result.perSupplier, warning });
   } catch (error) {
     const message = error instanceof ApiHubKnifeError ? errors[error.code] : "APIHub 查询失败，请稍后重试。";
     return reply({ ok: false, message }, 200);

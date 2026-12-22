@@ -271,7 +271,7 @@
 .linkedNote { margin: 12px 0; }
 .linkedAmounts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
 .linkedAmounts > div {
