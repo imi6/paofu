@@ -346,10 +346,13 @@ export function validateBykeyUsage(payload: unknown, expected?: { product: strin
   const row = payload as Record<string, unknown>;
   const product = row.product;
   if (typeof product !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(product)) return invalidResponse();
-  if (!validUsageDate(row.from) || !validUsageDate(row.to)) return invalidResponse();
-  const days = (Date.parse(row.to + "T00:00:00Z") - Date.parse(row.from + "T00:00:00Z")) / 86_400_000 + 1;
+  // Upstream omits from/to from the response; fall back to the requested range.
+  const from = row.from === undefined && expected ? expected.from : row.from;
+  const to = row.to === undefined && expected ? expected.to : row.to;
+  if (!validUsageDate(from) || !validUsageDate(to)) return invalidResponse();
+  const days = (Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000 + 1;
   if (!Number.isInteger(days) || days < 1 || days > 31) return invalidResponse();
-  if (expected && (product !== expected.product || row.from !== expected.from || row.to !== expected.to)) return invalidResponse();
+  if (expected && (product !== expected.product || from !== expected.from || to !== expected.to)) return invalidResponse();
   if (typeof row.uncertainTokens !== "boolean") return invalidResponse();
   if (typeof row.personRows !== "number" || !Number.isSafeInteger(row.personRows) ||
       row.personRows < 0 || row.personRows > MAX_USAGE_PEOPLE) return invalidResponse();
@@ -364,8 +367,8 @@ export function validateBykeyUsage(payload: unknown, expected?: { product: strin
   }
   return {
     product,
-    from: row.from,
-    to: row.to,
+    from,
+    to,
     total: usageTotals(row.total),
     uncertainTokens: row.uncertainTokens,
     personRows: row.personRows,

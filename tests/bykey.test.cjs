@@ -393,6 +393,15 @@ test("validates Liangxu usage shape strictly before acceptance", () => {
   }
   const nullTotal = clone(); nullTotal.total = null;
   assert.equal(validateBykeyUsage(nullTotal, expected).total, null);
+  // Upstream usage responses omit from/to; the requested range is used instead.
+  const upstreamShape = clone();
+  delete upstreamShape.from;
+  delete upstreamShape.to;
+  const validated = validateBykeyUsage(upstreamShape, expected);
+  assert.equal(validated.from, expected.from);
+  assert.equal(validated.to, expected.to);
+  assert.equal(validated.total.usd, "161860.550665925");
+  assert.throws(() => validateBykeyUsage(upstreamShape), error => error instanceof BykeyError && error.code === "invalidResponse");
 });
 
 test("all Liangxu and YesCaptcha messages have English translations", () => {

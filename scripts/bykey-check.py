@@ -14,6 +14,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -303,8 +304,40 @@ TRANSPORT_HINTS = {
 }
 
 
+def usage_range():
+    """Beijing-time inclusive 30-day range, matching the app's beijingUsageRange."""
+    today = (datetime.now(timezone.utc) + timedelta(hours=8)).date()
+    return (today - timedelta(days=29)).isoformat(), today.isoformat()
+
+
+def run_usage_transport(payload):
+    from_date, to_date = usage_range()
+    return run_transport({
+        **payload,
+        "mode": "usage",
+        "product": "antigravity",
+        "from": from_date,
+        "to": to_date,
+    })
+
+
 def print_transport_result(result):
     if result.get("ok") is True:
+        usage = result.get("usage")
+        if isinstance(usage, dict):
+            total = usage.get("total")
+            people = usage.get("people")
+            shown = len(people) if isinstance(people, list) else 0
+            rows = usage.get("personRows")
+            if isinstance(total, dict):
+                print(
+                    f"  用量结果: 成功, 总额 {total.get('usd')} USD / {total.get('cny')} CNY, "
+                    f"账号 {total.get('accounts')}, 请求 {total.get('requests')}, "
+                    f"Tokens {total.get('tokens')}, 人数 {rows}（已取 {shown}）"
+                )
+            else:
+                print(f"  用量结果: 成功, 总额无数据, 人数 {rows}（已取 {shown}）")
+            return
         products = result.get("products")
         bills = result.get("bills")
         product_names = products if isinstance(products, list) else []
@@ -542,10 +575,13 @@ def main():
     print("\n[1/3] 直连量序（不使用过盾）")
     direct = run_transport({"username": username, "password": password, "proxy": proxy})
     print_transport_result(direct)
-    if direct.get("ok") is True:
+    direct_usage = run_usage_transport({"username": username, "password": password, "proxy": proxy})
+    print_transport_result(direct_usage)
+    if direct.get("ok") is True and direct_usage.get("ok") is True:
         print("直连成功，无需 YesCaptcha。")
         return 0
-    if direct.get("code") != "challenge":
+    codes = {direct.get("code"), direct_usage.get("code")}
+    if "challenge" not in codes:
         print("直连失败原因不是 Cloudflare 验证，诊断结束。")
         return 1
 
@@ -631,7 +667,16 @@ def main():
         "requestHeaders": headers,
     })
     print_transport_result(retry)
-    if retry.get("ok") is True:
+    retry_usage = run_usage_transport({
+        "username": username,
+        "password": password,
+        "proxy": proxy,
+        "userAgent": user_agent,
+        "cookies": cookies,
+        "requestHeaders": headers,
+    })
+    print_transport_result(retry_usage)
+    if retry.get("ok") is True and retry_usage.get("ok") is True:
         print("携带 clearance 后量序查询成功。")
         return 0
     probe_transport_detail(username, password, proxy, user_agent, cookies, headers)
