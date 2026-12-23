@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
-import { formatKnifeUsd, roundUsdToFour } from "@/lib/knife-usd";
+import { formatKnifeUsd, remainingKnifeUsd, roundUsdToFour } from "@/lib/knife-usd";
 import type { BykeyKnifeSummary, BykeyUsagePerson, BykeyUsageSummary } from "@/lib/bykey";
 import type { BykeyUsagePage } from "@/lib/bykey-usage";
 import { useAdminActionRedirect } from "../admin-action-form";
@@ -38,6 +38,10 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
   const summary = state?.ok ? (state.result ?? latest) : latest;
   const usageTotalRaw = queriedUsage ? queriedUsage.total?.usd ?? null : initialUsagePage.totalUsd;
   const usageTotal = usageTotalRaw ? roundUsdToFour(usageTotalRaw) : null;
+  const displayTotal = usageTotal ?? summary?.totalUsd ?? null;
+  const displayUnsettled = usageTotal && summary
+    ? remainingKnifeUsd(usageTotal, summary.settledUsd) ?? summary.unsettledUsd
+    : summary?.unsettledUsd ?? null;
 
   function run(data: FormData, after: (result: BykeyQueryResult) => void) {
     setState(null);
@@ -210,26 +214,24 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
                 {t(`${summary.entryCount} 笔账单`, `${summary.entryCount} ${summary.entryCount === 1 ? "bill" : "bills"}`)}
               </span>
             </div>
-            <div className={local.amount}>{formatKnifeUsd(summary.unsettledUsd)}</div>
+            <div className={local.amount}>{displayUnsettled ? formatKnifeUsd(displayUnsettled) : "—"}</div>
             <p className={local.caption}>
-              {t("来自量序「我的账单」：未结算账单合计", "From Liangxu “My bills”: total unsettled bills")}
+              {usageTotal
+                ? t("来自量序近 30 天跑量合计减去已结算", "Liangxu 30-day usage minus settled")
+                : t("来自量序「我的账单」：未结算账单合计", "From Liangxu “My bills”: total unsettled bills")}
             </p>
             {state?.ok && state.warning && <p className={local.warningNote} role="alert">{localizeMessage(state.warning, locale)}</p>}
             <dl className={local.breakdown}>
               <div>
                 <dt>{t("账单总额", "Total billed")}</dt>
-                <dd>{formatKnifeUsd(summary.totalUsd)}</dd>
+                <dd>{displayTotal ? formatKnifeUsd(displayTotal) : "—"}</dd>
               </div>
               <div>
                 <dt>{t("已结算", "Settled")}</dt>
                 <dd>{formatKnifeUsd(summary.settledUsd)}</dd>
               </div>
-              <div>
-                <dt>{t("跑量（USD）", "Usage (USD)")}</dt>
-                <dd>{usageTotal ? formatKnifeUsd(usageTotal) : "—"}</dd>
-              </div>
             </dl>
-            {summary.entryCount === 0 && (
+            {summary.entryCount === 0 && !usageTotal && (
               <p className={local.emptyNote}>
                 {t("量序当前没有账单，未结算按 0 计算。", "Liangxu returned no bills, so unsettled is 0.")}
               </p>
