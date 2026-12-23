@@ -1009,14 +1009,6 @@ article.pf-row.pf-selected {
 .pf-expand-toggle svg { transition: transform 200ms var(--ease-spring); transform: rotate(-90deg); }
 .pf-expand-toggle[aria-expanded=true] svg { transform: rotate(0deg); }
 
-.pf-station-sub {
-  display: block;
-  margin-top: 4px;
-  padding-left: 28px;
-  color: var(--sp-slate-500);
-  font-size: 12px;
-}
-
 .pf-prices {
   grid-area: prices;
   display: flex;

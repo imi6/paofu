@@ -251,8 +251,8 @@ function StockBadge({ station, flash, restocked, desktop }: LiveProps & { statio
   );
 }
 
-const StationRow = memo(function StationRow({ station: s, filters, directory, comparing, checked, disabled, expanded, copied, onExpand, toggle, copy, flash, restocked }: LiveProps & {
-  station: MarketStation; filters: Filters; directory: boolean; comparing: boolean;
+const StationRow = memo(function StationRow({ station: s, filters, comparing, checked, disabled, expanded, copied, onExpand, toggle, copy, flash, restocked }: LiveProps & {
+  station: MarketStation; filters: Filters; comparing: boolean;
   checked: boolean; disabled: boolean; expanded: boolean; copied: boolean; onExpand: () => void; toggle: () => void; copy: () => void;
 }) {
   const { calculate } = useMarket();
@@ -263,7 +263,7 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
   const updatedAt = s.publicUpdatedAt && beijing(s.publicUpdatedAt, locale);
   const tone = collectionTone(s.collectionStatus);
   const pkg = formatStationPackage(s, locale);
-  const showDrawer = expanded || directory;
+  const showDrawer = expanded;
 
   return (
     <article className={`pf-row ${checked ? "pf-selected" : ""}${flashClass(flash?.row)}`} data-expanded={showDrawer ? "true" : "false"}>
@@ -283,27 +283,17 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
               <strong>{s.name}</strong>
             </Link>
             {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
-            {!directory && (
-              <button
-                type="button"
-                className="pf-expand-toggle"
-                aria-expanded={expanded}
-                aria-label={t(`展开${s.name}详情`, `Toggle ${s.name} details`)}
-                onClick={onExpand}
-              >
-                <span>{s.models.length > 0 ? t(`${s.models.length} 个模型`, countLabel(s.models.length, "model")) : t("详情", "Details")}</span>
-                <Icon name="chevronDown" size={13} />
-              </button>
-            )}
+            <button
+              type="button"
+              className="pf-expand-toggle"
+              aria-expanded={expanded}
+              aria-label={t(`展开${s.name}详情`, `Toggle ${s.name} details`)}
+              onClick={onExpand}
+            >
+              <span>{s.models.length > 0 ? t(`${s.models.length} 个模型`, countLabel(s.models.length, "model")) : t("详情", "Details")}</span>
+              <Icon name="chevronDown" size={13} />
+            </button>
           </div>
-          {(s.instantSettlement || s.serviceTypes.length > 0) && (
-            <small className="pf-station-sub">
-              {[
-                s.instantSettlement ? t("随时结算", "Settle anytime") : "",
-                s.serviceTypes.length > 0 ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ") : "",
-              ].filter(Boolean).join(" · ")}
-            </small>
-          )}
         </div>
       </div>
 
@@ -364,7 +354,7 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
               {pkg && <span><em>{t("要求", "Plan")}</em>{pkg}</span>}
               {s.publicNote && <span><em>{t("备注", "Note")}</em>{displayContent(s.publicNote, locale)}</span>}
             </div>
-            {expanded && !directory && s.models.length > 0 && (
+            {expanded && s.models.length > 0 && (
               <div className="pf-model-chips">
                 {s.models.slice(0, 8).map(model => (
                   <span key={model.name} className="pf-model-chip">
@@ -432,10 +422,6 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
               </div>
               <small className="pf-mcard-sub">
                 <StatusGlyph tone={tone} size={17} />
-                {[
-                  s.instantSettlement ? t("随时结算", "Instant") : "",
-                  s.serviceTypes.length > 0 ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ") : "",
-                ].filter(Boolean).join(" · ")}
               </small>
             </div>
           </div>
@@ -1212,7 +1198,6 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                       flash={flashes.get(s.id)}
                       restocked={restocks.has(s.id)}
                       filters={filters}
-                      directory={directory}
                       comparing={comparing}
                       checked={comparing && selected.includes(s.id)}
                       disabled={chosen.length >= 3 && !selected.includes(s.id)}
