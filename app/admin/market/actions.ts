@@ -5,27 +5,13 @@ import { redirect } from "next/navigation";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError, getPublicStation, VersionConflictError } from "../../../lib/db";
 import { getI18n } from "@/lib/i18n-server";
-import { publishNotice, saveModelDirectory, saveRate, withdrawNotice } from "../../../lib/market-admin";
+import { publishNotice, saveRate, withdrawNotice } from "../../../lib/market-admin";
 import { cancelSchedule, createSchedule, ScheduleValidationError } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 
 function text(value: FormDataEntryValue | null): string {
   if (typeof value !== "string") throw new DataValidationError("表单内容不完整，请刷新后重试。");
   return value;
-}
-
-async function saveModels(stationId: string, data: FormData) {
-  const names = data.getAll("name");
-  const formats = data.getAll("formats");
-  const revision = text(data.get("revision"));
-  if (!/^\d+$/.test(revision) || names.length !== formats.length || String(names.length) !== data.get("count")) {
-    throw new DataValidationError("目录数据不完整，请刷新后重试。");
-  }
-  const models = names.map((name, index) => ({
-    name: text(name),
-    formats: text(formats[index]).split(/[,，、;；]/).map((item) => item.trim()).filter(Boolean),
-  }));
-  await saveModelDirectory(stationId, models, Number(revision));
 }
 
 export interface SaveMarketState {
@@ -55,9 +41,6 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
       case "withdraw":
         noticeId = text(data.get("noticeId"));
         await withdrawNotice(stationId, noticeId);
-        break;
-      case "models":
-        await saveModels(stationId, data);
         break;
       case "rate":
         await saveRate(text(data.get("rate")));

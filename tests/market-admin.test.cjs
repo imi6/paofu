@@ -1,10 +1,9 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { db, resetDatabase } = require("./mysql-fixture.cjs");
-const { DataValidationError, VersionConflictError } = require("../lib/db.ts");
+const { DataValidationError } = require("../lib/db.ts");
 const {
-  getNotices, getAdminNotices, publishNotice, withdrawNotice,
-  getModelDirectory, getAdminDirectory, saveModelDirectory, readRate, saveRate,
+  getNotices, getAdminNotices, publishNotice, withdrawNotice, readRate, saveRate,
 } = require("../lib/market-admin.ts");
 
 test.beforeEach(async () => {
@@ -59,46 +58,11 @@ test("公告支持立即发布，拒绝无效号台、日期和空内容", async
   }
 });
 
-test("目录独立保存多种接口，防止覆盖并随号台上下线", async () => {
-  const model = { name: "model-a", formats: ["Chat Completions", "Responses"] };
-  assert.deepEqual(await getAdminDirectory("live"), { models: [], revision: 0 });
-  await saveModelDirectory("live", [{ ...model, formats: [...model.formats, "Responses"] }], 0);
-  await saveModelDirectory("hidden", [{ name: "私有", formats: [] }], 0);
-  await saveModelDirectory("old", [model], 0);
-  assert.deepEqual(await getModelDirectory(), { live: [model] });
-  assert.equal((await getAdminDirectory("hidden")).models[0].name, "私有");
-  await assert.rejects(saveModelDirectory("live", [], 0), VersionConflictError);
-  await assert.rejects(saveModelDirectory("live", [model, model], 1), DataValidationError);
-  await assert.rejects(saveModelDirectory("live", [{ name: "", formats: [] }], 1), DataValidationError);
-  const notice = await publishNotice("live", "即时", "测试");
-  const status = db.prepare("UPDATE stations SET publication_status = ? WHERE id = 'live'");
-  await status.run("archived");
-  assert.deepEqual(await getModelDirectory(), {});
-  assert.deepEqual(await getNotices(), []);
-  await status.run("published");
-  assert.deepEqual(await getModelDirectory(), { live: [model] });
-  assert.equal((await getNotices())[0].id, notice);
-  await saveModelDirectory("live", [], 1);
-  assert.deepEqual(await getModelDirectory(), {});
-  assert.deepEqual(await getAdminDirectory("live"), { models: [], revision: 2 });
-});
-
-test("同一版本的目录并发创建或编辑都只能成功一次，删除号台级联清理目录和公告", async () => {
+test("删除号台级联清理公告", async () => {
   await publishNotice("live", "即时", "测试");
-  for (const revision of [0, 1]) {
-    const models = ["a", "b"].map(name => [{ name: `${name}-${revision}`, formats: [] }]);
-    const results = await Promise.allSettled(models.map(items => saveModelDirectory("live", items, revision)));
-    const failures = results.filter(result => result.status === "rejected");
-    assert.equal(failures.length, 1);
-    assert.ok(failures[0].reason instanceof VersionConflictError);
-    assert.deepEqual(await getAdminDirectory("live"), {
-      models: models[results.findIndex(result => result.status === "fulfilled")], revision: revision + 1,
-    });
-  }
   await db.prepare("DELETE FROM stations WHERE id = ?").run("live");
-  assert.deepEqual(await getAdminDirectory("live"), { models: [], revision: 0 });
   assert.deepEqual(await getAdminNotices("live"), []);
-  await assert.rejects(saveModelDirectory("live", [], 0), DataValidationError);
+  assert.deepEqual(await getNotices(), []);
 });
 
 test("汇率默认为6.7，允许正数及最多六位小数，非法输入不覆盖原值", async () => {
@@ -116,13 +80,6 @@ test("汇率默认为6.7，允许正数及最多六位小数，非法输入不�
   assert.equal(await readRate(), "6.7");
   await saveRate("006.700000");
   assert.equal(await readRate(), "006.700000");
-});
-
-test("完整目录允许超过 64 KiB 的多字节内容", async () => {
-  const formats = Array.from({ length: 20 }, (_, i) => `${i}-${"格".repeat(75)}`);
-  const models = Array.from({ length: 100 }, (_, i) => ({ name: `模型-${i}`, formats }));
-  await saveModelDirectory("live", models, 0);
-  assert.deepEqual(await getAdminDirectory("live"), { models, revision: 1 });
 });
 
 test("同值并发保存汇率保持幂等", async () => {

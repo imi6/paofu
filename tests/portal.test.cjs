@@ -4,7 +4,7 @@ const { resetDatabase } = require('./mysql-fixture.cjs');
 const { seedInitialStations, saveStation, getStation, updatePublicationStatus } = require('../lib/db.ts');
 const { claimSeat, saveInventory, getAssignments } = require('../lib/inventory.ts');
 const { registeredSeatCount } = require('../lib/partner-stats.ts');
-const { publishNotice, saveModelDirectory } = require('../lib/market-admin.ts');
+const { publishNotice } = require('../lib/market-admin.ts');
 const { getMarket } = require('../lib/market.ts');
 
 test.beforeEach(async () => {
@@ -20,11 +20,9 @@ test('从草稿发布到调价、领号、下架，公开快照只反映已发�
     publicationStatus: 'published', collectionStatus: 'collecting', quotes: [{ label: 'Pro', amount: '2.25', unitText: '刀' }],
   }, 'test');
   await saveInventory({ stationId: first.id, revision: 0, mode: 'open', message: '欢迎', codes: 'TEST-101\nTEST-102' });
-  await saveModelDirectory(first.id, [{ name: 'Star', formats: ['Chat'] }], 0);
   const notice = await publishNotice(first.id, '测试公告', '公告不能覆盖团队结算单价');
   const before = await getMarket();
   assert.equal(before.stations[0].stock.available, 2);
-  assert.equal(before.stations[0].models[0].name, 'Star');
   assert.equal(before.stations[0].quotes[0].amount, '2.25');
   assert.ok(before.events.some(e => e.id === notice && e.kind === 'notice'));
   assert.equal(await registeredSeatCount(), 2);

@@ -6,7 +6,6 @@ import { SelectDropdown } from "@/components/select-dropdown";
 import { price } from "@/lib/catalog";
 import type { AdminStation } from "@/lib/db";
 import { displayTier, displayUnit, localizeMessage } from "@/lib/i18n";
-import type { ModelItem } from "../../../lib/portal-types";
 import { useAdminActionRedirect } from "../admin-action-form";
 import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
 import styles from "../admin.module.css";
@@ -113,55 +112,6 @@ export function WithdrawForm({ stationId, noticeId, withdrawn }: { stationId: st
         confirmMessage={t("确认撤回这条公告？撤回后访客将无法查看。", "Withdraw this announcement? Visitors will no longer be able to see it.")}>
         {busy ? t("撤回中…", "Withdrawing…") : t("撤回公告", "Withdraw announcement")}
       </ConfirmSubmitButton>
-    </form>
-  );
-}
-
-interface ModelFormProps {
-  stationId: string;
-  models: ModelItem[];
-  revision: number;
-}
-
-export function ModelForm({ stationId, models, revision }: ModelFormProps) {
-  const { locale, t } = useI18n();
-  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
-  const navPending = useAdminActionRedirect(state);
-  const busy = pending || navPending;
-  const [rows, setRows] = useState(() => models.map(({ name, formats }) => ({ name, formats: formats.join(t("，", ", ")) })));
-  function update(index: number, field: "name" | "formats", value: string) {
-    setRows((current) => current.map((row, i) => i === index ? { ...row, [field]: value } : row));
-  }
-  return (
-    <form action={action}>
-      <input type="hidden" name="stationId" value={stationId} />
-      <input type="hidden" name="action" value="models" />
-      <input type="hidden" name="revision" value={revision} />
-      <input type="hidden" name="count" value={rows.length} />
-      {!rows.length && <p className={styles.muted}>{t("目录为空时，前台使用号台的模型标签。", "When the directory is empty, visitors see the platform’s model tags.")}</p>}
-      {rows.map((row, index) => (
-        <div className={market.model} key={index}>
-          <div className={styles.field}>
-            <label htmlFor={`model-${index}`}>{t("模型名称", "Model name")} {index + 1}</label>
-            <input className={styles.input} id={`model-${index}`} name="name" maxLength={100} required
-              value={row.name} onChange={(event) => update(index, "name", event.target.value)} />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor={`formats-${index}`}>{t("接口格式（可多填）", "API formats (comma-separated)")}</label>
-            <input className={styles.input} id={`formats-${index}`} name="formats" maxLength={1700}
-              placeholder={t("Chat Completions，Responses", "Chat Completions, Responses")} value={row.formats}
-              onChange={(event) => update(index, "formats", event.target.value)} />
-          </div>
-          <button className={styles.buttonDanger} type="button" aria-label={t(`移除第${index + 1}个模型`, `Remove model ${index + 1}`)}
-            onClick={() => setRows(rows.filter((_, i) => i !== index))}>{t("移除", "Remove")}</button>
-        </div>
-      ))}
-      {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
-      <div className={styles.actions}>
-        <button className={styles.buttonSecondary} type="button" disabled={busy || rows.length >= 100}
-          onClick={() => setRows([...rows, { name: "", formats: "" }])}>{t("添加模型", "Add model")}</button>
-        <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("保存中…", "Saving…") : t("保存目录", "Save directory")}</button>
-      </div>
     </form>
   );
 }

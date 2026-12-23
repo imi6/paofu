@@ -44,13 +44,9 @@ test('preserves field names in translation and numeric limits', () => {
   check('参考汇率不能超过32个字符。', /exchange rate.*32/i);
 });
 
-test('distinguishes inventory line numbers, code positions and catalog rows', () => {
+test('distinguishes inventory line numbers and code positions', () => {
   check('第 17 行不是有效的本站席位编号，请勿填写账号、密码或密钥。', /line 17.*seat.*passwords.*keys/i);
   check('第 52 个编号重复或已录入，本次更改未保存。', /52.*duplicate.*not saved/i);
-  check('请填写第21行的模型名称。', /row 21.*model name/i);
-  check('第7行的模型名称不能超过100个字符。', /row 7.*model name.*100 characters/i);
-  check('第12行的模型名称重复，请合并接口格式。', /row 12.*duplicate.*API formats/i);
-  check('第3行最多填写20种接口格式。', /row 3.*20 API formats/i);
 });
 
 test('translates QR messages for both payment channels', () => {

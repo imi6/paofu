@@ -55,16 +55,12 @@ const messages = new Map([
   ["请先勾选需要删除的号台。", "Select the platforms to delete first."],
   ["上线状态无效，请刷新列表后重试。", "Invalid publication status. Refresh the list and try again."],
 
-  // Announcements, model catalog and exchange rates
+  // Announcements and exchange rates
   ["号台不存在，请刷新页面后重新选择。", "Platform not found. Refresh the page and select a platform again."],
   ["请填写有效的北京时间，或留空立即发布。", "Enter a valid Beijing time or leave it blank to publish immediately."],
   ["请填写公告标题。", "Enter an announcement title."],
   ["请填写公告内容。", "Enter the announcement text."],
   ["公告不存在或已经撤回，请刷新页面。", "The announcement was not found or has already been withdrawn. Refresh the page."],
-  ["目录数据不完整，请刷新后重试。", "Catalog data is incomplete. Refresh the page and try again."],
-  ["目录版本无效，请刷新页面。", "Invalid catalog version. Refresh the page."],
-  ["每个号台最多填写100个模型。", "Each platform can have up to 100 models."],
-  ["请填写接口格式。", "Enter an API format."],
   ["请填写参考汇率。", "Enter a reference exchange rate."],
   ["参考汇率必须是正数，最多保留6位小数。", "The reference exchange rate must be positive and have at most 6 decimal places."],
 
@@ -266,7 +262,7 @@ const fields = new Map([
   ["报价金额", "Quote amount"], ["报价单位", "Quote unit"], ["报价名称", "Quote name"], ["报价说明", "Quote description"],
   ["站点名称", "Site name"], ["站点介绍", "Site introduction"], ["公告", "Announcement"],
   ["合作说明", "Cooperation details"], ["频道链接", "Channel URL"], ["联系链接", "Contact URL"], ["站点链接", "Site URL"],
-  ["公告标题", "Announcement title"], ["公告内容", "Announcement text"], ["接口格式", "API format"],
+  ["公告标题", "Announcement title"], ["公告内容", "Announcement text"],
   ["参考汇率", "Reference exchange rate"], ["公开说明", "Public description"],
 ]);
 
@@ -289,10 +285,6 @@ const templates: [RegExp, (...values: string[]) => string][] = [
     (line) => `Line ${line}: Invalid seat code for this site. Do not enter account details, passwords, or keys.`],
   [/^第 (\d+) 个编号重复或已录入，本次更改未保存。$/,
     (index) => `Seat code ${index} is a duplicate or has already been entered. Changes were not saved.`],
-  [/^请填写第(\d+)行的模型名称。$/, (row) => `Row ${row}: Enter a model name.`],
-  [/^第(\d+)行的模型名称不能超过(\d+)个字符。$/, (row, limit) => `Row ${row}: The model name cannot exceed ${limit} characters.`],
-  [/^第(\d+)行的模型名称重复，请合并接口格式。$/, (row) => `Row ${row}: Duplicate model name. Combine the API formats.`],
-  [/^第(\d+)行最多填写(\d+)种接口格式。$/, (row, limit) => `Row ${row}: Enter up to ${limit} API formats.`],
   [/^请勿同时删除和替换(支付宝|微信)收款码。$/, (channel) => `You cannot remove and replace the ${qrLabel(channel)} payment QR code at the same time.`],
   [/^(支付宝|微信)收款码无效，请选用清晰、完整的 PNG 或 JPEG 图片。$/, (channel) => `Invalid ${qrLabel(channel)} payment QR code. Choose a clear, complete PNG or JPEG image.`],
   [/^(支付宝|微信)收款码不能超过 (\d+) KB。$/, (channel, limit) => `The ${qrLabel(channel)} payment QR code cannot exceed ${limit} KB.`],

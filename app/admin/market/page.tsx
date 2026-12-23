@@ -3,12 +3,12 @@ import { price } from "@/lib/catalog";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminStations } from "../../../lib/db";
-import { getAdminDirectory, readRate } from "../../../lib/market-admin";
+import { readRate } from "../../../lib/market-admin";
 import { listUpcomingSchedules, scheduleDates } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
-import { CancelScheduleForm, ModelForm, RateForm, ScheduleForm, StationPicker } from "./market-forms";
+import { CancelScheduleForm, RateForm, ScheduleForm, StationPicker } from "./market-forms";
 import market from "./market.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -25,16 +25,11 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
   const stations = await getAdminStations();
   const station = params.station ? stations.find((item) => item.id === params.station)
     : stations.find((item) => item.publicationStatus === "published") ?? stations[0];
-  const [directory, rate, schedules] = await Promise.all([
-    station ? getAdminDirectory(station.id) : null,
-    readRate(),
-    listUpcomingSchedules(),
-  ]);
+  const [rate, schedules] = await Promise.all([readRate(), listUpcomingSchedules()]);
   const dates = scheduleDates();
   const stationsById = new Map(stations.map(item => [item.id, item]));
   const stationQuery = station ? `?station=${encodeURIComponent(station.id)}` : "";
   const unnamed = t("未命名号台", "Unnamed platform");
-  const modelsLabel = t("模型目录", "Model directory");
   const rateLabel = t("参考汇率", "Reference exchange rate");
   const schedulesLabel = t("明日价格预告", "Tomorrow’s price preview");
 
@@ -45,10 +40,9 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
         <div className={styles.heading}>
           <div>
             <h1>{t("行情管理", "Market management")}</h1>
-            <p className={styles.muted}>{t("手动维护号台模型目录、参考汇率和价格预告。这里的操作不会更改报价。", "Manage platform model directories, the reference exchange rate and price previews. Changes here do not affect quotes.")}</p>
+            <p className={styles.muted}>{t("手动维护参考汇率和价格预告。这里的操作不会更改报价。", "Manage the reference exchange rate and price previews. Changes here do not affect quotes.")}</p>
           </div>
           <div className={styles.actions}>
-            {station && <a href="#models" className={styles.buttonSecondary}>{modelsLabel}</a>}
             <a href="#rate" className={styles.buttonSecondary}>{rateLabel}</a>
             <a href="#schedules" className={styles.buttonSecondary}>{schedulesLabel}</a>
             <a href={`${adminPath}/announcements${stationQuery}#notices`} className={styles.buttonSecondary}>{t("号台公告", "Platform announcements")}</a>
@@ -63,19 +57,7 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
             stations={stations.map(({ id, name, publicationStatus }) => ({ id, name, publicationStatus }))}
           />
           {params.station && !station && <p className={styles.error} role="alert">{t("找不到此号台，请重新选择。", "Platform not found. Select another platform.")}</p>}
-          {station && station.publicationStatus !== "published" && (
-            <p className={styles.muted}>{t("该号台未上线，模型目录暂不公开。", "The model directory is hidden until the platform is published.")}</p>
-          )}
         </section>
-
-        {station && directory && (
-          <section className={styles.card} id="models">
-            <h2>{station.name || unnamed} · {modelsLabel}</h2>
-            <p className={styles.muted}>{t("每行一个模型，多种接口格式用逗号分隔。添加、修改或移除后，请保存目录。", "Enter one model per row. Separate API formats with commas. Save the directory after adding, editing or removing models.")}</p>
-            {params.saved === "models" && <p className={styles.notice} role="status">{t("模型目录已保存。", "Model directory saved.")}</p>}
-            <ModelForm key={`${station.id}-${directory.revision}`} stationId={station.id} {...directory} />
-          </section>
-        )}
 
         <section className={styles.card} id="rate">
           <h2>{rateLabel}</h2>

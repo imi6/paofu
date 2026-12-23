@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 require('../tests/register.cjs');
 const db = require('../lib/db.ts');
 const { saveInventory } = require('../lib/inventory.ts');
-const { publishNotice, saveModelDirectory } = require('../lib/market-admin.ts');
+const { publishNotice } = require('../lib/market-admin.ts');
 
 const samples = [
   ['星屿云', 'Claude', 'open', [2.1, 2.08, 2.21, 2.15, 2.24, 2.18, 2.35], 32, '刀'],
@@ -41,8 +41,6 @@ for (const [i, [name, platform, mode, prices, count, unitText]] of samples.entri
   } finally { global.Date = clock; }
   await saveInventory({stationId: row.id, revision: 0, mode, message: '仅供本地流程演示',
     codes: Array.from({ length: count }, (_, j) => `DEMO-${i + 1}-${j + 1}`).join('\n')});
-  const models = ['Orbit Pro','Orbit Lite','Nova Mini','Nova Flash','Nova Fast','Nova Long','Star Classic'];
-  await saveModelDirectory(row.id, models.map((name, j) => ({name, formats: j % 2 ? ['Chat','Responses'] : ['Chat']})), 0);
 }
 await db.saveSiteSettings({...await db.getSiteSettings(), announcement: '本地演示环境，报价、库存与账单均为示例，请勿填写真实收款资料。'}, 'demo');
 await publishNotice('seed-2', '绿洲计算 · 本期新增可领席位', '演示号池已补充，结算价格保持不变。');

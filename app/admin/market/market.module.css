@@ -9,8 +9,7 @@
   min-width: 0;
 }
 
-.inline,
-.model {
+.inline {
   display: grid;
   grid-template-columns: minmax(0, 32rem) auto;
   align-items: end;
@@ -18,13 +17,7 @@
   gap: 12px;
 }
 
-.model {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
-  margin: 16px 0;
-}
-
-.inline > div,
-.model > div {
+.inline > div {
   margin-bottom: 0;
 }
 
@@ -60,15 +53,9 @@
 
 @media (max-width: 720px) {
   .inline,
-  .model,
   .shell .notices {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-  }
-
-  .model {
-    border-top: 1px solid var(--color-line);
-    padding-top: 14px;
   }
 
   .shell input,
