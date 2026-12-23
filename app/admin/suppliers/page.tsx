@@ -8,8 +8,7 @@ import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getYesCaptchaSettingsForm } from "@/lib/yescaptcha-settings";
-import { getBykeyPersonUsage } from "@/lib/bykey-usage";
-import type { BykeyUsageSummary } from "@/lib/bykey";
+import { getBykeyPersonUsagePage, parseBykeyUsagePage } from "@/lib/bykey-usage";
 import { ApiHubQuery } from "../apihub/query-form";
 import { AdminActionForm } from "../admin-action-form";
 import { BykeyQuery } from "../bykey/query-form";
@@ -45,21 +44,9 @@ export default async function SuppliersPage({ searchParams }: {
   const suppliersPage = await getApiHubSuppliersPage(parseApiHubSuppliersPage(params.page)).catch(() => ({
     suppliers: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null,
   }));
-  const bykeyUsageRows = await getBykeyPersonUsage().catch(() => []);
-  const initialBykeyUsage: BykeyUsageSummary | null = bykeyUsageRows.length > 0 ? {
-    product: bykeyUsageRows[0].product,
-    from: bykeyUsageRows[0].fromDate,
-    to: bykeyUsageRows[0].toDate,
-    total: null,
-    uncertainTokens: false,
-    personRows: bykeyUsageRows.length,
-    fetchedAt: bykeyUsageRows[0].fetchedAt,
-    people: bykeyUsageRows.map(row => ({
-      username: row.username, name: row.name, team: row.team, uiRole: row.uiRole,
-      accounts: row.accounts, requests: row.requests, tokens: row.tokens,
-      usd: row.usd, cny: row.cny, hasData: row.hasData,
-    })),
-  } : null;
+  const bykeyUsagePage = await getBykeyPersonUsagePage(parseBykeyUsagePage(params.page)).catch(() => ({
+    people: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null, fromDate: null, toDate: null,
+  }));
   const activeTab = resolveSupplierProvider(params.tab);
   const captchaReady = captcha.configured && captcha.proxyConfigured;
 
@@ -157,7 +144,7 @@ export default async function SuppliersPage({ searchParams }: {
                   </p>
 
                   <section className={base.card}>
-                    <BykeyQuery configured={captchaReady} initialCredentials={bykeyCredentials} initialResult={bykeyResult} initialUsage={initialBykeyUsage} />
+                    <BykeyQuery configured={captchaReady} basePath={`${adminPath}/suppliers`} initialCredentials={bykeyCredentials} initialResult={bykeyResult} initialUsagePage={bykeyUsagePage} />
                   </section>
                   <p className={base.muted}>
                     {t("流程：先直接请求量序；只有遇到 Cloudflare 验证时才用 YesCaptcha 过盾后重试。加密保存的账号密码每 5 分钟由后台自动查询一次；量序会话 Cookie 和 cf_clearance 不保存、不写日志。YesCaptcha 约每千次 20 点，实际以官网为准。", "Flow: request Liangxu directly first; only use YesCaptcha when Cloudflare challenges the request. Saved encrypted credentials are queried automatically every five minutes. Liangxu session cookies and cf_clearance are never stored or logged. YesCaptcha currently charges about 20 points per 1,000 tasks; refer to its site for current pricing.")}

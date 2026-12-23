@@ -82,6 +82,50 @@ export async function saveBykeyUsage(usage: BykeyUsageSummary): Promise<number> 
   return validated.people.length;
 }
 
+export const BYKEY_USAGE_PAGE_SIZE = 20;
+
+export function parseBykeyUsagePage(raw: string | string[] | undefined): number {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== "string" || !/^[1-9]\d{0,7}$/.test(value)) return 1;
+  return Number(value);
+}
+
+export type BykeyUsagePage = {
+  people: BykeyPersonUsageRecord[];
+  total: number;
+  page: number;
+  pageCount: number;
+  latestFetchedAt: string | null;
+  fromDate: string | null;
+  toDate: string | null;
+};
+
+export async function getBykeyPersonUsagePage(
+  page: number,
+  pageSize: number = BYKEY_USAGE_PAGE_SIZE,
+): Promise<BykeyUsagePage> {
+  const safePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
+  const safeSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : BYKEY_USAGE_PAGE_SIZE;
+  const all = await getBykeyPersonUsage();
+  const pageCount = Math.max(1, Math.ceil(all.length / safeSize));
+  const currentPage = Math.min(safePage, pageCount);
+  const start = (currentPage - 1) * safeSize;
+  let latestFetchedAt: string | null = null;
+  for (const row of all) {
+    if (latestFetchedAt === null || row.fetchedAt > latestFetchedAt) latestFetchedAt = row.fetchedAt;
+  }
+  const first = all[0] ?? null;
+  return {
+    people: all.slice(start, start + safeSize),
+    total: all.length,
+    page: currentPage,
+    pageCount,
+    latestFetchedAt,
+    fromDate: first?.fromDate ?? null,
+    toDate: first?.toDate ?? null,
+  };
+}
+
 function safeCount(value: number | string): number {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
