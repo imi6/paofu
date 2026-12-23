@@ -289,6 +289,64 @@
   font-weight: 550;
 }
 
+.usageSection {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.usageSection .breakdown {
+  margin-top: 0;
+}
+
+.usageSection .caption {
+  margin: 0;
+  color: #aab9c8;
+}
+
+.usageTableWrap {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 11px;
+  background: rgb(255 255 255 / 4%);
+}
+
+.usageTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.usageTable th,
+.usageTable td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(255 255 255 / 8%);
+  text-align: left;
+}
+
+.usageTable th {
+  position: sticky;
+  top: 0;
+  background: #1a2434;
+  color: #b8c8d4;
+  font-weight: 600;
+}
+
+.usageTable td {
+  color: #e7eef5;
+}
+
+.usageTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 @keyframes apihub-spin {
   to { transform: rotate(360deg); }
 }

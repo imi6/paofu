@@ -208,6 +208,12 @@ test("admin ByKey action saves credentials encrypted, queries with them when fie
     assert.equal(config, null);
     return bykeyResult;
   });
+  const readUsage = t.mock.method(bykey, "readBykeyUsage", async (name, pass, config) => {
+    assert.equal(name, "fixture_supplier");
+    assert.equal(pass, "fixture-pass-word");
+    assert.equal(config, null);
+    return bykeyUsageResult;
+  });
 
   const save = new FormData();
   save.set("action", "save");
@@ -222,8 +228,25 @@ test("admin ByKey action saves credentials encrypted, queries with them when fie
   const result = await queryBykeyAction(query);
   assert.equal(result.ok, true);
   assert.deepEqual(result.result, bykeyResult);
+  assert.equal(result.usage.personRows, 2);
+  assert.equal(result.usage.people[0].usd, "42577.13460245");
   assert.equal(read.mock.callCount(), 1);
+  assert.equal(readUsage.mock.callCount(), 1);
   assert.deepEqual(await getAdminSupplierSnapshot("bykey"), bykeyResult);
+  const storedUsage = await getBykeyPersonUsage();
+  assert.deepEqual(storedUsage.map(row => [row.username, row.usd]), [
+    ["zzslx34", "42577.13460245"],
+    ["aiff01", "0"],
+  ]);
+
+  // A usage failure still returns the bills result with a warning instead of failing the query.
+  readUsage.mock.mockImplementation(async () => { throw new bykey.BykeyError("unavailable"); });
+  const partial = await queryBykeyAction(query);
+  assert.equal(partial.ok, true);
+  assert.deepEqual(partial.result, bykeyResult);
+  assert.equal(partial.usage, undefined);
+  assert.ok(partial.warning);
+  assert.equal((await getBykeyPersonUsage()).length, 2);
 
   const clear = new FormData();
   clear.set("action", "clear");

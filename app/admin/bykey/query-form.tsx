@@ -4,7 +4,7 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import { formatKnifeUsd } from "@/lib/knife-usd";
-import type { BykeyKnifeSummary } from "@/lib/bykey";
+import type { BykeyKnifeSummary, BykeyUsageSummary } from "@/lib/bykey";
 import { useAdminActionRedirect } from "../admin-action-form";
 import { queryBykeyAction, type BykeyQueryResult } from "./actions";
 import styles from "../admin.module.css";
@@ -12,15 +12,17 @@ import local from "../apihub/apihub.module.css";
 
 type SavedCredentials = { configured: boolean; usernameMasked: string; updatedAt?: string | null };
 
-export function BykeyQuery({ configured, initialCredentials, initialResult }: {
+export function BykeyQuery({ configured, initialCredentials, initialResult, initialUsage }: {
   configured: boolean;
   initialCredentials?: SavedCredentials;
   initialResult?: BykeyKnifeSummary | null;
+  initialUsage?: BykeyUsageSummary | null;
 }) {
   const { locale, t } = useI18n();
   const [state, setState] = useState<BykeyQueryResult | null>(null);
   const [saved, setSaved] = useState<SavedCredentials>(initialCredentials ?? { configured: false, usernameMasked: "" });
   const [latest, setLatest] = useState<BykeyKnifeSummary | null>(initialResult ?? null);
+  const [latestUsage, setLatestUsage] = useState<BykeyUsageSummary | null>(initialUsage ?? null);
   const [feedback, setFeedback] = useState("");
   const [pending, startTransition] = useTransition();
   const usernameRef = useRef<HTMLInputElement>(null);
@@ -29,6 +31,7 @@ export function BykeyQuery({ configured, initialCredentials, initialResult }: {
   const busy = pending || navPending;
   const error = state && !state.ok ? state.message : "";
   const summary = state?.ok ? (state.result ?? latest) : latest;
+  const usage = state?.ok ? (state.usage ?? latestUsage) : latestUsage;
 
   function run(data: FormData, after: (result: BykeyQueryResult) => void) {
     setState(null);
@@ -66,6 +69,7 @@ export function BykeyQuery({ configured, initialCredentials, initialResult }: {
     run(data, result => {
       if (passwordRef.current) passwordRef.current.value = "";
       if (result.ok && result.result) setLatest(result.result);
+      if (result.ok && result.usage) setLatestUsage(result.usage);
       if (!result.ok && usernameRef.current) usernameRef.current.value = "";
     });
   }
@@ -157,7 +161,7 @@ export function BykeyQuery({ configured, initialCredentials, initialResult }: {
         </form>
       </div>
 
-      <div className={local.result} data-state={busy ? "loading" : error ? "error" : summary ? "ready" : "idle"}
+      <div className={local.result} data-state={busy ? "loading" : error ? "error" : summary || usage ? "ready" : "idle"}
         aria-live="polite" aria-busy={busy}>
         {busy && (
           <div className={local.placeholder} role="status">
@@ -210,7 +214,56 @@ export function BykeyQuery({ configured, initialCredentials, initialResult }: {
             </div>
           </div>
         )}
-        {!busy && !error && !summary && (
+        {!busy && !error && usage && (
+          <div className={local.usageSection}>
+            <div className={local.summaryHead}>
+              <span className={local.kicker}>{t("按人用量（近 30 天）", "Per-person usage (last 30 days)")}</span>
+              <span className={local.entryBadge}>{t(`${usage.personRows} 人`, `${usage.personRows} people`)}</span>
+            </div>
+            {usage.total && (
+              <dl className={local.breakdown}>
+                <div>
+                  <dt>{t("用量合计 USD", "Total usage USD")}</dt>
+                  <dd>{usage.total.usd}</dd>
+                </div>
+                <div>
+                  <dt>{t("请求 / 账号", "Requests / accounts")}</dt>
+                  <dd>{usage.total.requests.toLocaleString(locale)} / {usage.total.accounts.toLocaleString(locale)}</dd>
+                </div>
+              </dl>
+            )}
+            <p className={local.caption}>
+              {t(`统计区间 ${usage.from} 至 ${usage.to}，按用量降序。`, `Range ${usage.from} to ${usage.to}, sorted by usage.`)}
+            </p>
+            <div className={local.usageTableWrap}>
+              <table className={local.usageTable}>
+                <thead>
+                  <tr>
+                    <th>{t("用户名", "Username")}</th>
+                    <th>{t("团队", "Team")}</th>
+                    <th>{t("账号", "Accounts")}</th>
+                    <th>{t("请求", "Requests")}</th>
+                    <th>{t("Tokens", "Tokens")}</th>
+                    <th>{t("用量 USD", "Usage USD")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usage.people.map(person => (
+                    <tr key={person.username}>
+                      <td>{person.username}{person.name && person.name !== person.username ? ` · ${person.name}` : ""}</td>
+                      <td>{person.team || "—"}</td>
+                      <td>{person.accounts.toLocaleString(locale)}</td>
+                      <td>{person.requests.toLocaleString(locale)}</td>
+                      <td>{person.tokens.toLocaleString(locale)}</td>
+                      <td>{person.usd}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        {!busy && !error && !summary && !usage && (
           <div className={local.placeholder}>
             <span className={local.placeholderMark} aria-hidden="true">$</span>
             <strong>{saved.configured ? t("等待查询", "Ready to query") : t("尚未保存账号", "No saved account")}</strong>

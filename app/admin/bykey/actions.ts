@@ -7,13 +7,14 @@ import {
   saveSupplierCredentials,
   type SupplierCredentialsSummary,
 } from "@/lib/admin-supplier-credentials";
-import { BykeyError, bykeyErrorMessage, readBykeyBills, type BykeyKnifeSummary } from "@/lib/bykey";
+import { BykeyError, bykeyErrorMessage, readBykeyBills, readBykeyUsage, type BykeyKnifeSummary, type BykeyUsageSummary } from "@/lib/bykey";
+import { saveBykeyUsage } from "@/lib/bykey-usage";
 import { persistBykeyAdminResult } from "@/lib/supplier-sync-worker";
 import { YesCaptchaConfigError } from "@/lib/yescaptcha-config";
 import { getYesCaptchaConfig } from "@/lib/yescaptcha-settings";
 
 export type BykeyQueryResult =
-  | { ok: true; result?: BykeyKnifeSummary; saved?: SupplierCredentialsSummary; warning?: string }
+  | { ok: true; result?: BykeyKnifeSummary; usage?: BykeyUsageSummary; saved?: SupplierCredentialsSummary; warning?: string }
   | { ok: false; message: string; redirectTo?: string; scroll?: boolean; seq?: number };
 
 function field(form: FormData, name: string): string {
@@ -71,7 +72,22 @@ export async function queryBykeyAction(formData: FormData): Promise<BykeyQueryRe
       console.warn("Liangxu query save failed");
       warning = "量序数据已拉取，但保存到数据库失败，请稍后重试。";
     }
-    return { ok: true, result, ...(warning ? { warning } : {}) };
+    // Per-person usage is a separate upstream endpoint from bills; fetch and store it on
+    // manual queries too so the person list is refreshed without waiting for the worker.
+    let usage: BykeyUsageSummary | undefined;
+    try {
+      usage = await readBykeyUsage(username, password, config);
+      try {
+        await saveBykeyUsage(usage);
+      } catch {
+        console.warn("Liangxu usage save failed");
+        warning = warning ?? "量序按人用量已拉取，但保存到数据库失败，请稍后重试。";
+      }
+    } catch {
+      console.warn("Liangxu usage query failed");
+      warning = warning ?? "量序账单已拉取，但按人用量查询失败，请稍后重试。";
+    }
+    return { ok: true, result, ...(usage ? { usage } : {}), ...(warning ? { warning } : {}) };
   } catch (error) {
     if (error instanceof BykeyError) return { ok: false, message: bykeyErrorMessage(error.code) };
     return { ok: false, message: "量序查询失败，请稍后重试。" };
