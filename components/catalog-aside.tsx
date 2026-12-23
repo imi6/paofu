@@ -18,7 +18,7 @@ function useSettlementInfo() {
   };
 }
 
-export function CatalogAside({ availableCount, totalSeats }: { availableCount: number; totalSeats: number }) {
+export function CatalogAside() {
   const { market: { events }, calculate } = useMarket();
   const { locale, t } = useI18n();
   const settlement = useSettlementInfo();
@@ -27,10 +27,6 @@ export function CatalogAside({ availableCount, totalSeats }: { availableCount: n
   return (
     <aside className="pf-aside" aria-label={t("快捷工具和动态", "Quick tools and updates")}>
       <section className="pf-box pf-updates">
-        <dl className="pf-aside-stats">
-          <div><dt>{t("当前可领取号台", "Open platforms")}</dt><dd>{availableCount.toLocaleString(locale)}</dd></div>
-          <div><dt>{t("全站可领取席位", "Available seats")}</dt><dd>{totalSeats.toLocaleString(locale)}</dd></div>
-        </dl>
         <div className="pf-aside-head">
           <div className="pf-aside-titlewrap">
             <span className="pf-section-kicker">NEWS</span>

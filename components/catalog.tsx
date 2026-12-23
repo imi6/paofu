@@ -1243,7 +1243,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
 
           <Questions />
         </div>
-        <CatalogAside availableCount={available.length} totalSeats={totalSeats} />
+        <CatalogAside />
       </div>
 
       {toast && <div role="status" className="pf-toast">{toast}</div>}
