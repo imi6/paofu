@@ -46,3 +46,16 @@ export function remainingKnifeUsd(totalUsd: string, settledUsd: string | null | 
   const units = remaining > 0n ? remaining : 0n;
   return `${units / 10_000n}.${String(units % 10_000n).padStart(4, "0")}`;
 }
+
+/** Rounds an arbitrary decimal amount string to the 4-decimal knife format. */
+export function roundUsdToFour(value: string): string | null {
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+  if (!match) return null;
+  const [, sign, whole, fraction = ""] = match;
+  const digits = (fraction + "0000").slice(0, 4);
+  const next = (fraction + "0000")[4];
+  let units = BigInt(whole) * 10_000n + BigInt(digits);
+  if (next >= "5") units += 1n;
+  const text = `${units / 10_000n}.${String(units % 10_000n).padStart(4, "0")}`;
+  return sign && units !== 0n ? `-${text}` : text;
+}

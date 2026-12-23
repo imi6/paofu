@@ -46,7 +46,7 @@ export default async function SuppliersPage({ searchParams }: {
     suppliers: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null,
   }));
   const bykeyUsagePage = await getBykeyPersonUsagePage(parseBykeyUsagePage(params.page)).catch(() => ({
-    people: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null, fromDate: null, toDate: null,
+    people: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null, fromDate: null, toDate: null, totalUsd: null,
   }));
   const activeTab = resolveSupplierProvider(params.tab);
   const captchaReady = captcha.configured && captcha.proxyConfigured;

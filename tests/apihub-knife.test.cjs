@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { readApiHubKnife, ApiHubKnifeError } = require("../lib/apihub-knife.ts");
-const { knifeUnitsToFour, formatKnifeUsd } = require("../lib/knife-usd.ts");
+const { knifeUnitsToFour, formatKnifeUsd, roundUsdToFour } = require("../lib/knife-usd.ts");
 const { localizeMessage } = require("../lib/i18n-messages.ts");
 const adminAccess = require("../lib/admin-access.ts");
 const core = require("../lib/apihub-knife.ts");
@@ -126,6 +126,10 @@ test("rounds to at most four decimal places, clamps negative unsettled to zero a
     ["0.1234", "$0.1234"], ["1234567890.0001", "$1,234,567,890.0001"],
     ["-1.2000", "-$1.20"], ["-0.0000", "$0.00"], ["not-money", "—"],
   ]) assert.equal(formatKnifeUsd(input), expected, input);
+  assert.equal(formatKnifeUsd(roundUsdToFour("162531.148774525")), "$162,531.1488");
+  assert.equal(roundUsdToFour("0.00005"), "0.0001");
+  assert.equal(roundUsdToFour("-0.00005"), "-0.0001");
+  assert.equal(roundUsdToFour("bad"), null);
 
   const result = await readApiHubKnife(username, password,
     api(t, statement([{ knife_usd: 1.25, settled_knife_usd: 2.75 }])), () => at);

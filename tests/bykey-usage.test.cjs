@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { DatabaseSync } = require("node:sqlite");
 const mysql = require("../lib/mysql.ts");
-const { saveBykeyUsage, getBykeyPersonUsage } = require("../lib/bykey-usage.ts");
+const { saveBykeyUsage, getBykeyPersonUsage, getBykeyPersonUsagePage } = require("../lib/bykey-usage.ts");
 
 const fetchedAt = "2026-12-22T05:00:00.000Z";
 const person = (username, usd, overrides = {}) => ({
@@ -91,4 +91,15 @@ test("rejects malformed snapshots before opening a database transaction", async 
     await assert.rejects(saveBykeyUsage(bad), TypeError);
   }
   assert.equal(database.mock.callCount(), 0);
+});
+
+test("usage page sums exact person USD into the 4-decimal total for the summary card", async t => {
+  fixture(t);
+  await saveBykeyUsage(usage([
+    person("a", "42577.13460245"),
+    person("b", "119954.014172475"),
+  ]));
+  const page = await getBykeyPersonUsagePage(1);
+  assert.equal(page.totalUsd, "162531.1488");
+  assert.equal(page.total, 2);
 });

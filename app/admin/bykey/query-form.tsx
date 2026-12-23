@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
-import { formatKnifeUsd } from "@/lib/knife-usd";
+import { formatKnifeUsd, roundUsdToFour } from "@/lib/knife-usd";
 import type { BykeyKnifeSummary, BykeyUsagePerson, BykeyUsageSummary } from "@/lib/bykey";
 import type { BykeyUsagePage } from "@/lib/bykey-usage";
 import { useAdminActionRedirect } from "../admin-action-form";
@@ -36,6 +36,8 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
   const busy = pending || navPending;
   const error = state && !state.ok ? state.message : "";
   const summary = state?.ok ? (state.result ?? latest) : latest;
+  const usageTotalRaw = queriedUsage ? queriedUsage.total?.usd ?? null : initialUsagePage.totalUsd;
+  const usageTotal = usageTotalRaw ? roundUsdToFour(usageTotalRaw) : null;
 
   function run(data: FormData, after: (result: BykeyQueryResult) => void) {
     setState(null);
@@ -221,6 +223,10 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
               <div>
                 <dt>{t("已结算", "Settled")}</dt>
                 <dd>{formatKnifeUsd(summary.settledUsd)}</dd>
+              </div>
+              <div>
+                <dt>{t("跑量（USD）", "Usage (USD)")}</dt>
+                <dd>{usageTotal ? formatKnifeUsd(usageTotal) : "—"}</dd>
               </div>
             </dl>
             {summary.entryCount === 0 && (

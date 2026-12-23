@@ -98,7 +98,35 @@ export type BykeyUsagePage = {
   latestFetchedAt: string | null;
   fromDate: string | null;
   toDate: string | null;
+  totalUsd: string | null;
 };
+
+function sumUsdToFour(values: readonly string[]): string | null {
+  let scale = 0;
+  const parts: Array<{ negative: boolean; whole: string; fraction: string }> = [];
+  for (const value of values) {
+    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+    if (!match) return null;
+    scale = Math.max(scale, (match[3] ?? "").length);
+    parts.push({ negative: match[1] === "-", whole: match[2], fraction: match[3] ?? "" });
+  }
+  let sum = 0n;
+  for (const part of parts) {
+    const units = BigInt(part.whole + part.fraction.padEnd(scale, "0"));
+    sum += part.negative ? -units : units;
+  }
+  if (scale <= 4) {
+    const scaled = sum * 10n ** BigInt(4 - scale);
+    const negative = scaled < 0n;
+    const abs = negative ? -scaled : scaled;
+    return `${negative ? "-" : ""}${abs / 10_000n}.${String(abs % 10_000n).padStart(4, "0")}`;
+  }
+  const divisor = 10n ** BigInt(scale - 4);
+  const negative = sum < 0n;
+  const abs = negative ? -sum : sum;
+  const rounded = (abs + divisor / 2n) / divisor;
+  return `${negative && rounded !== 0n ? "-" : ""}${rounded / 10_000n}.${String(rounded % 10_000n).padStart(4, "0")}`;
+}
 
 export async function getBykeyPersonUsagePage(
   page: number,
@@ -123,6 +151,7 @@ export async function getBykeyPersonUsagePage(
     latestFetchedAt,
     fromDate: first?.fromDate ?? null,
     toDate: first?.toDate ?? null,
+    totalUsd: sumUsdToFour(all.map(row => row.usd)),
   };
 }
 
