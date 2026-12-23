@@ -229,6 +229,31 @@ export function summarizeBykeyBills(payload: BykeyTransportResult): Omit<BykeyKn
 
 export const BYKEY_USAGE_PRODUCT = "antigravity";
 export const BYKEY_USAGE_RANGE_DAYS = 30;
+// A sticky proxy session can rotate its exit IP while YesCaptcha is solving; cf_clearance is
+// bound to the solver's exit IP, so a replay that still gets challenged is solved once more.
+const MAX_CLEARANCE_ATTEMPTS = 2;
+
+async function solveAndReplay<T>(
+  config: YesCaptchaConfig,
+  solve: typeof solveYesCaptchaCloudflare,
+  request: (clearance: CloudflareClearance) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    let clearance: CloudflareClearance;
+    try {
+      clearance = await solve(config);
+    } catch (solveError) {
+      if (solveError instanceof YesCaptchaError) throw new BykeyError(`captcha_${solveError.reason}`);
+      if (solveError instanceof YesCaptchaConfigError) throw new BykeyError("captcha_config");
+      throw new BykeyError("captcha_unavailable");
+    }
+    try {
+      return await request(clearance);
+    } catch (error) {
+      if (attempt >= MAX_CLEARANCE_ATTEMPTS || !(error instanceof BykeyError) || error.code !== "challenge") throw error;
+    }
+  }
+}
 
 export interface BykeyUsageTotals {
   accounts: number;
@@ -398,15 +423,7 @@ export async function readBykeyUsage(
   } catch (error) {
     if (!(error instanceof BykeyError) || error.code !== "challenge") throw error;
     if (!config) throw new BykeyError("captcha_not_configured");
-    let clearance: CloudflareClearance;
-    try {
-      clearance = await solve(config);
-    } catch (solveError) {
-      if (solveError instanceof YesCaptchaError) throw new BykeyError(`captcha_${solveError.reason}`);
-      if (solveError instanceof YesCaptchaConfigError) throw new BykeyError("captcha_config");
-      throw new BykeyError("captcha_unavailable");
-    }
-    payload = await request(clearance);
+    payload = await solveAndReplay(config, solve, request);
   }
   const validated = validateBykeyUsage(payload, { product, ...range });
   return { ...validated, fetchedAt: current.toISOString() };
@@ -449,15 +466,7 @@ export async function readBykeyBills(
   } catch (error) {
     if (!(error instanceof BykeyError) || error.code !== "challenge") throw error;
     if (!config) throw new BykeyError("captcha_not_configured");
-    let clearance: CloudflareClearance;
-    try {
-      clearance = await solve(config);
-    } catch (solveError) {
-      if (solveError instanceof YesCaptchaError) throw new BykeyError(`captcha_${solveError.reason}`);
-      if (solveError instanceof YesCaptchaConfigError) throw new BykeyError("captcha_config");
-      throw new BykeyError("captcha_unavailable");
-    }
-    payload = await request(clearance);
+    payload = await solveAndReplay(config, solve, request);
   }
   return {
     username: credentials.username,

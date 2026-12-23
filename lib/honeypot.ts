@@ -214,3 +214,64 @@ export async function unbanMember(memberId: string): Promise<void> {
   await getDatabase().prepare("DELETE FROM member_bans WHERE member_id = ?").run(memberId);
   members.delete(memberId);
 }
+
+export function parseMemberIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const id = item.trim();
+    if (!id) continue;
+    if (id.length > 128 || /[\u0000-\u001f\u007f]/.test(id)) continue;
+    ids.add(id);
+    if (ids.size >= 200) break;
+  }
+  return [...ids];
+}
+
+/** Admin batch ban. Returns the number of member rows that now have an active ban. */
+export async function banMembers(memberIds: string[], actor: string, days: number): Promise<number> {
+  if (!memberIds.length) return 0;
+  const duration = Number.isFinite(days) ? Math.max(1, Math.min(3650, Math.trunc(days))) : 30;
+  const now = Date.now();
+  const expiresAt = now + duration * day;
+  const db = getDatabase();
+  const banned = await db.transaction(async () => {
+    const placeholders = memberIds.map(() => "?").join(", ");
+    const existing = await db.prepare(`SELECT id FROM members WHERE id IN (${placeholders})`)
+      .all<{ id: string }>(...memberIds);
+    let count = 0;
+    for (const row of existing) {
+      await db.prepare(`INSERT INTO member_bans (member_id, reason, created_at, expires_at, banned_by)
+        VALUES (?, 'admin', ?, ?, ?)
+        ON DUPLICATE KEY UPDATE reason = VALUES(reason), created_at = VALUES(created_at),
+          expires_at = GREATEST(expires_at, VALUES(expires_at)), banned_by = VALUES(banned_by)`)
+        .run(row.id, now, expiresAt, actor.slice(0, 64));
+      count++;
+    }
+    return count;
+  });
+  for (const id of memberIds) members.delete(id);
+  return banned;
+}
+
+/** Admin batch unban. Returns the number of bans removed. */
+export async function unbanMembers(memberIds: string[]): Promise<number> {
+  if (!memberIds.length) return 0;
+  const placeholders = memberIds.map(() => "?").join(", ");
+  const result = await getDatabase().prepare(`DELETE FROM member_bans WHERE member_id IN (${placeholders})`)
+    .run(...memberIds);
+  for (const id of memberIds) members.delete(id);
+  return result.changes;
+}
+
+/** Active bans for a page of members, keyed by member ID. */
+export async function getActiveMemberBans(memberIds: string[]): Promise<Map<string, number>> {
+  const ids = parseMemberIds(memberIds);
+  if (!ids.length) return new Map();
+  const placeholders = ids.map(() => "?").join(", ");
+  const rows = await getDatabase().prepare(`SELECT member_id AS memberId, expires_at AS expiresAt
+    FROM member_bans WHERE member_id IN (${placeholders}) AND expires_at > ?`)
+    .all<{ memberId: string; expiresAt: number }>(...ids, Date.now());
+  return new Map(rows.map((row) => [row.memberId, Number(row.expiresAt)]));
+}

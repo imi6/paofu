@@ -227,15 +227,17 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               <table className={`${styles.table} ${local.history}`} aria-label={t("已领席位", "Claimed seats")}>
                 <thead>
                   <tr>
-                    <th>{t("号台", "Platform")}</th><th>{t("席位编号", "Seat code")}</th><th>{t("会员", "Member")}</th>
+                    <th>{t("号台", "Platform")}</th><th>{t("账号名", "Account name")}</th><th>{t("会员", "Member")}</th>
                     <th>{t("领取时间", "Claimed at")}</th><th>{t("操作", "Action")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {claimedSeats.map((seat) => (
+                  {claimedSeats.map((seat) => {
+                    const accountLabel = seat.accountName ?? seat.code;
+                    return (
                     <tr key={seat.code}>
                       <td>{seat.stationName}</td>
-                      <td><code>{seat.code}</code></td>
+                      <td><code>{accountLabel}</code></td>
                       <td>{seat.memberName && <div>{seat.memberName}</div>}<code>{seat.memberId}</code></td>
                       <td><time dateTime={seat.claimedAt}>{dateFormat.format(new Date(seat.claimedAt))}</time></td>
                       <td>
@@ -246,13 +248,14 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
                           <input type="hidden" name="claimedAt" value={seat.claimedAt} />
                           {selected && <input type="hidden" name="filtered" value="1" />}
                           <ConfirmSubmitButton className={styles.buttonDanger} confirmMessage={t(
-                            `确认释放会员 ${seat.memberId} 的席位 ${seat.code}？席位将退回「${seat.stationName}」，其他会员也可以领取。`,
-                            `Release seat ${seat.code} from member ${seat.memberId}? It will return to ${seat.stationName} and other members can claim it.`,
+                            `确认释放会员 ${seat.memberId} 的席位 ${accountLabel}？席位将退回「${seat.stationName}」，其他会员也可以领取。`,
+                            `Release seat ${accountLabel} from member ${seat.memberId}? It will return to ${seat.stationName} and other members can claim it.`,
                           )}>{t("换号释放", "Release seat")}</ConfirmSubmitButton>
                         </AdminActionForm>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

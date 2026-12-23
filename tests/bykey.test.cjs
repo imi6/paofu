@@ -181,6 +181,42 @@ test("maps solver and transport failures to safe codes", async t => {
       throw new BykeyTransportError("challenge");
     });
     await expectCode(readBykeyBills(username, password, config, { solve, transport }), "challenge");
+    assert.equal(solve.mock.callCount(), 2);
+    assert.equal(transport.mock.callCount(), 3);
+  }
+  {
+    // A sticky proxy session can rotate its exit IP during solving; the first clearance is then
+    // rejected with a challenge and a second solve on the new IP must recover the query.
+    let solves = 0;
+    const solve = t.mock.fn(async () => {
+      solves++;
+      return solves === 1 ? clearance : { ...clearance, cookies: { cf_clearance: "second-clearance" } };
+    });
+    let calls = 0;
+    const transport = t.mock.fn(async input => {
+      calls++;
+      if (calls === 1) throw new BykeyTransportError("challenge");
+      if (calls === 2) {
+        assert.deepEqual(input.clearance, clearance);
+        throw new BykeyTransportError("challenge");
+      }
+      assert.equal(input.clearance.cookies.cf_clearance, "second-clearance");
+      return payload;
+    });
+    const recovered = await readBykeyBills(username, password, config, { solve, transport, now: () => at });
+    assert.equal(solve.mock.callCount(), 2);
+    assert.equal(transport.mock.callCount(), 3);
+    assert.equal(recovered.username, username);
+  }
+  {
+    const solve = t.mock.fn(async () => clearance);
+    let calls = 0;
+    const transport = t.mock.fn(async () => {
+      calls++;
+      if (calls === 1) throw new BykeyTransportError("challenge");
+      throw new BykeyTransportError("auth");
+    });
+    await expectCode(readBykeyBills(username, password, config, { solve, transport }), "auth");
     assert.equal(solve.mock.callCount(), 1);
     assert.equal(transport.mock.callCount(), 2);
   }
@@ -300,6 +336,32 @@ test("reads Liangxu person usage with direct request, challenge retry, and raw d
   });
   assert.deepEqual(order, ["transport", "solve", "transport"]);
   assert.equal(challenged.people.length, 2);
+
+  // Clearance replay challenged once (proxy exit IP rotated during solving), then recovered.
+  const retryOrder = [];
+  let transportCalls = 0;
+  const rotatedTransport = t.mock.fn(async input => {
+    retryOrder.push("transport");
+    transportCalls++;
+    if (transportCalls === 1) throw new BykeyTransportError("challenge");
+    if (transportCalls === 2) {
+      assert.equal(input.clearance.cookies.cf_clearance, clearance.cookies.cf_clearance);
+      throw new BykeyTransportError("challenge");
+    }
+    assert.equal(input.clearance.cookies.cf_clearance, "second-clearance");
+    return usagePayload;
+  });
+  let solves = 0;
+  const recovered = await readBykeyUsage(username, password, config, {
+    solve: async () => {
+      solves++;
+      retryOrder.push("solve");
+      return solves === 1 ? clearance : { ...clearance, cookies: { cf_clearance: "second-clearance" } };
+    },
+    transport: rotatedTransport, now: () => at,
+  });
+  assert.deepEqual(retryOrder, ["transport", "solve", "transport", "solve", "transport"]);
+  assert.equal(recovered.people.length, 2);
 
   await expectCode(readBykeyUsage(username, password, config, {
     transport: async () => { throw new BykeyTransportError("auth"); },

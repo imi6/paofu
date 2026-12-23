@@ -4,9 +4,8 @@ import { displayTier, displayUnit } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { ICON_GROUPS } from "@/lib/icon-catalog";
 import { getRecentChanges } from "../../../lib/db";
-import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
-import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
+import { ClearHistoryDialog } from "../clear-history-dialog";
 import { clearChangeHistoryAction } from "./actions";
 import styles from "../admin.module.css";
 
@@ -232,7 +231,32 @@ export default async function ChangesPage({ searchParams }: ChangesPageProps) {
             <h1>{t("修改记录", "Change log")}</h1>
             <p className={styles.muted}>{t("显示最近100次业务信息变更，时间为中国标准时间。", "The 100 most recent changes are shown in China Standard Time (UTC+8).")}</p>
           </div>
+          <ClearHistoryDialog
+            triggerLabel={t("清理历史记录", "Clear history")}
+            title={t("清理历史修改记录", "Clear change log history")}
+            description={t(
+              "清理将删除全部历史修改记录，仅保留一条本次清理的审计记录；不会改动号台、账单等业务数据。需要管理员双重验证。",
+              "Clearing removes all change log history and keeps a single audit entry for this cleanup. Platforms, bills and other business data are not affected. Admin two-factor verification is required.",
+            )}
+            codeLabel={t("6 位验证器动态码", "6-digit authenticator code")}
+            confirmLabel={t("清理历史记录", "Clear history")}
+            cancelLabel={t("取消", "Cancel")}
+            confirmMessage={t(
+              "确认清理全部历史修改记录？此操作不可撤销，清理后将只保留一条本次清理的审计记录。",
+              "Clear all change log history? This cannot be undone. Only one audit entry for this cleanup will remain.",
+            )}
+            action={clearChangeHistoryAction}
+            inputId="clear-changes-code"
+          />
         </div>
+        {params.cleared === "changes" ? (
+          <p role="status" className={styles.notice}>{t("已清理历史修改记录。", "Change log history cleared.")}</p>
+        ) : params.clearError === "changes" && (
+          <p role="alert" className={styles.error}>{t(
+            "清理失败：管理员双重验证未通过。请确认已配置管理员 2FA，并输入当前未使用过的 6 位动态码。",
+            "Could not clear history: admin two-factor verification failed. Make sure admin 2FA is configured and enter a current, unused 6-digit code.",
+          )}</p>
+        )}
         <section className={styles.card}>
           {changes.length === 0 ? (
             <p className={styles.muted}>{t("尚无修改记录。", "No changes yet.")}</p>
@@ -254,36 +278,6 @@ export default async function ChangesPage({ searchParams }: ChangesPageProps) {
                 : entry.actor === "系统" ? t("系统", "System") : entry.actor}</span>
             </article>
           ))}
-        </section>
-        <section id="clear-history" className={styles.card}>
-          <h2>{t("清理历史修改记录", "Clear change log history")}</h2>
-          {params.cleared === "changes" ? (
-            <p role="status" className={styles.notice}>{t("已清理历史修改记录。", "Change log history cleared.")}</p>
-          ) : params.clearError === "changes" && (
-            <p role="alert" className={styles.error}>{t(
-              "清理失败：管理员双重验证未通过。请确认已配置管理员 2FA，并输入当前未使用过的 6 位动态码。",
-              "Could not clear history: admin two-factor verification failed. Make sure admin 2FA is configured and enter a current, unused 6-digit code.",
-            )}</p>
-          )}
-          <p className={styles.muted}>{t(
-            "清理将删除全部历史修改记录，仅保留一条本次清理的审计记录；不会改动号台、账单等业务数据。需要管理员双重验证。",
-            "Clearing removes all change log history and keeps a single audit entry for this cleanup. Platforms, bills and other business data are not affected. Admin two-factor verification is required.",
-          )}</p>
-          <AdminActionForm action={clearChangeHistoryAction} scrollOnRedirect>
-            <div className={styles.field}>
-              <label htmlFor="clear-changes-code">{t("6 位验证器动态码", "6-digit authenticator code")}</label>
-              <input className={styles.input} id="clear-changes-code" name="code" inputMode="numeric"
-                pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" required />
-            </div>
-            <div className={styles.actions}>
-              <ConfirmSubmitButton className={styles.buttonDanger} confirmMessage={t(
-                "确认清理全部历史修改记录？此操作不可撤销，清理后将只保留一条本次清理的审计记录。",
-                "Clear all change log history? This cannot be undone. Only one audit entry for this cleanup will remain.",
-              )}>
-                {t("清理历史记录", "Clear history")}
-              </ConfirmSubmitButton>
-            </div>
-          </AdminActionForm>
         </section>
       </div>
     </main>

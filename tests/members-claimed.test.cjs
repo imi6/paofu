@@ -7,7 +7,7 @@ const mysql = require("../lib/mysql.ts");
 const { seal } = require("../lib/field-vault.cjs");
 const { apiHubAccountHash } = require("../lib/apihub-account.ts");
 const { memberSeatSummary } = require("../app/admin/members/member-list.ts");
-const { getAssignmentsForMembers } = require("../lib/inventory.ts");
+const { getAssignmentsForMembers, listClaimedSeats } = require("../lib/inventory.ts");
 const { getBindingSnapshotsForMembers } = require("../lib/external-snapshots.ts");
 const { getMemberSeatSettlementsForMembers } = require("../lib/seat-settlements.ts");
 
@@ -27,6 +27,10 @@ function fixture(t) {
       id TEXT PRIMARY KEY, member_id TEXT, station_id TEXT, station_name TEXT,
       account_hash TEXT, account_box BLOB, status TEXT
     );
+    CREATE TABLE inventory_seat_credentials (
+      seat_id INTEGER PRIMARY KEY, station_id TEXT, account_hash TEXT, credential_box BLOB
+    );
+    CREATE TABLE members (id TEXT PRIMARY KEY, name TEXT);
     CREATE TABLE station_binding_snapshots (
       binding_id TEXT PRIMARY KEY, member_id TEXT, station_id TEXT, snapshot_box BLOB, fetched_at TEXT
     );
@@ -120,4 +124,36 @@ test("批量查询一次返回多个会员的席位、快照与已结算刀数",
   assert.deepEqual(totals.get("b"), { count: 1, totalUsd: "5.0000" });
   await assert.rejects(getAssignmentsForMembers(["bad id"]));
   await assert.rejects(getMemberSeatSettlementsForMembers(["bad id"]));
+});
+
+test("已领席位列表返回号台账号名，凭据缺失时回退到已通过绑定的账号", async (t) => {
+  const db = fixture(t);
+  db.exec(`INSERT INTO members (id, name) VALUES ('m1', 'Alice'), ('m2', 'Bob')`);
+  db.exec(`INSERT INTO inventory_seats (id, code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at) VALUES
+    (1, 'SEAT-1', 'now', 'm1', 'desk-a', 'Desk A', '2026-01-02T00:00:00Z'),
+    (2, 'SEAT-2', 'now', 'm2', 'desk-b', 'Desk B', '2026-01-01T00:00:00Z'),
+    (3, 'SEAT-3', 'now', 'm1', 'desk-c', 'Desk C', '2026-01-03T00:00:00Z')`);
+  const credentialBox = seal(
+    Buffer.from(JSON.stringify({ username: "acc-one", password: "pw" }), "utf8"),
+    JSON.stringify(["inventory-seat-credential", "1", "desk-a"]),
+  );
+  db.prepare("INSERT INTO inventory_seat_credentials (seat_id, station_id, account_hash, credential_box) VALUES (?, ?, ?, ?)")
+    .run(1, "desk-a", apiHubAccountHash("acc-one"), credentialBox);
+  const accountBox = seal(
+    Buffer.from("bound-two", "utf8"),
+    JSON.stringify(["station-binding", "bind-2", "m2", "desk-b"]),
+  );
+  db.prepare(`INSERT INTO station_bindings (id, member_id, station_id, station_name, account_hash, account_box, status)
+    VALUES (?, ?, ?, ?, ?, ?, 'approved')`)
+    .run("bind-2", "m2", "desk-b", "Desk B", apiHubAccountHash("bound-two"), accountBox);
+
+  const seats = await listClaimedSeats();
+  assert.deepEqual(seats.map((seat) => [seat.code, seat.stationName, seat.memberName, seat.accountName]), [
+    ["SEAT-3", "Desk C", "Alice", undefined],
+    ["SEAT-1", "Desk A", "Alice", "acc-one"],
+    ["SEAT-2", "Desk B", "Bob", "bound-two"],
+  ]);
+  const filtered = await listClaimedSeats("desk-a");
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].accountName, "acc-one");
 });

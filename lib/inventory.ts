@@ -34,6 +34,7 @@ export interface SeatCredentials extends SeatAccount {
 
 export interface ClaimedSeat {
   code: string;
+  accountName?: string;
   stationId: string;
   stationName: string;
   memberId: string;
@@ -485,13 +486,43 @@ export async function listClaimedSeats(stationId?: string, limit = 200): Promise
   if (stationId !== undefined) validateId(stationId, "号台");
   const count = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.trunc(limit))) : 200;
   const rows = await getDatabase().prepare(`
-    SELECT seat.code, seat.claimed_station_id AS stationId, seat.claimed_station_name AS stationName,
-      seat.member_id AS memberId, m.name AS memberName, seat.claimed_at AS claimedAt
-    FROM inventory_seats seat LEFT JOIN members m ON m.id = seat.member_id
+    SELECT CAST(seat.id AS CHAR) AS seatId, seat.code,
+      seat.claimed_station_id AS stationId, seat.claimed_station_name AS stationName,
+      seat.member_id AS memberId, m.name AS memberName, seat.claimed_at AS claimedAt,
+      secret.credential_box AS credentialsBox, secret.station_id AS credentialStationId,
+      secret.account_hash AS accountHash,
+      binding.id AS bindingId, binding.account_box AS bindingAccountBox
+    FROM inventory_seats seat
+    LEFT JOIN members m ON m.id = seat.member_id
+    LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+    LEFT JOIN station_bindings binding ON binding.member_id = seat.member_id
+      AND binding.station_id = seat.claimed_station_id AND binding.status = 'approved'
     WHERE seat.claimed_at IS NOT NULL ${stationId ? "AND seat.claimed_station_id = ?" : ""}
     ORDER BY seat.claimed_at DESC, seat.id DESC LIMIT ?
-  `).all<Omit<ClaimedSeat, "memberName"> & { memberName: string | null }>(...(stationId ? [stationId] : []), String(count));
-  return rows.map(({ memberName, ...seat }) => memberName ? { ...seat, memberName } : seat);
+  `).all<{
+    seatId: string; code: string; stationId: string; stationName: string; memberId: string;
+    memberName: string | null; claimedAt: string; credentialsBox: Buffer | null;
+    credentialStationId: string | null; accountHash: string | null;
+    bindingId: string | null; bindingAccountBox: Buffer | null;
+  }>(...(stationId ? [stationId] : []), String(count));
+  return rows.map(({ memberName, seatId, credentialsBox, credentialStationId, accountHash: hash,
+    bindingId, bindingAccountBox, ...seat }) => {
+    let accountName: string | undefined;
+    try {
+      if (credentialsBox && credentialStationId === seat.stationId) {
+        accountName = readCredentials(credentialsBox, seatId, seat.stationId, hash).username;
+      } else if (bindingId && bindingAccountBox) {
+        accountName = readBindingLogin(bindingAccountBox, null, bindingId, seat.memberId, seat.stationId)?.username;
+      }
+    } catch {
+      // Missing or unreadable credentials fall back to the seat code in the admin list.
+    }
+    return {
+      ...seat,
+      ...(memberName ? { memberName } : {}),
+      ...(accountName ? { accountName } : {}),
+    };
+  });
 }
 
 export async function releaseSeat(
@@ -549,6 +580,33 @@ export async function releaseSeat(
     if (log.changes !== 1) throw new Error("SEAT_LOG_FAILED");
     return { stationId, stationName, memberId };
   });
+}
+
+/** Release every claimed seat of the selected members back to its original platform. */
+export async function releaseSeatsForMembers(
+  memberIds: string[],
+  actor: string,
+): Promise<{ released: number; failed: number }> {
+  let released = 0;
+  let failed = 0;
+  for (const memberId of memberIds) {
+    let assignments: Assignment[];
+    try {
+      assignments = await getAssignments(memberId);
+    } catch {
+      failed++;
+      continue;
+    }
+    for (const seat of assignments) {
+      try {
+        await releaseSeat(seat.code, actor, { stationId: seat.stationId, memberId, claimedAt: seat.claimedAt });
+        released++;
+      } catch {
+        failed++;
+      }
+    }
+  }
+  return { released, failed };
 }
 
 async function allocateSeat(memberId: string, stationId: string, allowRetry: boolean): Promise<Assignment & { credentials?: SeatCredentials }> {
