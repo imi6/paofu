@@ -399,7 +399,7 @@ test("管理员可永久删除任意状态的绑定记录，缺失记录安全�
   await assert.rejects(adminDeleteBinding("missing", "admin-x"), DataValidationError);
 });
 
-test("管理员绑定列表跨平台分页保持每页 50 条与 hasMore", async (t) => {
+test("管理员绑定列表跨平台分页每页 20 条并返回总页数", async (t) => {
   const db = fixture(t);
   const insert = db.prepare(`INSERT INTO station_bindings
     (id, member_id, station_id, station_name, account_hash, account_box, status, created_at, reviewed_at)
@@ -421,11 +421,16 @@ test("管理员绑定列表跨平台分页保持每页 50 条与 hasMore", async
     seal(JSON.stringify(summary), JSON.stringify(["member-query", "snap-new", "b", "bykey"])), summary.fetchedAt);
 
   const first = await adminPlatformBindings(1, "all");
-  assert.equal(first.records.length, 50);
+  assert.equal(first.records.length, 20);
   assert.equal(first.hasMore, true);
+  assert.equal(first.total, 52);
+  assert.equal(first.totalPages, 3);
   assert.equal(first.records[0].id, "snap-new");
   const second = await adminPlatformBindings(2, "all");
-  assert.equal(second.records.length, 2);
-  assert.equal(second.hasMore, false);
-  assert.deepEqual(new Set(second.records.map(row => row.id)), new Set(["binding-00", "binding-01"]));
+  assert.equal(second.records.length, 20);
+  assert.equal(second.hasMore, true);
+  const third = await adminPlatformBindings(3, "all");
+  assert.equal(third.records.length, 12);
+  assert.equal(third.hasMore, false);
+  assert.deepEqual(new Set(third.records.map(row => row.id)), new Set(Array.from({ length: 12 }, (_, i) => `binding-${String(i).padStart(2, "0")}`)));
 });

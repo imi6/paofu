@@ -19,7 +19,7 @@ interface OpeningsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-type ReviewPage<T> = { records: T[]; hasMore: boolean };
+type ReviewPage<T> = { records: T[]; hasMore: boolean; total: number; totalPages: number };
 
 function pageNumber(value: string | string[] | undefined) {
   return typeof value === "string" && /^[1-9]\d{0,7}$/.test(value) ? Number(value) : 1;
@@ -64,13 +64,40 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
     );
   }
 
+  function pageNumbers() {
+    const pages = bindings.totalPages;
+    const current = Math.min(bindingPage, pages);
+    const numbers = new Set<number>([1, pages]);
+    for (let page = current - 1; page <= current + 1; page += 1) {
+      if (page >= 1 && page <= pages) numbers.add(page);
+    }
+    const sorted = [...numbers].sort((a, b) => a - b);
+    const items: Array<number | "gap"> = [];
+    for (const page of sorted) {
+      const previous = items[items.length - 1];
+      if (typeof previous === "number" && page - previous > 1) items.push("gap");
+      items.push(page);
+    }
+    return items;
+  }
+
   function pagination() {
-    if (bindingPage === 1 && !bindings.hasMore) return null;
-    const href = (next: number) => `${path}?status=${status}&bindingPage=${next}#bindings`;
+    if (bindings.totalPages <= 1) return null;
+    const href = (next: number) => `${path}?status=${status}${next > 1 ? `&bindingPage=${next}` : ""}#bindings`;
+    const current = Math.min(bindingPage, bindings.totalPages);
     return (
-      <nav className={styles.actions} aria-label={t("绑定记录分页", "Binding pagination")}>
-        {bindingPage > 1 && <Link className={styles.buttonSecondary} href={href(bindingPage - 1)}>{t("上一页", "Previous")}</Link>}
-        {bindings.hasMore && <Link className={styles.buttonSecondary} href={href(bindingPage + 1)}>{t("下一页", "Next")}</Link>}
+      <nav className={bindingStyles.pagination} aria-label={t("绑定记录分页", "Binding pagination")}>
+          {current > 1
+            ? <Link className={styles.smallButton} href={href(current - 1)} rel="prev">{t("上一页", "Previous")}</Link>
+            : <span className={`${styles.smallButton} ${bindingStyles.pageDisabled}`} aria-disabled="true">{t("上一页", "Previous")}</span>}
+          {pageNumbers().map((item, index) => item === "gap"
+            ? <span key={`gap-${index}`} className={bindingStyles.pageGap} aria-hidden="true">…</span>
+            : <Link key={item} href={href(item)} className={item === current ? styles.smallButton : styles.buttonSecondary}
+              aria-current={item === current ? "page" : undefined}>{item}</Link>)}
+          {current < bindings.totalPages
+            ? <Link className={styles.smallButton} href={href(current + 1)} rel="next">{t("下一页", "Next")}</Link>
+            : <span className={`${styles.smallButton} ${bindingStyles.pageDisabled}`} aria-disabled="true">{t("下一页", "Next")}</span>}
+          <span className={bindingStyles.pageStatus}>{t(`第 ${current} / ${bindings.totalPages} 页`, `Page ${current} of ${bindings.totalPages}`)}</span>
       </nav>
     );
   }
@@ -110,7 +137,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
         <section id="bindings" className={`${styles.card} ${bindingStyles.section}`} aria-labelledby="bindings-title">
           <div className={`${styles.tableHeading} ${bindingStyles.heading}`}>
             <h2 id="bindings-title">{t("绑定记录", "Binding records")}</h2>
-            <span className={styles.countPill}>{t(`第 ${bindingPage} 页 · 每页 50 条`, `Page ${bindingPage} · 50 per page`)}</span>
+            <span className={styles.countPill}>{t(`第 ${Math.min(bindingPage, bindings.totalPages)} / ${bindings.totalPages} 页 · 每页 20 条 · 共 ${bindings.total} 条`, `Page ${Math.min(bindingPage, bindings.totalPages)} of ${bindings.totalPages} · 20 per page · ${bindings.total} total`)}</span>
           </div>
           <p className={styles.muted}>{t(
             "列表展示 APIHub、119 平台绑定以及量序云会员查询快照。量序云仅保存脱敏查询摘要，没有审核状态，标注为「查询快照」并始终显示。",

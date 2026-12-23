@@ -296,23 +296,31 @@ function readBykeySummary(row: SnapshotRow): ExternalSummary | null {
 }
 
 /** Admin list across all platforms: station bindings (APIHub/119) plus masked Liangxu query snapshots. */
+export const adminBindingsPerPage = 20;
+
 export async function adminPlatformBindings(page: number, status: BindingStatus | "all") {
   if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999 || !["all", "pending", "approved", "rejected"].includes(status)) {
     throw new DataValidationError(invalid);
   }
   const db = getDatabase();
-  const window = page * 50 + 1;
+  const window = page * adminBindingsPerPage + 1;
+  const bindingFilter = `FROM station_bindings b JOIN members m ON m.id=b.member_id
+    WHERE b.station_id<>? ${status === "all" ? "" : "AND b.status=?"}`;
+  const bindingArgs = status === "all" ? [memberBykeyStationId] : [memberBykeyStationId, status];
   const rows = await db.prepare(`SELECT ${columns},m.name AS memberName FROM station_bindings b
     LEFT JOIN binding_rejections r ON r.binding_id=b.id
     JOIN members m ON m.id=b.member_id WHERE b.station_id<>? ${status === "all" ? "" : "AND b.status=?"}
     ORDER BY b.created_at DESC,b.id DESC LIMIT ${window}`)
     .all<Row & { memberName: string }>(memberBykeyStationId, ...(status === "all" ? [] : [status]));
+  const bindingCount = await db.prepare(`SELECT COUNT(*) AS n ${bindingFilter}`).get<{ n: number | string }>(...bindingArgs);
   // Liangxu snapshots are member-side query results without a review status, so
   // they are shown alongside every binding status filter and labeled as snapshots.
   const snapshots = await db.prepare(`SELECT s.id, s.member_id AS memberId, s.provider,
       s.snapshot_box AS box, s.fetched_at AS fetchedAt, m.name AS memberName
     FROM member_query_snapshots s JOIN members m ON m.id=s.member_id
     WHERE s.provider='bykey' ORDER BY s.fetched_at DESC, s.id DESC LIMIT ${window}`).all<SnapshotRow>();
+  const snapshotCount = await db.prepare(`SELECT COUNT(*) AS n FROM member_query_snapshots s
+    JOIN members m ON m.id=s.member_id WHERE s.provider='bykey'`).get<{ n: number | string }>();
 
   const bindingRecords: AdminPlatformRecord[] = rows.map((row) => {
     const accountId = identifier(row);
@@ -339,8 +347,14 @@ export async function adminPlatformBindings(page: number, status: BindingStatus 
 
   const merged = [...bindingRecords, ...snapshotRecords].sort((left, right) =>
     right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id));
-  const start = (page - 1) * 50;
-  return { records: merged.slice(start, start + 50), hasMore: merged.length > start + 50 };
+  const start = (page - 1) * adminBindingsPerPage;
+  const total = Number(bindingCount?.n ?? 0) + Number(snapshotCount?.n ?? 0);
+  return {
+    records: merged.slice(start, start + adminBindingsPerPage),
+    hasMore: merged.length > start + adminBindingsPerPage,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / adminBindingsPerPage)),
+  };
 }
 
 async function deleteBindingChildren(db: ReturnType<typeof getDatabase>, id: string) {

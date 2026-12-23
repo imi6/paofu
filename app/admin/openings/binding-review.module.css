@@ -29,6 +29,34 @@
   outline-offset: 2px;
 }
 
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 16px;
+  color: var(--sp-slate-600);
+  font-size: 13px;
+}
+
+.pageStatus {
+  margin-inline-start: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pageGap {
+  padding-inline: 4px;
+  color: var(--sp-slate-600);
+}
+
+.pageDisabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}
+
 .section .history {
   margin-top: 12px;
   min-width: 0;
