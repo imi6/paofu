@@ -277,7 +277,6 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                                       <div className={seatsLocal.seatHead}>
                                         <div className={seatsLocal.seatIdentity}>
                                           <strong className={seatsLocal.stationName}>{seat.stationName}</strong>
-                                          <span>{t("席位：", "Seat: ")}<code className={seatsLocal.seatCode}>{seat.code}</code></span>
                                           {seat.accountName && (
                                             <span>{t("账号：", "Account: ")}<code className={seatsLocal.seatCode}>{seat.accountName}</code></span>
                                           )}
