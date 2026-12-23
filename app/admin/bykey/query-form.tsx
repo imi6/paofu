@@ -36,7 +36,6 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
   const busy = pending || navPending;
   const error = state && !state.ok ? state.message : "";
   const summary = state?.ok ? (state.result ?? latest) : latest;
-  const usage = state?.ok && state.usage ? state.usage : queriedUsage;
 
   function run(data: FormData, after: (result: BykeyQueryResult) => void) {
     setState(null);
@@ -185,7 +184,7 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
         </form>
       </div>
 
-      <div className={local.result} data-state={busy ? "loading" : error ? "error" : summary || usage ? "ready" : "idle"}
+      <div className={local.result} data-state={busy ? "loading" : error ? "error" : summary ? "ready" : "idle"}
         aria-live="polite" aria-busy={busy}>
         {busy && (
           <div className={local.placeholder} role="status">
@@ -238,28 +237,7 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
             </div>
           </div>
         )}
-        {!busy && !error && usage?.total && (
-          <div className={local.usageSection}>
-            <div className={local.summaryHead}>
-              <span className={local.kicker}>{t("按人用量（近 30 天）", "Per-person usage (last 30 days)")}</span>
-              <span className={local.entryBadge}>{t(`${usage.personRows} 人`, `${usage.personRows} people`)}</span>
-            </div>
-            <dl className={local.breakdown}>
-              <div>
-                <dt>{t("用量合计 USD", "Total usage USD")}</dt>
-                <dd>{usage.total.usd}</dd>
-              </div>
-              <div>
-                <dt>{t("请求 / 账号", "Requests / accounts")}</dt>
-                <dd>{usage.total.requests.toLocaleString(locale)} / {usage.total.accounts.toLocaleString(locale)}</dd>
-              </div>
-            </dl>
-            <p className={local.caption}>
-              {t(`统计区间 ${usage.from} 至 ${usage.to}，明细见下方用户列表。`, `Range ${usage.from} to ${usage.to}; see the user list below.`)}
-            </p>
-          </div>
-        )}
-        {!busy && !error && !summary && !usage && (
+        {!busy && !error && !summary && (
           <div className={local.placeholder}>
             <span className={local.placeholderMark} aria-hidden="true">$</span>
             <strong>{saved.configured ? t("等待查询", "Ready to query") : t("尚未保存账号", "No saved account")}</strong>

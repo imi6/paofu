@@ -289,24 +289,6 @@
   font-weight: 550;
 }
 
-.usageSection {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  gap: 10px;
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid rgb(255 255 255 / 10%);
-}
-
-.usageSection .breakdown {
-  margin-top: 0;
-}
-
-.usageSection .caption {
-  margin: 0;
-  color: #aab9c8;
-}
 
 .usageTableWrap {
   max-height: 420px;
