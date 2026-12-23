@@ -22,7 +22,7 @@ test('仅保存明确选择的语言，按 Telegram ID 隔离，允许切回中�
   assert.deepEqual(await rows.all(), [{ telegram_id: '42', locale: 'zh-CN' }]);
 });
 
-test('未绑定工作台为两行两列；绑定后增加申请进度和通知管理', () => {
+test('未绑定工作台为两行两列；绑定后增加已领席位和通知管理', () => {
   const home = workbench(chat, origin, 'zh-CN', false);
   assert.match(home.text, /欢迎.*已识别.*未绑定[\s\S]*工作台/);
   assert.deepEqual(inline(home), [
@@ -66,8 +66,8 @@ test('中英文教程包含本站流程和返回入口，所有消息均为受�
     for (const base of [origin, null]) {
       const guide = tutorial(chat, base, locale);
       assert.match(guide.text, locale === 'en'
-        ? /link.*route.*status.*seat.*bills.*help/is
-        : /绑定.*线路.*进度.*席位.*账单.*帮助/s);
+        ? /link.*route.*seat.*bills.*help/is
+        : /绑定.*线路.*席位.*账单.*帮助/s);
       assert.ok(inline(guide).flat().some(b => b.callback_data === 'desk:home'));
       assert.deepEqual(inline(guide).flat().filter(b => b.url).map(b => b.url), base ? [base + '/me', base + '/bills'] : []);
       for (const reply of [guide, quickKeyboard(chat, locale), workbench(chat, base, locale, true), workbench(chat, base, locale, false)]) {

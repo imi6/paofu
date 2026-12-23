@@ -12,7 +12,7 @@ const sections = [
   ["announcements", "公告管理", "Announcements"],
   ["inventory", "号池管理", "Inventory"], ["members", "会员总表", "Members"],
   ["withdrawals", "提现申请", "Withdrawals"],
-  ["openings", "开户与绑定审核", "Applications & links"], ["usage", "用量计量", "Usage meters"],
+  ["openings", "账号绑定", "Account bindings"], ["usage", "用量计量", "Usage meters"],
   ["suppliers", "供应商账号查询", "Supplier account lookup"],
   ["billing", "账单核算", "Billing"], ["telegram", "机器人", "Bot"],
   ["settings", "站点设置", "Settings"], ["changes", "修改记录", "Activity log"],

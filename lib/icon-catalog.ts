@@ -78,7 +78,7 @@ const groups = [
     ["admin-inventory", "号池管理", "Inventory"],
     ["admin-members", "会员总表", "Members"],
     ["admin-withdrawals", "提现申请", "Withdrawals"],
-    ["admin-openings", "开户与绑定审核", "Applications & links"],
+    ["admin-openings", "账号绑定", "Account bindings"],
     ["admin-usage", "用量计量", "Usage meters"],
     ["admin-suppliers", "供应商账号查询", "Supplier account lookup"],
     ["admin-apihub", "APIHub 未结算刀数", "APIHub unsettled knife USD"],

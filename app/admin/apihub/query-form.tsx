@@ -17,12 +17,20 @@ type SupplierRow = {
   entryCount: number;
   fetchedAt?: string;
 };
+type ApiHubSummary = {
+  username: string;
+  totalUsd: string;
+  settledUsd: string;
+  unsettledUsd: string;
+  entryCount: number;
+  fetchedAt: string;
+};
 type ApiHubResult = {
   ok: boolean;
   message?: string;
   redirectTo?: string;
   warning?: string;
-  result?: { username: string; totalUsd: string; settledUsd: string; unsettledUsd: string; entryCount: number; fetchedAt: string };
+  result?: ApiHubSummary;
   suppliers?: SupplierRow[];
   saved?: SavedCredentials;
 };
@@ -30,7 +38,7 @@ type ApiHubResult = {
 const SUPPLIERS_PAGE_SIZE = 20;
 
 export function ApiHubQuery({ endpoint, basePath, initialCredentials, initialSuppliers,
-  initialTotal, initialPage, initialPageCount, initialLatestFetchedAt }: {
+  initialTotal, initialPage, initialPageCount, initialLatestFetchedAt, initialResult }: {
   endpoint: string;
   basePath: string;
   initialCredentials: SavedCredentials;
@@ -39,9 +47,11 @@ export function ApiHubQuery({ endpoint, basePath, initialCredentials, initialSup
   initialPage: number;
   initialPageCount: number;
   initialLatestFetchedAt: string | null;
+  initialResult?: ApiHubSummary | null;
 }) {
   const { locale, t } = useI18n();
   const [state, setState] = useState<ApiHubResult | null>(null);
+  const [latest, setLatest] = useState<ApiHubSummary | null>(initialResult ?? null);
   const [queriedSuppliers, setQueriedSuppliers] = useState<SupplierRow[] | null>(null);
   const [queriedPage, setQueriedPage] = useState(1);
   const [latestFetchedAt, setLatestFetchedAt] = useState<string | null>(initialLatestFetchedAt);
@@ -52,7 +62,7 @@ export function ApiHubQuery({ endpoint, basePath, initialCredentials, initialSup
   const usernameRef = useRef<HTMLInputElement>(null);
   const busy = pending;
   const error = state && !state.ok ? state.message ?? "" : "";
-  const summary = state?.ok ? state.result : null;
+  const summary = state?.ok ? (state.result ?? latest) : latest;
 
   function request(body: Record<string, unknown>, after?: (result: ApiHubResult) => void) {
     startTransition(async () => {
@@ -70,9 +80,12 @@ export function ApiHubQuery({ endpoint, basePath, initialCredentials, initialSup
           return;
         }
         setState(result);
-        if (body.action === "query" && result.ok && Array.isArray(result.suppliers)) {
-          setQueriedSuppliers(result.suppliers);
-          setQueriedPage(1);
+        if (body.action === "query" && result.ok) {
+          if (result.result) setLatest(result.result);
+          if (Array.isArray(result.suppliers)) {
+            setQueriedSuppliers(result.suppliers);
+            setQueriedPage(1);
+          }
           if (!result.warning && result.result?.fetchedAt) setLatestFetchedAt(result.result.fetchedAt);
         }
         after?.(result);

@@ -38,9 +38,9 @@ export function workbench(chatId: number, origin: string | null, locale: Locale,
     ? t("👋 欢迎回来！已识别你的本站身份，Telegram 已绑定。", "👋 Welcome back! Your site account is linked to Telegram.")
     : t("👋 欢迎！已识别你的 Telegram 身份，尚未绑定本站账号。", "👋 Welcome! We recognize your Telegram profile. No site account is linked yet.");
   const prompt = bound
-    ? t("工作台 · 选择线路或查看申请进度。", "Workbench · Choose a route or check your application status.")
-    : t("工作台\n\n已有网页账号？点「已有账号·绑定 TG」，在本站登录后确认绑定，即可选择接收实时通知。\n\n新伙伴开户？点「选线路一键开户」提交申请。",
-        "Workbench\n\nHave an account? Choose “Link existing account”, sign in on the site and confirm the link to manage notifications.\n\nNew here? Choose a route to apply.");
+    ? t("工作台 · 选择线路或查看已领席位。", "Workbench · Choose a route or view your claimed seats.")
+    : t("工作台\n\n已有网页账号？点「已有账号·绑定 TG」，在本站登录后确认绑定，即可选择接收实时通知。\n\n新伙伴开户？点「选线路一键开户」立即领取席位。",
+        "Workbench\n\nHave an account? Choose “Link existing account”, sign in on the site and confirm the link to manage notifications.\n\nNew here? Choose a route to claim a seat now.");
   const account = bound ? t("✅ 已绑定账号", "✅ Linked account") : t("🔗 已有账号·绑定 TG", "🔗 Link existing account");
   const inline_keyboard = [
     [origin ? link(account, origin, bound ? "/me" : "/me?bind=1#telegram") : action(account, "bind"),
@@ -48,7 +48,7 @@ export function workbench(chatId: number, origin: string | null, locale: Locale,
     [action(t("📖 上号教程", "📖 Getting started"), "guide"), language(locale)],
   ];
   if (bound) {
-    const status = action(t("📋 申请进度", "📋 Application status"), "status");
+    const status = action(t("📋 已领席位", "📋 My seats"), "status");
     inline_keyboard.push(origin ? [status, link(t("🔔 通知管理", "🔔 Notifications"), origin, "/me#telegram")] : [status]);
   }
   return send(chatId, `${welcome}\n\n${prompt}`, { inline_keyboard });
@@ -85,18 +85,16 @@ export function tutorial(chatId: number, origin: string | null, locale: Locale):
     t("📖 上号教程 · 本站入门", "📖 Getting started on this site"),
     t("1. 绑定：已有本站账号？在工作台点「已有账号·绑定 TG」，登录网页后确认绑定。新用户从第 2 步开始。",
       "1. Link: If you have a site account, tap “Link existing account” in the workbench, sign in on the website and confirm. New users can start at step 2."),
-    t("2. 申请：点「选线路一键开户」，选择线路，核对要求后提交申请。",
-      "2. Apply: Tap “Choose route & apply”, select a route, review its requirements and submit your application."),
-    t("3. 查询进度：点下方「申请进度」查看审核结果。审核中无需重复提交。",
-      "3. Check progress: Tap “Application status” below to see the review result. No need to reapply while it’s pending."),
-    t("4. 查看席位：审核通过后登录本站网页，在「我的账号」→「已领号台」查看席位。",
-      "4. View your seat: Once approved, sign in on the website and open My Account → My Platforms to see your seats."),
-    t("5. 账单与帮助：在「我的账单」核对金额和状态。如需帮助，请查看网站页脚的「联系咨询」。",
-      "5. Bills and help: Review amounts and payment status in My Bills. For help, look for “Contact us” in the website footer."),
+    t("2. 领号：点「选线路一键开户」，选择线路，核对要求后确认，立即领取席位。",
+      "2. Claim: Tap “Choose route & apply”, select a route and confirm to claim a seat immediately."),
+    t("3. 查看席位：点下方「已领席位」查看席位编号，账号密码请登录本站网页在「我的账号」→「已领席位」查看。",
+      "3. View seats: Tap “My seats” below for seat codes. Sign in on the website and open My Account → My Seats to view credentials."),
+    t("4. 账单与帮助：在「我的账单」核对金额和状态。如需帮助，请查看网站页脚的「联系咨询」。",
+      "4. Bills and help: Review amounts and payment status in My Bills. For help, look for “Contact us” in the website footer."),
   ].join("\n\n");
   const inline_keyboard = [
     ...(origin ? [[link(t("我的账号", "My Account"), origin, "/me"), link(t("我的账单", "My Bills"), origin, "/bills")]] : []),
-    [action(t("📋 申请进度", "📋 Application status"), "status"), action(t("↩️ 返回工作台", "↩️ Back to workbench"), "home")],
+    [action(t("📋 已领席位", "📋 My seats"), "status"), action(t("↩️ 返回工作台", "↩️ Back to workbench"), "home")],
   ];
   return send(chatId, text, { inline_keyboard });
 }

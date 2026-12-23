@@ -9,6 +9,7 @@ const { bindVerifiedAccount } = require("../lib/station-bindings.ts");
 const { saveApiHubCredentials, clearApiHubCredentials } = require("../lib/admin-apihub-credentials.ts");
 const { getSnapshots, getBindingSnapshots } = require("../lib/external-snapshots.ts");
 const { getApiHubSuppliers, saveApiHubSuppliers } = require("../lib/apihub-suppliers.ts");
+const { getAdminSupplierSnapshot } = require("../lib/admin-supplier-snapshots.ts");
 const { apiHubAccountHash } = require("../lib/apihub-account.ts");
 const { memberBykeyStationId } = require("../lib/binding-types.ts");
 const { seal } = require("../lib/field-vault.cjs");
@@ -94,6 +95,16 @@ test("同步用已保存凭据拉取下游账单，按最新已批准绑定写�
 
   assert.equal(await syncApiHubSnapshots(), "synced");
   assert.equal(fetchMock.mock.callCount(), 2);
+
+  const storedSummary = await getAdminSupplierSnapshot("apihub");
+  assert.equal(storedSummary.username, adminUsername);
+  assert.deepEqual(
+    [storedSummary.totalUsd, storedSummary.settledUsd, storedSummary.unsettledUsd, storedSummary.entryCount],
+    ["200.5000", "7.3734", "193.1266", 5],
+  );
+  const summaryRow = await db.prepare("SELECT * FROM admin_supplier_snapshots WHERE provider='apihub'").get();
+  assert.ok(summaryRow);
+  assert.equal(JSON.stringify(summaryRow).includes(adminUsername), false);
 
   const alice = await onlySnapshot("alice");
   assert.equal(alice.provider, "apihub");

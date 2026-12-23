@@ -3,10 +3,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { canClaim } from "./catalog";
 import { DataValidationError, getPublicStation, getPublicStations } from "./db";
 import { i18n, type Locale } from "./i18n";
-import { getAssignments, getStocks } from "./inventory";
+import { claimSeat, getAssignments, getStocks } from "./inventory";
 import { getOrCreateTelegramMember, memberByTelegram, pairMemberLink, respondMemberLink } from "./members";
 import { getDatabase } from "./mysql";
-import { getOpenings, submitOpening } from "./opening";
 import { formatStationPackage } from "./station-package";
 import { quickKeyboard, setBotLocale, tutorial, workbench } from "./telegram-workbench";
 
@@ -69,38 +68,38 @@ export async function deskReply(name: string, chatId: number, origin: string | n
     return reply(message, site(t("打开个人中心", "My Account"), "/me?bind=1#telegram"));
   }
   if (name === "status") {
-    const entries = member ? await getOpenings(member.id) : [];
-    const states = {pending:t("待审核", "Pending"), approved:t("已通过", "Approved"), rejected:t("已拒绝", "Declined")};
-    const lines = entries.slice(0,10).map(row => `${clean(row.stationName)} · ${states[row.status]}`);
-    return reply([t("最近的开户申请", "Recent applications"), lines.join("\n") || t("暂无申请。", "No applications yet.")].join("\n\n"),
-      [[action(t("选线路开户", "Choose a route"),"open")], ...site(t("查看我的席位", "View my seats"),"/me")]);
+    const seats = member ? await getAssignments(member.id) : [];
+    const lines = seats.slice(0,10).map(seat => `${clean(seat.stationName)} · ${seat.code}`);
+    return reply([t("已领取的席位", "Your claimed seats"), lines.join("\n") || t("暂无已领取的席位。", "No seats claimed yet.")].join("\n\n"),
+      [[action(t("选线路领号", "Choose a route"),"open")], ...site(t("查看我的席位", "View my seats"),"/me")]);
   }
-  const progress = [action(t("查看申请进度", "Application status"),"status")];
+  const seatsButton = [action(t("查看已领席位", "My seats"),"status")];
   const retry = [action(t("重新选择线路", "Choose another route"),"open")];
-  const expired = () => reply(t("本次选择已失效，请重新选择线路。", "Your selection has expired. Please choose again."), [retry, progress]);
+  const expired = () => reply(t("本次选择已失效，请重新选择线路。", "Your selection has expired. Please choose again."), [retry, seatsButton]);
   if (apply) {
     if (!choice || choice.member_id !== (member?.id ?? null)) return expired();
     const station = await getPublicStation(choice.station_id);
     if (!station || station.name !== choice.station_name) return expired();
     try {
       // A validation failure consumes the button but rolls back any newly created member.
-      const result = await db.transaction(async () => {
+      const seat = await db.transaction(async () => {
         const applicant = member ?? await getOrCreateTelegramMember(id);
         // A browser may have finished linking while getOrCreate waited for the identity lock.
         // A selection for a new TG membership cannot authorize a linked site's account.
         if (!member && await db.prepare("SELECT 1 FROM member_telegram_links WHERE member_id = ?").get(applicant.id)) {
           return null;
         }
-        const opening = await submitOpening(applicant.id, station.id);
-        if (opening.stationName !== choice.station_name) throw new DataValidationError("线路已变更。");
-        return opening;
+        const claimed = await claimSeat(applicant.id, station.id);
+        if (claimed.stationName !== choice.station_name) throw new DataValidationError("线路已变更。");
+        return claimed;
       });
-      if (!result) return expired();
-      return reply(t(`申请已提交 · ${clean(result.stationName)}\n审核通过后，可在个人中心查看席位。`,
-        `Application submitted · ${clean(result.stationName)}\nCheck My Account after approval.`), [progress, ...site(t("管理通知", "Manage alerts"), "/me#telegram")]);
+      if (!seat) return expired();
+      return reply(t(`领取成功 · ${clean(seat.stationName)}\n席位：${seat.code}\n席位账号可在个人中心查看。`,
+        `Seat claimed · ${clean(seat.stationName)}\nSeat: ${seat.code}\nView your seat account in My Account.`),
+        [...site(t("查看席位账号", "View seat account"), "/me"), seatsButton]);
     } catch (error) {
       if (!(error instanceof DataValidationError)) throw error;
-      return reply(t("暂时无法提交。请检查申请进度、已领席位和最新库存。", "Could not submit. Check your applications, assigned seats and availability."), [progress, retry]);
+      return reply(t("暂时无法领取。请检查已领席位和最新库存。", "Could not claim. Check your claimed seats and availability."), [seatsButton, retry]);
     }
   }
   const page = /^open(?::(\d{1,6}))?$/.exec(name);
@@ -108,9 +107,8 @@ export async function deskReply(name: string, chatId: number, origin: string | n
   if (!page && !pick) return expired();
   if (page) await clear();
   const assigned = new Set(member ? (await getAssignments(member.id)).map(a => a.stationId) : []);
-  const pending = new Set(member ? (await getOpenings(member.id)).filter(a => a.status === "pending").map(a => a.stationId) : []);
   const stocks = await getStocks();
-  const routes = (await getPublicStations()).filter(s => stocks[s.id] && canClaim(stocks[s.id]) && !assigned.has(s.id) && !pending.has(s.id));
+  const routes = (await getPublicStations()).filter(s => stocks[s.id] && canClaim(stocks[s.id]) && !assigned.has(s.id));
   if (pick) {
     const station = routes.find(s => s.id === pick[1]);
     if (!station) {
@@ -123,13 +121,13 @@ export async function deskReply(name: string, chatId: number, origin: string | n
       ON DUPLICATE KEY UPDATE nonce = VALUES(nonce), station_id = VALUES(station_id),
         station_name = VALUES(station_name), member_id = VALUES(member_id), expires_at = VALUES(expires_at)`)
       .run(owner, nonce, station.id, station.name, member?.id ?? null, Date.now() + 300000);
-    const intro = member ? t("使用当前已绑定会员提交申请。", "Apply with your linked membership.")
-      : t("确认后将创建本站 TG 会员并提交申请。已有网页账号？请先绑定，避免重复开户。", "Confirm to create a site membership and apply. Already a member? Link your existing account first.");
+    const intro = member ? t("使用当前已绑定会员领取席位。", "Claim a seat with your linked membership.")
+      : t("确认后将创建本站 TG 会员并立即领取席位。已有网页账号？请先绑定，避免重复开户。", "Confirm to create a site membership and claim a seat immediately. Already a member? Link your existing account first.");
     const plan = clean(formatStationPackage(station, locale));
     return reply([t(`确认线路：${clean(station.name)}`, `Confirm route: ${clean(station.name)}`),
       t(`套餐要求：${plan}`, `Plan requirements: ${plan}`), intro,
-      t("5 分钟内有效，提交后需审核，不预占库存。", "Valid for 5 minutes. Subject to approval; no seat is reserved.")].join("\n\n"), [
-      [action(t("确认提交申请", "Confirm application"), `apply:${nonce}`)],
+      t("5 分钟内有效，确认后立即领取席位并占用库存。", "Valid for 5 minutes. Confirming claims a seat and reserves it immediately.")].join("\n\n"), [
+      [action(t("确认领取席位", "Confirm claim"), `apply:${nonce}`)],
       ...site(t("查看线路详情", "Route details"), `/stations/${encodeURIComponent(station.id)}`),
       ...(!member ? site(t("绑定已有账号", "Link existing account"), "/me?bind=1#telegram") : []), retry,
     ]);
@@ -141,8 +139,8 @@ export async function deskReply(name: string, chatId: number, origin: string | n
   if (index) arrows.push(action(t("‹ 上一页", "‹ Previous"),`open:${index-1}`));
   if (index + 1 < max) arrows.push(action(t("下一页 ›", "Next ›"),`open:${index+1}`));
   if (arrows.length) rows.push(arrows);
-  const title = routes.length ? t("请选择开户线路", "Choose a route") : t("暂无可申请的线路。已领取或待审核的线路不会重复显示。", "No routes available. Assigned or pending routes are not shown.");
-  return reply(max === 1 ? title : `${title} · ${index+1}/${max}`, [...rows, progress]);
+  const title = routes.length ? t("请选择领号线路", "Choose a route") : t("暂无可领取的线路。已领取的线路不会重复显示。", "No routes available. Claimed routes are not shown.");
+  return reply(max === 1 ? title : `${title} · ${index+1}/${max}`, [...rows, seatsButton]);
 }
 
 export async function linkReply(start: string, chatId: number, locale: Locale) {

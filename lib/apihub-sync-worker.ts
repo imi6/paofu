@@ -1,5 +1,6 @@
 import "server-only";
 import { getSavedApiHubCredentials } from "./admin-apihub-credentials";
+import { saveAdminSupplierSnapshot } from "./admin-supplier-snapshots";
 import { saveApiHubSuppliers } from "./apihub-suppliers";
 import { apiHubAccountHash } from "./apihub-account";
 import { readApiHubDownstream, type ApiHubDownstreamResult, type ApiHubDownstreamSupplier } from "./apihub-knife";
@@ -152,6 +153,7 @@ export async function persistApiHubDownstream(result: ApiHubDownstreamResult): P
   const planned = planApiHubSnapshots(result.perSupplier, bindings, result.summary.fetchedAt);
   const plannedBindings = planApiHubBindingSnapshots(result.perSupplier, bindings, result.summary.fetchedAt);
   const saved = await Promise.allSettled([
+    saveAdminSupplierSnapshot("apihub", result.summary),
     saveApiHubSuppliers(result.perSupplier, result.summary.fetchedAt),
     ...planned.map(plan => saveSnapshot(plan.memberId, plan.summary)),
     ...plannedBindings.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),

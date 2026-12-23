@@ -29,7 +29,7 @@ export default async function SuppliersPage({ searchParams }: {
 }) {
   await requireAdminPage();
   const [{ locale, t }, params, adminPath, credentials, captcha, guardCookie,
-    bykeyCredentials, one19Credentials, bykeyResult, one19Result] = await Promise.all([
+    bykeyCredentials, one19Credentials, apihubResult, bykeyResult, one19Result] = await Promise.all([
     getI18n(),
     searchParams,
     getRequestAdminPath(),
@@ -38,6 +38,7 @@ export default async function SuppliersPage({ searchParams }: {
     getApiHubGuardCookieSummary(),
     getSupplierCredentialsSummary("bykey").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("119").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getAdminSupplierSnapshot("apihub").catch(() => null),
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
   ]);
@@ -117,6 +118,7 @@ export default async function SuppliersPage({ searchParams }: {
                       initialPage={suppliersPage.page}
                       initialPageCount={suppliersPage.pageCount}
                       initialLatestFetchedAt={suppliersPage.latestFetchedAt}
+                      initialResult={apihubResult}
                     />
                   </section>
                   <p className={base.muted}>

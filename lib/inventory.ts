@@ -722,8 +722,3 @@ async function allocateSeat(memberId: string, stationId: string, allowRetry: boo
 export async function claimSeat(memberId: string, stationId: string): Promise<Assignment & { credentials?: SeatCredentials }> {
   return await allocateSeat(memberId, stationId, true);
 }
-
-/** An approval must allocate a new seat, not accept a racing direct claim as its own. */
-export async function claimOpeningSeat(memberId: string, stationId: string): Promise<Assignment & { credentials?: SeatCredentials }> {
-  return await allocateSeat(memberId, stationId, false);
-}
