@@ -6,7 +6,6 @@ const { DatabaseSync } = require("node:sqlite");
 const mysql = require("../lib/mysql.ts");
 const { seal } = require("../lib/field-vault.cjs");
 const { apiHubAccountHash } = require("../lib/apihub-account.ts");
-const { memberSeatSummary } = require("../app/admin/members/member-list.ts");
 const { getAssignmentsForMembers, listClaimedSeats } = require("../lib/inventory.ts");
 const { getBindingSnapshotsForMembers } = require("../lib/external-snapshots.ts");
 const { getMemberSeatSettlementsForMembers } = require("../lib/seat-settlements.ts");
@@ -62,24 +61,6 @@ function addSnapshot(db, bindingId, memberId, stationId, summary) {
     VALUES (?, ?, ?, ?, ?)`).run(bindingId, memberId, stationId, snapshotBox, summary.fetchedAt);
 }
 
-test("已领个数与总价按席位匹配首个同号台快照，无快照显示为空值", () => {
-  const seats = [{ stationId: "a" }, { stationId: "b" }, { stationId: "c" }];
-  const snapshots = [
-    { stationId: "a", summary: { totalUsd: "1.2345" } },
-    { stationId: "a", summary: { totalUsd: "99.0000" } },
-    { stationId: "b", summary: { totalUsd: "2.0000" } },
-  ];
-  assert.deepEqual(memberSeatSummary(seats, snapshots), { count: 3, totalUsd: "3.2345" });
-  assert.deepEqual(memberSeatSummary(seats, []), { count: 3, totalUsd: null });
-  assert.deepEqual(memberSeatSummary([], snapshots), { count: 0, totalUsd: null });
-  assert.deepEqual(memberSeatSummary(seats, [{ stationId: "b", summary: { totalUsd: "0.0000" } }]),
-    { count: 3, totalUsd: "0.0000" });
-  assert.deepEqual(memberSeatSummary(
-    [{ stationId: "big" }],
-    [{ stationId: "big", summary: { totalUsd: "9007199254740993.1234" } }],
-  ), { count: 1, totalUsd: "9007199254740993.1234" });
-});
-
 test("批量查询一次返回多个会员的席位、快照与已结算刀数", async (t) => {
   const db = fixture(t);
   db.exec(`
@@ -116,12 +97,6 @@ test("批量查询一次返回多个会员的席位、快照与已结算刀数",
   assert.equal(settlements.get("b")?.get("desk-a")?.settledUsd, "2.5000");
   assert.equal(settlements.has("c"), false);
   assert.deepEqual(await getMemberSeatSettlementsForMembers([]), new Map());
-
-  const members = ["a", "b"];
-  const totals = new Map(members.map((id) => [id,
-    memberSeatSummary(assignments.get(id) ?? [], snapshots.get(id) ?? [])]));
-  assert.deepEqual(totals.get("a"), { count: 2, totalUsd: "30.7500" });
-  assert.deepEqual(totals.get("b"), { count: 1, totalUsd: "5.0000" });
   await assert.rejects(getAssignmentsForMembers(["bad id"]));
   await assert.rejects(getMemberSeatSettlementsForMembers(["bad id"]));
 });

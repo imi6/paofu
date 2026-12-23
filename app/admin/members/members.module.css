@@ -4,15 +4,6 @@
 .table td > button { white-space: nowrap; }
 .seats { overflow-wrap: anywhere; }
 .seats a, .table a { white-space: nowrap; }
-.claimedSummary {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.claimedSummary span { color: var(--sp-slate-600); }
 .dialog { width: min(900px, 94vw); overflow: auto; }
 .dialogContent {
   display: grid;

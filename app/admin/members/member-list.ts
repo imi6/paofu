@@ -62,32 +62,6 @@ export async function memberList(filters: ReturnType<typeof memberFilters>) {
   return { total: all.length, rows };
 }
 
-/**
- * Claimed seat count and total value for one member. Each seat uses the first
- * snapshot for its station, matching the seat detail dialog. Missing snapshots
- * yield a null total instead of zero.
- */
-export function memberSeatSummary(
-  seats: ReadonlyArray<{ stationId: string }>,
-  snapshots: ReadonlyArray<{ stationId: string; summary: { totalUsd: string } }>,
-) {
-  let units = 0n;
-  let matched = 0;
-  for (const seat of seats) {
-    const snapshot = snapshots.find((item) => item.stationId === seat.stationId);
-    const match = snapshot ? /^(-?)(\d+)\.(\d{4})$/.exec(snapshot.summary.totalUsd) : null;
-    if (!match) continue;
-    const value = BigInt(match[2]) * 10_000n + BigInt(match[3]);
-    units += match[1] ? -value : value;
-    matched += 1;
-  }
-  if (matched === 0) return { count: seats.length, totalUsd: null };
-  const negative = units < 0n;
-  const abs = negative ? -units : units;
-  const totalUsd = `${negative ? "-" : ""}${abs / 10_000n}.${String(abs % 10_000n).padStart(4, "0")}`;
-  return { count: seats.length, totalUsd };
-}
-
 export function memberLabels(locale: Locale) {
   return {
     telegram: translate(locale, "Telegram 绑定", "Telegram link"),

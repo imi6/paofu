@@ -17,7 +17,7 @@ import styles from "../admin.module.css";
 import { batchBanMembersAction, batchDeleteMembersAction, batchReleaseMembersAction, batchUnbanMembersAction } from "./batch-actions";
 import { SelectAllMembers } from "./batch-select";
 import { MemberBatchToolbar } from "./batch-toolbar";
-import { memberFilters, memberLabels, memberList, memberPageHref, memberPaging, memberSeatSummary, memberTime } from "./member-list";
+import { memberFilters, memberLabels, memberList, memberPageHref, memberPaging, memberTime } from "./member-list";
 import { MemberSeatsDialog } from "./member-seats-dialog";
 import seatsLocal from "./member-seats-dialog.module.css";
 import local from "./members.module.css";
@@ -61,7 +61,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const batchError = first(params.batchError);
   const batchCount = /^\d{1,6}$/.test(first(params.count) ?? "") ? Number(first(params.count)) : 0;
   const batchFailed = /^\d{1,6}$/.test(first(params.failed) ?? "") ? Number(first(params.failed)) : 0;
-  const claimedLabel = t("已领个数 / 总价", "Claimed / total value");
+  const claimedLabel = t("已领个数", "Claimed");
 
   function batchStatus() {
     if (batchError === "no-selection") {
@@ -206,7 +206,6 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                     const seats = assignmentsByMember.get(member.id) ?? [];
                     const snapshots = snapshotsByMember.get(member.id) ?? [];
                     const settlements = settlementsByMember.get(member.id) ?? new Map<string, SeatSettlement>();
-                    const summary = memberSeatSummary(seats, snapshots);
                     const seatReturnTo = `${memberPageHref(path, filters, page, { seats: member.id })}#seats`;
                     const banUntil = bansByMember.get(member.id);
                     return (
@@ -236,12 +235,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                         </span></td>
                         <td data-label={labels.payout}>{member.filled ? labels.filled : labels.empty}</td>
                         <td data-label={labels.lastActive}><time dateTime={member.lastActiveAt}>{memberTime(member.lastActiveAt, locale)}</time></td>
-                        <td data-label={claimedLabel}>
-                          <span className={local.claimedSummary}>
-                            <strong>{summary.count}</strong>
-                            <span>{summary.totalUsd ? formatKnifeUsd(summary.totalUsd) : "—"}</span>
-                          </span>
-                        </td>
+                        <td data-label={claimedLabel}><strong>{seats.length}</strong></td>
                         <td>
                           <MemberSeatsDialog
                             triggerLabel={t("查看领取席位", "View claimed seats")}
