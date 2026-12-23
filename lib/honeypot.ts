@@ -265,6 +265,40 @@ export async function unbanMembers(memberIds: string[]): Promise<number> {
   return result.changes;
 }
 
+/** Admin batch delete. Cascades member-owned tables and removes rows without foreign keys. */
+export async function deleteMembers(memberIds: string[]): Promise<number> {
+  if (!memberIds.length) return 0;
+  const db = getDatabase();
+  const deleted = await db.transaction(async () => {
+    const placeholders = memberIds.map(() => "?").join(", ");
+    const existing = await db.prepare(`SELECT id FROM members WHERE id IN (${placeholders})`)
+      .all<{ id: string }>(...memberIds);
+    const ids = existing.map((row) => row.id);
+    if (!ids.length) return 0;
+    const marks = ids.map(() => "?").join(", ");
+    await db.prepare(`DELETE FROM usage_segments WHERE meter_id IN (
+        SELECT id FROM usage_meters WHERE member_id IN (${marks}))
+      OR (meter_id, day_key) IN (
+        SELECT meter_id, day_key FROM usage_days WHERE bill_id IN (
+          SELECT id FROM billing_records WHERE member_id IN (${marks})))`).run(...ids, ...ids);
+    await db.prepare(`DELETE FROM usage_days WHERE meter_id IN (
+        SELECT id FROM usage_meters WHERE member_id IN (${marks}))
+      OR bill_id IN (SELECT id FROM billing_records WHERE member_id IN (${marks}))`).run(...ids, ...ids);
+    await db.prepare(`DELETE FROM usage_readings WHERE meter_id IN (
+      SELECT id FROM usage_meters WHERE member_id IN (${marks}))`).run(...ids);
+    await db.prepare(`DELETE FROM usage_meters WHERE member_id IN (${marks})`).run(...ids);
+    await db.prepare(`DELETE FROM billing_records WHERE member_id IN (${marks})`).run(...ids);
+    await db.prepare(`DELETE FROM opening_requests WHERE member_id IN (${marks})`).run(...ids);
+    await db.prepare(`DELETE FROM telegram_subscriptions WHERE member_id IN (${marks})`).run(...ids);
+    await db.prepare(`DELETE FROM telegram_notification_outbox WHERE member_id IN (${marks})`).run(...ids);
+    await db.prepare(`UPDATE honeypot_hits SET member_id = NULL WHERE member_id IN (${marks})`).run(...ids);
+    const result = await db.prepare(`DELETE FROM members WHERE id IN (${marks})`).run(...ids);
+    return result.changes;
+  });
+  for (const id of memberIds) members.delete(id);
+  return deleted;
+}
+
 /** Active bans for a page of members, keyed by member ID. */
 export async function getActiveMemberBans(memberIds: string[]): Promise<Map<string, number>> {
   const ids = parseMemberIds(memberIds);

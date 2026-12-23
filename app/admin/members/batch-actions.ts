@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { verifyAdminActionTotp } from "@/lib/admin-totp-action";
-import { banMembers, parseMemberIds, unbanMembers } from "@/lib/honeypot";
+import { banMembers, deleteMembers, parseMemberIds, unbanMembers } from "@/lib/honeypot";
 import { releaseSeatsForMembers } from "@/lib/inventory";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import type { AdminActionResult } from "../admin-action-form";
 
-type BatchStatus = "ban" | "unban" | "release" | "no-selection" | "code" | "failed";
+type BatchStatus = "ban" | "unban" | "release" | "delete" | "no-selection" | "code" | "failed";
 
 function safeReturnPath(
   value: FormDataEntryValue | null,
@@ -29,7 +29,7 @@ function safeReturnPath(
   target.searchParams.delete("batch");
   target.searchParams.delete("count");
   target.searchParams.delete("failed");
-  if (status === "ban" || status === "unban" || status === "release") target.searchParams.set("batch", status);
+  if (status === "ban" || status === "unban" || status === "release" || status === "delete") target.searchParams.set("batch", status);
   else target.searchParams.set("batchError", status);
   if (counts?.count !== undefined) target.searchParams.set("count", String(counts.count));
   if (counts?.failed) target.searchParams.set("failed", String(counts.failed));
@@ -38,7 +38,7 @@ function safeReturnPath(
 
 async function runBatch(
   form: FormData,
-  kind: "ban" | "unban" | "release",
+  kind: "ban" | "unban" | "release" | "delete",
 ): Promise<AdminActionResult> {
   const redirect = await adminAccessRedirect();
   if (redirect) return { redirectTo: redirect, scroll: true };
@@ -52,17 +52,29 @@ async function runBatch(
     }
     let count = 0;
     let failed = 0;
+    const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
     if (kind === "ban") {
       const days = Number(form.get("days"));
-      count = await banMembers(ids, process.env.ADMIN_USERNAME?.trim() || "管理员", Number.isFinite(days) ? days : 30);
+      count = await banMembers(ids, actor, Number.isFinite(days) ? days : 30);
       if (!count) failed = ids.length;
     } else if (kind === "unban") {
       count = await unbanMembers(ids);
       if (!count) failed = ids.length;
-    } else {
-      const result = await releaseSeatsForMembers(ids, process.env.ADMIN_USERNAME?.trim() || "管理员");
+    } else if (kind === "release") {
+      const result = await releaseSeatsForMembers(ids, actor);
       count = result.released;
       failed = result.failed;
+    } else {
+      for (const id of ids) {
+        const released = await releaseSeatsForMembers([id], actor);
+        if (released.failed) {
+          failed++;
+          continue;
+        }
+        const removed = await deleteMembers([id]);
+        if (removed) count += removed;
+        else failed++;
+      }
     }
     revalidatePath("/admin/members");
     revalidatePath(adminPath + "/members");
@@ -88,4 +100,8 @@ export async function batchUnbanMembersAction(form: FormData): Promise<AdminActi
 
 export async function batchReleaseMembersAction(form: FormData): Promise<AdminActionResult> {
   return runBatch(form, "release");
+}
+
+export async function batchDeleteMembersAction(form: FormData): Promise<AdminActionResult> {
+  return runBatch(form, "delete");
 }

@@ -13,10 +13,10 @@ import { formatCnyAmount, priceSettlementInterval, type SettlementTier } from "@
 import { SelectDropdown } from "@/components/select-dropdown";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
-import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
 import styles from "../admin.module.css";
-import { batchBanMembersAction, batchReleaseMembersAction, batchUnbanMembersAction } from "./batch-actions";
-import { MemberSelectionTools, SelectAllMembers } from "./batch-select";
+import { batchBanMembersAction, batchDeleteMembersAction, batchReleaseMembersAction, batchUnbanMembersAction } from "./batch-actions";
+import { SelectAllMembers } from "./batch-select";
+import { MemberBatchToolbar } from "./batch-toolbar";
 import { memberFilters, memberLabels, memberList, memberPageHref, memberPaging, memberSeatSummary, memberTime } from "./member-list";
 import { MemberSeatsDialog } from "./member-seats-dialog";
 import seatsLocal from "./member-seats-dialog.module.css";
@@ -85,6 +85,9 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     }
     if (batchResult === "release") {
       return <p className={styles.notice} role="status">{t(`已释放 ${batchCount} 个席位`, `Released ${batchCount} claimed seats`)}{batchFailed ? suffix : "。"}</p>;
+    }
+    if (batchResult === "delete") {
+      return <p className={styles.notice} role="status">{t(`已批量删除 ${batchCount} 名会员`, `Deleted ${batchCount} selected members`)}{batchFailed ? suffix : "。"}</p>;
     }
     return null;
   }
@@ -177,73 +180,12 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                 ban: batchBanMembersAction,
                 unban: batchUnbanMembersAction,
                 release: batchReleaseMembersAction,
+                delete: batchDeleteMembersAction,
               }}
               className={styles.bulkToolbar}
             >
               <input type="hidden" name="returnTo" value={memberPageHref(path, filters, page)} />
-              <div className={styles.bulkCopy}>
-                <span className={styles.bulkEyebrow}>{t("批量管理", "Bulk actions")}</span>
-                <strong>{t("先勾选会员，再执行操作", "Select members before choosing an action")}</strong>
-                <span>{t(
-                  "所有批量操作都必须输入管理员 6 位 2FA 动态码。封禁后会员无法登录；释放席位会将所选会员已领席位退回原号台。",
-                  "Every bulk action requires the admin 6-digit 2FA code. Banned members cannot sign in; releasing seats returns the selected members' claimed seats to their original platforms.",
-                )}</span>
-                <MemberSelectionTools />
-              </div>
-              <div className={styles.bulkActions}>
-                <div className={styles.field}>
-                  <label htmlFor="members-batch-code">{t("6 位验证器动态码", "6-digit authenticator code")}</label>
-                  <input
-                    id="members-batch-code"
-                    className={styles.input}
-                    name="code"
-                    inputMode="numeric"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    autoComplete="one-time-code"
-                    required
-                  />
-                </div>
-                <div className={styles.collectionActions}>
-                  <label className={styles.bulkStatusLabel} htmlFor="members-batch-days">{t("封禁时长", "Ban duration")}</label>
-                  <div className={styles.bulkSelectWrap}>
-                    <SelectDropdown
-                      id="members-batch-days"
-                      name="days"
-                      ariaLabel={t("封禁时长", "Ban duration")}
-                      defaultValue="30"
-                      compact
-                      options={[
-                        { value: "1", label: t("1 天", "1 day") },
-                        { value: "7", label: t("7 天", "7 days") },
-                        { value: "30", label: t("30 天", "30 days") },
-                        { value: "365", label: t("365 天", "365 days") },
-                      ]}
-                    />
-                  </div>
-                </div>
-                <ConfirmSubmitButton
-                  className={styles.buttonDanger}
-                  data-action-key="ban"
-                  confirmMessage={t("确认批量封禁所选会员？封禁期间他们无法登录。", "Ban the selected members? They will not be able to sign in while banned.")}
-                >
-                  {t("批量封禁", "Ban selected")}
-                </ConfirmSubmitButton>
-                <ConfirmSubmitButton
-                  className={styles.buttonSecondary}
-                  data-action-key="unban"
-                  confirmMessage={t("确认解除所选会员的封禁？", "Lift the bans on the selected members?")}
-                >
-                  {t("批量解封", "Unban selected")}
-                </ConfirmSubmitButton>
-                <ConfirmSubmitButton
-                  className={styles.buttonSecondary}
-                  data-action-key="release"
-                  confirmMessage={t("确认释放所选会员的全部已领席位？席位将退回原号台，其他会员可以重新领取。", "Release all claimed seats of the selected members? Seats return to their original platforms and can be claimed by others.")}
-                >
-                  {t("批量释放席位", "Release claimed seats")}
-                </ConfirmSubmitButton>
-              </div>
+              <MemberBatchToolbar />
             </AdminActionForm>
           )}
           {visible.length === 0 ? (

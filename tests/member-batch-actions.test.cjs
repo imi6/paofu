@@ -21,12 +21,13 @@ function fixture(t, options = {}) {
   const ban = t.mock.fn(options.ban ?? (async (ids) => ids.length));
   const unban = t.mock.fn(options.unban ?? (async (ids) => ids.length));
   const release = t.mock.fn(options.release ?? (async (ids) => ({ released: ids.length, failed: 0 })));
+  const del = t.mock.fn(options.del ?? (async (ids) => ids.length));
   const revalidate = t.mock.fn();
   const imports = {
     "next/cache": { revalidatePath: revalidate },
     "@/lib/admin-access": { adminAccessRedirect: async () => options.redirect ?? null },
     "@/lib/admin-totp-action": { verifyAdminActionTotp: verify },
-    "@/lib/honeypot": { banMembers: ban, parseMemberIds, unbanMembers: unban },
+    "@/lib/honeypot": { banMembers: ban, parseMemberIds, unbanMembers: unban, deleteMembers: del },
     "@/lib/inventory": { releaseSeatsForMembers: release },
     "@/lib/request-admin-path": { getRequestAdminPath: async () => "/ops" },
   };
@@ -37,7 +38,7 @@ function fixture(t, options = {}) {
     return imports[name];
   };
   require.extensions[".ts"](mod, filename);
-  return { ...mod.exports, verify, ban, unban, release, revalidate };
+  return { ...mod.exports, verify, ban, unban, release, del, revalidate };
 }
 
 function form(fields = {}) {
@@ -66,7 +67,7 @@ test("没有勾选会员时直接返回提示且不消耗 2FA 动态码", async 
 });
 
 test("批量操作必须验证 2FA 动态码，校验失败不执行操作", async (t) => {
-  const { batchBanMembersAction, batchUnbanMembersAction, batchReleaseMembersAction, verify, ban, unban, release } =
+  const { batchBanMembersAction, batchUnbanMembersAction, batchReleaseMembersAction, batchDeleteMembersAction, verify, ban, unban, release, del } =
     fixture(t, { verify: async () => false });
   const result = await batchBanMembersAction(form());
   assert.equal(result.redirectTo, "/ops/members?q=alice&page=2&batchError=code");
@@ -74,9 +75,11 @@ test("批量操作必须验证 2FA 动态码，校验失败不执行操作", asy
   assert.deepEqual(verify.mock.calls[0].arguments, ["123456"]);
   await batchUnbanMembersAction(form());
   await batchReleaseMembersAction(form());
+  await batchDeleteMembersAction(form());
   assert.equal(ban.mock.callCount(), 0);
   assert.equal(unban.mock.callCount(), 0);
   assert.equal(release.mock.callCount(), 0);
+  assert.equal(del.mock.callCount(), 0);
 });
 
 test("批量封禁、解封与释放席位在 2FA 通过后执行并返回结果", async (t) => {
@@ -100,6 +103,16 @@ test("批量释放部分失败时返回失败数量，外部返回地址被拒�
   });
   const result = await batchReleaseMembersAction(form({ returnTo: "https://evil.example/ops/members" }));
   assert.equal(result.redirectTo, "/ops/members?batch=release&count=1&failed=2");
+});
+
+test("批量删除先释放每个会员的席位，释放失败的不删除", async (t) => {
+  const { batchDeleteMembersAction, release, del } = fixture(t, {
+    release: async (ids) => ids[0] === "m-2" ? { released: 0, failed: 1 } : { released: 1, failed: 0 },
+  });
+  const result = await batchDeleteMembersAction(form());
+  assert.deepEqual(release.mock.calls.map((call) => call.arguments), [[["m-1"], "管理员"], [["m-2"], "管理员"]]);
+  assert.deepEqual(del.mock.calls.map((call) => call.arguments), [[["m-1"]]]);
+  assert.equal(result.redirectTo, "/ops/members?q=alice&page=2&batch=delete&count=1&failed=1");
 });
 
 test("数据库异常返回失败提示且不泄露原始错误", async (t) => {
