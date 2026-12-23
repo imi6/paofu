@@ -3,6 +3,7 @@ import "server-only";
 const baseUrl = "https://web.agentdata.vip";
 const loginUrl = `${baseUrl}/api/auth/login`;
 const subSuppliersUrl = `${baseUrl}/api/supplier/sub-suppliers`;
+const meUrl = `${baseUrl}/api/me`;
 const timeoutMs = 20_000;
 const maxResponseBytes = 8 * 1024 * 1024;
 const maxUsers = 10_000;
@@ -158,6 +159,69 @@ export async function readG1Summary(
     const token = await login(fetcher, credentials, deadline);
     const payload = await fetchSubSuppliers(fetcher, token, deadline);
     return parseG1Summary(payload, credentials.username, now().toISOString());
+  } catch (error) {
+    if (error instanceof G1Error) throw error;
+    throw new G1Error("unavailable");
+  }
+}
+
+export interface G1AccountReading {
+  username: string;
+  totalUsd: string;
+  settledUsd: string;
+  unsettledUsd: string;
+  entryCount: number;
+  fetchedAt: string;
+}
+
+/** Reads the signed-in G1 supplier account's cumulative earned and settled micro-USD. */
+export function parseG1AccountReading(payload: unknown, username: string, fetchedAt: string): G1AccountReading {
+  const root = objectValue(payload);
+  const user = objectValue(root.user);
+  const supplier = objectValue(root.supplier);
+  const account = readText(user.username, 128);
+  const total = costUnits(supplier.earned);
+  const settled = costUnits(supplier.settled);
+  const unsettled = total > settled ? total - settled : 0n;
+  return {
+    username: account || username,
+    totalUsd: unitsToUsd(total),
+    settledUsd: unitsToUsd(settled),
+    unsettledUsd: unitsToUsd(unsettled),
+    entryCount: 0,
+    fetchedAt,
+  };
+}
+
+async function fetchMe(fetcher: typeof fetch, token: string, deadline: number): Promise<unknown> {
+  const response = await fetcher(meUrl, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      Referer: `${baseUrl}/supplier`,
+    },
+    redirect: "error",
+    cache: "no-store",
+    signal: timeoutSignal(deadline),
+  });
+  if (response.status === 401 || response.status === 403) throw new G1Error("auth");
+  if (!response.ok) throw new G1Error("unavailable");
+  return await readJson(response);
+}
+
+export async function readG1Account(
+  username: unknown,
+  password: unknown,
+  fetcher: typeof fetch = fetch,
+  now: () => Date = () => new Date(Date.now()),
+): Promise<G1AccountReading> {
+  const credentials = readCredentials(username, password);
+  const deadline = Date.now() + timeoutMs;
+  try {
+    const token = await login(fetcher, credentials, deadline);
+    const payload = await fetchMe(fetcher, token, deadline);
+    return parseG1AccountReading(payload, credentials.username, now().toISOString());
   } catch (error) {
     if (error instanceof G1Error) throw error;
     throw new G1Error("unavailable");

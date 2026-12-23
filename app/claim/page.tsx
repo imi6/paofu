@@ -120,7 +120,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         <p role="status">{emptyMessage}</p>
         <div className={css.emptyActions}>
           <Link className="pf-btn" href="/platforms"><Icon name="grid" size={16}/>{t("前往号台大厅", "Browse platforms")}</Link>
-          {own.size > 0 && <Link className="pf-btn pf-secondary" href="/me?tab=overview"><Icon name="ticket" size={16}/>{t("查看我的账号", "View My Account")}</Link>}
+          {own.size > 0 && <Link className="pf-btn pf-secondary" href="/me?tab=seats"><Icon name="ticket" size={16}/>{t("查看我的账号", "View My Account")}</Link>}
         </div>
       </div>}
       {available.length > 0 && <div className={css.cards}>{available.map(renderCard)}</div>}
@@ -130,7 +130,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         {user ? <section className={css.panel}>
           <h2>{user.name}</h2>
           <p>{t(`已领 ${own.size} 个席位。已有席位也可申请绑定旧账号。`, `You've claimed ${own.size} ${own.size === 1 ? "seat" : "seats"}. You can still link an existing account.`)}</p>
-          <Link className="pf-textlink" href="/me?tab=overview">{t("查看我的账号", "View My Account")} <InlineIcon name="arrow" /></Link>
+          <Link className="pf-textlink" href="/me?tab=seats">{t("查看我的账号", "View My Account")} <InlineIcon name="arrow" /></Link>
         </section> : <MemberLogin next={target ? `/claim?station=${target.id}` : "/claim"}/>}
       </div>
       <section className={css.panel}>

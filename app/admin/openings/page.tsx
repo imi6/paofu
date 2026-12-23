@@ -156,7 +156,8 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
               <tbody>
                 {bindings.records.map((record) => {
                   const isSnapshot = record.kind === "bykey_snapshot";
-                  const providerLabel = bindingProviderLabel(bindingProviderOf(record), locale === "en");
+                  const provider = bindingProviderOf(record);
+                  const providerLabel = bindingProviderLabel(provider, locale === "en");
                   const sharedInputs = (
                     <>
                       <input type="hidden" name="id" value={record.id} />
@@ -173,8 +174,8 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
                       </td>
                       <td data-label={columns.account}>
                         <bdi>{record.accountId}</bdi>
-                        <small>{providerLabel}{isSnapshot ? ` · ${t("仅脱敏快照", "Masked snapshot only")}` : ""}</small>
-                        {!isSnapshot && record.masked !== record.accountId && <small>{record.masked}</small>}
+                        {isSnapshot && <small>{providerLabel} · {t("仅脱敏快照", "Masked snapshot only")}</small>}
+                        {!isSnapshot && provider !== "apihub" && <small>{providerLabel}</small>}
                       </td>
                       <td data-label={columns.submitted}>{timestamp(record.createdAt)}</td>
                       <td data-label={columns.status}>

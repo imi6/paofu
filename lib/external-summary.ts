@@ -1,4 +1,4 @@
-export type ExternalProvider = "apihub" | "bykey" | "119";
+export type ExternalProvider = "apihub" | "bykey" | "119" | "g1";
 
 export type ExternalSummary = {
   provider: ExternalProvider;
@@ -51,7 +51,7 @@ export function parseExternalSummary(value: unknown): ExternalSummary {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Invalid external summary");
   const { provider, masked, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt } = value as Record<string, unknown>;
   if (
-    (provider !== "apihub" && provider !== "bykey" && provider !== "119") || !isMasked(masked) ||
+    (provider !== "apihub" && provider !== "bykey" && provider !== "119" && provider !== "g1") || !isMasked(masked) ||
     !isUsd(totalUsd) || !isUsd(settledUsd) || !isUsd(unsettledUsd) ||
     typeof entryCount !== "number" || !Number.isSafeInteger(entryCount) || entryCount < 0 ||
     !isTimestamp(fetchedAt)

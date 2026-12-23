@@ -260,6 +260,25 @@ test("119 平台绑定使用独立账号哈希命名空间并标记 provider", a
   await assert.rejects(bindVerifiedAccount("a", "desk", account, "another", "apihub"), DataValidationError);
 });
 
+test("G1 平台绑定使用独立账号哈希命名空间并标记 provider", async (t) => {
+  const db = fixture(t);
+  const account = "G1_Supplier_01";
+  const id = await bindVerifiedAccount("a", "desk", account, "g1-password", "g1");
+  const row = db.prepare("SELECT * FROM station_bindings WHERE id=?").get(id);
+  assert.equal(row.account_hash, fingerprint("station-binding:g1", account.toLowerCase()));
+  assert.notEqual(row.account_hash, fingerprint("station-binding:apihub", account.toLowerCase()));
+  assert.notEqual(row.account_hash, fingerprint("station-binding:119", account.toLowerCase()));
+  const memberView = (await memberBindings("a")).find(item => item.id === id);
+  const adminView = (await adminBindings(1, "approved")).records.find(item => item.id === id);
+  assert.equal(memberView.provider, "g1");
+  assert.equal(adminView.provider, "g1");
+  assert.equal(memberView.accountId, account);
+  assert.equal(await lookupBindingLogin(account), "alice-login");
+  assert.equal(bindingProviderLabel(bindingProviderOf(adminView), false), "G1 平台");
+  assert.equal(bindingProviderLabel(bindingProviderOf(adminView), true), "G1 platform");
+  await assert.rejects(bindVerifiedAccount("a", "desk", account, "another", "apihub"), DataValidationError);
+});
+
 const { bindingProviderOf, bindingProviderLabel } = require("../lib/binding-types.ts");
 
 test("管理员绑定列表展示 APIHub、119 平台和量序云脱敏快照，并可删除量序云快照", async (t) => {

@@ -226,9 +226,9 @@ export async function checkMemberMfa(code: string) {
 }
 
 export function memberDestination(next: string) {
-  return next === "/me" || /^\/me\?tab=(?:overview|seats|account|payout)$/.test(next) || next === "/me?bind=1#telegram" || next === "/bills" || next === "/claim" ||
+  return next === "/me" || /^\/me\?tab=(?:seats|account|payout)$/.test(next) || next === "/me?bind=1#telegram" || next === "/bills" || next === "/claim" ||
     /^\/claim\?station=[A-Za-z0-9_-]{1,128}$/.test(next) ||
-    /^\/unsettled(?:\?station=[A-Za-z0-9_-]{1,128})?(?:#(?:apihub|bykey|119))?$/.test(next) ? next : "/me";
+    /^\/unsettled(?:\?station=[A-Za-z0-9_-]{1,128})?(?:#(?:apihub|bykey|119|g1))?$/.test(next) ? next : "/me";
 }
 
 export function telegramConfig() {

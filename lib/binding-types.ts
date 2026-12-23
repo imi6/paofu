@@ -1,5 +1,5 @@
 export type BindingStatus = "pending" | "approved" | "rejected";
-export type BindingProvider = "apihub" | "119";
+export type BindingProvider = "apihub" | "119" | "g1";
 export type PlatformProvider = BindingProvider | "bykey";
 export type BindingView = {
   id: string;
@@ -44,11 +44,14 @@ export type BindingKnifeSummary = {
 export const memberBykeyStationId = "__member_bykey__";
 
 export function bindingProviderOf(value: { provider?: PlatformProvider } | null | undefined): PlatformProvider {
-  return value?.provider === "119" ? "119" : value?.provider === "bykey" ? "bykey" : "apihub";
+  return value?.provider === "119" ? "119"
+    : value?.provider === "g1" ? "g1"
+      : value?.provider === "bykey" ? "bykey" : "apihub";
 }
 
 export function bindingProviderLabel(provider: PlatformProvider, english: boolean): string {
   if (provider === "119") return english ? "119 platform" : "119 平台";
+  if (provider === "g1") return english ? "G1 platform" : "G1 平台";
   if (provider === "bykey") return english ? "Liangxu" : "量序云";
   return "APIHub";
 }

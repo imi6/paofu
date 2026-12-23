@@ -11,7 +11,7 @@ import { SettlementProfile } from "@/components/settlement-profile";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { getAssignments } from "@/lib/inventory";
 import { memberBindings } from "@/lib/station-bindings";
-import { bindingProviderLabel, bindingProviderOf, bindingReasonText, type BindingView } from "@/lib/binding-types";
+import type { BindingView } from "@/lib/binding-types";
 import { getMarket } from "@/lib/market";
 import { currentMember, memberDestination } from "@/lib/members";
 import { memberEmailViews } from "@/lib/member-email";
@@ -22,7 +22,6 @@ import { formatStationPackage } from "@/lib/station-package";
 import { getI18n } from "@/lib/i18n-server";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import { getTelegramAccountConfig } from "@/lib/runtime-settings";
-import { AccountOverview } from "./account-overview";
 import { AccountTodos } from "./account-todos";
 import { AccountPrivacy } from "./account-privacy";
 import { AccountTabs } from "./account-tabs";
@@ -124,11 +123,8 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
     <div className={css.side}>
       <AccountTabs initialTab={initialTab} ariaLabel={t("我的账号栏目", "My Account sections")}
         tabs={[
-          { id: "overview", label: t("总览", "Overview"), content: <div className={account.tabContent}>
-            <AccountOverview memberId={member.id} english={locale === "en"}/>
-            <AccountTodos bindings={bindings} english={locale === "en"}/>
-          </div> },
           { id: "seats", label: t("号台与绑定账号", "Seats and linked accounts"), content: <div className={account.tabContent}>
+            <AccountTodos bindings={bindings} english={locale === "en"}/>
             <section className={`${css.panel} ${account.seats}`}>
               <h2 className={account.counts}>
                 {t("已领席位", "My Seats")}

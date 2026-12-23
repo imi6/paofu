@@ -134,7 +134,7 @@ function useSlidingPill(
 }
 
 function navHref(path: string) {
-  return path === "/me" ? "/me?tab=overview" : path;
+  return path === "/me" ? "/me?tab=seats" : path;
 }
 
 function matchesPath(currentPath: string, tabPath: string): boolean {
@@ -407,10 +407,10 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
               <ThemeToggle />
               <LanguageSwitch />
               <Link
-                href="/me?tab=overview"
+                href="/me?tab=seats"
                 className="pf-btn pf-signin"
-                onPointerEnter={() => prefetchRoute("/me?tab=overview")}
-                onFocus={() => prefetchRoute("/me?tab=overview")}
+                onPointerEnter={() => prefetchRoute("/me?tab=seats")}
+                onFocus={() => prefetchRoute("/me?tab=seats")}
               >
                 <Icon name="user" size={15} />
                 <span>{memberName || t("登录", "Sign in")}</span>

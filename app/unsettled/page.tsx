@@ -13,6 +13,7 @@ import { memberBindings } from "@/lib/station-bindings";
 import { BindingForm } from "../claim/binding-form";
 import { BykeyQueryForm } from "../claim/bykey-query-form";
 import { One19BindingForm } from "../claim/one19-binding-form";
+import { G1BindingForm } from "../claim/g1-binding-form";
 import { ProviderTabs, type ProviderTabId } from "./provider-tabs";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
@@ -42,7 +43,8 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const english = locale === "en";
   const apiHubRequests = requests?.filter(item => bindingProviderOf(item) === "apihub") ?? null;
   const one19Requests = requests?.filter(item => bindingProviderOf(item) === "119") ?? null;
-  const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ? query.tab : "apihub";
+  const g1Requests = requests?.filter(item => bindingProviderOf(item) === "g1") ?? null;
+  const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" || query.tab === "g1" ? query.tab : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
       <div>
@@ -74,6 +76,12 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
           <h2 id="119-title">{t("119平台", "119 platform")}</h2>
           <One19BindingForm key={`119:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
             requests={one19Requests} initial={history?.find(row => row.provider === "119") ?? null} />
+        </section> },
+      { id: "g1", label: t("G1平台", "G1 platform"), content:
+        <section id="g1" className={`${seats.panel} ${styles.section}`} aria-labelledby="g1-title" tabIndex={-1}>
+          <h2 id="g1-title">{t("G1平台", "G1 platform")}</h2>
+          <G1BindingForm key={`g1:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={g1Requests} initial={history?.find(row => row.provider === "g1") ?? null} />
         </section> },
     ]} />
   </PortalShell>;
