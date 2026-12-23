@@ -5,6 +5,7 @@ import { hasAdminSession } from "../../../lib/auth";
 import { getSiteSettings } from "../../../lib/db";
 import { getAdminSecuritySummary } from "@/lib/admin-security-settings";
 import { getRuntimeSettingsForm } from "@/lib/runtime-settings";
+import { getYesCaptchaSettingsForm } from "@/lib/yescaptcha-settings";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
@@ -12,6 +13,7 @@ import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
 import { saveAdminSecurityAction } from "./security-actions";
 import { saveRuntimeSettingsAction } from "./runtime-actions";
+import { saveYesCaptchaSettingsAction } from "../bykey/settings-actions";
 import { SettingsSubmitButton } from "./submit-button";
 import { IconSettings } from "./icon-settings";
 import { RegistrationSettings } from "./registration-settings";
@@ -21,7 +23,7 @@ import { registrationMailReady } from "@/lib/registration-mail";
 
 export const metadata = { robots: { index: false, follow: false } };
 
-type SettingsTabId = "basics" | "registration" | "icons" | "runtime" | "security";
+type SettingsTabId = "basics" | "registration" | "icons" | "runtime" | "captcha" | "security";
 
 interface SettingsPageProps {
   searchParams: Promise<{
@@ -33,6 +35,8 @@ interface SettingsPageProps {
     securityRequired?: string;
     runtimeError?: string;
     runtimeSaved?: string;
+    captchaError?: string;
+    captchaSaved?: string;
   }>;
 }
 
@@ -45,6 +49,7 @@ function resolveSettingsTab(
   if (requested && allowed.includes(requested as SettingsTabId)) return requested as SettingsTabId;
   if (params.securityError || params.securitySaved || params.securityRequired) return "security";
   if (params.runtimeError || params.runtimeSaved) return "runtime";
+  if (params.captchaError || params.captchaSaved) return "captcha";
   if (params.error || params.saved) return "basics";
   return setupOnly ? "security" : "basics";
 }
@@ -52,13 +57,15 @@ function resolveSettingsTab(
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
   const { locale, t } = await getI18n();
-  const [settings, security, runtime, registration, params] = await Promise.all([
-    getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(), searchParams,
+  const [settings, security, runtime, registration, captcha, params] = await Promise.all([
+    getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(),
+    getYesCaptchaSettingsForm(), searchParams,
   ]);
   const setupOnly = process.env.NODE_ENV === "production" && !security.adminTotpConfigured;
   const allowedTabs: SettingsTabId[] = setupOnly
     ? ["security"]
-    : ["basics", "registration", "icons", "runtime", "security"];
+    : ["basics", "registration", "icons", "runtime", "captcha", "security"];
+  const captchaReady = captcha.configured && captcha.proxyConfigured;
   const activeTab = resolveSettingsTab(params, allowedTabs, setupOnly);
 
   const basicsTab = (
@@ -203,6 +210,58 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     </section>
   );
 
+  const captchaTab = (
+    <section className={styles.card} id="yescaptcha-settings">
+      <div className={styles.tableHeading}>
+        <div>
+          <h2>{t("YesCaptcha 过盾配置", "YesCaptcha challenge solver")}</h2>
+          <p className={styles.muted}>
+            {t(
+              "全局公用的 Cloudflare 过盾配置，供量序等平台在返回 Cloudflare 验证时调用；未遇到验证时不会调用 YesCaptcha。",
+              "Shared Cloudflare challenge-solver settings for Liangxu and any future platform that returns a Cloudflare challenge. YesCaptcha is only called when a challenge is returned.",
+            )}
+          </p>
+        </div>
+        <span className={captchaReady ? styles.statusPillOk : styles.statusPillOff}>
+          {captchaReady ? t("已保存", "Saved") : captcha.configured ? t("缺少代理", "Proxy missing") : t("待配置", "Not configured")}
+        </span>
+      </div>
+      {params.captchaError && <p className={styles.error} role="alert">{localizeMessage(params.captchaError, locale)}</p>}
+      {params.captchaSaved && <p className={styles.notice} role="status">{t("过盾配置已加密保存。", "Challenge settings saved encrypted.")}</p>}
+      <AdminActionForm key={`yescaptcha:${captcha.configured}:${captcha.proxyConfigured}:${captcha.node}`} action={saveYesCaptchaSettingsAction}>
+        <div className={styles.grid}>
+          <div className={styles.field}>
+            <label htmlFor="yescaptcha-client-key">{t("YesCaptcha Client Key", "YesCaptcha Client Key")}</label>
+            <input className={styles.input} id="yescaptcha-client-key" name="clientKey" type="password"
+              maxLength={500} autoComplete="new-password" spellCheck={false}
+              placeholder={captcha.configured ? t("已配置，留空保持不变", "Configured. Leave blank to keep it") : t("输入 YesCaptcha Client Key", "Enter the YesCaptcha Client Key")} />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="yescaptcha-proxy">{t("过盾代理", "Solver proxy")}</label>
+            <input className={styles.input} id="yescaptcha-proxy" name="proxy" type="password"
+              maxLength={1000} autoComplete="new-password" spellCheck={false}
+              placeholder={captcha.proxyConfigured ? t("已配置，留空保持不变", "Configured. Leave blank to keep it") : t("公网代理 http:// 或 socks5://", "Public proxy http:// or socks5://")} />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="yescaptcha-node">{t("YesCaptcha 接口节点", "YesCaptcha API node")}</label>
+            <select className={styles.select} id="yescaptcha-node" name="node" defaultValue={captcha.node}>
+              <option value="intl">{t("国际节点 · api.yescaptcha.com", "International · api.yescaptcha.com")}</option>
+              <option value="cn">{t("国内节点 · cn.yescaptcha.com", "China · cn.yescaptcha.com")}</option>
+            </select>
+          </div>
+        </div>
+        {captcha.configured && (
+          <label className={styles.check}>
+            <input type="checkbox" name="clear" />{t("清除已保存的过盾配置", "Clear the saved challenge settings")}
+          </label>
+        )}
+        <p className={styles.muted}>{t("Client Key 和过盾代理会加密保存；修改时留空会保留原值。", "The Client Key and solver proxy are stored encrypted. Leave a field blank to keep its current value.")}</p>
+        <p className={styles.muted}>{t("YesCaptcha 的 CloudFlareTaskS3 必须使用公网代理，过盾得到的 cf_clearance 与该代理出口绑定；同一个代理也会用于平台请求，不能留空。", "YesCaptcha's CloudFlareTaskS3 requires a public proxy. The returned cf_clearance is bound to that proxy's exit IP, and the same proxy is reused for platform requests, so it cannot be blank.")}</p>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存过盾配置", "Save challenge settings")}</SettingsSubmitButton>
+      </AdminActionForm>
+    </section>
+  );
+
   const securityTab = (
     <section className={styles.card}>
       <div className={styles.tableHeading}>
@@ -289,6 +348,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         { id: "registration", label: t("登录与注册", "Sign-in & registration"), content: registrationTab },
         { id: "icons", label: t("站点图标", "Site icons"), content: iconsTab },
         { id: "runtime", label: t("运行配置", "Runtime"), content: runtimeTab },
+        { id: "captcha", label: t("过盾配置", "Challenge solver"), content: captchaTab },
         { id: "security", label: t("管理员安全", "Admin security"), content: securityTab },
       ];
 

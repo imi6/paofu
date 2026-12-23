@@ -12,7 +12,6 @@ import { ApiHubQuery } from "../apihub/query-form";
 import { AdminActionForm } from "../admin-action-form";
 import { BykeyQuery } from "../bykey/query-form";
 import { One19Query } from "./one19-query-form";
-import { saveYesCaptchaSettingsAction } from "../bykey/settings-actions";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { SettingsSubmitButton } from "../settings/submit-button";
@@ -25,7 +24,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 export default async function SuppliersPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; captchaSaved?: string; captchaError?: string; cookieSaved?: string; cookieError?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string }>;
 }) {
   await requireAdminPage();
   const [{ locale, t }, params, adminPath, credentials, captcha, guardCookie,
@@ -135,53 +134,10 @@ export default async function SuppliersPage({ searchParams }: {
                       YesCaptcha · {captchaReady ? t("已配置", "Configured") : t("未配置", "Off")}
                     </span>
                   </div>
-
-                  <section className={base.card} id="yescaptcha-settings">
-                    <div className={base.tableHeading}>
-                      <div>
-                        <h2>{t("YesCaptcha 配置", "YesCaptcha settings")}</h2>
-                        <p className={base.muted}>
-                          {t("仅在量序返回 Cloudflare 验证时才调用 YesCaptcha 过盾。", "YesCaptcha is only called when Liangxu returns a Cloudflare challenge.")}
-                        </p>
-                      </div>
-                      <span className={captchaReady ? base.statusPillOk : base.statusPillOff}>
-                        {captchaReady ? t("已保存", "Saved") : captcha.configured ? t("缺少代理", "Proxy missing") : t("待配置", "Not configured")}
-                      </span>
-                    </div>
-                    {params.captchaError && <p className={base.error} role="alert">{localizeMessage(params.captchaError, locale)}</p>}
-                    {params.captchaSaved && <p className={base.notice} role="status">{t("过盾配置已加密保存。", "Challenge settings saved encrypted.")}</p>}
-                    <AdminActionForm key={`yescaptcha:${captcha.configured}:${captcha.proxyConfigured}:${captcha.node}`} action={saveYesCaptchaSettingsAction}>
-                      <div className={base.grid}>
-                        <div className={base.field}>
-                          <label htmlFor="yescaptcha-client-key">{t("YesCaptcha Client Key", "YesCaptcha Client Key")}</label>
-                          <input className={base.input} id="yescaptcha-client-key" name="clientKey" type="password"
-                            maxLength={500} autoComplete="new-password" spellCheck={false}
-                            placeholder={captcha.configured ? t("已配置，留空保持不变", "Configured. Leave blank to keep it") : t("输入 YesCaptcha Client Key", "Enter the YesCaptcha Client Key")} />
-                        </div>
-                        <div className={base.field}>
-                          <label htmlFor="yescaptcha-proxy">{t("过盾代理", "Solver proxy")}</label>
-                          <input className={base.input} id="yescaptcha-proxy" name="proxy" type="password"
-                            maxLength={1000} autoComplete="new-password" spellCheck={false}
-                            placeholder={captcha.proxyConfigured ? t("已配置，留空保持不变", "Configured. Leave blank to keep it") : t("公网代理 http:// 或 socks5://", "Public proxy http:// or socks5://")} />
-                        </div>
-                        <div className={base.field}>
-                          <label htmlFor="yescaptcha-node">{t("YesCaptcha 接口节点", "YesCaptcha API node")}</label>
-                          <select className={base.select} id="yescaptcha-node" name="node" defaultValue={captcha.node}>
-                            <option value="intl">{t("国际节点 · api.yescaptcha.com", "International · api.yescaptcha.com")}</option>
-                            <option value="cn">{t("国内节点 · cn.yescaptcha.com", "China · cn.yescaptcha.com")}</option>
-                          </select>
-                        </div>
-                      </div>
-                      {captcha.configured && (
-                        <label className={base.check}>
-                          <input type="checkbox" name="clear" />{t("清除已保存的过盾配置", "Clear the saved challenge settings")}
-                        </label>
-                      )}
-                      <p className={base.muted}>{t("Client Key 和过盾代理会加密保存；修改时留空会保留原值。", "The Client Key and solver proxy are stored encrypted. Leave a field blank to keep its current value.")}</p>
-                      <p className={base.muted}>{t("YesCaptcha 的 CloudFlareTaskS3 必须使用公网代理，过盾得到的 cf_clearance 与该代理出口绑定；同一个代理也会用于量序请求，不能留空。", "YesCaptcha's CloudFlareTaskS3 requires a public proxy. The returned cf_clearance is bound to that proxy's exit IP, and the same proxy is reused for Liangxu requests, so it cannot be blank.")}</p>
-                      <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存配置", "Save settings")}</SettingsSubmitButton>
-                    </AdminActionForm>
-                  </section>
+                  <p className={base.muted}>
+                    {t("YesCaptcha 过盾配置已移至站点设置，作为全局公用模块维护。", "YesCaptcha challenge-solver settings now live in Site settings as a shared module.")}{" "}
+                    <a href={`${adminPath}/settings?tab=captcha`}>{t("前往站点设置配置", "Open Site settings")}</a>
+                  </p>
 
                   <section className={base.card}>
                     <BykeyQuery configured={captchaReady} initialCredentials={bykeyCredentials} initialResult={bykeyResult} />

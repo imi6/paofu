@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { billTime } from "@/lib/billing";
+import { bindingProviderOf } from "@/lib/binding-types";
 import { getSnapshots } from "@/lib/external-snapshots";
 import type { ExternalSummary } from "@/lib/external-summary";
 import { formatKnifeUsd } from "@/lib/knife-usd";
+import { memberBindings } from "@/lib/station-bindings";
 import styles from "./account-overview.module.css";
 
 const platforms = [
@@ -13,7 +15,15 @@ const platforms = [
 
 export async function AccountOverview({ memberId, english }: { memberId: string; english: boolean }) {
   const t = (zh: string, en: string) => english ? en : zh;
-  const snapshots = await getSnapshots(memberId).catch(() => null);
+  const [snapshots, bindings] = await Promise.all([
+    getSnapshots(memberId).catch(() => null),
+    memberBindings(memberId).catch(() => null),
+  ]);
+
+  function platformHref(provider: ExternalSummary["provider"]) {
+    const bound = bindings?.find(item => item.status === "approved" && bindingProviderOf(item) === provider);
+    return bound ? `/bills?station=${encodeURIComponent(bound.stationId)}` : "/claim";
+  }
 
   return (
     <div className={styles.overview}>
@@ -43,7 +53,7 @@ export async function AccountOverview({ memberId, english }: { memberId: string;
                 {t("上次未结算", "Last unsettled balance")}
                 <strong>{formatKnifeUsd(snapshot.unsettledUsd)}</strong>
               </div>}
-              <Link href={`/unsettled#${provider}`} aria-label={`${name} · ${action}`}>{action}</Link>
+              <Link href={platformHref(provider)} aria-label={`${name} · ${action}`}>{action}</Link>
             </article>
           );
         })}

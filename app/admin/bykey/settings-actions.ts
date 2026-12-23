@@ -11,7 +11,7 @@ export async function saveYesCaptchaSettingsAction(formData: FormData): Promise<
   const target = await adminAccessRedirect();
   if (target) return { redirectTo: target, scroll: true };
   const adminPath = await getRequestAdminPath();
-  const path = `${adminPath}/suppliers`;
+  const path = `${adminPath}/settings`;
   try {
     await saveYesCaptchaSettings({
       clientKey: String(formData.get("clientKey") ?? ""),
@@ -22,10 +22,11 @@ export async function saveYesCaptchaSettingsAction(formData: FormData): Promise<
   } catch (error) {
     const message = error instanceof YesCaptchaConfigError
       ? error.message : "过盾配置保存失败，请稍后重试。";
-    return { error: message, redirectTo: `${path}?tab=bykey&captchaError=${encodeURIComponent(message)}#yescaptcha-settings` };
+    return { error: message, redirectTo: `${path}?tab=captcha&captchaError=${encodeURIComponent(message)}` };
   }
   revalidatePath("/admin/suppliers");
   revalidatePath("/admin/bykey");
+  revalidatePath("/admin/settings");
   revalidatePath(path);
-  return { redirectTo: `${path}?tab=bykey&captchaSaved=1#yescaptcha-settings` };
+  return { redirectTo: `${path}?tab=captcha&captchaSaved=1` };
 }

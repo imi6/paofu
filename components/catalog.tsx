@@ -277,9 +277,9 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
         )}
         <div className="pf-station-main">
           <div className="pf-station-top">
-            <StatusGlyph tone={tone} size={15} />
+            <StatusGlyph tone={tone} size={20} />
             <Link href={path} className="pf-station-link">
-              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={28} />
+              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={36} />
               <strong>{s.name}</strong>
             </Link>
             {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
@@ -296,11 +296,14 @@ const StationRow = memo(function StationRow({ station: s, filters, directory, co
               </button>
             )}
           </div>
-          <small className="pf-station-sub">
-            <span data-tone={tone}>{statusLabel(s.collectionStatus, locale)}</span>
-            {s.instantSettlement && <> · {t("随时结算", "Settle anytime")}</>}
-            {s.serviceTypes.length > 0 && <> · {s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")}</>}
-          </small>
+          {(s.instantSettlement || s.serviceTypes.length > 0) && (
+            <small className="pf-station-sub">
+              {[
+                s.instantSettlement ? t("随时结算", "Settle anytime") : "",
+                s.serviceTypes.length > 0 ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ") : "",
+              ].filter(Boolean).join(" · ")}
+            </small>
+          )}
         </div>
       </div>
 
@@ -420,7 +423,7 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
                 {checked && <Icon name="check" size={12} />}
               </span>
             ) : (
-              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={36} />
+              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={44} />
             )}
             <div className="pf-mcard-titlewrap">
               <div className="pf-mcard-name">
@@ -428,10 +431,11 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
                 {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
               </div>
               <small className="pf-mcard-sub">
-                <StatusGlyph tone={tone} size={13} />
-                <span data-tone={tone}>{statusLabel(s.collectionStatus, locale)}</span>
-                {s.instantSettlement && <> · {t("随时结算", "Instant")}</>}
-                {s.serviceTypes.length > 0 && <> · {s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")}</>}
+                <StatusGlyph tone={tone} size={17} />
+                {[
+                  s.instantSettlement ? t("随时结算", "Instant") : "",
+                  s.serviceTypes.length > 0 ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ") : "",
+                ].filter(Boolean).join(" · ")}
               </small>
             </div>
           </div>
@@ -490,17 +494,18 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
     <div className="pf-preview-sheet">
       <div className="pf-preview-head">
         <div className="pf-preview-id">
-          <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={42} />
+          <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={50} />
           <div className="pf-preview-title">
             <div>
               <h2 id="pf-preview-title">{s.name}</h2>
               {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
             </div>
             <p className="pf-preview-status">
-              <StatusGlyph tone={tone} size={14} />
-              <span data-tone={tone}>{statusLabel(s.collectionStatus, locale)}</span>
-              {s.instantSettlement && <> · {t("随时结算", "Settle anytime")}</>}
-              {s.serviceTypes.length > 0 && <> · {s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")}</>}
+              <StatusGlyph tone={tone} size={18} />
+              {[
+                s.instantSettlement ? t("随时结算", "Settle anytime") : "",
+                s.serviceTypes.length > 0 ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ") : "",
+              ].filter(Boolean).join(" · ")}
             </p>
           </div>
         </div>

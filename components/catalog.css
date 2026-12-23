@@ -699,15 +699,13 @@ html[data-theme="dark"] .pf-filterbtn:hover {
 .pf-mcard-sub {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 12px;
   color: var(--sp-slate-500);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pf-mcard-sub span[data-tone="operational"] { color: var(--sp-operational-ink); font-weight: 600; }
-.pf-mcard-sub span[data-tone="degraded"] { color: var(--sp-degraded-ink); font-weight: 600; }
 
 .pf-mcard-price {
   flex: none;
@@ -833,12 +831,10 @@ html[data-theme="dark"] .pf-filterbtn:hover {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
   font-size: 12px;
   color: var(--sp-slate-500);
 }
-.pf-preview-status span[data-tone="operational"] { color: var(--sp-operational-ink); font-weight: 600; }
-.pf-preview-status span[data-tone="degraded"] { color: var(--sp-degraded-ink); font-weight: 600; }
 .pf-preview-head-actions {
   display: inline-flex;
   align-items: center;
@@ -975,7 +971,7 @@ article.pf-row.pf-selected {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -985,7 +981,7 @@ article.pf-row.pf-selected {
 .pf-station-link {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
   color: var(--sp-slate-900);
 }
@@ -1016,12 +1012,10 @@ article.pf-row.pf-selected {
 .pf-station-sub {
   display: block;
   margin-top: 4px;
-  padding-left: 22px;
+  padding-left: 28px;
   color: var(--sp-slate-500);
   font-size: 12px;
 }
-.pf-station-sub span[data-tone="operational"] { color: var(--sp-operational-ink); font-weight: 600; }
-.pf-station-sub span[data-tone="degraded"] { color: var(--sp-degraded-ink); font-weight: 600; }
 
 .pf-prices {
   grid-area: prices;

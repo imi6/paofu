@@ -18,16 +18,22 @@ const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
 });
 const load = compileFunction(outputText, ['exports', 'require'], { filename });
 
-async function overview(t, english, snapshots) {
+async function overview(t, english, snapshots, bindings = []) {
   const getSnapshots = t.mock.fn(async () => {
     if (snapshots instanceof Error) throw snapshots;
     return snapshots;
+  });
+  const memberBindings = t.mock.fn(async () => {
+    if (bindings instanceof Error) throw bindings;
+    return bindings;
   });
   const dependencies = new Map([
     ['react/jsx-runtime', require('react/jsx-runtime')], ['next/link', 'a'],
     ['./account-overview.module.css', {}],
     ['@/lib/knife-usd', require('../lib/knife-usd.ts')],
     ['@/lib/billing', { billTime }], ['@/lib/external-snapshots', { getSnapshots }],
+    ['@/lib/binding-types', require('../lib/binding-types.ts')],
+    ['@/lib/station-bindings', { memberBindings }],
   ]);
   const page = {};
   load(page, id => {
@@ -36,6 +42,7 @@ async function overview(t, english, snapshots) {
   });
   const tree = await page.AccountOverview({ memberId: 'alice', english });
   assert.deepEqual(getSnapshots.mock.calls.map(call => call.arguments), [['alice']]);
+  assert.deepEqual(memberBindings.mock.calls.map(call => call.arguments), [['alice']]);
   const cards = find(tree, 'section');
   assert.equal(cards.length, 1);
   const external = cards[0];
@@ -80,7 +87,7 @@ for (const english of [false, true]) {
       assert.ok(text(article).includes(english ? 'Last unsettled balance' : '上次未结算'));
       assert.deepEqual(find(article, 'strong').map(text), [snapshot === key ? '$0.00' : snapshot === one19 ? '$13.00' : '$7.1234']);
       assert.equal(find(article, 'time')[0].props.dateTime, snapshot.fetchedAt);
-      assert.equal(find(article, 'a')[0].props.href, `/unsettled#${snapshot.provider}`);
+      assert.equal(find(article, 'a')[0].props.href, '/claim');
     }
   });
 
@@ -92,16 +99,36 @@ for (const english of [false, true]) {
     assert.ok(text(missing).includes(empty) && !text(missing).includes('$'));
     assert.ok(text(zero).includes('$0.00') && !text(zero).includes(empty));
     assert.ok(!text(external).includes(unavailable));
-    assert.equal(find(missing, 'a')[0].props.href, '/unsettled#apihub');
-    assert.equal(find(zero, 'a')[0].props.href, '/unsettled#bykey');
+    assert.equal(find(missing, 'a')[0].props.href, '/claim');
+    assert.equal(find(zero, 'a')[0].props.href, '/claim');
   });
 
-  test(`${locale}: 无查询记录的“去查询”直达对应平台账单`, async t => {
+  test(`${locale}: 无查询记录的“去查询”直达自助领号`, async t => {
     const { external } = await overview(t, english, []);
     const articles = find(external, 'article');
     assert.deepEqual(articles.map(article => find(article, 'a').map(link => link.props.href)),
-      [['/unsettled#apihub'], ['/unsettled#bykey'], ['/unsettled#119']]);
+      [['/claim'], ['/claim'], ['/claim']]);
     assert.ok(articles.every(article => text(article).includes(english ? 'Check now' : '去查询')));
+  });
+
+  test(`${locale}: 已有绑定账号时跳转到该号台账单`, async t => {
+    const bindings = [
+      { id: 'b1', stationId: 'station-a', stationName: 'A', accountId: 'acc-a', masked: 'ac***-a', status: 'approved', createdAt: '', reviewedAt: '' },
+      { id: 'b2', stationId: 'station-p', stationName: 'P', accountId: 'acc-p', masked: 'ac***-p', status: 'pending', createdAt: '', reviewedAt: '' },
+      { id: 'b3', stationId: 'station-119', stationName: '119', accountId: 'acc-119', masked: 'ac***19', status: 'approved', createdAt: '', reviewedAt: '', provider: '119' },
+      { id: 'b4', stationId: 'station-r', stationName: 'R', accountId: 'acc-r', masked: 'ac***-r', status: 'rejected', createdAt: '', reviewedAt: '', provider: '119' },
+    ];
+    const { external } = await overview(t, english, [hub, key, one19], bindings);
+    const articles = find(external, 'article');
+    assert.deepEqual(articles.map(article => find(article, 'a')[0].props.href),
+      ['/bills?station=station-a', '/claim', '/bills?station=station-119']);
+    assert.ok(articles.every(article => text(article).includes(english ? 'View details' : '查看详情')));
+  });
+
+  test(`${locale}: 绑定列表读取失败时回退到自助领号`, async t => {
+    const { external } = await overview(t, english, [hub, key, one19], new Error('offline'));
+    const articles = find(external, 'article');
+    assert.deepEqual(articles.map(article => find(article, 'a')[0].props.href), ['/claim', '/claim', '/claim']);
   });
 
   test(`${locale}: 外站读取失败不显示零或无历史`, async t => {
