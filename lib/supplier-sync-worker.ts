@@ -2,6 +2,7 @@ import "server-only";
 import { getSavedSupplierCredentials, type SupplierCredentialProvider } from "./admin-supplier-credentials";
 import { saveAdminSupplierSnapshot } from "./admin-supplier-snapshots";
 import { readBykeyBills, readBykeyUsage } from "./bykey";
+import { readG1Summary, type G1Summary } from "./g1";
 import { saveBykeyUsage } from "./bykey-usage";
 import { readOne19Finance, type One19ChildAccount, type One19KnifeSummary } from "./one19";
 import { memberBykeyStationId } from "./binding-types";
@@ -19,7 +20,7 @@ export const SUPPLIER_SYNC_INTERVAL_MS = 300_000;
 const RETRY_INTERVAL_MS = 60_000;
 const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;
-const providers: readonly SupplierCredentialProvider[] = ["bykey", "119"];
+const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1"];
 
 export type SupplierSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
 
@@ -137,6 +138,10 @@ export async function persistBykeyAdminResult(result: Awaited<ReturnType<typeof 
   await saveAdminSupplierSnapshot("bykey", result);
 }
 
+export async function persistG1AdminResult(result: G1Summary): Promise<void> {
+  await saveAdminSupplierSnapshot("g1", result);
+}
+
 async function refreshProvider(provider: SupplierCredentialProvider): Promise<"synced" | "unconfigured"> {
   const credentials = await getSavedSupplierCredentials(provider);
   if (!credentials) return "unconfigured";
@@ -158,6 +163,11 @@ async function refreshProvider(provider: SupplierCredentialProvider): Promise<"s
       // Never log error details: they may belong to credentials or upstream responses.
       console.warn("Liangxu usage sync failed");
     }
+    return "synced";
+  }
+  if (provider === "g1") {
+    const result = await readG1Summary(credentials.username, credentials.password);
+    await persistG1AdminResult(result);
     return "synced";
   }
   const result = await readOne19Finance(credentials.username, credentials.password);

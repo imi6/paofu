@@ -1,6 +1,7 @@
 import "server-only";
 import type { ApiHubKnifeSummary } from "./apihub-knife";
 import type { BykeyKnifeSummary } from "./bykey";
+import type { G1Summary } from "./g1";
 import type { One19ChildAccount, One19KnifeSummary } from "./one19";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
@@ -11,7 +12,8 @@ export type AdminSupplierSnapshotProvider = SupplierCredentialProvider | "apihub
 export type AdminSupplierResult =
   | { provider: "bykey"; result: BykeyKnifeSummary }
   | { provider: "119"; result: One19KnifeSummary }
-  | { provider: "apihub"; result: ApiHubKnifeSummary };
+  | { provider: "apihub"; result: ApiHubKnifeSummary }
+  | { provider: "g1"; result: G1Summary };
 
 type SnapshotRow = { provider: string; snapshot_box: Buffer; fetched_at: string };
 
@@ -70,6 +72,21 @@ function validApiHub(value: unknown): ApiHubKnifeSummary | null {
   };
 }
 
+function validG1(value: unknown): G1Summary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isFetchedAt(row.fetchedAt) ||
+      !Array.isArray(row.users) || row.users.length > 10_000) return null;
+  const users = [];
+  for (const rawUser of row.users) {
+    if (!rawUser || typeof rawUser !== "object" || Array.isArray(rawUser)) return null;
+    const user = rawUser as Record<string, unknown>;
+    if (!isText(user.username, 128) || !isUsd(user.totalUsd)) return null;
+    users.push({ username: user.username, totalUsd: user.totalUsd });
+  }
+  return { username: row.username, totalUsd: row.totalUsd, users, fetchedAt: row.fetchedAt };
+}
+
 function validChild(value: unknown): One19ChildAccount | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
@@ -115,12 +132,14 @@ function validOne19(value: unknown): One19KnifeSummary | null {
 export async function saveAdminSupplierSnapshot(provider: "bykey", result: BykeyKnifeSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "119", result: One19KnifeSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "apihub", result: ApiHubKnifeSummary): Promise<void>;
+export async function saveAdminSupplierSnapshot(provider: "g1", result: G1Summary): Promise<void>;
 export async function saveAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary,
+  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary,
 ): Promise<void> {
   const validated = provider === "bykey" ? validBykey(result)
-    : provider === "119" ? validOne19(result) : validApiHub(result);
+    : provider === "119" ? validOne19(result)
+      : provider === "apihub" ? validApiHub(result) : validG1(result);
   if (!validated) throw new TypeError("Invalid admin supplier result");
   const box = seal(JSON.stringify({ provider, result: validated }), context(provider));
   await getDatabase().prepare(`INSERT INTO admin_supplier_snapshots (provider, snapshot_box, fetched_at)
@@ -131,12 +150,13 @@ export async function saveAdminSupplierSnapshot(
 export async function getAdminSupplierSnapshot(provider: "bykey"): Promise<BykeyKnifeSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "119"): Promise<One19KnifeSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "apihub"): Promise<ApiHubKnifeSummary | null>;
+export async function getAdminSupplierSnapshot(provider: "g1"): Promise<G1Summary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | null>;
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | null> {
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | null> {
   const row = await getDatabase().prepare(
     "SELECT provider, snapshot_box, fetched_at FROM admin_supplier_snapshots WHERE provider = ?",
   ).get<SnapshotRow>(provider);
@@ -147,7 +167,8 @@ export async function getAdminSupplierSnapshot(
     const parsed = JSON.parse(plaintext.toString("utf8")) as { provider?: unknown; result?: unknown };
     if (parsed.provider !== provider) return null;
     const result = provider === "bykey" ? validBykey(parsed.result)
-      : provider === "119" ? validOne19(parsed.result) : validApiHub(parsed.result);
+      : provider === "119" ? validOne19(parsed.result)
+        : provider === "apihub" ? validApiHub(parsed.result) : validG1(parsed.result);
     if (!result || result.fetchedAt !== row.fetched_at) return null;
     return result;
   } catch {

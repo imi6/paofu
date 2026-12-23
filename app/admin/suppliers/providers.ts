@@ -2,6 +2,7 @@ export const SUPPLIER_PROVIDERS = [
   { id: "apihub", zh: "APIHub", en: "APIHub" },
   { id: "bykey", zh: "量序云", en: "Liangxu" },
   { id: "119", zh: "119平台", en: "119 platform" },
+  { id: "g1", zh: "G1平台", en: "G1 platform" },
 ] as const;
 
 export type SupplierProviderId = (typeof SUPPLIER_PROVIDERS)[number]["id"];

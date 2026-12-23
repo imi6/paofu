@@ -2,7 +2,7 @@ import "server-only";
 import { getDatabase } from "./mysql";
 import { open, seal } from "./field-vault.cjs";
 
-export type SupplierCredentialProvider = "bykey" | "119";
+export type SupplierCredentialProvider = "bykey" | "119" | "g1";
 
 export type SupplierCredentials = { username: string; password: string };
 export type SupplierCredentialsSummary = {
@@ -19,7 +19,7 @@ const passwordContext = (provider: SupplierCredentialProvider) =>
   JSON.stringify(["admin-supplier-credentials", provider, "password"]);
 
 function checkProvider(provider: unknown): asserts provider is SupplierCredentialProvider {
-  if (provider !== "bykey" && provider !== "119") throw new TypeError("Invalid supplier provider");
+  if (provider !== "bykey" && provider !== "119" && provider !== "g1") throw new TypeError("Invalid supplier provider");
 }
 
 function reveal(box: Buffer, context: string): string {
@@ -34,8 +34,9 @@ export function normalizeSupplierCredentials(
   password: unknown,
 ): SupplierCredentials {
   checkProvider(provider);
-  const accountLabel = provider === "119" ? "119 平台账号" : "量序账号";
-  const passwordLabel = provider === "119" ? "119 平台密码" : "量序密码";
+  const platformLabel = provider === "119" ? "119 平台" : provider === "g1" ? "G1 平台" : "量序";
+  const accountLabel = `${platformLabel}账号`;
+  const passwordLabel = `${platformLabel}密码`;
   if (typeof username !== "string") throw new Error(`请填写有效的${accountLabel}。`);
   const cleanUsername = username.trim();
   if (!cleanUsername || cleanUsername.length > 128 || /[\s\p{Cc}\p{Cf}]/u.test(cleanUsername)) {

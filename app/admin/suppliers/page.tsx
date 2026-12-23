@@ -13,6 +13,7 @@ import { ApiHubQuery } from "../apihub/query-form";
 import { AdminActionForm } from "../admin-action-form";
 import { BykeyQuery } from "../bykey/query-form";
 import { One19Query } from "./one19-query-form";
+import { G1Query } from "./g1-query-form";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { SettingsSubmitButton } from "../settings/submit-button";
@@ -29,7 +30,7 @@ export default async function SuppliersPage({ searchParams }: {
 }) {
   await requireAdminPage();
   const [{ locale, t }, params, adminPath, credentials, captcha, guardCookie,
-    bykeyCredentials, one19Credentials, apihubResult, bykeyResult, one19Result] = await Promise.all([
+    bykeyCredentials, one19Credentials, g1Credentials, apihubResult, bykeyResult, one19Result, g1Result] = await Promise.all([
     getI18n(),
     searchParams,
     getRequestAdminPath(),
@@ -38,9 +39,11 @@ export default async function SuppliersPage({ searchParams }: {
     getApiHubGuardCookieSummary(),
     getSupplierCredentialsSummary("bykey").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("119").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getSupplierCredentialsSummary("g1").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getAdminSupplierSnapshot("apihub").catch(() => null),
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
+    getAdminSupplierSnapshot("g1").catch(() => null),
   ]);
   const suppliersPage = await getApiHubSuppliersPage(parseApiHubSuppliersPage(params.page)).catch(() => ({
     suppliers: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null,
@@ -164,6 +167,20 @@ export default async function SuppliersPage({ searchParams }: {
                   </section>
                   <p className={base.muted}>
                     {t("口径：119 平台「子账号财务概览」中全部子账号的模型账单 USD 合计，减去「子账号结算」已付部分（应付 USD − 未付 USD），未结算 = max(0, 模型账单合计 − 已结算)。加密保存的账号密码每 5 分钟由后台自动查询，并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: total model bill USD across all sub-accounts in the 119 sub-account finance overview, minus settled amounts (payable USD minus unpaid USD) from sub-account settlements; unsettled = max(0, total model bill USD − settled). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
+                  </p>
+                </>
+              ),
+            },
+            {
+              id: "g1",
+              label: t("G1平台", "G1 platform"),
+              content: (
+                <>
+                  <section className={base.card}>
+                    <G1Query initialCredentials={g1Credentials} initialResult={g1Result} />
+                  </section>
+                  <p className={base.muted}>
+                    {t("口径：G1 平台「子供应商」消耗总额及每个子供应商的总消耗（上游微单位换算为 USD，保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询；不写日志。", "Scope: G1 platform sub-supplier usage total and each sub-supplier’s total consumption (upstream micro-units converted to USD with 4 decimals). Saved encrypted credentials are queried automatically every five minutes; credentials are never logged.")}
                   </p>
                 </>
               ),
