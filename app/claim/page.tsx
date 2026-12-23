@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { InlineIcon } from "@/components/portal-icons";
+import { Icon, InlineIcon } from "@/components/portal-icons";
 import { StationMark } from "@/components/station-mark";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
@@ -34,7 +34,6 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     redirect(`/me?next=${encodeURIComponent(next)}`);
   }
   const target = stations.find(s => s.id === query.station);
-  const apiHubHref = target ? `/unsettled?station=${encodeURIComponent(target.id)}#apihub` : "/unsettled#apihub";
   const ordered = target ? [target,...stations.filter(s => s !== target)] : stations;
   const own = new Map(assignments.map(a => [a.stationId, a]));
   const unclaimed = ordered.filter(s => !own.has(s.id));
@@ -111,21 +110,19 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       <div>
         <h1>{t("自助领号", "Claim a Seat")}</h1>
         <p>{t("每人每台限领一个本站席位，领取后可在「我的账号」查看。", "You can claim one seat per platform. Find your seats in My Account.")}</p>
-        <nav className={css.jumps} aria-label={t("已有账号", "Existing accounts")}>
-          <Link id="bind" className="pf-textlink" href={apiHubHref}>{t("APIHub 绑定与查询", "Link or check APIHub")} <InlineIcon name="arrow" /></Link>
-          <Link id="liangxu" className="pf-textlink" href="/unsettled#bykey">{t("查询量序云未结算", "Check Liangxu unsettled USD")} <InlineIcon name="arrow" /></Link>
-        </nav>
       </div>
       <RefreshSeats/>
     </div>
     <section className={css.availableSection} aria-label={t("号台库存", "Platform availability")}>
       {query.station && !target && <p id="claim-selected" tabIndex={-1} role="status">{t("所选的号台已下架或不存在，请选择其他号台。", "The selected platform was removed or doesn't exist. Choose another platform.")}</p>}
-      {!available.length && <>
+      {!available.length && <div className={css.emptyState}>
+        <span className={css.emptyIcon} aria-hidden="true"><Icon name="ticket" size={22}/></span>
         <p role="status">{emptyMessage}</p>
-        {own.size > 0 && <div className={css.jumps}>
-          <Link className="pf-textlink" href="/me">{t("前往我的账号查看已领取账号", "View claimed accounts in My Account")}</Link>
-        </div>}
-      </>}
+        <div className={css.emptyActions}>
+          <Link className="pf-btn" href="/platforms"><Icon name="grid" size={16}/>{t("前往号台大厅", "Browse platforms")}</Link>
+          {own.size > 0 && <Link className="pf-btn pf-secondary" href="/me?tab=overview"><Icon name="ticket" size={16}/>{t("查看我的账号", "View My Account")}</Link>}
+        </div>
+      </div>}
       {available.length > 0 && <div className={css.cards}>{available.map(renderCard)}</div>}
     </section>
     <div className={css.bottomGrid}>
@@ -133,7 +130,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         {user ? <section className={css.panel}>
           <h2>{user.name}</h2>
           <p>{t(`已领 ${own.size} 个席位。已有席位也可申请绑定旧账号。`, `You've claimed ${own.size} ${own.size === 1 ? "seat" : "seats"}. You can still link an existing account.`)}</p>
-          <Link className="pf-textlink" href="/me">{t("查看我的账号", "View My Account")} <InlineIcon name="arrow" /></Link>
+          <Link className="pf-textlink" href="/me?tab=overview">{t("查看我的账号", "View My Account")} <InlineIcon name="arrow" /></Link>
         </section> : <MemberLogin next={target ? `/claim?station=${target.id}` : "/claim"}/>}
       </div>
       <section className={css.panel}>
@@ -142,6 +139,5 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
         <Link className="pf-textlink" href="/platforms">{t("对比号台", "Compare platforms")} <InlineIcon name="arrow" /></Link>
       </section>
     </div>
-    <p>{t("管理员释放席位后，可在这里重新领取；如需更换账号请联系管理员。", "Once an administrator releases your seat, you can claim one here again. To switch accounts, contact an administrator.")}</p>
   </PortalShell>;
 }

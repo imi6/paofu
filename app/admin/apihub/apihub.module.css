@@ -350,6 +350,41 @@
   max-width: 720px;
 }
 
+.supplierMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
+.latestFetch {
+  color: var(--sp-slate-600);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.latestFetch time {
+  color: var(--sp-slate-900);
+  font-weight: 550;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 16px;
+  color: var(--sp-slate-600);
+  font-size: 13px;
+}
+
+.pagination button,
+.pagination a {
+  cursor: pointer;
+}
+
 .supplierTable {
   min-width: 640px;
 }

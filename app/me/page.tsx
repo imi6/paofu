@@ -25,7 +25,8 @@ import { getTelegramAccountConfig } from "@/lib/runtime-settings";
 import { AccountOverview } from "./account-overview";
 import { AccountTodos } from "./account-todos";
 import { AccountPrivacy } from "./account-privacy";
-import { AccountTabs, type AccountTabId } from "./account-tabs";
+import { AccountTabs } from "./account-tabs";
+import { resolveAccountTab } from "@/lib/me-tab";
 import account from "./account.module.css";
 import { SeatList } from "./seat-list";
 import css from "../claim/seats.module.css";
@@ -111,9 +112,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   const historicalCount = seatRows.filter(seat => seat.historical).length;
   const currentCount = seatRows.length - historicalCount;
   const bindings: BindingView[] = profile ? await memberBindings(member.id) : [];
-  const initialTab: AccountTabId = query.tab === "overview" || query.tab === "account" || query.tab === "payout"
-    ? query.tab
-    : query.bind === "1" ? "account" : "seats";
+  const initialTab = resolveAccountTab(typeof query.tab === "string" ? query.tab : undefined, query.bind === "1");
   return <PortalShell member={member}>
     <div className={css.heading}>
       <div className={account.identity}>

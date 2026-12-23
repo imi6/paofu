@@ -149,7 +149,7 @@
 }
 
 .stockTable {
-  min-width: 420px;
+  min-width: 560px;
 }
 
 .stockTable th {
@@ -199,6 +199,37 @@
 .stockMissing {
   color: var(--sp-slate-500);
   font-size: 12px;
+}
+
+.editInput {
+  min-width: 110px;
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.editRow td {
+  vertical-align: middle;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.deleteButton {
+  border-color: var(--sp-outage);
+  color: var(--sp-outage-ink);
+}
+
+.deleteButton:hover {
+  background: var(--sp-outage-soft);
+}
+
+.revealButton:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .history td {

@@ -44,7 +44,6 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
         </div>
         <span className={styles.countPill}>{t("余量", "Available")} {station.available}</span>
       </div>
-      <AvailableSeats stationId={station.id} available={station.available} />
       <div className={styles.grid}>
         <div>
           <div className={styles.field}>
@@ -95,6 +94,7 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
           )}
         </span>
       </div>
+      <AvailableSeats stationId={station.id} available={station.available} />
     </AdminActionForm>
   );
 }

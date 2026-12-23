@@ -3,7 +3,7 @@ import { getApiHubCredentialsSummary } from "@/lib/admin-apihub-credentials";
 import { getSupplierCredentialsSummary } from "@/lib/admin-supplier-credentials";
 import { getAdminSupplierSnapshot } from "@/lib/admin-supplier-snapshots";
 import { getApiHubGuardCookieSummary } from "@/lib/apihub-guard-cookie";
-import { getApiHubSuppliers } from "@/lib/apihub-suppliers";
+import { getApiHubSuppliersPage, parseApiHubSuppliersPage } from "@/lib/apihub-suppliers";
 import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -25,16 +25,15 @@ export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 export default async function SuppliersPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string | string[]; captchaSaved?: string; captchaError?: string; cookieSaved?: string; cookieError?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; captchaSaved?: string; captchaError?: string; cookieSaved?: string; cookieError?: string }>;
 }) {
   await requireAdminPage();
-  const [{ locale, t }, params, adminPath, credentials, suppliers, captcha, guardCookie,
+  const [{ locale, t }, params, adminPath, credentials, captcha, guardCookie,
     bykeyCredentials, one19Credentials, bykeyResult, one19Result] = await Promise.all([
     getI18n(),
     searchParams,
     getRequestAdminPath(),
     getApiHubCredentialsSummary(),
-    getApiHubSuppliers().catch(() => []),
     getYesCaptchaSettingsForm(),
     getApiHubGuardCookieSummary(),
     getSupplierCredentialsSummary("bykey").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
@@ -42,6 +41,9 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
   ]);
+  const suppliersPage = await getApiHubSuppliersPage(parseApiHubSuppliersPage(params.page)).catch(() => ({
+    suppliers: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null,
+  }));
   const activeTab = resolveSupplierProvider(params.tab);
   const captchaReady = captcha.configured && captcha.proxyConfigured;
 
@@ -102,7 +104,17 @@ export default async function SuppliersPage({ searchParams }: {
                     </AdminActionForm>
                   </section>
                   <section className={base.card}>
-                    <ApiHubQuery endpoint={`${adminPath}/apihub/query`} initialCredentials={credentials} initialSuppliers={suppliers} />
+                    <ApiHubQuery
+                      key={`apihub:${suppliersPage.page}`}
+                      endpoint={`${adminPath}/apihub/query`}
+                      basePath={`${adminPath}/suppliers`}
+                      initialCredentials={credentials}
+                      initialSuppliers={suppliersPage.suppliers}
+                      initialTotal={suppliersPage.total}
+                      initialPage={suppliersPage.page}
+                      initialPageCount={suppliersPage.pageCount}
+                      initialLatestFetchedAt={suppliersPage.latestFetchedAt}
+                    />
                   </section>
                   <p className={base.muted}>
                     {t("口径：APIHub 供应商账号「对下结账（给子供应商）」中的全部下游账单，未结算 = max(0, 总供应刀数 − 已结算刀数)。每次拉取都会把完整用户名和刀数加密保存到本站数据库，同时更新绑定账号摘要；金额保留 2–4 位小数；查询失败不会以 0 代替结果。", "Scope: all downstream bills in the supplier’s APIHub “Settle downstream (to sub-suppliers)” view; unsettled = max(0, total supplied − settled). Each pull saves the full usernames and knife USD encrypted in this site’s database and refreshes linked account summaries. Amounts show 2–4 decimal places; a failed query is never reported as zero.")}

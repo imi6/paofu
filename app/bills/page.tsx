@@ -16,6 +16,12 @@ import { getBindingSnapshots } from "@/lib/external-snapshots";
 import { memberBindings } from "@/lib/station-bindings";
 import { formatKnifeUsd, remainingKnifeUsd } from "@/lib/knife-usd";
 import { getSeatSettlement } from "@/lib/seat-settlements";
+import { getMemberSettlementTiers, getStationSettlementPrice } from "@/lib/settlement-pricing";
+import {
+  formatCnyAmount,
+  formatSettlementPrice,
+  priceSettlementInterval,
+} from "@/lib/settlement-pricing-math";
 import { getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
@@ -116,6 +122,20 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
   const seatSettlement = linked ? await getSeatSettlement(member.id, station).catch(() => null) : null;
   const settledUsd = seatSettlement?.settledUsd ?? "0.0000";
   const availableUsd = linked?.summary ? remainingKnifeUsd(linked.summary.totalUsd, settledUsd) : null;
+  const [stationPrice, settlementTiers] = linked?.summary
+    ? await Promise.all([
+      getStationSettlementPrice(station).catch(() => null),
+      getMemberSettlementTiers(member.id, station).catch(() => []),
+    ])
+    : [null, []];
+  const settlementQuote = linked?.summary && stationPrice
+    ? priceSettlementInterval({
+      settledUsd,
+      totalUsd: linked.summary.totalUsd,
+      tiers: settlementTiers,
+      fallbackPrice: stationPrice.priceCny,
+    })
+    : null;
   const stationWithdrawals = withdrawals.filter(item => item.stationId === station);
   const pendingWithdrawal = stationWithdrawals.find(item => item.status === "pending");
   const displayedWithdrawals = withdrawals.filter(item => !station || item.stationId === station);
@@ -163,6 +183,18 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <span>{t("已结算刀数", "Settled")}</span>
                   <strong>{formatKnifeUsd(settledUsd)}</strong>
                 </div>
+                {stationPrice && (
+                  <div>
+                    <span>{t("可结算金额（CNY）", "Payable (CNY)")}</span>
+                    <strong className={styles.accent}>{settlementQuote ? formatCnyAmount(settlementQuote.amountCny) : "—"}</strong>
+                  </div>
+                )}
+                {stationPrice && (
+                  <div>
+                    <span>{t("结算单价（CNY/USD）", "Settlement price (CNY/USD)")}</span>
+                    <strong>¥{formatSettlementPrice(stationPrice.priceCny)}</strong>
+                  </div>
+                )}
                 <div>
                   <span>{t("更新时间（北京时间）", "Updated (Beijing time)")}</span>
                   <strong>{billTime(linked.summary.fetchedAt, locale)}</strong>
@@ -173,7 +205,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <h3>{t("提现申请", "Withdrawal request")}</h3>
                   {pendingWithdrawal ? <p>{t(`已提交提现申请 ${formatKnifeUsd(pendingWithdrawal.amountUsd)}，等待管理员处理。`, `Withdrawal request for ${formatKnifeUsd(pendingWithdrawal.amountUsd)} is waiting for administrator review.`)}</p>
                     : availableUsd && availableUsd !== "0.0000"
-                      ? <p>{t(`当前可申请结算 ${formatKnifeUsd(availableUsd)}。提交后由管理员审核打款，批准后自动登记为已结算。`, `${formatKnifeUsd(availableUsd)} is available to settle. An administrator reviews the request; approval records it as settled.`)}</p>
+                      ? settlementQuote
+                        ? <p>{t(`当前可申请结算 ${formatKnifeUsd(availableUsd)}，按结算单价预计 ${formatCnyAmount(settlementQuote.amountCny)}${settlementQuote.segments.length > 1 ? "（分段计价）" : ""}。提交后由管理员审核打款，批准后自动登记为已结算。`, `${formatKnifeUsd(availableUsd)} is available to settle, estimated at ${formatCnyAmount(settlementQuote.amountCny)}${settlementQuote.segments.length > 1 ? " (segmented pricing)" : ""}. An administrator reviews the request; approval records it as settled.`)}</p>
+                        : <p>{t(`当前可申请结算 ${formatKnifeUsd(availableUsd)}。提交后由管理员审核打款，批准后自动登记为已结算。`, `${formatKnifeUsd(availableUsd)} is available to settle. An administrator reviews the request; approval records it as settled.`)}</p>
                       : <p>{t("当前暂无可申请结算刀数。", "There is no amount available to settle right now.")}</p>}
                 </div>
                 {!pendingWithdrawal && availableUsd && availableUsd !== "0.0000" && (
@@ -211,6 +245,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
               <div>
                 <span>{t("申请金额", "Requested")}</span>
                 <strong>{formatKnifeUsd(item.amountUsd)}</strong>
+                {item.payableCny && <small>{formatCnyAmount(item.payableCny)}</small>}
               </div>
               <div>
                 <span>{t("提交时间", "Submitted")}</span>

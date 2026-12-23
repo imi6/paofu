@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { AccountTabId } from "@/lib/me-tab";
 import styles from "./account-tabs.module.css";
 
-export type AccountTabId = "overview" | "seats" | "account" | "payout";
+export type { AccountTabId };
 
 type AccountTab = {
   id: AccountTabId;

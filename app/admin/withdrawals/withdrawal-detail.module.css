@@ -135,3 +135,12 @@
     gap: 4px;
   }
 }
+
+.segments {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding-left: 16px;
+  color: var(--sp-slate-600);
+  font-size: 12px;
+}

@@ -71,6 +71,48 @@ export async function saveApiHubSuppliers(
   return entries.length;
 }
 
+export const APIHUB_SUPPLIERS_PAGE_SIZE = 20;
+
+export function parseApiHubSuppliersPage(raw: string | string[] | undefined): number {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== "string" || !/^[1-9]\d{0,7}$/.test(value)) return 1;
+  return Number(value);
+}
+
+export async function getApiHubSuppliersLatestFetchedAt(): Promise<string | null> {
+  const row = await getDatabase().prepare(`SELECT MAX(fetched_at) AS latest FROM apihub_suppliers`)
+    .get<{ latest: string | null }>();
+  return typeof row?.latest === "string" && row.latest ? row.latest : null;
+}
+
+export async function getApiHubSuppliersPage(
+  page: number,
+  pageSize: number = APIHUB_SUPPLIERS_PAGE_SIZE,
+): Promise<{
+  suppliers: ApiHubSupplierRecord[];
+  total: number;
+  page: number;
+  pageCount: number;
+  latestFetchedAt: string | null;
+}> {
+  const safePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
+  const safeSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : APIHUB_SUPPLIERS_PAGE_SIZE;
+  const [all, latestFetchedAt] = await Promise.all([
+    getApiHubSuppliers(),
+    getApiHubSuppliersLatestFetchedAt(),
+  ]);
+  const pageCount = Math.max(1, Math.ceil(all.length / safeSize));
+  const currentPage = Math.min(safePage, pageCount);
+  const start = (currentPage - 1) * safeSize;
+  return {
+    suppliers: all.slice(start, start + safeSize),
+    total: all.length,
+    page: currentPage,
+    pageCount,
+    latestFetchedAt,
+  };
+}
+
 export async function getApiHubSuppliers(): Promise<ApiHubSupplierRecord[]> {
   const rows = await getDatabase().prepare(`SELECT account_hash, username_box, summary_box, fetched_at
     FROM apihub_suppliers ORDER BY account_hash`).all<SupplierRow>();

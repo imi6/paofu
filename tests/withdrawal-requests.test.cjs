@@ -49,6 +49,19 @@ function fixture(t) {
       id TEXT PRIMARY KEY, member_id TEXT NOT NULL, station_id TEXT NOT NULL, station_name TEXT NOT NULL,
       account_hash TEXT, account_box BLOB, status TEXT NOT NULL, created_at TEXT NOT NULL, reviewed_at TEXT
     );
+    CREATE TABLE station_settlement_prices (
+      station_id TEXT PRIMARY KEY, price_cny TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
+    );
+    CREATE TABLE member_settlement_price_tiers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      station_id TEXT NOT NULL, from_usd TEXT NOT NULL, price_cny TEXT NOT NULL, created_at TEXT NOT NULL,
+      UNIQUE (member_id, station_id, from_usd)
+    );
+    CREATE TABLE member_withdrawal_payables (
+      request_id TEXT PRIMARY KEY REFERENCES member_withdrawal_requests(id) ON DELETE CASCADE,
+      member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      amount_cny TEXT NOT NULL, breakdown_json TEXT NOT NULL, created_at TEXT NOT NULL
+    );
     CREATE TABLE member_withdrawal_payouts (
       request_id TEXT PRIMARY KEY REFERENCES member_withdrawal_requests(id) ON DELETE CASCADE,
       member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
@@ -200,6 +213,40 @@ test("管理员拒绝提现不修改已结算刀数，会员可以重新申请",
     await assert.rejects(reviewWithdrawalRequest(...bad), DataValidationError);
   }
   assert.equal((await listWithdrawalRequests("unknown", 1)).records.length, 2);
+});
+
+test("提现申请快照按结算单价与调价分界计算的人民币金额，之后调价不影响已提交申请", async (t) => {
+  const db = fixture(t);
+  // 没有结算单价时不产生人民币快照。
+  const plain = await createWithdrawalRequest("a", "desk", base);
+  assert.equal(plain.payableCny, null);
+  assert.deepEqual(plain.payableSegments, []);
+  assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM member_withdrawal_payables").get().count), 0);
+  await db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE id=?").run(plain.id);
+
+  db.prepare("INSERT INTO station_settlement_prices VALUES ('desk', '7.2000', '2026-12-01T00:00:00.000Z', 'admin')").run();
+  db.prepare(`INSERT INTO member_settlement_price_tiers (member_id, station_id, from_usd, price_cny, created_at)
+    VALUES ('a', 'desk', '0.0000', '7.2000', '2026-12-01T00:00:00.000Z'),
+           ('a', 'desk', '5.0000', '6.0000', '2026-12-02T00:00:00.000Z')`).run();
+  const created = await createWithdrawalRequest("a", "desk", base);
+  // [2.5, 5) × 7.2 = 18.00，[5, 10) × 6 = 30.00。
+  assert.equal(created.payableCny, "48.00");
+  assert.deepEqual(created.payableSegments.map(segment => [segment.fromUsd, segment.toUsd, segment.usd, segment.priceCny, segment.cny]), [
+    ["2.5000", "5.0000", "2.5000", "7.2000", "18.00"],
+    ["5.0000", "10.0000", "5.0000", "6.0000", "30.00"],
+  ]);
+  const stored = db.prepare("SELECT amount_cny, breakdown_json FROM member_withdrawal_payables WHERE request_id=?").get(created.id);
+  assert.equal(stored.amount_cny, "48.00");
+  assert.equal(JSON.parse(stored.breakdown_json).length, 2);
+  const mine = await getMemberWithdrawalRequests("a");
+  assert.equal(mine.find(item => item.id === created.id).payableCny, "48.00");
+  assert.equal((await listWithdrawalRequests("all", 1)).records.find(item => item.id === created.id).payableCny, "48.00");
+
+  // 提交后调价不改变已提交申请的快照。
+  await db.prepare("UPDATE station_settlement_prices SET price_cny='8.0000' WHERE station_id='desk'").run();
+  const approved = await reviewWithdrawalRequest(created.id, "approve", "admin");
+  assert.equal(approved.payableCny, "48.00");
+  assert.equal(approved.payableSegments.length, 2);
 });
 
 test("选择支付宝或微信收款码时快照保存收款码，管理员可按申请读取", async (t) => {

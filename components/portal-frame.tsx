@@ -133,6 +133,10 @@ function useSlidingPill(
   return pill;
 }
 
+function navHref(path: string) {
+  return path === "/me" ? "/me?tab=overview" : path;
+}
+
 function matchesPath(currentPath: string, tabPath: string): boolean {
   return (
     currentPath === tabPath ||
@@ -375,10 +379,10 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
                 return (
                   <Link
                     key={path}
-                    href={path}
+                    href={navHref(path)}
                     aria-current={active ? "page" : undefined}
-                    onPointerEnter={() => prefetchRoute(path)}
-                    onFocus={() => prefetchRoute(path)}
+                    onPointerEnter={() => prefetchRoute(navHref(path))}
+                    onFocus={() => prefetchRoute(navHref(path))}
                   >
                     <SiteIcon iconKey={icon} size={15} className="pf-icon" />
                     <span>{label}</span>
@@ -403,10 +407,10 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
               <ThemeToggle />
               <LanguageSwitch />
               <Link
-                href="/me"
+                href="/me?tab=overview"
                 className="pf-btn pf-signin"
-                onPointerEnter={() => prefetchRoute("/me")}
-                onFocus={() => prefetchRoute("/me")}
+                onPointerEnter={() => prefetchRoute("/me?tab=overview")}
+                onFocus={() => prefetchRoute("/me?tab=overview")}
               >
                 <Icon name="user" size={15} />
                 <span>{memberName || t("登录", "Sign in")}</span>
@@ -510,12 +514,12 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
             return (
               <Link
                 key={path}
-                href={path}
+                href={navHref(path)}
                 aria-label={short}
                 aria-current={active ? "page" : undefined}
-                onTouchStart={() => prefetchRoute(path)}
-                onPointerEnter={() => prefetchRoute(path)}
-                onFocus={() => prefetchRoute(path)}
+                onTouchStart={() => prefetchRoute(navHref(path))}
+                onPointerEnter={() => prefetchRoute(navHref(path))}
+                onFocus={() => prefetchRoute(navHref(path))}
               >
                 <Icon name={icon} size={19} />
                 <small>{short}</small>

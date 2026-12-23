@@ -81,6 +81,11 @@ const messages = new Map([
   ["该号台不存在或尚未发布。", "This platform does not exist or has not been published yet."],
   ["该号台暂不开放领取。", "This platform is not accepting seat claims right now."],
   ["该号台暂无可领取的席位。", "No seats are available to claim on this platform right now."],
+  ["该席位不在可领取余量中，请刷新后重试。", "This seat is no longer in available stock. Refresh and try again."],
+  ["账号格式无效，请使用 1–128 位英文字母、数字、连字符或下划线。", "Invalid username. Use 1–128 English letters, digits, hyphens or underscores."],
+  ["密码不能为空，最多 256 位，且不能包含控制字符。", "The password cannot be empty, must be at most 256 characters, and cannot contain control characters."],
+  ["席位编号格式无效，请使用 1–32 位英文字母、数字、连字符或下划线。", "Invalid seat code. Use 1–32 English letters, digits, hyphens or underscores."],
+  ["席位编号已存在，请换一个。", "That seat code already exists. Use a different one."],
   ["登录信息有变化，请刷新页面并确认当前会员。", "Your sign-in details have changed. Refresh the page and check which member is signed in."],
 
   // Bills

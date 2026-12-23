@@ -43,6 +43,51 @@
 .row a:not([class]):hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .availableSection { display: grid; gap: 18px; }
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: clamp(32px, 6vw, 56px) 20px;
+  text-align: center;
+  background: var(--color-surface);
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.emptyIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--sp-slate-50);
+  color: var(--sp-slate-500);
+}
+.emptyState p {
+  margin: 0;
+  max-width: 32rem;
+  color: var(--sp-slate-600);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+.emptyActions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+}
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));

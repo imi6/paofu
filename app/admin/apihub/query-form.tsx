@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
@@ -26,14 +27,24 @@ type ApiHubResult = {
   saved?: SavedCredentials;
 };
 
-export function ApiHubQuery({ endpoint, initialCredentials, initialSuppliers }: {
+const SUPPLIERS_PAGE_SIZE = 20;
+
+export function ApiHubQuery({ endpoint, basePath, initialCredentials, initialSuppliers,
+  initialTotal, initialPage, initialPageCount, initialLatestFetchedAt }: {
   endpoint: string;
+  basePath: string;
   initialCredentials: SavedCredentials;
   initialSuppliers: SupplierRow[];
+  initialTotal: number;
+  initialPage: number;
+  initialPageCount: number;
+  initialLatestFetchedAt: string | null;
 }) {
   const { locale, t } = useI18n();
   const [state, setState] = useState<ApiHubResult | null>(null);
-  const [suppliers, setSuppliers] = useState<SupplierRow[]>(initialSuppliers);
+  const [queriedSuppliers, setQueriedSuppliers] = useState<SupplierRow[] | null>(null);
+  const [queriedPage, setQueriedPage] = useState(1);
+  const [latestFetchedAt, setLatestFetchedAt] = useState<string | null>(initialLatestFetchedAt);
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState(initialCredentials);
   const [feedback, setFeedback] = useState("");
@@ -60,7 +71,9 @@ export function ApiHubQuery({ endpoint, initialCredentials, initialSuppliers }: 
         }
         setState(result);
         if (body.action === "query" && result.ok && Array.isArray(result.suppliers)) {
-          setSuppliers(result.suppliers);
+          setQueriedSuppliers(result.suppliers);
+          setQueriedPage(1);
+          if (!result.warning && result.result?.fetchedAt) setLatestFetchedAt(result.result.fetchedAt);
         }
         after?.(result);
       } catch {
@@ -126,6 +139,19 @@ export function ApiHubQuery({ endpoint, initialCredentials, initialSuppliers }: 
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   });
+  const supplierTotal = queriedSuppliers ? queriedSuppliers.length : initialTotal;
+  const supplierPageCount = queriedSuppliers
+    ? Math.max(1, Math.ceil(queriedSuppliers.length / SUPPLIERS_PAGE_SIZE))
+    : Math.max(1, initialPageCount);
+  const supplierPage = queriedSuppliers
+    ? Math.min(queriedPage, supplierPageCount)
+    : Math.max(1, Math.min(initialPage, supplierPageCount));
+  const visibleSuppliers = queriedSuppliers
+    ? queriedSuppliers.slice((supplierPage - 1) * SUPPLIERS_PAGE_SIZE, supplierPage * SUPPLIERS_PAGE_SIZE)
+    : initialSuppliers;
+  const supplierPageHref = (page: number) => `${basePath}?tab=apihub${page > 1 ? `&page=${page}` : ""}`;
+  const latestTime = latestFetchedAt && Number.isFinite(Date.parse(latestFetchedAt))
+    ? timeFormat.format(new Date(latestFetchedAt)) : null;
 
   return (
     <>
@@ -246,11 +272,19 @@ export function ApiHubQuery({ endpoint, initialCredentials, initialSuppliers }: 
             {t("后台拉取的全部 APIHub 用户名及对应刀数，已写入本站数据库。", "All APIHub usernames and knife USD pulled by the admin panel, saved to this site’s database.")}
           </p>
         </div>
-        <span className={styles.countPill}>
-          {t(`${suppliers.length} 个账号`, `${suppliers.length} ${suppliers.length === 1 ? "account" : "accounts"}`)}
-        </span>
+        <div className={local.supplierMeta}>
+          <span className={local.latestFetch}>
+            {t("最新拉取时间：", "Latest pull: ")}
+            {latestFetchedAt && latestTime
+              ? <time dateTime={latestFetchedAt}>{latestTime}</time>
+              : "—"}
+          </span>
+          <span className={styles.countPill}>
+            {t(`${supplierTotal} 个账号`, `${supplierTotal} ${supplierTotal === 1 ? "account" : "accounts"}`)}
+          </span>
+        </div>
       </div>
-      {suppliers.length ? (
+      {visibleSuppliers.length ? (
         <div className={styles.tableWrap}>
           <table className={`${styles.table} ${local.supplierTable}`}>
             <thead>
@@ -263,7 +297,7 @@ export function ApiHubQuery({ endpoint, initialCredentials, initialSuppliers }: 
               </tr>
             </thead>
             <tbody>
-              {suppliers.map(item => (
+              {visibleSuppliers.map(item => (
                 <tr key={item.username}>
                   <td><bdi>{item.username}</bdi></td>
                   <td className={local.numberCell}>{formatKnifeUsd(item.unsettledUsd)}</td>
@@ -279,6 +313,17 @@ export function ApiHubQuery({ endpoint, initialCredentials, initialSuppliers }: 
         <p className={local.emptyNote}>
           {t("暂无已保存的供应商账号。点击上方查询后会写入并在此展示。", "No supplier accounts saved yet. Run a query above to save and show them here.")}
         </p>
+      )}
+      {supplierPageCount > 1 && (
+        <nav className={local.pagination} aria-label={t("供应商账号列表分页", "Supplier accounts pagination")}>
+          {supplierPage > 1 && (queriedSuppliers
+            ? <button type="button" className={styles.smallButton} onClick={() => setQueriedPage(supplierPage - 1)}>{t("上一页", "Previous")}</button>
+            : <Link className={styles.smallButton} href={supplierPageHref(supplierPage - 1)}>{t("上一页", "Previous")}</Link>)}
+          <span>{t(`第 ${supplierPage} / ${supplierPageCount} 页`, `Page ${supplierPage} / ${supplierPageCount}`)}</span>
+          {supplierPage < supplierPageCount && (queriedSuppliers
+            ? <button type="button" className={styles.smallButton} onClick={() => setQueriedPage(supplierPage + 1)}>{t("下一页", "Next")}</button>
+            : <Link className={styles.smallButton} href={supplierPageHref(supplierPage + 1)}>{t("下一页", "Next")}</Link>)}
+        </nav>
       )}
     </section>
     </>

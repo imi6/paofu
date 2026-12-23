@@ -355,6 +355,96 @@ export async function listAvailableSeats(stationId: string): Promise<AvailableSe
   });
 }
 
+export interface AvailableSeatChanges {
+  username?: string;
+  password?: string;
+  newCode?: string;
+}
+
+function validateSeatUsername(username: string): void {
+  if (typeof username !== "string" || !accountPattern.test(username) || !/[A-Za-z0-9]/.test(username) ||
+      /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16})/i.test(username)) {
+    throw new DataValidationError("账号格式无效，请使用 1–128 位英文字母、数字、连字符或下划线。");
+  }
+}
+
+function validateSeatPassword(password: string): void {
+  if (typeof password !== "string" || !password || password.length > 256 || /[\p{Cc}\p{Cf}]/u.test(password)) {
+    throw new DataValidationError("密码不能为空，最多 256 位，且不能包含控制字符。");
+  }
+}
+
+/** Edit one unassigned seat: credentials for account seats, or the code for legacy code-only seats. */
+export async function updateAvailableSeat(stationId: string, seatCode: string, changes: AvailableSeatChanges): Promise<void> {
+  validateId(stationId, "号台");
+  if (!isSeatCode(seatCode)) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
+  const db = getDatabase();
+  await db.transaction(async () => {
+    if (!await lockStation(stationId)) throw new DataValidationError("号台不存在，请刷新后重试。");
+    const seat = await db.prepare(`
+      SELECT CAST(seat.id AS CHAR) AS seatId, seat.code, secret.account_hash AS accountHash
+      FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+      WHERE seat.code = ? AND seat.available_station_id = ? AND seat.member_id IS NULL AND seat.claimed_at IS NULL
+      FOR UPDATE
+    `).get<{ seatId: string; code: string; accountHash: string | null }>(seatCode, stationId);
+    if (!seat) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
+    if (seat.accountHash) {
+      const username = typeof changes.username === "string" ? changes.username.trim() : "";
+      const password = typeof changes.password === "string" ? changes.password : "";
+      validateSeatUsername(username);
+      validateSeatPassword(password);
+      const hash = accountHash(username);
+      const conflict = await db.prepare(`
+        SELECT 1 AS found FROM inventory_seat_credentials WHERE account_hash = ? AND seat_id <> ?
+        UNION ALL
+        SELECT 1 AS found FROM station_bindings WHERE account_hash = ? AND status IN ('pending', 'approved')
+        LIMIT 1
+      `).get(hash, seat.seatId, hash);
+      if (conflict) throw new DataValidationError("账号已录入或已绑定，本次更改未保存。");
+      const plain = Buffer.from(JSON.stringify({ username, password }), "utf8");
+      try {
+        await db.prepare(`
+          UPDATE inventory_seat_credentials SET account_hash = ?, credential_box = ?
+          WHERE seat_id = ? AND station_id = ?
+        `).run(hash, seal(plain, credentialContext(seat.seatId, stationId)), seat.seatId, stationId);
+      } finally { plain.fill(0); }
+    } else {
+      const newCode = typeof changes.newCode === "string" ? changes.newCode.trim() : "";
+      if (!isSeatCode(newCode)) {
+        throw new DataValidationError("席位编号格式无效，请使用 1–32 位英文字母、数字、连字符或下划线。");
+      }
+      if (newCode !== seat.code) {
+        const duplicate = await db.prepare(
+          "SELECT 1 FROM inventory_seats WHERE LOWER(code) = LOWER(?) AND code <> ? LIMIT 1",
+        ).get(newCode, seat.code);
+        if (duplicate) throw new DataValidationError("席位编号已存在，请换一个。");
+        await db.prepare("UPDATE inventory_seats SET code = ? WHERE id = ? AND available_station_id = ? AND member_id IS NULL")
+          .run(newCode, seat.seatId, stationId);
+      }
+    }
+    await db.prepare("UPDATE station_inventory SET updated_at = ? WHERE station_id = ?").run(new Date().toISOString(), stationId);
+  });
+}
+
+/** Delete one unassigned seat from available stock. Claimed seats are never touched. */
+export async function deleteAvailableSeat(stationId: string, seatCode: string): Promise<void> {
+  validateId(stationId, "号台");
+  if (!isSeatCode(seatCode)) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
+  const db = getDatabase();
+  await db.transaction(async () => {
+    if (!await lockStation(stationId)) throw new DataValidationError("号台不存在，请刷新后重试。");
+    const seat = await db.prepare(`
+      SELECT CAST(seat.id AS CHAR) AS seatId FROM inventory_seats seat
+      WHERE seat.code = ? AND seat.available_station_id = ? AND seat.member_id IS NULL AND seat.claimed_at IS NULL
+      FOR UPDATE
+    `).get<{ seatId: string }>(seatCode, stationId);
+    if (!seat) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
+    await db.prepare("DELETE FROM inventory_seats WHERE id = ? AND available_station_id = ? AND member_id IS NULL")
+      .run(seat.seatId, stationId);
+    await db.prepare("UPDATE station_inventory SET updated_at = ? WHERE station_id = ?").run(new Date().toISOString(), stationId);
+  });
+}
+
 /** Claimed seats grouped by member, using one batch query for the whole page. */
 export async function getAssignmentsForMembers(memberIds: string[]): Promise<Map<string, Assignment[]>> {
   const ids = [...new Set(memberIds)];

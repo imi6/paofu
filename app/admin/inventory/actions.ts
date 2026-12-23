@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError } from "../../../lib/db";
-import { listAvailableSeats, releaseSeat, saveInventory } from "../../../lib/inventory";
+import { deleteAvailableSeat, listAvailableSeats, releaseSeat, saveInventory, updateAvailableSeat } from "../../../lib/inventory";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { AvailableSeat } from "../../../lib/portal-types";
 import type { AdminActionResult } from "../admin-action-form";
@@ -46,6 +46,55 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
 }
 
 export type AvailableSeatsResult = { seats: AvailableSeat[] } | { error: "UNAUTHORIZED" | "INVALID" | "FAILED" };
+
+type SeatMutationResult = { seats: AvailableSeat[] } | { error: string };
+
+async function refreshAvailableSeats(stationId: string): Promise<SeatMutationResult> {
+  const adminPath = await getRequestAdminPath();
+  revalidatePath("/");
+  revalidatePath("/admin/inventory");
+  revalidatePath(adminPath + "/inventory");
+  return { seats: await listAvailableSeats(stationId) };
+}
+
+/** Admin-only: edit one unassigned seat in the current available stock. */
+export async function updateAvailableSeatAction(input: {
+  stationId: string;
+  code: string;
+  username?: string;
+  password?: string;
+  newCode?: string;
+}): Promise<SeatMutationResult> {
+  const target = await adminAccessRedirect();
+  if (target) return { error: "UNAUTHORIZED" };
+  if (!input || typeof input !== "object" ||
+      typeof input.stationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(input.stationId) ||
+      typeof input.code !== "string" || input.code.length > 64) return { error: "INVALID" };
+  try {
+    await updateAvailableSeat(input.stationId, input.code, {
+      username: typeof input.username === "string" ? input.username : undefined,
+      password: typeof input.password === "string" ? input.password : undefined,
+      newCode: typeof input.newCode === "string" ? input.newCode : undefined,
+    });
+    return await refreshAvailableSeats(input.stationId);
+  } catch (error) {
+    return { error: error instanceof DataValidationError ? error.message : "保存失败，请稍后重试。" };
+  }
+}
+
+/** Admin-only: delete one unassigned seat from available stock. */
+export async function deleteAvailableSeatAction(stationId: string, code: string): Promise<SeatMutationResult> {
+  const target = await adminAccessRedirect();
+  if (target) return { error: "UNAUTHORIZED" };
+  if (typeof stationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(stationId) ||
+      typeof code !== "string" || code.length > 64) return { error: "INVALID" };
+  try {
+    await deleteAvailableSeat(stationId, code);
+    return await refreshAvailableSeats(stationId);
+  } catch (error) {
+    return { error: error instanceof DataValidationError ? error.message : "删除失败，请稍后重试。" };
+  }
+}
 
 /** Admin-only: decrypts unassigned seats for one station on demand when the dialog opens. */
 export async function listAvailableSeatsAction(stationId: string): Promise<AvailableSeatsResult> {

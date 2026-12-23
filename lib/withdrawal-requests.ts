@@ -5,6 +5,13 @@ import { open, seal } from "./field-vault.cjs";
 import { canonicalKnifeUsd, remainingKnifeUsd } from "./knife-usd";
 import { getDatabase } from "./mysql";
 import { isPayoutDestination, type PayoutDestination } from "./payout-method";
+import {
+  canonicalSettlementPrice,
+  isValidCnyAmount,
+  priceSettlementInterval,
+  type SettlementQuote,
+  type SettlementSegment,
+} from "./settlement-pricing-math";
 
 export type WithdrawalStatus = "pending" | "approved" | "rejected";
 
@@ -25,6 +32,9 @@ export type WithdrawalRequest = {
   reviewedAt: string | null;
   reviewedBy: string | null;
   payout: PayoutDestination | null;
+  /** CNY payable snapshotted when the request was created; null when no settlement price applied. */
+  payableCny: string | null;
+  payableSegments: SettlementSegment[];
 };
 
 export type WithdrawalInput = {
@@ -53,6 +63,8 @@ type Row = {
   reviewedAt: string | null;
   reviewedBy: string | null;
   payoutBox?: Buffer | null;
+  amountCny?: string | null;
+  payableBreakdown?: string | null;
 };
 
 const invalid = "提现申请无效。";
@@ -62,10 +74,12 @@ const maxQrBytes = 2 * 1024 * 1024;
 const columnsFrom = `SELECT r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
   r.station_name AS stationName, r.account_masked AS accountMasked, a.account_box AS accountBox,
   r.amount_usd AS amountUsd, r.total_usd AS totalUsd, r.settled_usd AS settledUsd, r.status, r.created_at AS createdAt,
-  r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy, d.details_box AS payoutBox
+  r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy, d.details_box AS payoutBox,
+  p.amount_cny AS amountCny, p.breakdown_json AS payableBreakdown
   FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
   LEFT JOIN member_withdrawal_accounts a ON a.request_id=r.id
-  LEFT JOIN member_withdrawal_payouts d ON d.request_id=r.id`;
+  LEFT JOIN member_withdrawal_payouts d ON d.request_id=r.id
+  LEFT JOIN member_withdrawal_payables p ON p.request_id=r.id`;
 
 function payoutContext(requestId: string, field: "payout" | "qr") {
   return JSON.stringify(["withdrawal", requestId, field]);
@@ -94,6 +108,32 @@ function readPayout(requestId: string, box: unknown): PayoutDestination | null {
   const parsed: unknown = JSON.parse(bytes.toString("utf8"));
   if (!isPayoutDestination(parsed)) throw new Error("Invalid withdrawal payout");
   return parsed;
+}
+
+function readPayable(row: Row): { amountCny: string | null; segments: SettlementSegment[] } {
+  if (!isValidCnyAmount(row.amountCny)) return { amountCny: null, segments: [] };
+  const segments: SettlementSegment[] = [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row.payableBreakdown ?? "[]");
+  } catch {
+    parsed = [];
+  }
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const value = item as Record<string, unknown>;
+      if (typeof value.fromUsd !== "string" || typeof value.toUsd !== "string" || typeof value.usd !== "string" ||
+          typeof value.priceCny !== "string" || !isValidCnyAmount(value.cny)) continue;
+      if (!canonicalKnifeUsd(value.fromUsd) || !canonicalKnifeUsd(value.toUsd) || !canonicalKnifeUsd(value.usd) ||
+          !canonicalSettlementPrice(value.priceCny)) continue;
+      segments.push({
+        fromUsd: value.fromUsd, toUsd: value.toUsd, usd: value.usd,
+        priceCny: value.priceCny, cny: value.cny,
+      });
+    }
+  }
+  return { amountCny: row.amountCny, segments };
 }
 
 function checkId(value: unknown): value is string {
@@ -125,6 +165,7 @@ function readStatus(value: unknown): WithdrawalStatus {
 }
 
 function toRecord(row: Row): WithdrawalRequest {
+  const payable = readPayable(row);
   return {
     id: row.id,
     memberId: row.memberId,
@@ -141,6 +182,8 @@ function toRecord(row: Row): WithdrawalRequest {
     reviewedAt: row.reviewedAt ?? null,
     reviewedBy: row.reviewedBy ?? null,
     payout: readPayout(row.id, row.payoutBox),
+    payableCny: payable.amountCny,
+    payableSegments: payable.segments,
   };
 }
 
@@ -181,6 +224,19 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
       WHERE member_id=? AND station_id=? AND status='pending' LIMIT 1 FOR UPDATE`).get(memberId, stationId);
     if (pending) throw new DataValidationError(invalid);
 
+    const priceRow = await db.prepare(`SELECT price_cny FROM station_settlement_prices
+      WHERE station_id=? FOR UPDATE`).get<{ price_cny: string }>(stationId);
+    const fallbackPrice = priceRow ? canonicalSettlementPrice(priceRow.price_cny) : null;
+    const tierRows = await db.prepare(`SELECT from_usd AS fromUsd, price_cny AS priceCny
+      FROM member_settlement_price_tiers WHERE member_id=? AND station_id=?`)
+      .all<{ fromUsd: string; priceCny: string }>(memberId, stationId);
+    const payable: SettlementQuote | null = priceSettlementInterval({
+      settledUsd,
+      totalUsd,
+      tiers: tierRows.map(row => ({ fromUsd: row.fromUsd, priceCny: row.priceCny })),
+      fallbackPrice,
+    });
+
     const id = randomUUID();
     const createdAt = new Date().toISOString();
     const payoutBox = seal(JSON.stringify(input.payout), payoutContext(id, "payout"));
@@ -198,6 +254,11 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
         (request_id, member_id, method, details_box, qr_box, qr_type, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)`)
         .run(id, memberId, input.payout.method, payoutBox, qrBox, qr ? qr.type : null, createdAt);
+      if (payable) {
+        await db.prepare(`INSERT INTO member_withdrawal_payables
+          (request_id, member_id, amount_cny, breakdown_json, created_at) VALUES (?, ?, ?, ?, ?)`)
+          .run(id, memberId, payable.amountCny, JSON.stringify(payable.segments), createdAt);
+      }
     } catch {
       throw new DataValidationError(invalid);
     }
@@ -205,6 +266,7 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
       id, memberId, memberName: member.name, stationId, stationName: input.stationName,
       accountMasked: input.accountMasked, accountId: input.accountId, amountUsd, totalUsd, settledUsd,
       status: "pending" as const, createdAt, reviewedAt: null, reviewedBy: null, payout: input.payout,
+      payableCny: payable?.amountCny ?? null, payableSegments: payable?.segments ?? [],
     };
   });
 }

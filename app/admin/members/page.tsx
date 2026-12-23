@@ -7,6 +7,8 @@ import { formatKnifeUsd, remainingKnifeUsd } from "@/lib/knife-usd";
 import { memberEmailViews } from "@/lib/member-email";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getMemberSeatSettlementsForMembers, type SeatSettlement } from "@/lib/seat-settlements";
+import { getMemberSettlementTiersForMembers, getStationSettlementPrices } from "@/lib/settlement-pricing";
+import { formatCnyAmount, priceSettlementInterval, type SettlementTier } from "@/lib/settlement-pricing-math";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
@@ -36,11 +38,13 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const page = Math.min(pages, Math.max(1, Math.floor(Number(first(params.page))) || 1));
   const visible = rows.slice((page - 1) * perPage, page * perPage);
   const visibleIds = visible.map((member) => member.id);
-  const [emails, assignmentsByMember, snapshotsByMember, settlementsByMember] = await Promise.all([
+  const [emails, assignmentsByMember, snapshotsByMember, settlementsByMember, stationPrices, tiersByMember] = await Promise.all([
     memberEmailViews(visibleIds),
     getAssignmentsForMembers(visibleIds),
     getBindingSnapshotsForMembers(visibleIds).catch(() => new Map<string, BindingSnapshot[]>()),
     getMemberSeatSettlementsForMembers(visibleIds).catch(() => new Map<string, Map<string, SeatSettlement>>()),
+    getStationSettlementPrices().catch(() => new Map()),
+    getMemberSettlementTiersForMembers(visibleIds).catch(() => new Map<string, Map<string, SettlementTier[]>>()),
   ]);
   const query = new URLSearchParams(filters).toString();
   const pageUrl = (n: number) => `${path}?${query}&page=${n}`;
@@ -184,6 +188,16 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                                 const snapshot = snapshots.find((item) => item.stationId === seat.stationId);
                                 const settled = settlements.get(seat.stationId)?.settledUsd ?? "0.0000";
                                 const remaining = snapshot ? remainingKnifeUsd(snapshot.summary.totalUsd, settled) : null;
+                                const stationPrice = stationPrices.get(seat.stationId)?.priceCny ?? null;
+                                const tiers = tiersByMember.get(member.id)?.get(seat.stationId) ?? [];
+                                const quote = snapshot && remaining
+                                  ? priceSettlementInterval({
+                                    settledUsd: settled,
+                                    totalUsd: snapshot.summary.totalUsd,
+                                    tiers,
+                                    fallbackPrice: stationPrice,
+                                  })
+                                  : null;
                                 return (
                                   <div className={styles.changeRow} key={seat.id}>
                                     <time dateTime={seat.claimedAt}>{memberTime(seat.claimedAt, locale)}</time>
@@ -192,6 +206,9 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                                     <div className={local.settlement}>
                                       <span>{t("总供应刀数：", "Total supplied: ")}<strong>{snapshot ? formatKnifeUsd(snapshot.summary.totalUsd) : "—"}</strong></span>
                                       <span>{t("可申请结算：", "Available to settle: ")}<strong>{remaining ? formatKnifeUsd(remaining) : "—"}</strong></span>
+                                      {stationPrice && (
+                                        <span>{t("应结 CNY：", "Payable CNY: ")}<strong>{quote ? formatCnyAmount(quote.amountCny) : "—"}</strong></span>
+                                      )}
                                       <AdminActionForm action={saveSeatSettlementAction} className={local.settlementForm}>
                                         <input type="hidden" name="memberId" value={member.id} />
                                         <input type="hidden" name="stationId" value={seat.stationId} />

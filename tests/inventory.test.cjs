@@ -3,8 +3,8 @@ const assert = require("node:assert/strict");
 const { db, resetDatabase } = require("./mysql-fixture.cjs");
 const { DataValidationError, deleteStations } = require("../lib/db.ts");
 const {
-  claimSeat, getAdminInventory, getAllocationHistory, getAssignments,
-  getStocks, inventoryCount, listAvailableSeats, saveInventory,
+  claimSeat, deleteAvailableSeat, getAdminInventory, getAllocationHistory, getAssignments,
+  getStocks, inventoryCount, listAvailableSeats, saveInventory, updateAvailableSeat,
 } = require("../lib/inventory.ts");
 const { registeredSeatCount } = require("../lib/partner-stats.ts");
 
@@ -232,4 +232,45 @@ test("admin available seats decrypt exactly the unassigned stock for one station
   assert.equal(legacy.length, 1);
   assert.deepEqual(legacy[0], { code: "CODE-ONLY" });
   await assert.rejects(listAvailableSeats("bad id"), DataValidationError);
+});
+
+test("admin can edit and delete unassigned seats without touching claimed stock", async () => {
+  await db.exec(`INSERT INTO members (id, name, telegram_id, last_active_at) VALUES
+    ('dave', 'Dave', 'dave', '2026-01-01T00:00:00.000Z')`);
+  const input = await station("editable");
+  await saveInventory({ ...input, codes: "LEGACY-9\nacct03|old-pass" });
+  const before = await listAvailableSeats("editable");
+  assert.equal(before.length, 2);
+  const credential = before.find(seat => seat.username === "acct03");
+  const legacy = before.find(seat => !seat.username);
+
+  // Edit credentials; the new password survives re-encryption and a later claim.
+  await updateAvailableSeat("editable", credential.code, { username: "acct04", password: "new pass 04" });
+  const edited = await listAvailableSeats("editable");
+  assert.deepEqual(edited.find(seat => seat.code === credential.code), {
+    code: credential.code, username: "acct04", password: "new pass 04",
+  });
+  await assert.rejects(updateAvailableSeat("editable", credential.code, { username: "acct04", password: "" }), DataValidationError);
+  await assert.rejects(updateAvailableSeat("editable", credential.code, { username: "bad name", password: "x" }), DataValidationError);
+
+  // Legacy code-only seats support renaming the seat code.
+  await updateAvailableSeat("editable", legacy.code, { newCode: "RENAMED-9" });
+  assert.deepEqual((await listAvailableSeats("editable")).find(seat => !seat.username), { code: "RENAMED-9" });
+  await assert.rejects(updateAvailableSeat("editable", "RENAMED-9", { newCode: "bad name" }), DataValidationError);
+
+  // Delete one unassigned seat and its encrypted credentials.
+  await deleteAvailableSeat("editable", legacy.code === "LEGACY-9" ? "RENAMED-9" : legacy.code);
+  assert.equal((await listAvailableSeats("editable")).length, 1);
+  const stock = (await getAdminInventory()).find(row => row.id === "editable");
+  assert.equal(stock.available, 1);
+  assert.equal(await inventoryCount(), 1);
+
+  // Claiming the remaining edited credential proves it is still decryptable.
+  const receipt = await claimSeat("dave", "editable");
+  assert.equal(receipt.code, credential.code);
+  assert.deepEqual(receipt.credentials, { username: "acct04", password: "new pass 04" });
+  // Claimed seats are no longer in available stock and cannot be edited or deleted here.
+  await assert.rejects(updateAvailableSeat("editable", credential.code, { username: "acct05", password: "x" }), DataValidationError);
+  await assert.rejects(deleteAvailableSeat("editable", credential.code), DataValidationError);
+  assert.equal(await inventoryCount(), 0);
 });

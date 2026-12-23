@@ -2,6 +2,12 @@
 
 import { useId, useRef } from "react";
 import { useI18n } from "@/components/i18n";
+import { formatKnifeUsd } from "@/lib/knife-usd";
+import {
+  formatCnyAmount,
+  formatSettlementPrice,
+  type SettlementSegment,
+} from "@/lib/settlement-pricing-math";
 import adminStyles from "../admin.module.css";
 import styles from "./withdrawal-detail.module.css";
 
@@ -20,6 +26,8 @@ export type WithdrawalDetail = {
   qrHref: string | null;
   fallbackPayouts: FallbackPayout[];
   amountUsd: string;
+  payableCny: string | null;
+  payableSegments: SettlementSegment[];
   totalUsd: string;
   settledUsd: string;
   submittedAt: string;
@@ -107,6 +115,23 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
               </dd>
             </div>
             <div><dt>{t("申请金额（USD）", "Requested (USD)")}</dt><dd>{detail.amountUsd}</dd></div>
+            {detail.payableCny && (
+              <div>
+                <dt>{t("应结金额（CNY）", "Payable (CNY)")}</dt>
+                <dd>
+                  {formatCnyAmount(detail.payableCny)}
+                  {detail.payableSegments.length > 1 && (
+                    <ul className={styles.segments}>
+                      {detail.payableSegments.map((segment, index) => (
+                        <li key={index}>
+                          {formatKnifeUsd(segment.usd)} × ¥{formatSettlementPrice(segment.priceCny)} = {formatCnyAmount(segment.cny)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
+              </div>
+            )}
             <div><dt>{t("总额（USD）", "Total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
             <div><dt>{t("申请前已结算（USD）", "Settled before (USD)")}</dt><dd>{detail.settledUsd}</dd></div>
             <div><dt>{t("提交时间", "Submitted")}</dt><dd><time dateTime={detail.createdAt}>{detail.submittedAt}</time></dd></div>
