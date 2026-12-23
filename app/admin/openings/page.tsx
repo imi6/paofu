@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Icon, InlineIcon } from "@/components/portal-icons";
+import { Icon } from "@/components/portal-icons";
 import { requireAdminPage } from "@/lib/admin-access";
-import { accountPage, bindingProviderLabel, bindingProviderOf, bindingReasonText, type AdminPlatformRecord } from "@/lib/binding-types";
+import { bindingProviderLabel, bindingProviderOf, bindingReasonText, type AdminPlatformRecord } from "@/lib/binding-types";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminOpenings, type Opening } from "@/lib/opening";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -181,13 +181,6 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
             <h2 id="bindings-title">{t("已有账号绑定", "Existing account bindings")}</h2>
             <span className={styles.countPill}>{t(`第 ${bindingPage} 页 · 每页 50 条`, `Page ${bindingPage} · 50 per page`)}</span>
           </div>
-          <p className={styles.muted}>
-            <a className={bindingStyles.external} href={accountPage} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-              {t("APIHub 用户列表", "APIHub users")} <InlineIcon name="upRight" />
-            </a>
-            {t("：请核对 APIHub 账号，确认该账号属于申请会员。",
-              ": Verify the APIHub account and confirm that it belongs to the member who applied.")}
-          </p>
           <p className={styles.muted}>{t(
             "列表展示 APIHub、119 平台绑定以及量序云会员查询快照。量序云仅保存脱敏查询摘要，没有审核状态，标注为「查询快照」并始终显示。",
             "The list shows APIHub and 119 platform bindings plus masked Liangxu member query snapshots. Liangxu snapshots have no review status; they are labeled \"Query snapshot\" and always shown.",
