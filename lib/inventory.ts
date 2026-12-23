@@ -447,23 +447,50 @@ export async function deleteAvailableSeat(stationId: string, seatCode: string): 
 }
 
 /** Claimed seats grouped by member, using one batch query for the whole page. */
-export async function getAssignmentsForMembers(memberIds: string[]): Promise<Map<string, Assignment[]>> {
+export async function getAssignmentsForMembers(memberIds: string[]): Promise<Map<string, Array<Assignment & { accountName?: string }>>> {
   const ids = [...new Set(memberIds)];
   for (const id of ids) validateId(id, "会员");
-  const result = new Map<string, Assignment[]>();
+  const result = new Map<string, Array<Assignment & { accountName?: string }>>();
   const batchSize = 1000;
   for (let i = 0; i < ids.length; i += batchSize) {
     const batch = ids.slice(i, i + batchSize);
     if (!batch.length) continue;
     const rows = await getDatabase().prepare(`
-      SELECT ${assignmentFields}, member_id AS memberId FROM inventory_seats
-      WHERE member_id IN (${batch.map(() => "?").join(", ")})
-      ORDER BY claimed_at DESC, inventory_seats.id DESC
-    `).all<Assignment & { memberId: string }>(...batch);
-    for (const { memberId, ...assignment } of rows) {
+      SELECT CAST(seat.id AS CHAR) AS id, seat.claimed_station_id AS stationId,
+        seat.claimed_station_name AS stationName, seat.code, seat.claimed_at AS claimedAt,
+        seat.member_id AS memberId, CAST(seat.id AS CHAR) AS seatId,
+        secret.credential_box AS credentialsBox, secret.station_id AS credentialStationId,
+        secret.account_hash AS accountHash,
+        binding.id AS bindingId, binding.account_box AS bindingAccountBox
+      FROM inventory_seats seat
+      LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+      LEFT JOIN station_bindings binding ON binding.member_id = seat.member_id
+        AND binding.station_id = seat.claimed_station_id AND binding.status = 'approved' AND binding.station_id <> ?
+      WHERE seat.member_id IN (${batch.map(() => "?").join(", ")})
+      ORDER BY seat.claimed_at DESC, seat.id DESC
+    `).all<{
+      id: string; stationId: string; stationName: string; code: string; claimedAt: string;
+      memberId: string; seatId: string; credentialsBox: Buffer | null;
+      credentialStationId: string | null; accountHash: string | null;
+      bindingId: string | null; bindingAccountBox: Buffer | null;
+    }>(memberBykeyStationId, ...batch);
+    for (const row of rows) {
+      const { memberId, seatId, credentialsBox, credentialStationId, accountHash: hash,
+        bindingId, bindingAccountBox, ...assignment } = row;
+      let accountName: string | undefined;
+      try {
+        if (credentialsBox && credentialStationId === assignment.stationId) {
+          accountName = readCredentials(credentialsBox, seatId, credentialStationId, hash).username;
+        } else if (bindingId && bindingAccountBox) {
+          accountName = readBindingLogin(bindingAccountBox, null, bindingId, memberId, assignment.stationId)?.username;
+        }
+      } catch {
+        // Unreadable credentials fall back to showing only the seat code.
+      }
+      const item = accountName ? { ...assignment, accountName } : assignment;
       const list = result.get(memberId);
-      if (list) list.push(assignment);
-      else result.set(memberId, [assignment]);
+      if (list) list.push(item);
+      else result.set(memberId, [item]);
     }
   }
   return result;

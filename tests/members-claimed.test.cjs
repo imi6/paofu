@@ -156,4 +156,13 @@ test("已领席位列表返回号台账号名，凭据缺失时回退到已通�
   const filtered = await listClaimedSeats("desk-a");
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].accountName, "acc-one");
+
+  const assignments = await getAssignmentsForMembers(["m1", "m2"]);
+  assert.deepEqual(assignments.get("m1")?.map((seat) => [seat.code, seat.accountName]), [
+    ["SEAT-3", undefined],
+    ["SEAT-1", "acc-one"],
+  ]);
+  assert.deepEqual(assignments.get("m2")?.map((seat) => [seat.code, seat.accountName]), [
+    ["SEAT-2", "bound-two"],
+  ]);
 });
