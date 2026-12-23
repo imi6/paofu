@@ -71,7 +71,7 @@ test('没有发送令牌时，两组 2×2 菜单、四个快捷键和语言偏�
   assert.deepEqual(keyboard.keyboard.map(row => row.length), [2, 2]);
   const [bind, open, guide, english] = keyboard.keyboard.flat().map(k => k.text);
   assert.equal(inline(await send(bind))[0][0].url, inline(start)[0][0].url);
-  assert.match((await send(open)).text, /开户线路/);
+  assert.match((await send(open)).text, /领号线路/);
   assert.match((await send(guide)).text, /上号教程/);
   assert.match((await send(english)).text, /Workbench/);
   assert.match((await send('/guide')).text, /Getting started/);

@@ -87,8 +87,8 @@ export function tutorial(chatId: number, origin: string | null, locale: Locale):
       "1. Link: If you have a site account, tap “Link existing account” in the workbench, sign in on the website and confirm. New users can start at step 2."),
     t("2. 领号：点「选线路一键开户」，选择线路，核对要求后确认，立即领取席位。",
       "2. Claim: Tap “Choose route & apply”, select a route and confirm to claim a seat immediately."),
-    t("3. 查看席位：点下方「已领席位」查看席位编号，账号密码请登录本站网页在「我的账号」→「已领席位」查看。",
-      "3. View seats: Tap “My seats” below for seat codes. Sign in on the website and open My Account → My Seats to view credentials."),
+    t("3. 查看席位：点下方「已领席位」查看席位编号，席位详情请登录本站网页在「我的账号」→「已领席位」查看。",
+      "3. View seats: Tap “My seats” below for seat codes. Sign in on the website and open My Account → My Seats to view seat details."),
     t("4. 账单与帮助：在「我的账单」核对金额和状态。如需帮助，请查看网站页脚的「联系咨询」。",
       "4. Bills and help: Review amounts and payment status in My Bills. For help, look for “Contact us” in the website footer."),
   ].join("\n\n");

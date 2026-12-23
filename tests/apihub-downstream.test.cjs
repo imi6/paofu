@@ -10,6 +10,7 @@ const knife = require("../lib/apihub-knife.ts");
 const credentials = require("../lib/admin-apihub-credentials.ts");
 const snapshots = require("../lib/external-snapshots.ts");
 const supplierStore = require("../lib/apihub-suppliers.ts");
+const adminSnapshots = require("../lib/admin-supplier-snapshots.ts");
 const mysql = require("../lib/mysql.ts");
 
 const urls = {
@@ -351,9 +352,13 @@ function fixture(t) {
     savedSuppliers.push({ list, fetchedAt });
     return list.length;
   });
+  const savedSummaries = [];
+  const saveAdminSnapshot = t.mock.method(adminSnapshots, "saveAdminSupplierSnapshot", async (provider, summary) => {
+    savedSummaries.push({ provider, summary });
+  });
   const warn = t.mock.method(console, "warn", () => {});
   const warnText = () => warn.mock.calls.map(call => call.arguments.map(String).join(" ")).join("\n");
-  return { db, addBinding, state, saved, savedBindings, savedSuppliers, savedCredentials, save, saveBinding, saveSuppliers, warn, warnText };
+  return { db, addBinding, state, saved, savedBindings, savedSuppliers, savedSummaries, savedCredentials, save, saveBinding, saveSuppliers, saveAdminSnapshot, warn, warnText };
 }
 
 function readMock(t, perSupplier, error) {
