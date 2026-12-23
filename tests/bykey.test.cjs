@@ -163,6 +163,9 @@ test("maps solver and transport failures to safe codes", async t => {
   for (const [reason, code] of [
     ["auth", "auth"], ["transport_missing", "transportMissing"],
     ["invalid", "invalidResponse"], ["unavailable", "unavailable"],
+    ["captcha_required", "captchaRequired"], ["rate_limit", "rateLimit"],
+    ["proxy", "proxy"], ["timeout", "timeout"], ["network", "network"],
+    ["session", "session"], ["upstream", "upstream"],
   ]) {
     const solve = t.mock.fn(async () => clearance);
     const transport = t.mock.fn(async () => { throw new BykeyTransportError(reason); });
@@ -227,7 +230,8 @@ test("admin action returns only summary fields and safe error messages", async t
   const codes = [
     "invalidUsername", "invalidPassword", "captcha_not_configured", "captcha_config", "captcha_balance",
     "captcha_proxy", "captcha_challenge", "captcha_timeout", "captcha_unavailable", "captcha_invalidResponse",
-    "auth", "challenge", "unavailable", "invalidResponse", "transportMissing", "invalidBillShape",
+    "auth", "challenge", "unavailable", "rateLimit", "captchaRequired", "proxy",
+    "timeout", "network", "session", "upstream", "invalidResponse", "transportMissing", "invalidBillShape",
   ];
   for (const code of codes) {
     query.mock.mockImplementation(async () => { throw new BykeyError(code); });
@@ -343,6 +347,13 @@ test("all Liangxu and YesCaptcha messages have English translations", () => {
     "量序数据已拉取，但保存到数据库失败，请稍后重试。",
     "量序账号密码已加密保存，后台会定时查询。", "已删除保存的量序账号密码。",
     "暂时无法从量序获取数据，请稍后重试。",
+    "量序登录请求过于频繁，请稍后重试。",
+    "量序登录要求图形验证码，请稍后重试或更换登录环境。",
+    "量序代理连接失败，请检查过盾代理配置。",
+    "量序请求超时，请稍后重试。",
+    "无法连接量序服务器，请检查网络或代理。",
+    "量序登录后未返回会话，可能被网站验证拦截，请稍后重试。",
+    "量序上游接口返回异常，请稍后重试。",
     "量序返回的数据不完整，暂时无法确认未结算刀数。", "服务器缺少量序查询组件，请联系管理员。",
     "量序账单字段格式无法识别，暂时无法确认未结算刀数。", "量序查询失败，请稍后重试。",
     "YesCaptcha Client Key 格式无效。", "请填写过盾代理：YesCaptcha 过盾必须使用公网 http:// 或 socks5:// 代理。",

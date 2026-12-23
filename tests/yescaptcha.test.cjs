@@ -82,6 +82,28 @@ test("creates CloudFlareTaskS3 with required cf_clearance and polls until ready 
   assert.equal(JSON.stringify(result).includes(proxy), false);
 });
 
+test("merges companion Cloudflare cookies from the solver Cookie header without overriding returned cookies", async t => {
+  const solution = {
+    ...clearance,
+    cookies: { cf_clearance: "fixture-clearance-value" },
+    request_headers: {
+      cookie: "__cf_bm=bm-from-header; cf_clearance=ignored; bad name=1; __proto__=x; extra=a=b",
+      "accept-language": "zh-CN,zh;q=0.9",
+    },
+  };
+  const fetcher = t.mock.fn(async url => url.endsWith("/createTask")
+    ? json({ errorId: 0, taskId: "fixture-task-123456" })
+    : json({ errorId: 0, status: "ready", solution }));
+  const result = await solveYesCaptchaCloudflare(config, { fetcher, sleep: async () => {} });
+  assert.deepEqual(result.cookies, {
+    cf_clearance: "fixture-clearance-value",
+    __cf_bm: "bm-from-header",
+    extra: "a=b",
+  });
+  assert.deepEqual(result.requestHeaders, { "accept-language": "zh-CN,zh;q=0.9" });
+  assert.equal(JSON.stringify(result).includes("must-not-forward"), false);
+});
+
 test("requires a proxy and never calls YesCaptcha without one", async t => {
   for (const emptyProxy of ["", "   "]) {
     const fetcher = t.mock.fn(async () => json({ errorId: 0, taskId: "fixture-task-123456" }));

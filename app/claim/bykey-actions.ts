@@ -31,8 +31,18 @@ function bykeyMemberError(code: BykeyError["code"], t: (zh: string, en: string) 
     case "captcha_invalidResponse":
       return t("量序验证未通过或服务暂时不可用，请稍后重试。", "Liangxu verification or service is temporarily unavailable. Try again later.");
     case "auth": return t("量序账号或密码不正确。", "The Liangxu username or password is incorrect.");
-    case "challenge": return t("量序登录验证未通过，请稍后重试。", "Liangxu sign-in verification failed. Try again later.");
-    case "unavailable": return t("暂时无法从量序获取数据，请稍后重试。", "Could not retrieve data from Liangxu. Try again later.");
+    case "rateLimit":
+      return t("量序登录请求过于频繁，请稍后重试。", "Too many Liangxu sign-in attempts. Try again later.");
+    case "captchaRequired":
+    case "challenge":
+      return t("量序登录验证未通过，请稍后重试。", "Liangxu sign-in verification failed. Try again later.");
+    case "unavailable":
+    case "proxy":
+    case "timeout":
+    case "network":
+    case "session":
+    case "upstream":
+      return t("暂时无法从量序获取数据，请稍后重试。", "Could not retrieve data from Liangxu. Try again later.");
     case "invalidResponse": return t("量序返回的数据不完整，暂时无法确认未结算刀数。", "Liangxu returned incomplete data. Unsettled knife USD cannot be confirmed right now.");
     case "invalidBillShape": return t("量序账单格式暂时无法识别，请联系管理员。", "The Liangxu bill format could not be recognized. Contact the administrator.");
   }

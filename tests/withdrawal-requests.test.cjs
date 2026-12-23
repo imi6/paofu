@@ -52,6 +52,10 @@ function fixture(t) {
     CREATE TABLE station_settlement_prices (
       station_id TEXT PRIMARY KEY, price_cny TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
     );
+    CREATE TABLE station_quotes (
+      id TEXT PRIMARY KEY, station_id TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+      amount TEXT NOT NULL, unit_text TEXT NOT NULL DEFAULT '刀', sort_order INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE member_settlement_price_tiers (
       id INTEGER PRIMARY KEY AUTOINCREMENT, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
       station_id TEXT NOT NULL, from_usd TEXT NOT NULL, price_cny TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -247,6 +251,22 @@ test("提现申请快照按结算单价与调价分界计算的人民币金额�
   const approved = await reviewWithdrawalRequest(created.id, "approve", "admin");
   assert.equal(approved.payableCny, "48.00");
   assert.equal(approved.payableSegments.length, 2);
+});
+
+test("提现应结单价优先取号台管理报价，缺少美元报价时回退同步记录", async (t) => {
+  const db = fixture(t);
+  db.prepare("INSERT INTO station_quotes (id, station_id, label, amount, unit_text, sort_order) VALUES ('q1', 'desk', '', '1.8', '刀', 0)").run();
+  db.prepare("INSERT INTO station_settlement_prices VALUES ('desk', '7.2000', '2026-12-01T00:00:00.000Z', 'admin')").run();
+  const created = await createWithdrawalRequest("a", "desk", base);
+  // [2.5, 10) × 1.8 = 13.50，以号台报价为准而非旧的同步记录。
+  assert.equal(created.payableCny, "13.50");
+  assert.equal(created.payableSegments[0].priceCny, "1.8000");
+  await db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE id=?").run(created.id);
+
+  db.prepare("UPDATE station_quotes SET amount='100', unit_text='积分' WHERE id='q1'").run();
+  const fallback = await createWithdrawalRequest("a", "desk", base);
+  assert.equal(fallback.payableCny, "54.00");
+  assert.equal(fallback.payableSegments[0].priceCny, "7.2000");
 });
 
 test("选择支付宝或微信收款码时快照保存收款码，管理员可按申请读取", async (t) => {

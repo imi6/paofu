@@ -92,6 +92,16 @@ for (const english of [false, true]) {
     assert.ok(text(missing).includes(empty) && !text(missing).includes('$'));
     assert.ok(text(zero).includes('$0.00') && !text(zero).includes(empty));
     assert.ok(!text(external).includes(unavailable));
+    assert.equal(find(missing, 'a')[0].props.href, '/unsettled#apihub');
+    assert.equal(find(zero, 'a')[0].props.href, '/unsettled#bykey');
+  });
+
+  test(`${locale}: 无查询记录的“去查询”直达对应平台账单`, async t => {
+    const { external } = await overview(t, english, []);
+    const articles = find(external, 'article');
+    assert.deepEqual(articles.map(article => find(article, 'a').map(link => link.props.href)),
+      [['/unsettled#apihub'], ['/unsettled#bykey'], ['/unsettled#119']]);
+    assert.ok(articles.every(article => text(article).includes(english ? 'Check now' : '去查询')));
   });
 
   test(`${locale}: 外站读取失败不显示零或无历史`, async t => {

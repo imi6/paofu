@@ -61,15 +61,3 @@
     justify-content: flex-start;
   }
 }
-
-.priceForm {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-}
-
-.priceInput {
-  width: 110px;
-}

@@ -3,7 +3,9 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import type { CloudflareClearance } from "./yescaptcha";
 
-export type BykeyTransportFailure = "transport_missing" | "unavailable" | "invalid" | "auth" | "challenge";
+export type BykeyTransportFailure =
+  | "transport_missing" | "unavailable" | "invalid" | "auth" | "challenge"
+  | "captcha_required" | "rate_limit" | "proxy" | "timeout" | "network" | "session" | "upstream";
 
 export class BykeyTransportError extends Error {
   constructor(readonly code: BykeyTransportFailure) {
@@ -66,9 +68,15 @@ export interface BykeyUsageTransportInput extends BykeyTransportInput {
 const maxOutputBytes = 16 * 1024 * 1024;
 const deliveryDate = /^\d{4}-\d{2}-\d{2}$/;
 
+const knownFailures = new Set<BykeyTransportFailure>([
+  "transport_missing", "unavailable", "invalid", "auth", "challenge",
+  "captcha_required", "rate_limit", "proxy", "timeout", "network", "session", "upstream",
+]);
+
 function transportFailure(code: unknown): BykeyTransportFailure {
-  return code === "transport_missing" || code === "unavailable" || code === "invalid" ||
-    code === "auth" || code === "challenge" ? code : "unavailable";
+  return typeof code === "string" && knownFailures.has(code as BykeyTransportFailure)
+    ? code as BykeyTransportFailure
+    : "unavailable";
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -81,7 +89,7 @@ function spawnTransport(
 ): Promise<Record<string, unknown>> {
   const python = options.python ?? (process.env.BYKEY_PYTHON_BIN?.trim() || (process.platform === "win32" ? "python" : "python3"));
   const script = options.script ?? join(process.cwd(), "scripts", "bykey-transport.py");
-  const timeoutMs = options.timeoutMs ?? 60_000;
+  const timeoutMs = options.timeoutMs ?? 120_000;
 
   return new Promise<Record<string, unknown>>((resolve, reject) => {
     let settled = false;

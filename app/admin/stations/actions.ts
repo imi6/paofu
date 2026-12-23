@@ -160,6 +160,12 @@ export async function saveStationAction(
   }
 
   revalidateStations();
+  revalidatePath("/bills");
+  revalidatePath("/me");
+  revalidatePath("/admin/withdrawals");
+  revalidatePath(adminPath + "/withdrawals");
+  revalidatePath("/admin/members");
+  revalidatePath(adminPath + "/members");
   return { error: "", redirectTo: stationsPath(adminPath, "?saved=1"), scroll: true, seq: Date.now() };
 }
 

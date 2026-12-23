@@ -13,6 +13,28 @@ export function memberFilters(q?: string, binding?: string, profile?: string) {
   };
 }
 
+export const membersPerPage = 30;
+
+export function memberPaging(rowCount: number, pageParam?: string | number | null, perPage = membersPerPage) {
+  const pages = Math.max(1, Math.ceil(Math.max(0, rowCount) / perPage));
+  const requested = Math.floor(Number(pageParam));
+  const page = Number.isFinite(requested) ? Math.min(pages, Math.max(1, requested)) : 1;
+  return { page, pages, perPage, start: (page - 1) * perPage, end: page * perPage };
+}
+
+export function memberPageHref(
+  path: string,
+  filters: ReturnType<typeof memberFilters>,
+  page: number,
+  extra: Record<string, string> = {},
+) {
+  const params = new URLSearchParams(filters);
+  if (page > 1) params.set("page", String(page));
+  for (const [key, value] of Object.entries(extra)) params.set(key, value);
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 function maskedId(id: string) {
   return id.length > 4 ? `••••${id.slice(-4)}` : "••••";
 }

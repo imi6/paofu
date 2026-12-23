@@ -25,8 +25,11 @@ def emit(payload):
     sys.stdout.flush()
 
 
-def fail(code):
-    emit({"ok": False, "code": code})
+def fail(code, status=None):
+    payload = {"ok": False, "code": code}
+    if isinstance(status, int) and not isinstance(status, bool) and 100 <= status <= 599:
+        payload["status"] = status
+    emit(payload)
     raise SystemExit(0)
 
 
@@ -187,6 +190,34 @@ def read_input():
     return mode, usage_request, data["username"], password, proxy, user_agent, safe_cookies, safe_headers
 
 
+def chrome_profile(user_agent):
+    """Pick the closest curl_cffi Chrome TLS profile to the clearance User-Agent."""
+    match = re.search(r"Chrome/(\d+)", user_agent or "")
+    if not match:
+        return "chrome"
+    wanted = int(match.group(1))
+    try:
+        from curl_cffi.requests.impersonate import BrowserType
+    except Exception:
+        return "chrome"
+    versions = {}
+    try:
+        names = [getattr(item, "name", "") for item in BrowserType]
+    except Exception:
+        return "chrome"
+    for name in names:
+        item = re.fullmatch(r"chrome(\d+)", name or "")
+        if item:
+            versions[int(item.group(1))] = name
+    if not versions:
+        return "chrome"
+    ordered = sorted(versions)
+    lower = [version for version in ordered if version <= wanted]
+    if lower:
+        return versions[lower[-1]]
+    return versions[ordered[0]]
+
+
 def main():
     try:
         from curl_cffi import requests
@@ -197,7 +228,11 @@ def main():
     # No proxy configured: pass nothing to curl_cffi and explicitly clear CURLOPT_PROXY /
     # CURLOPT_PROXYTYPE so libcurl does not silently pick up http_proxy/https_proxy/ALL_PROXY.
     proxies = {"http": proxy, "https": proxy} if proxy else None
-    session = requests.Session(impersonate="chrome")
+    profile = chrome_profile(user_agent)
+    try:
+        session = requests.Session(impersonate=profile)
+    except Exception:
+        session = requests.Session(impersonate="chrome")
     if not proxy:
         try:
             from curl_cffi import CurlOpt
@@ -210,13 +245,25 @@ def main():
     for name, value in cookies.items():
         session.cookies.set(name, value, domain=".bykey.ai", path="/")
 
+    def request_error(error):
+        code = getattr(error, "code", None)
+        if isinstance(code, bool) or not isinstance(code, int):
+            match = re.search(r"curl:\s*\((\d+)\)", str(error))
+            code = int(match.group(1)) if match else None
+        message = str(error).lower()
+        if code == 28 or "timed out" in message or "timeout" in message:
+            return "timeout"
+        if "proxy" in message or (proxy and code in (5, 7)):
+            return "proxy"
+        return "network"
+
     def request(method, path, **kwargs):
         try:
             response = session.request(
                 method, ROOT + path, proxies=proxies, timeout=25, allow_redirects=False, verify=True, **kwargs
             )
-        except Exception:
-            fail("unavailable")
+        except Exception as error:
+            fail(request_error(error))
         if len(response.content) > MAX_RESPONSE:
             fail("invalid")
         content_type = (response.headers.get("content-type") or "").lower()
@@ -225,6 +272,11 @@ def main():
         ):
             fail("challenge")
         return response, content_type
+
+    if cookies:
+        # Visit the site once with the clearance so Cloudflare can issue any companion
+        # cookies (for example __cf_bm) before calling the JSON API.
+        request("GET", "/", headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"})
 
     def read_json(response, content_type):
         if "application/json" not in content_type:
@@ -250,15 +302,37 @@ def main():
         "POST", "/api/auth/login", json={"username": username, "password": password},
         headers={"Accept": "application/json", "Origin": ROOT, "Referer": ROOT + "/"},
     )
-    if login.status_code in (400, 401, 403):
-        fail("auth")
+    login_body = None
+    if "application/json" in content_type:
+        try:
+            parsed = json.loads(login.content.decode("utf-8"), parse_float=str)
+            if isinstance(parsed, dict):
+                login_body = parsed
+        except Exception:
+            login_body = None
+
+    def captcha_required(body):
+        if not isinstance(body, dict):
+            return False
+        if body.get("captchaRequired") is True:
+            return True
+        error_code = body.get("error")
+        return isinstance(error_code, str) and error_code in ("captcha_required", "captcha_invalid")
+
     if login.status_code != 200:
-        fail("unavailable")
-    login_body = read_json(login, content_type)
+        if captcha_required(login_body):
+            fail("captcha_required", login.status_code)
+        if login.status_code == 429:
+            fail("rate_limit", login.status_code)
+        if login.status_code in (400, 401, 403):
+            fail("auth")
+        fail("upstream", login.status_code)
+    if login_body is None:
+        fail("invalid")
     if not isinstance(login_body.get("user"), dict):
         fail("auth")
     if not session.cookies.get("hub_session"):
-        fail("unavailable")
+        fail("session")
 
     if mode == "usage":
         product, from_date, to_date = usage_request
@@ -275,7 +349,7 @@ def main():
             if response.status_code in (401, 403):
                 fail("challenge")
             if response.status_code != 200:
-                fail("unavailable")
+                fail("upstream", response.status_code)
             body = read_json(response, content_type)
             if body.get("product") != product:
                 fail("invalid")
@@ -323,7 +397,7 @@ def main():
     if products_response.status_code in (401, 403):
         fail("challenge")
     if products_response.status_code != 200:
-        fail("unavailable")
+        fail("upstream", products_response.status_code)
     products_body = read_json(products_response, content_type)
     product_items = products_body.get("items")
     if not isinstance(product_items, list) or len(product_items) > 20:
@@ -351,7 +425,7 @@ def main():
             if response.status_code in (401, 403):
                 fail("challenge")
             if response.status_code != 200:
-                fail("unavailable")
+                fail("upstream", response.status_code)
             body = read_json(response, content_type)
             items = body.get("items")
             if not isinstance(items, list) or any(not isinstance(row, dict) for row in items):

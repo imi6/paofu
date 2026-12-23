@@ -469,6 +469,7 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
 
         <div className={styles.field}>
           <span className={styles.label}>{t("报价", "Quotes")}</span>
+          <span className={styles.muted}>{t("以“刀”为单位的报价同时作为会员结算单价（人民币 / 1 USD 额度），调价时会按会员当前总额记录分界。", "Quotes in 刀 (USD) also set the member settlement price (CNY per 1 USD quota); price changes record boundaries at each member's current total.")}</span>
           {quotes.map((quote, index) => (
             <div className={styles.quoteEditor} key={`quote-${index}`}>
               <input type="hidden" name="quoteId" value={quote.id}/>

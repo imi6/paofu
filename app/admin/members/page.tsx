@@ -10,20 +10,19 @@ import { getMemberSeatSettlementsForMembers, type SeatSettlement } from "@/lib/s
 import { getMemberSettlementTiersForMembers, getStationSettlementPrices } from "@/lib/settlement-pricing";
 import { formatCnyAmount, priceSettlementInterval, type SettlementTier } from "@/lib/settlement-pricing-math";
 import { SelectDropdown } from "@/components/select-dropdown";
-import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
-import { memberFilters, memberLabels, memberList, memberSeatSummary, memberTime } from "./member-list";
+import { memberFilters, memberLabels, memberList, memberPageHref, memberPaging, memberSeatSummary, memberTime } from "./member-list";
 import { MemberSeatsDialog } from "./member-seats-dialog";
+import seatsLocal from "./member-seats-dialog.module.css";
 import local from "./members.module.css";
-import { saveSeatSettlementAction } from "./settlement-actions";
+import { SeatSettlementDialog } from "./seat-settlement-dialog";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
-const perPage = 50;
 
 export default async function MembersPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireAdminPage();
@@ -34,9 +33,8 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const filters = memberFilters(first(params.q), first(params.binding), first(params.profile));
   const { rows, total } = await memberList(filters);
-  const pages = Math.max(1, Math.ceil(rows.length / perPage));
-  const page = Math.min(pages, Math.max(1, Math.floor(Number(first(params.page))) || 1));
-  const visible = rows.slice((page - 1) * perPage, page * perPage);
+  const { page, pages, start, end } = memberPaging(rows.length, first(params.page));
+  const visible = rows.slice(start, end);
   const visibleIds = visible.map((member) => member.id);
   const [emails, assignmentsByMember, snapshotsByMember, settlementsByMember, stationPrices, tiersByMember] = await Promise.all([
     memberEmailViews(visibleIds),
@@ -47,7 +45,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     getMemberSettlementTiersForMembers(visibleIds).catch(() => new Map<string, Map<string, SettlementTier[]>>()),
   ]);
   const query = new URLSearchParams(filters).toString();
-  const pageUrl = (n: number) => `${path}?${query}&page=${n}`;
+  const pageUrl = (n: number) => memberPageHref(path, filters, n);
   const settlementResult = first(params.settlement);
   const seatsParam = first(params.seats);
   const settlementMemberId = settlementResult && seatsParam && visible.some((member) => member.id === seatsParam)
@@ -152,7 +150,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                     const snapshots = snapshotsByMember.get(member.id) ?? [];
                     const settlements = settlementsByMember.get(member.id) ?? new Map<string, SeatSettlement>();
                     const summary = memberSeatSummary(seats, snapshots);
-                    const seatReturnTo = `${pageUrl(page)}&seats=${encodeURIComponent(member.id)}#seats`;
+                    const seatReturnTo = `${memberPageHref(path, filters, page, { seats: member.id })}#seats`;
                     return (
                       <tr key={member.id}>
                         <td>
@@ -178,53 +176,72 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                             dialogTitle={`${t(`${member.name} 的领取席位`, `Seats claimed by ${member.name}`)} · ${seats.length}`}
                             closeLabel={t("关闭", "Close")}
                             defaultOpen={settlementMemberId === member.id}
+                            memberId={member.id}
+                            memberIdLabel={t("会员编号", "Member ID")}
                             status={settlementMemberId === member.id ? settlementStatus() : null}
                           >
-                            <div className={local.seats}>
-                              <p className={styles.muted}>{t("会员编号：", "Member ID: ")}{member.id}</p>
-                              <p className={styles.muted}>{t("可在此登记每个席位账号的已结算刀数，前台按「总供应刀数 − 已结算刀数」计算可申请结算刀数。", "Record the settled knife USD for each seat account here. The member portal calculates available settlement as total supplied minus settled.")}</p>
-                              {seats.length === 0 && <p className={styles.muted}>{t("该会员尚未领取席位。", "This member has not claimed any seats yet.")}</p>}
-                              {seats.map((seat) => {
-                                const snapshot = snapshots.find((item) => item.stationId === seat.stationId);
-                                const settled = settlements.get(seat.stationId)?.settledUsd ?? "0.0000";
-                                const remaining = snapshot ? remainingKnifeUsd(snapshot.summary.totalUsd, settled) : null;
-                                const stationPrice = stationPrices.get(seat.stationId)?.priceCny ?? null;
-                                const tiers = tiersByMember.get(member.id)?.get(seat.stationId) ?? [];
-                                const quote = snapshot && remaining
-                                  ? priceSettlementInterval({
-                                    settledUsd: settled,
-                                    totalUsd: snapshot.summary.totalUsd,
-                                    tiers,
-                                    fallbackPrice: stationPrice,
-                                  })
-                                  : null;
-                                return (
-                                  <div className={styles.changeRow} key={seat.id}>
-                                    <time dateTime={seat.claimedAt}>{memberTime(seat.claimedAt, locale)}</time>
-                                    <strong>{seat.stationName}</strong>
-                                    <span>{t("席位：", "Seat: ")}<code>{seat.code}</code></span>
-                                    <div className={local.settlement}>
-                                      <span>{t("总供应刀数：", "Total supplied: ")}<strong>{snapshot ? formatKnifeUsd(snapshot.summary.totalUsd) : "—"}</strong></span>
-                                      <span>{t("可申请结算：", "Available to settle: ")}<strong>{remaining ? formatKnifeUsd(remaining) : "—"}</strong></span>
-                                      {stationPrice && (
-                                        <span>{t("应结 CNY：", "Payable CNY: ")}<strong>{quote ? formatCnyAmount(quote.amountCny) : "—"}</strong></span>
-                                      )}
-                                      <AdminActionForm action={saveSeatSettlementAction} className={local.settlementForm}>
-                                        <input type="hidden" name="memberId" value={member.id} />
-                                        <input type="hidden" name="stationId" value={seat.stationId} />
-                                        <input type="hidden" name="returnTo" value={seatReturnTo} />
-                                        <label className={local.settlementLabel}>
-                                          {t("已结算刀数", "Settled knife USD")}
-                                          <input className={styles.input} name="settledUsd" inputMode="decimal" required maxLength={20}
-                                            defaultValue={settled} autoComplete="off" spellCheck={false} />
-                                        </label>
-                                        <button type="submit" className={styles.smallButton}>{t("保存", "Save")}</button>
-                                      </AdminActionForm>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                            <p className={seatsLocal.hint}>{t("可在此登记每个席位账号的已结算刀数，前台按「总供应刀数 − 已结算刀数」计算可申请结算刀数。", "Record the settled knife USD for each seat account here. The member portal calculates available settlement as total supplied minus settled.")}</p>
+                            {seats.length === 0 ? (
+                              <p className={seatsLocal.empty}>{t("该会员尚未领取席位。", "This member has not claimed any seats yet.")}</p>
+                            ) : (
+                              <div className={seatsLocal.seatList}>
+                                {seats.map((seat) => {
+                                  const snapshot = snapshots.find((item) => item.stationId === seat.stationId);
+                                  const settled = settlements.get(seat.stationId)?.settledUsd ?? "0.0000";
+                                  const remaining = snapshot ? remainingKnifeUsd(snapshot.summary.totalUsd, settled) : null;
+                                  const stationPrice = stationPrices.get(seat.stationId)?.priceCny ?? null;
+                                  const tiers = tiersByMember.get(member.id)?.get(seat.stationId) ?? [];
+                                  const quote = snapshot && remaining
+                                    ? priceSettlementInterval({
+                                      settledUsd: settled,
+                                      totalUsd: snapshot.summary.totalUsd,
+                                      tiers,
+                                      fallbackPrice: stationPrice,
+                                    })
+                                    : null;
+                                  return (
+                                    <article className={seatsLocal.seatCard} key={seat.id}>
+                                      <div className={seatsLocal.seatHead}>
+                                        <div className={seatsLocal.seatIdentity}>
+                                          <strong className={seatsLocal.stationName}>{seat.stationName}</strong>
+                                          <span>{t("席位：", "Seat: ")}<code className={seatsLocal.seatCode}>{seat.code}</code></span>
+                                        </div>
+                                        <time className={seatsLocal.claimedAt} dateTime={seat.claimedAt}>{memberTime(seat.claimedAt, locale)}</time>
+                                      </div>
+                                      <dl className={seatsLocal.figures}>
+                                        <div className={seatsLocal.figure}>
+                                          <dt>{t("总供应刀数", "Total supplied")}</dt>
+                                          <dd>{snapshot ? formatKnifeUsd(snapshot.summary.totalUsd) : "—"}</dd>
+                                        </div>
+                                        <div className={seatsLocal.figure}>
+                                          <dt>{t("可申请结算", "Available to settle")}</dt>
+                                          <dd>{remaining ? formatKnifeUsd(remaining) : "—"}</dd>
+                                        </div>
+                                        {stationPrice && (
+                                          <div className={seatsLocal.figure}>
+                                            <dt>{t("应结 CNY", "Payable CNY")}</dt>
+                                            <dd>{quote ? formatCnyAmount(quote.amountCny) : "—"}</dd>
+                                          </div>
+                                        )}
+                                        <div className={seatsLocal.figure}>
+                                          <dt>{t("已结算刀数", "Settled knife USD")}</dt>
+                                          <dd>
+                                            <SeatSettlementDialog
+                                              memberId={member.id}
+                                              stationId={seat.stationId}
+                                              stationName={seat.stationName}
+                                              seatCode={seat.code}
+                                              returnTo={seatReturnTo}
+                                              settledUsd={settled}
+                                            />
+                                          </dd>
+                                        </div>
+                                      </dl>
+                                    </article>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </MemberSeatsDialog>
                         </td>
                       </tr>
@@ -236,9 +253,15 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           )}
           {pages > 1 && (
             <nav className={local.pagination} aria-label={t("会员列表分页", "Member list pagination")}>
-              {page > 1 && <Link className={styles.smallButton} href={pageUrl(page - 1)}>{t("上一页", "Previous")}</Link>}
-              <span>{page} / {pages}</span>
-              {page < pages && <Link className={styles.smallButton} href={pageUrl(page + 1)}>{t("下一页", "Next")}</Link>}
+              {page > 1
+                ? <Link className={styles.smallButton} href={pageUrl(page - 1)} rel="prev">{t("上一页", "Previous")}</Link>
+                : <span className={`${styles.smallButton} ${local.pageDisabled}`} aria-disabled="true">{t("上一页", "Previous")}</span>}
+              <span className={local.pageStatus} aria-live="polite">
+                {t(`第 ${page} / ${pages} 页`, `Page ${page} of ${pages}`)}
+              </span>
+              {page < pages
+                ? <Link className={styles.smallButton} href={pageUrl(page + 1)} rel="next">{t("下一页", "Next")}</Link>
+                : <span className={`${styles.smallButton} ${local.pageDisabled}`} aria-disabled="true">{t("下一页", "Next")}</span>}
             </nav>
           )}
         </section>

@@ -1,0 +1,291 @@
+.dialog {
+  width: min(860px, 94vw);
+  overflow: auto;
+}
+
+.dialogContent {
+  display: grid;
+  gap: 18px;
+  padding: clamp(18px, 3vw, 28px);
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.dialogHeading {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dialogHeading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.memberMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--sp-slate-600);
+  font-size: 12px;
+}
+
+.memberId {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--color-line);
+  background: var(--sp-slate-50);
+  color: var(--sp-slate-900);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 0;
+  color: var(--sp-slate-600);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.empty {
+  margin: 0;
+  padding: 22px 16px;
+  border: 1px dashed var(--color-line);
+  color: var(--sp-slate-600);
+  font-size: 13px;
+  text-align: center;
+}
+
+.seatList {
+  display: grid;
+  gap: 12px;
+}
+
+.seatCard {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+.seatHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.seatIdentity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.stationName {
+  color: var(--sp-slate-900);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.seatCode {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid var(--color-line-subtle);
+  background: var(--sp-slate-50);
+  color: var(--sp-slate-700);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.claimedAt {
+  color: var(--sp-slate-500);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.figure {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line-subtle);
+  background: var(--sp-slate-50);
+}
+
+.figure dt {
+  color: var(--sp-slate-600);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.figure dd {
+  margin: 0;
+  color: var(--sp-slate-900);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.settledCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.settledValue {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.editButton {
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--sp-slate-900);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.editButton:hover {
+  background: var(--sp-slate-100);
+}
+
+.editButton:focus-visible {
+  outline: 2px solid var(--sp-slate-900);
+  outline-offset: 2px;
+}
+
+.modal {
+  width: min(420px, 92vw);
+  overflow: auto;
+}
+
+.modalContent {
+  display: grid;
+  gap: 16px;
+  padding: clamp(18px, 3vw, 24px);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modalHeader h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.modalContext {
+  margin: 0;
+  color: var(--sp-slate-600);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.modalField {
+  display: grid;
+  gap: 6px;
+}
+
+.modalField label {
+  color: var(--sp-slate-700);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.modalField input {
+  font-variant-numeric: tabular-nums;
+}
+
+.modalHint {
+  margin: 0;
+  color: var(--sp-slate-600);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.modalError {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--sp-outage);
+  background: var(--sp-outage-soft);
+  color: var(--sp-outage-ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.modalActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .dialogHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dialogHeader > button {
+    align-self: flex-end;
+  }
+
+  .seatCard {
+    padding: 14px 12px;
+  }
+
+  .claimedAt {
+    white-space: normal;
+  }
+}

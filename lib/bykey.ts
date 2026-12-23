@@ -1,6 +1,6 @@
 import "server-only";
 import { knifeUnitsToFour } from "./knife-usd";
-import { BykeyTransportError, runBykeyTransport, runBykeyUsageTransport, type BykeyTransportResult, type BykeyUsageTransportResult } from "./bykey-transport";
+import { BykeyTransportError, runBykeyTransport, runBykeyUsageTransport, type BykeyTransportFailure, type BykeyTransportResult, type BykeyUsageTransportResult } from "./bykey-transport";
 import { solveYesCaptchaCloudflare, YesCaptchaError, type CloudflareClearance } from "./yescaptcha";
 import { YesCaptchaConfigError, type YesCaptchaConfig } from "./yescaptcha-config";
 
@@ -12,6 +12,13 @@ export type BykeyErrorCode =
   | "auth"
   | "challenge"
   | "unavailable"
+  | "rateLimit"
+  | "captchaRequired"
+  | "proxy"
+  | "timeout"
+  | "network"
+  | "session"
+  | "upstream"
   | "invalidResponse"
   | "transportMissing"
   | "invalidBillShape";
@@ -55,6 +62,23 @@ const totalKeys = [
 ];
 const statusKeys = ["status", "state", "settleStatus", "settlementStatus", "billStatus"];
 const paidTimestampKeys = ["settledAt", "paidAt", "paymentAt", "settlementTime"];
+
+function transportErrorCode(code: BykeyTransportFailure): BykeyErrorCode {
+  switch (code) {
+    case "auth": return "auth";
+    case "challenge": return "challenge";
+    case "transport_missing": return "transportMissing";
+    case "invalid": return "invalidResponse";
+    case "captcha_required": return "captchaRequired";
+    case "rate_limit": return "rateLimit";
+    case "proxy": return "proxy";
+    case "timeout": return "timeout";
+    case "network": return "network";
+    case "session": return "session";
+    case "upstream": return "upstream";
+    default: return "unavailable";
+  }
+}
 
 function invalidResponse(): never {
   throw new BykeyError("invalidResponse");
@@ -363,12 +387,7 @@ export async function readBykeyUsage(
         ...(clearance ? { clearance } : {}),
       });
     } catch (error) {
-      if (error instanceof BykeyTransportError) {
-        if (error.code === "auth") throw new BykeyError("auth");
-        if (error.code === "challenge") throw new BykeyError("challenge");
-        if (error.code === "transport_missing") throw new BykeyError("transportMissing");
-        if (error.code === "invalid") throw new BykeyError("invalidResponse");
-      }
+      if (error instanceof BykeyTransportError) throw new BykeyError(transportErrorCode(error.code));
       throw new BykeyError("unavailable");
     }
   };
@@ -417,12 +436,7 @@ export async function readBykeyBills(
         ...(clearance ? { clearance } : {}),
       });
     } catch (error) {
-      if (error instanceof BykeyTransportError) {
-        if (error.code === "auth") throw new BykeyError("auth");
-        if (error.code === "challenge") throw new BykeyError("challenge");
-        if (error.code === "transport_missing") throw new BykeyError("transportMissing");
-        if (error.code === "invalid") throw new BykeyError("invalidResponse");
-      }
+      if (error instanceof BykeyTransportError) throw new BykeyError(transportErrorCode(error.code));
       throw new BykeyError("unavailable");
     }
   };
@@ -467,6 +481,13 @@ export function bykeyErrorMessage(code: BykeyErrorCode): string {
     case "auth": return "量序账号或密码不正确。";
     case "challenge": return "量序要求 Cloudflare 验证，请稍后重试或切换 YesCaptcha 接口节点。";
     case "unavailable": return "暂时无法从量序获取数据，请稍后重试。";
+    case "rateLimit": return "量序登录请求过于频繁，请稍后重试。";
+    case "captchaRequired": return "量序登录要求图形验证码，请稍后重试或更换登录环境。";
+    case "proxy": return "量序代理连接失败，请检查过盾代理配置。";
+    case "timeout": return "量序请求超时，请稍后重试。";
+    case "network": return "无法连接量序服务器，请检查网络或代理。";
+    case "session": return "量序登录后未返回会话，可能被网站验证拦截，请稍后重试。";
+    case "upstream": return "量序上游接口返回异常，请稍后重试。";
     case "invalidResponse": return "量序返回的数据不完整，暂时无法确认未结算刀数。";
     case "transportMissing": return "服务器缺少量序查询组件，请联系管理员。";
     case "invalidBillShape": return "量序账单字段格式无法识别，暂时无法确认未结算刀数。";

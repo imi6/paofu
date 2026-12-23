@@ -14,7 +14,7 @@ import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import pageStyles from "./withdrawals.module.css";
 import { memberTime } from "../members/member-list";
-import { reviewWithdrawalAction, setStationSettlementPriceAction } from "./actions";
+import { reviewWithdrawalAction } from "./actions";
 import { PayoutFallbackDialog, WithdrawalDetailDialog, type FallbackPayout } from "./withdrawal-detail";
 
 export const dynamic = "force-dynamic";
@@ -86,15 +86,12 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
         {result === "rejected" && <p className={styles.notice} role="status">{t("已拒绝提现申请。", "Withdrawal request rejected.")}</p>}
         {result === "invalid" && <p className={styles.error} role="alert">{t("申请无效或已被处理，请刷新后重试。", "The request is invalid or was already reviewed. Refresh and try again.")}</p>}
         {result === "failed" && <p className={styles.error} role="alert">{t("处理失败，请稍后重试。", "Could not process the request. Try again later.")}</p>}
-        {params.price === "saved" && <p className={styles.notice} role="status">{t("已保存结算单价，新单价只影响分界后的新增额度。", "Settlement price saved. The new price applies only to quota above each member's boundary.")}</p>}
-        {params.price === "invalid" && <p className={styles.error} role="alert">{t("结算单价无效，请填写大于 0 且最多 4 位小数的数字。", "Invalid settlement price. Enter a positive number with up to four decimal places.")}</p>}
-        {params.price === "failed" && <p className={styles.error} role="alert">{t("保存结算单价失败，请稍后重试。", "Could not save the settlement price. Try again later.")}</p>}
         <section className={styles.card}>
           <div className={styles.tableHeading}>
             <h2>{t("结算单价", "Settlement price")}</h2>
             <span className={styles.countPill}>{t("人民币 / 1 USD 额度", "CNY per 1 USD quota")}</span>
           </div>
-          <p className={styles.muted}>{t("调整结算单价时，会以会员当前绑定账号的总额作为分界：分界前的未结算额度仍按原单价，分界后的新增额度按新单价，历史已打款不追溯。会员提现申请会快照提交时的应结金额。", "When the settlement price changes, each member's current linked-account total is captured as a boundary: unsettled quota up to that total keeps its previous price, new quota uses the new price, and already-paid quota is never repriced. Withdrawal requests snapshot the payable amount at submission.")}</p>
+          <p className={styles.muted}>{t("结算单价自动跟随号台管理中的报价（元/刀，即人民币 / 1 USD 额度），无需在此单独配置；如需调整请前往号台管理修改报价。号台报价调整时，会以会员当前绑定账号的总额作为分界：分界前的未结算额度仍按原单价，分界后的新增额度按新单价，历史已打款不追溯。会员提现申请会快照提交时的应结金额。", "The settlement price automatically follows the platform's managed quote (CNY per 刀, i.e. CNY per 1 USD quota) and is not configured here; edit the quote in platform management instead. When the quote changes, each member's current linked-account total is captured as a boundary: unsettled quota up to that total keeps its previous price, new quota uses the new price, and already-paid quota is never repriced. Withdrawal requests snapshot the payable amount at submission.")}</p>
           {priceStations.length === 0 ? <p className={styles.muted}>{t("暂无已领取席位的号台。", "No platforms with claimed seats yet.")}</p> : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
@@ -103,7 +100,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <th>{t("号台", "Platform")}</th>
                     <th>{t("当前结算单价（CNY/USD）", "Current price (CNY/USD)")}</th>
                     <th>{t("最近调整", "Last updated")}</th>
-                    <th>{t("调整结算单价", "Set settlement price")}</th>
+                    <th>{t("号台报价", "Managed quote")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -115,25 +112,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <td data-label={t("最近调整", "Last updated")}>
                       {item.updatedAt ? <>{memberTime(item.updatedAt, locale)}{item.updatedBy ? ` · ${item.updatedBy}` : ""}</> : "—"}
                     </td>
-                    <td data-label={t("调整结算单价", "Set settlement price")}>
-                      <AdminActionForm action={setStationSettlementPriceAction} className={pageStyles.priceForm}>
-                        <input type="hidden" name="stationId" value={item.id} />
-                        <input type="hidden" name="filter" value={status} />
-                        {station && <input type="hidden" name="station" value={station} />}
-                        <input
-                          className={`${styles.input} ${pageStyles.priceInput}`}
-                          name="priceCny"
-                          inputMode="decimal"
-                          required
-                          maxLength={20}
-                          defaultValue={item.priceCny ?? ""}
-                          placeholder={t("例如 7.2", "e.g. 7.2")}
-                          aria-label={t(`${item.name} 的结算单价`, `Settlement price for ${item.name}`)}
-                          autoComplete="off"
-                          spellCheck={false}
-                        />
-                        <button type="submit" className={styles.smallButton}>{t("保存", "Save")}</button>
-                      </AdminActionForm>
+                    <td data-label={t("号台报价", "Managed quote")}>
+                      <Link className={styles.buttonSecondary} href={`${adminPath}/stations?edit=${encodeURIComponent(item.id)}`}>
+                        {t("前往号台管理", "Open platform management")}
+                      </Link>
                     </td>
                   </tr>)}
                 </tbody>

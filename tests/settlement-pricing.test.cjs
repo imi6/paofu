@@ -8,10 +8,12 @@ const { DataValidationError } = require("../lib/db.ts");
 const { seal } = require("../lib/field-vault.cjs");
 const {
   canonicalSettlementPrice, formatSettlementPrice, formatCnyAmount, priceSettlementInterval, isValidCnyAmount,
+  stationManagedSettlementPrice,
 } = require("../lib/settlement-pricing-math.ts");
 const {
   getStationSettlementPrice, getStationSettlementPrices, listSettlementPriceStations,
   getMemberSettlementTiers, getMemberSettlementTiersForMembers, setStationSettlementPrice,
+  applyStationManagedSettlementPrice,
 } = require("../lib/settlement-pricing.ts");
 
 test("结算单价解析与展示保持 4 位小数精度", () => {
@@ -108,6 +110,10 @@ function fixture(t) {
     PRAGMA foreign_keys = ON;
     CREATE TABLE members (id TEXT PRIMARY KEY, name TEXT);
     CREATE TABLE stations (id TEXT PRIMARY KEY, name TEXT, sort_order INTEGER DEFAULT 0);
+    CREATE TABLE station_quotes (
+      id TEXT PRIMARY KEY, station_id TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+      amount TEXT NOT NULL, unit_text TEXT NOT NULL DEFAULT '刀', sort_order INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE inventory_seats (
       id INTEGER PRIMARY KEY AUTOINCREMENT, member_id TEXT, claimed_station_id TEXT
     );
@@ -221,6 +227,63 @@ test("设置与调整号台结算单价时按会员当前总额记录分界，�
   // 新单价与当前一致时不重复记录分界。
   const unchanged = await setStationSettlementPrice("desk", "9.0000", "admin");
   assert.deepEqual(unchanged, { priceCny: "9.0000", changed: false, boundaryCount: 0 });
+});
+
+test("结算单价取号台管理的美元报价，非美元单位不参与", () => {
+  assert.equal(stationManagedSettlementPrice([]), null);
+  assert.equal(stationManagedSettlementPrice([
+    { amount: "100", unitText: "积分" },
+    { amount: "1.8", unitText: "刀", label: "统一价", sortOrder: 1 },
+  ]), "1.8000");
+  // 无标签的统一价优先；仅有多条命名报价时按排序取第一条。
+  assert.equal(stationManagedSettlementPrice([
+    { amount: "3.1", unitText: "刀", label: "F", sortOrder: 0 },
+    { amount: "1.9", unitText: "刀", label: "O", sortOrder: 1 },
+  ]), "3.1000");
+  assert.equal(stationManagedSettlementPrice([
+    { amount: "1.9", unitText: "刀", label: "O", sortOrder: 1 },
+    { amount: "2.2", unitText: "USD", label: "", sortOrder: 5 },
+  ]), "2.2000");
+  assert.equal(stationManagedSettlementPrice([{ amount: "abc", unitText: "刀" }]), null);
+});
+
+test("号台保存时按管理报价同步结算单价并记录分界，读取以号台报价为准", async (t) => {
+  const db = fixture(t);
+  db.prepare(`INSERT INTO station_quotes (id, station_id, label, amount, unit_text, sort_order)
+    VALUES ('q1', 'desk', '', '1.8', '刀', 0)`).run();
+  // 没有同步记录时，读取直接返回号台报价。
+  assert.equal((await getStationSettlementPrice("desk")).priceCny, "1.8000");
+  assert.deepEqual((await listSettlementPriceStations()).map(item => [item.id, item.priceCny]), [["desk", "1.8000"]]);
+
+  addSnapshot(db, "a", "desk", "12.5000");
+  const api = mysql.getDatabase();
+  // 首次同步只建立当前单价，不产生分界。
+  const first = await applyStationManagedSettlementPrice(api, "desk", [
+    { amount: "1.8", unitText: "刀", label: "", sortOrder: 0 },
+  ], "admin", "2026-12-23T02:00:00.000Z");
+  assert.deepEqual(first, { priceCny: "1.8000", changed: true, boundaryCount: 0 });
+  assert.equal((await getStationSettlementPrice("desk")).priceCny, "1.8000");
+  assert.equal((await getStationSettlementPrice("desk")).updatedBy, "admin");
+
+  // 号台报价改为 2.1：a 以当前总额 12.5 为分界。
+  db.prepare("UPDATE station_quotes SET amount='2.1' WHERE id='q1'").run();
+  const second = await applyStationManagedSettlementPrice(api, "desk", [
+    { amount: "2.1", unitText: "刀", label: "", sortOrder: 0 },
+  ], "admin", "2026-12-23T03:00:00.000Z");
+  assert.deepEqual(second, { priceCny: "2.1000", changed: true, boundaryCount: 1 });
+  assert.deepEqual(await getMemberSettlementTiers("a", "desk"), [
+    { fromUsd: "0.0000", priceCny: "1.8000" },
+    { fromUsd: "12.5000", priceCny: "2.1000" },
+  ]);
+  // 相同报价再次保存不重复记录分界。
+  assert.deepEqual(await applyStationManagedSettlementPrice(api, "desk", [
+    { amount: "2.1", unitText: "刀", label: "", sortOrder: 0 },
+  ], "admin"), { priceCny: "2.1000", changed: false, boundaryCount: 0 });
+  // 没有美元报价时不改动已有结算单价。
+  assert.deepEqual(await applyStationManagedSettlementPrice(api, "desk", [
+    { amount: "100", unitText: "积分", label: "", sortOrder: 0 },
+  ], "admin"), { priceCny: null, changed: false, boundaryCount: 0 });
+  assert.equal((await getStationSettlementPrice("desk")).priceCny, "2.1000");
 });
 
 test("非法结算单价、未知号台和非法操作人不会写入数据", async (t) => {

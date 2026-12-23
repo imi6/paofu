@@ -126,6 +126,47 @@ export function priceSettlementInterval(input: {
   return { amountCny: centsToCny(roundProductToCents(product)), segments };
 }
 
+/**
+ * The settlement price is the platform's managed quote price (CNY per 1 USD
+ * quota), i.e. the primary quote whose unit is 刀/USD. Multi-quote platforms
+ * prefer a flat (unlabeled) quote, then the display order.
+ */
+export type ManagedQuotePrice = {
+  amount: string;
+  unitText: string;
+  label?: string | null;
+  sortOrder?: number;
+  id?: string;
+};
+
+const usdQuoteUnits = /^(刀|usd|美元)$/i;
+
+export function stationManagedSettlementPrice(quotes: readonly ManagedQuotePrice[]): string | null {
+  if (!Array.isArray(quotes)) return null;
+  const candidates: Array<{ price: string; flat: number; sortOrder: number; id: string; index: number }> = [];
+  quotes.forEach((quote, index) => {
+    if (!quote || typeof quote.unitText !== "string" || !usdQuoteUnits.test(quote.unitText.trim())) return;
+    const price = canonicalSettlementPrice(quote.amount);
+    if (!price) return;
+    const label = typeof quote.label === "string" ? quote.label.trim() : "";
+    candidates.push({
+      price,
+      flat: label === "" || label === "统一价" ? 0 : 1,
+      sortOrder: Number.isFinite(quote.sortOrder) ? Number(quote.sortOrder) : index,
+      id: typeof quote.id === "string" ? quote.id : "",
+      index,
+    });
+  });
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => {
+    if (a.flat !== b.flat) return a.flat - b.flat;
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+    return a.index - b.index;
+  });
+  return candidates[0].price;
+}
+
 export function isValidCnyAmount(value: unknown): value is string {
   return typeof value === "string" && /^\d{1,12}\.\d{2}$/.test(value);
 }

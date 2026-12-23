@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { getDatabase, type Database } from "./mysql";
 import { recordPriceHistory } from "./price-history";
+import { applyStationManagedSettlementPrice } from "./settlement-pricing";
 import { copyStationIcon, stationIconUrl, type StationIconSource } from "./station-icons";
 import { applyPriceBoundary, assertNoLiveMeters, preparePriceBoundary, type PriceBoundary } from "./usage-meters";
 import type {
@@ -699,6 +700,10 @@ async function saveLockedStation(
     }
     await insertQuotes(db, id, normalized.quotes);
   }
+
+  // Settlement price follows the platform's managed quote; a price change records
+  // per-member boundaries in the same transaction as the quote update.
+  await applyStationManagedSettlementPrice(db, id, normalized.quotes, actor, now);
 
   await recordChange(db, id, normalized.name || current?.name || "未命名号台",
     current ? "更新号台" : "新建号台", actor, changes, now);

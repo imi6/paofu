@@ -9,6 +9,7 @@ import {
   canonicalSettlementPrice,
   isValidCnyAmount,
   priceSettlementInterval,
+  stationManagedSettlementPrice,
   type SettlementQuote,
   type SettlementSegment,
 } from "./settlement-pricing-math";
@@ -224,9 +225,15 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
       WHERE member_id=? AND station_id=? AND status='pending' LIMIT 1 FOR UPDATE`).get(memberId, stationId);
     if (pending) throw new DataValidationError(invalid);
 
-    const priceRow = await db.prepare(`SELECT price_cny FROM station_settlement_prices
-      WHERE station_id=? FOR UPDATE`).get<{ price_cny: string }>(stationId);
-    const fallbackPrice = priceRow ? canonicalSettlementPrice(priceRow.price_cny) : null;
+    const quoteRows = await db.prepare(`SELECT amount, unit_text AS unitText, label, sort_order AS sortOrder, id
+      FROM station_quotes WHERE station_id=? ORDER BY sort_order, id`)
+      .all<{ amount: string; unitText: string; label: string; sortOrder: number; id: string }>(stationId);
+    let fallbackPrice = stationManagedSettlementPrice(quoteRows);
+    if (!fallbackPrice) {
+      const priceRow = await db.prepare(`SELECT price_cny FROM station_settlement_prices
+        WHERE station_id=? FOR UPDATE`).get<{ price_cny: string }>(stationId);
+      fallbackPrice = priceRow ? canonicalSettlementPrice(priceRow.price_cny) : null;
+    }
     const tierRows = await db.prepare(`SELECT from_usd AS fromUsd, price_cny AS priceCny
       FROM member_settlement_price_tiers WHERE member_id=? AND station_id=?`)
       .all<{ fromUsd: string; priceCny: string }>(memberId, stationId);

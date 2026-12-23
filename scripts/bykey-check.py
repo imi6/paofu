@@ -223,6 +223,27 @@ def inspect_solution(solution):
                 if not isinstance(value, str):
                     skipped.append(f"{name}(值类型 {mask_type(value)})")
                     continue
+                if name.lower() == "cookie":
+                    # Merge companion Cloudflare cookies from the solver's Cookie header
+                    # (for example __cf_bm) into the cookie jar; never forward the header raw.
+                    if len(value) <= 16384 and clean_text(value):
+                        for part in value.split(";"):
+                            piece = part.strip()
+                            separator = piece.find("=")
+                            if separator <= 0:
+                                continue
+                            cookie_name = piece[:separator].strip()
+                            cookie_value = piece[separator + 1:].strip()
+                            if not re.match(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,128}$", cookie_name):
+                                continue
+                            if cookie_name in ("__proto__", "prototype", "constructor"):
+                                continue
+                            if not cookie_value or len(cookie_value) > 4096:
+                                continue
+                            if cookie_name in cookies or len(cookies) >= 100:
+                                continue
+                            cookies[cookie_name] = cookie_value
+                    continue
                 if len(value) > 1024:
                     skipped.append(f"{name}(值过长)")
                     continue
@@ -266,7 +287,14 @@ def run_transport(payload):
 TRANSPORT_HINTS = {
     "challenge": "量序返回 Cloudflare 验证页",
     "auth": "量序账号或密码不正确",
-    "unavailable": "网络/代理异常，或量序上游不可用",
+    "unavailable": "传输脚本内部异常或未知上游错误",
+    "rate_limit": "量序登录请求过于频繁（HTTP 429）",
+    "captcha_required": "量序登录要求图形验证码（网站可能已启用登录验证码）",
+    "proxy": "代理连接失败，请检查过盾代理地址",
+    "timeout": "量序请求超时",
+    "network": "无法连接量序服务器",
+    "session": "登录成功但未返回会话 Cookie，可能被网站验证拦截",
+    "upstream": "量序上游接口返回异常 HTTP 状态",
     "invalid": "量序返回的数据格式不符合预期",
     "transport_missing": "缺少 curl_cffi（或脚本缺失），请确认容器镜像内已安装 curl_cffi",
     "script_missing": f"找不到 {TRANSPORT}",
@@ -298,6 +326,59 @@ def print_transport_result(result):
         print(f"  传输结果: 失败, code={code_text}" + (f"（{hint}）" if hint else ""))
 
 
+def check_proxy_egress(proxy):
+    """Check whether the proxy keeps the same exit IP across two connections (IPs are never printed)."""
+    print("\n[代理检查] 比较两次经过代理的出口 IP 是否一致（不显示 IP）")
+    try:
+        from curl_cffi import requests as cffi_requests
+    except Exception as error:
+        print(f"  无法导入 curl_cffi: {type(error).__name__}")
+        return
+    ips = []
+    for index in (1, 2):
+        try:
+            session = cffi_requests.Session(impersonate="chrome")
+            response = session.get(
+                "https://www.cloudflare.com/cdn-cgi/trace",
+                proxies={"http": proxy, "https": proxy} if proxy else None,
+                timeout=20, allow_redirects=False,
+            )
+            match = re.search(r"^ip=([0-9a-fA-F:.]+)$", response.content.decode("utf-8", "replace"), re.M)
+            if response.status_code == 200 and match:
+                ips.append(match.group(1))
+                print(f"  第 {index} 次: HTTP 200，已获取出口 IP（值不显示）")
+            else:
+                print(f"  第 {index} 次: HTTP {response.status_code}，未获取到出口 IP")
+        except Exception as error:
+            print(f"  第 {index} 次: 请求失败 ({type(error).__name__})")
+    if len(ips) == 2:
+        print("  两次出口 IP: " + ("一致" if ips[0] == ips[1] else "不一致（轮换代理会让 cf_clearance 失效）"))
+
+
+def pick_chrome_profile(user_agent):
+    match = re.search(r"Chrome/(\d+)", user_agent or "")
+    if not match:
+        return "chrome", None
+    wanted = int(match.group(1))
+    try:
+        from curl_cffi.requests.impersonate import BrowserType
+        names = [getattr(item, "name", "") for item in BrowserType]
+    except Exception:
+        return "chrome", wanted
+    versions = {}
+    for name in names:
+        item = re.fullmatch(r"chrome(\d+)", name or "")
+        if item:
+            versions[int(item.group(1))] = name
+    if not versions:
+        return "chrome", wanted
+    ordered = sorted(versions)
+    lower = [version for version in ordered if version <= wanted]
+    if lower:
+        return versions[lower[-1]], wanted
+    return versions[ordered[0]], wanted
+
+
 def probe_transport_detail(username, password, proxy, user_agent, cookies, headers):
     """Replays the transport stages with sanitized output to locate an `invalid` result."""
     print("\n[诊断] 携带 clearance 后的量序请求阶段检查（只显示状态与字段结构，不显示字段值）")
@@ -306,7 +387,16 @@ def probe_transport_detail(username, password, proxy, user_agent, cookies, heade
     except Exception as error:
         print(f"  无法导入 curl_cffi: {type(error).__name__}")
         return
-    session = cffi_requests.Session(impersonate="chrome")
+    profile, major = pick_chrome_profile(user_agent)
+    print(f"  clearance UA Chrome 主版本: {major if major else '(未识别)'}; TLS impersonate: {profile}")
+    print("  保留的请求头关键项: " + ", ".join(
+        name for name in ("accept-language", "sec-ch-ua", "sec-ch-ua-platform", "sec-fetch-site")
+        if name in {str(key).lower() for key in headers}
+    ) or "  保留的请求头关键项: (无)")
+    try:
+        session = cffi_requests.Session(impersonate=profile)
+    except Exception:
+        session = cffi_requests.Session(impersonate="chrome")
     if not proxy:
         try:
             from curl_cffi import CurlOpt
@@ -363,6 +453,15 @@ def probe_transport_detail(username, password, proxy, user_agent, cookies, heade
         keys = sorted(str(key) for key in data.keys())
         print(f"    -> 顶层字段: {', '.join(keys) or '(无)'}")
         return data
+
+    if session.cookies.get("cf_clearance"):
+        warm = req(
+            "GET", "/",
+            headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
+        )
+        summarize("GET / (clearance warm-up)", warm)
+        names = sorted({getattr(cookie, "name", "") for cookie in session.cookies.jar})
+        print(f"    -> 预热后 cookie 名称: {', '.join(n for n in names if n) or '(无)'}")
 
     login = req(
         "POST", "/api/auth/login", json={"username": username, "password": password},
@@ -436,6 +535,9 @@ def main():
         print(f"代理配置无效: {error}")
         return 1
     print(f"代理: {'已配置' if proxy else '未配置（直连）'}")
+
+    if proxy:
+        check_proxy_egress(proxy)
 
     print("\n[1/3] 直连量序（不使用过盾）")
     direct = run_transport({"username": username, "password": password, "proxy": proxy})

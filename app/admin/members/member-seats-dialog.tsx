@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import admin from "../admin.module.css";
-import local from "./members.module.css";
+import local from "./member-seats-dialog.module.css";
 
 interface MemberSeatsDialogProps {
   triggerLabel: string;
@@ -10,6 +10,8 @@ interface MemberSeatsDialogProps {
   dialogTitle: string;
   closeLabel: string;
   defaultOpen: boolean;
+  memberId?: string;
+  memberIdLabel?: string;
   status?: ReactNode;
   children: ReactNode;
 }
@@ -20,6 +22,8 @@ export function MemberSeatsDialog({
   dialogTitle,
   closeLabel,
   defaultOpen,
+  memberId,
+  memberIdLabel,
   status,
   children,
 }: MemberSeatsDialogProps) {
@@ -48,7 +52,15 @@ export function MemberSeatsDialog({
     >
       <div className={local.dialogContent}>
         <div className={local.dialogHeader}>
-          <h2 id={titleId}>{dialogTitle}</h2>
+          <div className={local.dialogHeading}>
+            <h2 id={titleId}>{dialogTitle}</h2>
+            {memberId && (
+              <div className={local.memberMeta}>
+                <span>{memberIdLabel}</span>
+                <code className={local.memberId}>{memberId}</code>
+              </div>
+            )}
+          </div>
           <button type="button" className={admin.buttonSecondary} onClick={() => dialog.current?.close()}>
             {closeLabel}
           </button>

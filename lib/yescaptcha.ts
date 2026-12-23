@@ -148,9 +148,31 @@ function readSolution(solution: unknown): CloudflareClearance {
     const headerEntries = Object.entries(rawHeaders);
     if (headerEntries.length > 80) invalidResponse();
     for (const [name, value] of headerEntries) {
+      if (typeof value !== "string") continue;
+      if (name.toLowerCase() === "cookie") {
+        // The solver's Cookie header can include companion Cloudflare cookies (for example
+        // __cf_bm) that are absent from `solution.cookies`. Merge their names into the cookie
+        // jar instead of forwarding the header verbatim; the explicit `cookies` field wins.
+        if (value.length <= 16_384 && !/[\r\n\x00-\x1f\x7f]/.test(value)) {
+          for (const part of value.split(";")) {
+            const piece = part.trim();
+            const separator = piece.indexOf("=");
+            if (separator <= 0) continue;
+            const cookieName = piece.slice(0, separator).trim();
+            const cookieValue = piece.slice(separator + 1).trim();
+            if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,128}$/.test(cookieName)) continue;
+            if (["__proto__", "prototype", "constructor"].includes(cookieName)) continue;
+            if (!cookieValue || cookieValue.length > 4096 || /[\r\n\p{Cc}]/u.test(cookieValue)) continue;
+            if (Object.hasOwn(cookies, cookieName)) continue;
+            if (Object.keys(cookies).length >= 100) break;
+            cookies[cookieName] = cookieValue;
+          }
+        }
+        continue;
+      }
       // request_headers is optional replay data; skip individual malformed entries instead of
       // discarding an otherwise valid clearance (cookies + user_agent are what Cloudflare checks).
-      if (typeof value !== "string" || value.length > 1024 || /[\r\n\p{Cc}]/u.test(value)) continue;
+      if (value.length > 1024 || /[\r\n\p{Cc}]/u.test(value)) continue;
       if (validHeaderName(name)) requestHeaders[name.toLowerCase()] = value;
     }
   }
