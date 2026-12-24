@@ -234,11 +234,29 @@ function SyncWarnings({ missingStock }: { missingStock: number }) {
 type LiveProps = { flash?: RowFlash; restocked: boolean };
 const flashClass = (tone?: RowFlash["row"]) => tone ? ` pf-flash-${tone}` : "";
 
-function StockBadge({ station, flash, restocked, desktop }: LiveProps & { station: MarketStation; desktop?: boolean }) {
+function StockBadge({ station, flash, restocked, desktop, claimed }: LiveProps & { station: MarketStation; desktop?: boolean; claimed?: boolean }) {
   const { locale, t } = useI18n();
   const open = canClaim(station.stock);
   const label = knownStock(station.stock) ? stockLabel(station.stock, locale) : t("库存未知", "Unknown");
   const highlight = flashClass(flash?.stock);
+  if (claimed) {
+    return (
+      <>
+        <Link
+          className={`pf-stock-claimed${desktop ? "" : " pf-mcard-stock"}${highlight}`}
+          href="/me?tab=seats"
+          data-open="false"
+        >
+          {t("已领取 · 查看账号", "Claimed · View account")}
+        </Link>
+        {knownStock(station.stock) && (
+          <small className="pf-stock-total">
+            {t(`平台库存 ${station.stock.available} 个`, `${station.stock.available} in platform stock`)}
+          </small>
+        )}
+      </>
+    );
+  }
   return (
     <>
       {desktop && open ? (
@@ -251,9 +269,10 @@ function StockBadge({ station, flash, restocked, desktop }: LiveProps & { statio
   );
 }
 
-const StationRow = memo(function StationRow({ station: s, filters, comparing, checked, disabled, expanded, copied, onExpand, toggle, copy, flash, restocked }: LiveProps & {
+const StationRow = memo(function StationRow({ station: s, filters, comparing, checked, disabled, expanded, copied, onExpand, toggle, copy, flash, restocked, claimed }: LiveProps & {
   station: MarketStation; filters: Filters; comparing: boolean;
   checked: boolean; disabled: boolean; expanded: boolean; copied: boolean; onExpand: () => void; toggle: () => void; copy: () => void;
+  claimed?: boolean;
 }) {
   const { calculate } = useMarket();
   const { locale, t } = useI18n();
@@ -326,7 +345,7 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
       )}
 
       <div className="pf-stock">
-        <StockBadge station={s} flash={flash} restocked={restocked} desktop />
+        <StockBadge station={s} flash={flash} restocked={restocked} desktop claimed={claimed} />
       </div>
 
       <div className="pf-row-actions">
@@ -385,9 +404,9 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
   );
 });
 
-const MobileStationCard = memo(function MobileStationCard({ station: s, filters, comparing, checked, disabled, onPreview, toggle, flash, restocked }: LiveProps & {
+const MobileStationCard = memo(function MobileStationCard({ station: s, filters, comparing, checked, disabled, onPreview, toggle, flash, restocked, claimed }: LiveProps & {
   station: MarketStation; filters: Filters; comparing: boolean; checked: boolean; disabled: boolean;
-  onPreview: () => void; toggle: () => void;
+  onPreview: () => void; toggle: () => void; claimed?: boolean;
 }) {
   const { locale, t } = useI18n();
   const primary = primaryQuote(s, filters);
@@ -437,7 +456,7 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
           )}
         </div>
         <div className="pf-mcard-tags">
-          <StockBadge station={s} flash={flash} restocked={restocked} />
+          <StockBadge station={s} flash={flash} restocked={restocked} claimed={claimed} />
           {tierNames && (
             <span className="pf-mcard-meta">
               {tierNames}
@@ -464,8 +483,8 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
   );
 });
 
-function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onCalculate, flash, restocked }: LiveProps & {
-  station: MarketStation; filters: Filters; copied: boolean;
+function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onCalculate, flash, restocked, claimed }: LiveProps & {
+  station: MarketStation; filters: Filters; copied: boolean; claimed?: boolean;
   onClose: () => void; onCopy: () => void; onCalculate: (stationId: string, quoteId: string) => void;
 }) {
   const { locale, t } = useI18n();
@@ -537,7 +556,7 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
         )}
         <div className="pf-preview-snapcard">
           <span className="pf-preview-snaplabel">{t("领号状态", "Seat status")}</span>
-          <StockBadge station={s} flash={flash} restocked={restocked} />
+          <StockBadge station={s} flash={flash} restocked={restocked} claimed={claimed} />
           {updatedAt && <time className="pf-preview-time" dateTime={s.publicUpdatedAt || undefined}>{t(`${updatedAt} 更新`, `Updated ${updatedAt}`)}</time>}
         </div>
       </div>
@@ -599,11 +618,11 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
   );
 }
 
-function CompareTable({ stations, flashes, restocks }: { stations: MarketStation[]; flashes: Map<string, RowFlash>; restocks: Map<string, RowFlash> }) {
+function CompareTable({ stations, flashes, restocks, claimed }: { stations: MarketStation[]; flashes: Map<string, RowFlash>; restocks: Map<string, RowFlash>; claimed: ReadonlySet<string> }) {
   const { locale, t } = useI18n();
   const columns = [
     [t("结算价", "Rates"), (s: MarketStation) => s.quotes.map(q => <div key={q.id} className={flashClass(flashes.get(s.id)?.rates.get(q.label || "统一价"))}>{displayTier(q.label || "统一价", locale)} ¥{price(q.amount, locale)}/{displayUnit(q.unitText, locale)}</div>)],
-    [t("领号", "Seats"), (s: MarketStation) => <StockBadge station={s} flash={flashes.get(s.id)} restocked={restocks.has(s.id)} />],
+    [t("领号", "Seats"), (s: MarketStation) => <StockBadge station={s} flash={flashes.get(s.id)} restocked={restocks.has(s.id)} claimed={claimed.has(s.id)} />],
     [t("收量", "Intake"), (s: MarketStation) => statusLabel(s.collectionStatus, locale)],
     [t("类型", "Services"), (s: MarketStation) => s.serviceTypes.map(type => serviceLabel(type, locale)).join(t("、", ", "))],
     [t("模型", "Models"), (s: MarketStation) => s.models.map(model => model.name).join(t("、", ", "))],
@@ -640,8 +659,9 @@ function CompareTable({ stations, flashes, restocks }: { stations: MarketStation
   );
 }
 
-export default function Catalog({ directory = false }: { directory?: boolean }) {
+export default function Catalog({ directory = false, claimedStationIds }: { directory?: boolean; claimedStationIds?: readonly string[] }) {
   const { market: source, refresh, pending, failed, calculate } = useMarket();
+  const claimed = useMemo(() => new Set(claimedStationIds ?? []), [claimedStationIds]);
   const schedules = useMarketSchedules();
   const { locale, t } = useI18n();
   // Normalize incomplete responses before passing data to filters, sorting or the poster.
@@ -1180,6 +1200,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                       disabled={chosen.length >= 3 && !selected.includes(s.id)}
                       onPreview={() => openPreview(s.id)}
                       toggle={() => setSelected(selected.includes(s.id) ? selected.filter(id => id !== s.id) : [...selected, s.id])}
+                      claimed={claimed.has(s.id)}
                     />
                   ))}
                 </div>
@@ -1203,6 +1224,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
                       disabled={chosen.length >= 3 && !selected.includes(s.id)}
                       expanded={expandedIds.includes(s.id)}
                       copied={copiedId === s.id}
+                      claimed={claimed.has(s.id)}
                       onExpand={() => toggleExpand(s.id)}
                       toggle={() => setSelected(selected.includes(s.id) ? selected.filter(id => id !== s.id) : [...selected, s.id])}
                       copy={() => void copy([s], s.id)}
@@ -1259,6 +1281,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
             station={previewStation}
             flash={flashes.get(previewStation.id)}
             restocked={restocks.has(previewStation.id)}
+            claimed={claimed.has(previewStation.id)}
             filters={filters}
             copied={copiedId === previewStation.id}
             onClose={closePreview}
@@ -1284,7 +1307,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
           {fallback ? (
             <textarea aria-label={t("复制内容", "Text to copy")} rows={12} value={fallback} onFocus={e => e.currentTarget.select()} readOnly />
           ) : (
-            <CompareTable stations={chosen} flashes={flashes} restocks={restocks} />
+            <CompareTable stations={chosen} flashes={flashes} restocks={restocks} claimed={claimed} />
           )}
         </div>
       </dialog>

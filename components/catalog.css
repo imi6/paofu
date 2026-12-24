@@ -1083,6 +1083,33 @@ article.pf-row.pf-selected {
   background: var(--sp-operational-hover);
   border-color: var(--sp-operational-hover);
 }
+.pf-stock-claimed {
+  color: #ffffff;
+  background: var(--sp-operational);
+  border-color: var(--sp-operational);
+}
+.pf-stock-claimed:hover {
+  background: var(--sp-operational-hover);
+  border-color: var(--sp-operational-hover);
+}
+.pf-stock > .pf-stock-total,
+.pf-stock-total {
+  margin: 4px auto 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sp-slate-600);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pf-stock > .pf-stock-total {
+  display: block;
+  width: fit-content;
+}
+.pf-mcard-tags .pf-stock-total {
+  margin: 0;
+}
 
 .pf-row-actions { grid-area: actions; display: flex; justify-self: end; margin-right: -8px; gap: 2px; }
 
