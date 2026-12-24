@@ -35,21 +35,21 @@ function summaryPayload() {
     until: fetchedAt,
     currency: "USD",
     totals: { requests: 12, estimated_amount: "10.00", vendor_amount: "8.5000" },
-    self_direct: { vendor_amount: "0" },
+    self_direct: { estimated_amount: "0", vendor_amount: "0" },
     items: [
       { vendor_id: "v1", username: "dsmt001", name: "dsmt001", level: "standard", settlement_rate: "0.8",
-        subtree: { vendor_amount: "5.2500" }, direct: { vendor_amount: "5.2500" } },
+        subtree: { estimated_amount: "5.2500", vendor_amount: "0" }, direct: { estimated_amount: "5.2500", vendor_amount: "0" } },
       { vendor_id: "v2", username: "dsmt002", name: "dsmt002", level: "standard", settlement_rate: "0.8",
-        subtree: { vendor_amount: "3.25" }, direct: { vendor_amount: "3.25" } },
+        subtree: { estimated_amount: "3.25", vendor_amount: "0" }, direct: { estimated_amount: "3.25", vendor_amount: "0" } },
     ],
   };
 }
 
-test("parses Kangaroo usage summary total and sub-supplier settlement amounts", () => {
+test("parses Kangaroo usage summary original amount total and sub-supplier amounts", () => {
   const result = parseKangarooSummary(summaryPayload(), username, fetchedAt);
   assert.deepEqual(result, {
     username,
-    totalUsd: "8.5000",
+    totalUsd: "10.0000",
     fetchedAt,
     users: [
       { username: "dsmt001", totalUsd: "5.2500" },
@@ -72,7 +72,7 @@ test("reads Kangaroo summary using the session cookie and never leaks secrets", 
   });
   const result = await readKangarooSummary(username, password, fetch, () => new Date(fetchedAt));
   assert.equal(fetch.mock.callCount(), 2);
-  assert.equal(result.totalUsd, "8.5000");
+  assert.equal(result.totalUsd, "10.0000");
   assert.equal(result.users[0].totalUsd, "5.2500");
   assert.equal(JSON.stringify(result).includes(password), false);
   assert.equal(JSON.stringify(result).includes(session), false);
@@ -93,12 +93,12 @@ test("maps Kangaroo auth and malformed responses to safe errors", async t => {
 
   const bad = t.mock.fn(async url => url === loginUrl
     ? loginResponse()
-    : Response.json({ totals: { vendor_amount: "-1" }, items: [] }));
+    : Response.json({ totals: { estimated_amount: "-1" }, items: [] }));
   await assert.rejects(readKangarooSummary(username, password, bad), { code: "invalidResponse" });
 
   const odd = t.mock.fn(async url => url === loginUrl
     ? loginResponse()
-    : Response.json({ totals: { vendor_amount: "1.0000" }, items: [{ username: "bad user", subtree: { vendor_amount: "1" } }] }));
+    : Response.json({ totals: { estimated_amount: "1.0000" }, items: [{ username: "bad user", subtree: { estimated_amount: "1" } }] }));
   await assert.rejects(readKangarooSummary(username, password, odd), { code: "invalidResponse" });
 });
 

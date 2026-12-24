@@ -37,6 +37,21 @@ export type PlannedBindingSnapshot = {
   summary: ExternalSummary;
 };
 
+
+type SnapshotWrite = () => Promise<void>;
+
+async function saveSnapshotWrites(writes: readonly SnapshotWrite[]): Promise<number> {
+  let failed = 0;
+  for (const write of writes) {
+    try {
+      await write();
+    } catch {
+      failed++;
+    }
+  }
+  return failed;
+}
+
 function bindingTime(value: unknown): number {
   if (typeof value !== "string") return -Infinity;
   const parsed = Date.parse(value);
@@ -152,13 +167,13 @@ export async function persistApiHubDownstream(result: ApiHubDownstreamResult): P
     FROM station_bindings WHERE status='approved' AND station_id<>?`).all<ApiHubBindingRow>(memberBykeyStationId);
   const planned = planApiHubSnapshots(result.perSupplier, bindings, result.summary.fetchedAt);
   const plannedBindings = planApiHubBindingSnapshots(result.perSupplier, bindings, result.summary.fetchedAt);
-  const saved = await Promise.allSettled([
-    saveAdminSupplierSnapshot("apihub", result.summary),
-    saveApiHubSuppliers(result.perSupplier, result.summary.fetchedAt),
-    ...planned.map(plan => saveSnapshot(plan.memberId, plan.summary)),
-    ...plannedBindings.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+  await saveAdminSupplierSnapshot("apihub", result.summary);
+  await saveApiHubSuppliers(result.perSupplier, result.summary.fetchedAt);
+  const failed = await saveSnapshotWrites([
+    ...planned.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
+    ...plannedBindings.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
   ]);
-  if (saved.some(item => item.status === "rejected")) throw new Error("APIHub snapshot save failed");
+  if (failed) throw new Error("APIHub snapshot save failed");
 }
 
 async function refreshSnapshots(db: Database): Promise<"synced" | "unconfigured"> {

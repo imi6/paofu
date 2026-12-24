@@ -25,7 +25,7 @@ export class KangarooError extends Error {
 
 export interface KangarooUser {
   username: string;
-  /** Four-decimal USD settlement amount reported for the vendor subtree. */
+  /** Four-decimal USD original amount reported for the vendor subtree. */
   totalUsd: string;
 }
 
@@ -239,7 +239,7 @@ function parseSelf(payload: unknown): KangarooSelf {
 export function parseKangarooSummary(payload: unknown, username: string, fetchedAt: string): KangarooSummary {
   const root = objectValue(payload);
   const totals = objectValue(root.totals);
-  const totalUsd = usdValue(totals.vendor_amount);
+  const totalUsd = usdValue(totals.estimated_amount);
   if (!Array.isArray(root.items) || root.items.length > maxItems) invalidResponse();
   const users: KangarooUser[] = [];
   for (const rawItem of root.items) {
@@ -250,7 +250,7 @@ export function parseKangarooSummary(payload: unknown, username: string, fetched
     if (!scope) invalidResponse();
     users.push({
       username: readText(item.username, 128),
-      totalUsd: usdValue(scope.vendor_amount),
+      totalUsd: usdValue(scope.estimated_amount),
     });
   }
   return { username, totalUsd, users, fetchedAt };

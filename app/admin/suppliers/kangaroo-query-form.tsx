@@ -113,7 +113,7 @@ export function KangarooQuery({ initialCredentials, initialResult }: {
           <p className={local.eyebrow}>KANGAROO · SUPPLIER USAGE</p>
           <h2 id="kangaroo-query-title">{t("查询袋鼠总供货商账号", "Query a Kangaroo supplier account")}</h2>
           <p className={styles.muted}>
-            {t("读取袋鼠总供货商全部子供应商的结算金额合计与每个子供应商的结算金额。", "Read the Kangaroo supplier settlement total and each sub-supplier’s settlement amount.")}
+            {t("读取袋鼠总供货商最近 30 天全部子供应商的原价金额合计与每个子供应商的原价金额。", "Read the Kangaroo supplier’s last-30-day original amount total and each sub-supplier’s original amount.")}
           </p>
           <form id="kangaroo-query" className={local.form} method="post" autoComplete="off"
             aria-labelledby="kangaroo-query-title" onSubmit={submit}>
@@ -137,7 +137,7 @@ export function KangarooQuery({ initialCredentials, initialResult }: {
             </p>
             <div className={local.submitRow}>
               <button type="submit" className={`${styles.button} ${local.submit}`} disabled={busy}>
-                {busy ? t("正在查询…", "Querying…") : t("查询结算总额", "Get settlement total")}
+                {busy ? t("正在查询…", "Querying…") : t("查询原价金额", "Get original amount")}
               </button>
               <button type="button" className={styles.button} onClick={saveCredentials} disabled={busy}>
                 {t("加密保存账号密码", "Save credentials encrypted")}
@@ -174,14 +174,14 @@ export function KangarooQuery({ initialCredentials, initialResult }: {
           {!busy && !error && summary && (
             <div className={local.summary}>
               <div className={local.summaryHead}>
-                <span className={local.kicker}>{t("袋鼠结算总额", "Kangaroo settlement total")}</span>
+                <span className={local.kicker}>{t("袋鼠原价金额（最近 30 天）", "Kangaroo original amount (last 30 days)")}</span>
                 <span className={local.entryBadge}>
                   {t(`${summary.users.length} 个子供应商`, `${summary.users.length} ${summary.users.length === 1 ? "sub-supplier" : "sub-suppliers"}`)}
                 </span>
               </div>
               <div className={local.amount}>{formatKnifeUsd(summary.totalUsd)}</div>
               <p className={local.caption}>
-                {t("来自袋鼠总供货商「子供应商用量汇总」的结算金额", "From the Kangaroo sub-supplier usage summary settlement amount")}
+                {t("来自袋鼠总供货商「子供应商用量汇总」最近 30 天的原价金额", "From the Kangaroo sub-supplier usage summary original amount for the last 30 days")}
               </p>
               {state?.ok && state.warning && <p className={local.warningNote} role="alert">{localizeMessage(state.warning, locale)}</p>}
               <div className={local.meta}>
@@ -221,7 +221,7 @@ export function KangarooQuery({ initialCredentials, initialResult }: {
                 <thead>
                   <tr>
                     <th>{t("用户名", "Username")}</th>
-                    <th>{t("结算金额", "Settlement amount")}</th>
+                    <th>{t("原价金额", "Original amount")}</th>
                   </tr>
                 </thead>
                 <tbody>

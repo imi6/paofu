@@ -42,6 +42,23 @@ export type PlannedBindingSnapshot = {
 };
 export type PlannedMemberSnapshot = { memberId: string; summary: ExternalSummary };
 
+
+type SnapshotWrite = () => Promise<void>;
+
+// Snapshot updates each open a transaction/connection. Running dozens at once can
+// exceed the MySQL pool queue limit, so persist them sequentially and count failures.
+async function saveSnapshotWrites(writes: readonly SnapshotWrite[]): Promise<number> {
+  let failed = 0;
+  for (const write of writes) {
+    try {
+      await write();
+    } catch {
+      failed++;
+    }
+  }
+  return failed;
+}
+
 function bindingTime(value: unknown): number {
   if (typeof value !== "string") return -Infinity;
   const parsed = Date.parse(value);
@@ -128,11 +145,11 @@ export async function persistOne19AdminResult(result: One19KnifeSummary): Promis
     account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
     FROM station_bindings WHERE status='approved' AND station_id<>?`).all<One19BindingRow>(memberBykeyStationId);
   const planned = planOne19BindingSnapshots(result.children, bindings, result.fetchedAt);
-  const saved = await Promise.allSettled([
-    ...planned.bindingSnapshots.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
-    ...planned.memberSnapshots.map(plan => saveSnapshot(plan.memberId, plan.summary)),
+  const failed = await saveSnapshotWrites([
+    ...planned.bindingSnapshots.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
   ]);
-  if (saved.some(item => item.status === "rejected")) throw new Error("119 snapshot save failed");
+  if (failed) throw new Error("119 snapshot save failed");
 }
 
 export async function persistBykeyAdminResult(result: Awaited<ReturnType<typeof readBykeyBills>>): Promise<void> {
@@ -204,11 +221,11 @@ export async function persistG1AdminResult(result: G1Summary): Promise<void> {
     account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
     FROM station_bindings WHERE status='approved'`).all<One19BindingRow>();
   const planned = planG1BindingSnapshots(result.users, bindings, result.fetchedAt);
-  const saved = await Promise.allSettled([
-    ...planned.bindingSnapshots.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
-    ...planned.memberSnapshots.map(plan => saveSnapshot(plan.memberId, plan.summary)),
+  const failed = await saveSnapshotWrites([
+    ...planned.bindingSnapshots.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
   ]);
-  if (saved.some(item => item.status === "rejected")) throw new Error("G1 snapshot save failed");
+  if (failed) throw new Error("G1 snapshot save failed");
 }
 
 export function planKangarooBindingSnapshots(
@@ -276,11 +293,11 @@ export async function persistKangarooAdminResult(result: KangarooSummary): Promi
     account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
     FROM station_bindings WHERE status='approved'`).all<One19BindingRow>();
   const planned = planKangarooBindingSnapshots(result.users, bindings, result.fetchedAt);
-  const saved = await Promise.allSettled([
-    ...planned.bindingSnapshots.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
-    ...planned.memberSnapshots.map(plan => saveSnapshot(plan.memberId, plan.summary)),
+  const failed = await saveSnapshotWrites([
+    ...planned.bindingSnapshots.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
   ]);
-  if (saved.some(item => item.status === "rejected")) throw new Error("Kangaroo snapshot save failed");
+  if (failed) throw new Error("Kangaroo snapshot save failed");
 }
 
 async function refreshProvider(provider: SupplierCredentialProvider): Promise<"synced" | "unconfigured"> {

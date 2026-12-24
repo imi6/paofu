@@ -198,7 +198,7 @@ export default async function SuppliersPage({ searchParams }: {
                     <KangarooQuery initialCredentials={kangarooCredentials} initialResult={kangarooResult} />
                   </section>
                   <p className={base.muted}>
-                    {t("口径：袋鼠总供货商「子供应商用量汇总」全部子供应商的结算金额合计及每个子供应商的结算金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: Kangaroo supplier settlement total across all sub-suppliers and each sub-supplier’s settlement amount from the usage summary (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
+                    {t("口径：袋鼠总供货商「子供应商用量汇总」最近 30 天全部子供应商的原价金额合计及每个子供应商的原价金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: Kangaroo supplier last-30-day original amount total across all sub-suppliers and each sub-supplier’s original amount from the usage summary (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
                   </p>
                 </>
               ),
