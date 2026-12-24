@@ -210,7 +210,7 @@ test("pending jobs that already exist upstream are finalized without duplicates"
   await saveSupplierCredentials("g1", supplierUsername, supplierPassword);
   const upstream = fakeUpstream(t);
   upstream.state.children.add("pfrecover01");
-  insertPendingJob("job-existing", "g1", "pfrecover01", "fixture-recovered-pass", new Date().toISOString());
+  await insertPendingJob("job-existing", "g1", "pfrecover01", "fixture-recovered-pass", new Date().toISOString());
 
   assert.equal(await provisionG1Station("g1"), "completed");
   assert.equal(upstream.state.calls.length, 0);
@@ -224,7 +224,7 @@ test("pending jobs missing upstream are recreated with the staged password", asy
   await station("g1", { enabled: true, targetStock: 1 });
   await saveSupplierCredentials("g1", supplierUsername, supplierPassword);
   const upstream = fakeUpstream(t);
-  insertPendingJob("job-new", "g1", "pfresume02", "fixture-resumed-pass", new Date().toISOString());
+  await insertPendingJob("job-new", "g1", "pfresume02", "fixture-resumed-pass", new Date().toISOString());
 
   assert.equal(await provisionG1Station("g1"), "completed");
   assert.equal(upstream.state.calls.length, 1);
@@ -359,8 +359,8 @@ test("paused station finalizes an upstream-created pending child but never creat
   });
   const upstream = fakeUpstream(t);
   upstream.state.children.add("xgzzs005");
-  insertPendingJob("job-a", "paused-pending", "xgzzs005", "fixture-existing-pass", "2026-01-01T00:00:00.000Z");
-  insertPendingJob("job-b", "paused-pending", "xgzzs006", "fixture-absent-pass", "2026-01-01T00:00:01.000Z");
+  await insertPendingJob("job-a", "paused-pending", "xgzzs005", "fixture-existing-pass", "2026-01-01T00:00:00.000Z");
+  await insertPendingJob("job-b", "paused-pending", "xgzzs006", "fixture-absent-pass", "2026-01-01T00:00:01.000Z");
   assert.equal(await provisionG1Station("paused-pending"), "paused");
   assert.equal(upstream.state.calls.length, 0);
   assert.deepEqual((await listAvailableSeats("paused-pending")).map(seat => [seat.username, seat.password]), [
