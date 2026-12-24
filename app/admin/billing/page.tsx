@@ -10,6 +10,7 @@ import { SelectDropdown } from "@/components/select-dropdown";
 import { SegmentDetails } from "@/app/bills/segments";
 import { billPrice } from "@/app/bills/statement";
 import { AdminActionForm } from "../admin-action-form";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import { SettingsSubmitButton } from "../settings/submit-button";
 import styles from "../admin.module.css";
@@ -105,8 +106,12 @@ export default async function BillingPage({ searchParams }: BillingProps) {
             <p className={styles.muted}>{t("选择成员后录入账单。请在线下完成付款后再登记回执，本页不会发起转账。", "Select a member to add a bill. Complete payment outside this site before recording the receipt. This page does not initiate transfers.")}</p>
           </div>
         </div>
-        {typeof params.error === "string" && params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
-        {params.saved && <p className={styles.notice} role="status">{saved}</p>}
+        {typeof params.error === "string" && params.error && (
+          <FeedbackNotice tone="error" message={localizeMessage(params.error, locale)} clearParams={["error"]} triggerKey={Date.now()} />
+        )}
+        {params.saved && (
+          <FeedbackNotice tone="success" message={saved} clearParams={["saved"]} triggerKey={Date.now()} />
+        )}
         <section className={styles.card}>
           <h2>{t("选择成员", "Select a member")}</h2>
           {members.length === 0 ? <p className={styles.muted}>{t("暂无注册成员。", "No registered members yet.")}</p> : (

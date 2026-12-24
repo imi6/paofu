@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/i18n";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { localizeMessage } from "@/lib/i18n-messages";
 import type { AvailableSeat } from "../../../lib/portal-types";
 import { deleteAvailableSeatAction, listAvailableSeatsAction, updateAvailableSeatAction } from "./actions";
@@ -150,7 +151,7 @@ export function AvailableSeats({ stationId, available }: AvailableSeatsProps) {
         </span>
       </div>
       {actionError && (
-        <p className={admin.error} role="alert">{displayError(actionError)}</p>
+        <FeedbackNotice tone="error" message={displayError(actionError)} />
       )}
       {state.status === "loading" && (
         <p className={`${admin.muted} ${local.stockNote}`} role="status">{t("正在加载余量账号…", "Loading available accounts…")}</p>

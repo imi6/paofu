@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { showFeedback } from "@/components/feedback-popup";
 import { clearLegacyCredentialsAction, clearSnapshotsAction } from "./privacy-actions";
 import css from "./account-privacy.module.css";
 
@@ -40,12 +41,20 @@ export function AccountPrivacy({ memberId, english }: { memberId: string; englis
     const failed = t("暂时无法确认清理结果，请刷新后重试。", "Could not confirm the result. Refresh and try again.");
     try {
       const result = await option.action(memberId);
-      if (result.ok) setNotice(option.done);
-      else if (result.reason === "session") setNotice(t("登录状态已变化，请刷新并确认当前账号。",
-        "Your session changed. Refresh and check which account is signed in."));
-      else setNotice(failed);
+      if (result.ok) {
+        setNotice(option.done);
+        showFeedback({ tone: "success", message: option.done });
+      } else if (result.reason === "session") {
+        const msg = t("登录状态已变化，请刷新并确认当前账号。", "Your session changed. Refresh and check which account is signed in.");
+        setNotice(msg);
+        showFeedback({ tone: "warning", message: msg });
+      } else {
+        setNotice(failed);
+        showFeedback({ tone: "error", message: failed });
+      }
     } catch {
       setNotice(failed);
+      showFeedback({ tone: "error", message: failed });
     } finally {
       setPending(false);
     }

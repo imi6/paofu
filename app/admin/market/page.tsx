@@ -7,6 +7,7 @@ import { readRate } from "../../../lib/market-admin";
 import { listUpcomingSchedules, scheduleDates } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminNavigation } from "../nav";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import styles from "../admin.module.css";
 import { CancelScheduleForm, RateForm, ScheduleForm, StationPicker } from "./market-forms";
 import market from "./market.module.css";
@@ -32,6 +33,7 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
   const unnamed = t("未命名号台", "Unnamed platform");
   const rateLabel = t("参考汇率", "Reference exchange rate");
   const schedulesLabel = t("明日价格预告", "Tomorrow’s price preview");
+  const flashKey = Date.now();
 
   return (
     <main className={styles.page}>
@@ -56,12 +58,16 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
             stationId={station?.id}
             stations={stations.map(({ id, name, publicationStatus }) => ({ id, name, publicationStatus }))}
           />
-          {params.station && !station && <p className={styles.error} role="alert">{t("找不到此号台，请重新选择。", "Platform not found. Select another platform.")}</p>}
+          {params.station && !station && (
+            <FeedbackNotice tone="error" message={t("找不到此号台，请重新选择。", "Platform not found. Select another platform.")} clearParams={["station"]} triggerKey={flashKey} />
+          )}
         </section>
 
         <section className={styles.card} id="rate">
           <h2>{rateLabel}</h2>
-          {params.saved === "rate" && <p className={styles.notice} role="status">{t("汇率已保存。", "Exchange rate saved.")}</p>}
+          {params.saved === "rate" && (
+            <FeedbackNotice tone="success" message={t("汇率已保存。", "Exchange rate saved.")} clearParams={["saved"]} triggerKey={flashKey} />
+          )}
           <RateForm key={rate} stationId={station?.id ?? ""} rate={rate} />
           <p className={styles.muted}>{t("仅供换算参考，不会从外部自动获取。", "For reference only. The rate is not updated automatically from external sources.")}</p>
         </section>
@@ -69,7 +75,9 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
         <section className={styles.card} id="schedules">
           <h2>{schedulesLabel}</h2>
           <p className={styles.muted}>{t("可预告今天至 7 天后的价格，仅生效日前可取消。预告不会自动更改报价。", "Preview prices for today or the next seven days. You can cancel before the effective date. Previews never change live quotes automatically.")}</p>
-          {params.saved === "schedules" && <p className={styles.notice} role="status">{t("价格预告已更新。", "Price previews updated.")}</p>}
+          {params.saved === "schedules" && (
+            <FeedbackNotice tone="success" message={t("价格预告已更新。", "Price previews updated.")} clearParams={["saved"]} triggerKey={flashKey} />
+          )}
           <div className={`${styles.grid} ${market.notices}`}>
             <div>
               <h3>{t("新增预告", "New preview")}{station && ` · ${station.name || unnamed}`}</h3>

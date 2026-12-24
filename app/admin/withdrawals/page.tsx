@@ -18,6 +18,7 @@ import {
 } from "@/lib/withdrawal-requests";
 import { remainingAfterWithdrawal, seatTotalsKey, type WithdrawalTotals } from "@/lib/withdrawal-summary";
 import { AdminActionForm } from "../admin-action-form";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import pageStyles from "./withdrawals.module.css";
@@ -106,10 +107,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
             <p className={styles.muted}>{t("会员在账单页按可申请结算刀数提交，并选择已绑定的收款方式。批准后会把申请金额累计登记到该账号的已结算刀数；拒绝不会修改已结算刀数。", "Members submit requests from My Bills for the amount available to settle and choose one of their linked payout methods. Approval adds the requested amount to the seat's settled knife USD; rejection leaves settled amounts unchanged.")}</p>
           </div>
         </div>
-        {result === "approved" && <p className={styles.notice} role="status">{t("已批准提现申请并登记已结算刀数。", "Withdrawal request approved and settled knife USD recorded.")}</p>}
-        {result === "rejected" && <p className={styles.notice} role="status">{t("已拒绝提现申请。", "Withdrawal request rejected.")}</p>}
-        {result === "invalid" && <p className={styles.error} role="alert">{t("申请无效或已被处理，请刷新后重试。", "The request is invalid or was already reviewed. Refresh and try again.")}</p>}
-        {result === "failed" && <p className={styles.error} role="alert">{t("处理失败，请稍后重试。", "Could not process the request. Try again later.")}</p>}
+        {result === "approved" && <FeedbackNotice tone="success" message={t("已批准提现申请并登记已结算刀数。", "Withdrawal request approved and settled knife USD recorded.")} clearParams={["result"]} triggerKey={Date.now()} />}
+        {result === "rejected" && <FeedbackNotice tone="success" message={t("已拒绝提现申请。", "Withdrawal request rejected.")} clearParams={["result"]} triggerKey={Date.now()} />}
+        {result === "invalid" && <FeedbackNotice tone="error" message={t("申请无效或已被处理，请刷新后重试。", "The request is invalid or was already reviewed. Refresh and try again.")} clearParams={["result"]} triggerKey={Date.now()} />}
+        {result === "failed" && <FeedbackNotice tone="error" message={t("处理失败，请稍后重试。", "Could not process the request. Try again later.")} clearParams={["result"]} triggerKey={Date.now()} />}
         <section className={styles.card}>
           <div className={styles.tableHeading}>
             <h2>{t("提现申请列表", "Withdrawal request list")}</h2>
@@ -221,7 +222,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     </td>
                     <td data-label={t("提交时间", "Submitted")}><time dateTime={record.createdAt}>{memberTime(record.createdAt, locale)}</time></td>
                     <td data-label={t("状态", "Status")}>
-                      <span className={`${styles.status} ${record.status === "approved" ? styles.publicationpublished : record.status === "rejected" ? styles.publicationarchived : ""}`}>
+                      <span className={pageStyles.statusBadge} data-status={record.status}>
                         {statusLabel(record.status)}
                       </span>
                     </td>

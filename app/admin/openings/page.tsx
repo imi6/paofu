@@ -5,6 +5,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { adminPlatformBindings } from "@/lib/station-bindings";
 import { AdminActionForm } from "../admin-action-form";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import local from "../inventory/inventory.module.css";
@@ -116,24 +117,24 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
           </div>
           <Link className={styles.buttonSecondary} href={`${adminPath}/inventory`}>{t("账号库存", "Seat inventory")}</Link>
         </div>
-        {params.binding === "approved" && <p className={styles.notice} role="status">{t(
+        {params.binding === "approved" && <FeedbackNotice tone="success" message={t(
           "已批准绑定，未消耗账号库存。请在用量计量页确认授权数据源。",
           "Binding approved without using a seat. Confirm the authorized data source on the usage metering page.",
-        )}</p>}
-        {params.binding === "rejected" && <p className={styles.notice} role="status">{t("已拒绝绑定申请。", "Binding request rejected.")}</p>}
-        {params.binding === "invalid" && <p className={styles.error} role="alert">{t(
+        )} clearParams={["binding"]} triggerKey={Date.now()} />}
+        {params.binding === "rejected" && <FeedbackNotice tone="success" message={t("已拒绝绑定申请。", "Binding request rejected.")} clearParams={["binding"]} triggerKey={Date.now()} />}
+        {params.binding === "invalid" && <FeedbackNotice tone="error" message={t(
           "无法处理绑定操作。请检查申请状态；批准前请确认已核实平台账号及归属，拒绝时请选择原因。",
           "Cannot process this binding action. Check the request status. Confirm the platform account and its ownership before approval, or select a reason for rejection.",
-        )}</p>}
-        {params.binding === "failed" && <p className={styles.error} role="alert">{t("绑定操作失败，请稍后重试。", "Binding action failed. Please try again later.")}</p>}
-        {params.binding === "unbound" && <p className={styles.notice} role="status">{t(
+        )} clearParams={["binding"]} triggerKey={Date.now()} />}
+        {params.binding === "failed" && <FeedbackNotice tone="error" message={t("绑定操作失败，请稍后重试。", "Binding action failed. Please try again later.")} clearParams={["binding"]} triggerKey={Date.now()} />}
+        {params.binding === "unbound" && <FeedbackNotice tone="success" message={t(
           "已解绑账号绑定并清理关联凭据与快照；自动创建的 LINK- 账号已释放，普通领取的账号不受影响。会员可重新绑定。",
           "Binding unbound and related credentials and snapshots cleared. The auto-created LINK- seat was released; normally claimed seats are unaffected. The member can bind again.",
-        )}</p>}
-        {params.binding === "deleted" && <p className={styles.notice} role="status">{t(
+        )} clearParams={["binding"]} triggerKey={Date.now()} />}
+        {params.binding === "deleted" && <FeedbackNotice tone="success" message={t(
           "已永久删除该绑定记录及关联凭据与快照。",
           "The binding record and related credentials and snapshots were permanently deleted.",
-        )}</p>}
+        )} clearParams={["binding"]} triggerKey={Date.now()} />}
         <section id="bindings" className={`${styles.card} ${bindingStyles.section}`} aria-labelledby="bindings-title">
           <div className={`${styles.tableHeading} ${bindingStyles.heading}`}>
             <h2 id="bindings-title">{t("绑定记录", "Binding records")}</h2>

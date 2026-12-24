@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/portal-icons";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import { payoutPatterns, type PayoutMethod } from "@/lib/payout-method";
@@ -331,9 +332,12 @@ function ProfileEditor({ profile, onboarding, maxBytes, action, pending, result 
         <button type="submit" disabled={pending || !method}>
           {pending ? t("保存中…", "Saving…") : onboarding ? t("绑定并继续", "Link and continue") : t("保存收款信息", "Save payout details")}
         </button>
-        {!pending && !dismissed && result && <span role={result.ok ? "status" : "alert"} className={result.ok ? styles.success : styles.error}>
-          {result.qrError ? qrText(result.qrError.channel, maxBytes, t)[result.qrError.reason] : localizeMessage(result.message, locale)}
-        </span>}
+        {!pending && !dismissed && result && (
+          <FeedbackNotice
+            tone={result.ok ? "success" : "error"}
+            message={result.qrError ? qrText(result.qrError.channel, maxBytes, t)[result.qrError.reason] : localizeMessage(result.message, locale)}
+          />
+        )}
       </div>
     </form>
   );

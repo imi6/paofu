@@ -3,6 +3,7 @@ import { listHoneypots } from "@/lib/honeypot";
 import { getI18n } from "@/lib/i18n-server";
 import { getSecurityEvents, recentLimit, retentionDays, type SecurityEvent } from "@/lib/security-events";
 import { AdminActionForm } from "../admin-action-form";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import { ClearHistoryDialog } from "../clear-history-dialog";
 import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
@@ -93,12 +94,12 @@ export default async function SecurityPage({ searchParams }: SecurityPageProps) 
           />
         </div>
         {params.cleared === "security" ? (
-          <p role="status" className={styles.notice}>{t("已清理历史安全事件。", "Security event history cleared.")}</p>
+          <FeedbackNotice tone="success" message={t("已清理历史安全事件。", "Security event history cleared.")} clearParams={["cleared"]} triggerKey={Date.now()} />
         ) : params.clearError === "security" && (
-          <p role="alert" className={styles.error}>{t(
+          <FeedbackNotice tone="error" message={t(
             "清理失败：管理员双重验证未通过。请确认已配置管理员 2FA，并输入当前未使用过的 6 位动态码。",
             "Could not clear history: admin two-factor verification failed. Make sure admin 2FA is configured and enter a current, unused 6-digit code.",
-          )}</p>
+          )} clearParams={["clearError"]} triggerKey={Date.now()} />
         )}
         <section className={styles.card}>
           <div className={styles.tableHeading}>
@@ -114,10 +115,10 @@ export default async function SecurityPage({ searchParams }: SecurityPageProps) 
         <section id="honeypot-bans" className={`${styles.card} ${local.section}`}>
           <h2>{t("蜜罐与封禁", "Honeypot & bans")}</h2>
           {params.unbanError === "1" ? (
-            <p role="alert" className={styles.error}>{t("解除封禁失败，请刷新后重试。", "Could not lift the ban. Refresh and try again.")}</p>
+            <FeedbackNotice tone="error" message={t("解除封禁失败，请刷新后重试。", "Could not lift the ban. Refresh and try again.")} clearParams={["unbanError"]} triggerKey={Date.now()} />
           ) : (params.unbanned === "ip" || params.unbanned === "member") && (
-            <p role="status" className={styles.notice}>{params.unbanned === "ip"
-              ? t("已解除 IP 封禁。", "IP ban lifted.") : t("已解除会员封禁。", "Member ban lifted.")}</p>
+            <FeedbackNotice tone="success" message={params.unbanned === "ip"
+              ? t("已解除 IP 封禁。", "IP ban lifted.") : t("已解除会员封禁。", "Member ban lifted.")} clearParams={["unbanned"]} triggerKey={Date.now()} />
           )}
 
           <h3 id="ip-bans">{t("生效中的 IP 封禁", "Active IP bans")}</h3>

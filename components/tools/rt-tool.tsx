@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/i18n";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import {
   RT_REDIRECT_URI,
   RT_TOKEN_URL,
@@ -261,7 +262,7 @@ export function RtTool() {
         <button type="button" className={styles.primary} disabled={busy} onClick={exchange}>{busy ? t("正在直连 Google 提取…", "Extracting from Google…") : t("提取 Refresh Token", "Extract refresh token")}</button>
         <button type="button" className={styles.secondary} onClick={reset}>{t("清空重置", "Reset")}</button>
       </div>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {error && <FeedbackNotice tone="error" message={error} />}
     </section>
 
     {refreshToken && <section className={styles.card}>
@@ -292,7 +293,7 @@ export function RtTool() {
         <button type="button" className={styles.primary} onClick={() => copy(formatted, t("当前格式内容", "current format"))}>{t("复制当前格式", "Copy current format")}</button>
         <button type="button" className={styles.secondary} onClick={() => { if (!formatted) return; const fmt = resultFormat === "combo" ? "json_std" : resultFormat; download(safeFilename(email), buildRecordPayload([{ email, refresh_token: refreshToken }], fmt, { clientId: clientId.trim(), clientSecret: clientSecret.trim() })); }}>{t("下载 .json", "Download .json")}</button>
       </div>
-      {notice && <p role="status">{notice}</p>}
+      {notice && <FeedbackNotice tone={/失败|错误/.test(notice) ? "error" : "success"} message={notice} />}
     </section>}
 
     <section className={styles.card}>
@@ -331,7 +332,7 @@ export function RtTool() {
           download("pf-refresh-tokens.json", jsonText);
         }}>{t("下载 .json", "Download .json")}</button>
       </div>
-      {convNotice && <p role="status">{convNotice}</p>}
+      {convNotice && <FeedbackNotice tone={/失败|错误/.test(convNotice) ? "error" : "success"} message={convNotice} />}
     </section>
 
     <section className={styles.card}>

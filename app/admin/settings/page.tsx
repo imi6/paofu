@@ -8,6 +8,7 @@ import { getRuntimeSettingsForm } from "@/lib/runtime-settings";
 import { getYesCaptchaSettingsForm } from "@/lib/yescaptcha-settings";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminActionForm } from "../admin-action-form";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
@@ -67,12 +68,13 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     : ["basics", "registration", "icons", "runtime", "captcha", "security"];
   const captchaReady = captcha.configured && captcha.proxyConfigured;
   const activeTab = resolveSettingsTab(params, allowedTabs, setupOnly);
+  const flashKey = Date.now();
 
   const basicsTab = (
     <section className={styles.card}>
       <h2>{t("站点基础信息", "Site information")}</h2>
-      {params.error && <p className={styles.error} role="alert">{localizeMessage(params.error, locale)}</p>}
-      {params.saved && <p className={styles.notice} role="status">{t("站点设置已保存。", "Site settings saved.")}</p>}
+      {params.error && <FeedbackNotice tone="error" message={localizeMessage(params.error, locale)} clearParams={["error"]} triggerKey={flashKey} />}
+      {params.saved && <FeedbackNotice tone="success" message={t("站点设置已保存。", "Site settings saved.")} clearParams={["saved"]} triggerKey={flashKey} />}
       <AdminActionForm key={`site:${settings.updatedAt}`} action={saveSettingsAction}>
         <input type="hidden" name="updatedAt" value={settings.updatedAt} />
         <div className={styles.field}>
@@ -130,8 +132,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </span>
         </div>
       </div>
-      {params.runtimeError && <p className={styles.error} role="alert">{localizeMessage(params.runtimeError, locale)}</p>}
-      {params.runtimeSaved && <p className={styles.notice} role="status">{t("运行配置已保存并立即生效。", "Runtime settings saved and active immediately.")}</p>}
+      {params.runtimeError && <FeedbackNotice tone="error" message={localizeMessage(params.runtimeError, locale)} clearParams={["runtimeError"]} triggerKey={flashKey} />}
+      {params.runtimeSaved && <FeedbackNotice tone="success" message={t("运行配置已保存并立即生效。", "Runtime settings saved and active immediately.")} clearParams={["runtimeSaved"]} triggerKey={flashKey} />}
       <AdminActionForm
         key={`runtime:${runtime.telegramPublicUrl}:${runtime.telegramBotUsername}:${runtime.telegramWebhookSecretConfigured}:${runtime.telegramNotifyConfigured}:${runtime.agentdataSupplierConfigured}:${runtime.agentdataUsageField}:${runtime.agentdataUsageTimezone}:${runtime.agentdataUsageUnit}`}
         action={saveRuntimeSettingsAction}
@@ -226,8 +228,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           {captchaReady ? t("已保存", "Saved") : captcha.configured ? t("缺少代理", "Proxy missing") : t("待配置", "Not configured")}
         </span>
       </div>
-      {params.captchaError && <p className={styles.error} role="alert">{localizeMessage(params.captchaError, locale)}</p>}
-      {params.captchaSaved && <p className={styles.notice} role="status">{t("过盾配置已加密保存。", "Challenge settings saved encrypted.")}</p>}
+      {params.captchaError && <FeedbackNotice tone="error" message={localizeMessage(params.captchaError, locale)} clearParams={["captchaError"]} triggerKey={flashKey} />}
+      {params.captchaSaved && <FeedbackNotice tone="success" message={t("过盾配置已加密保存。", "Challenge settings saved encrypted.")} clearParams={["captchaSaved"]} triggerKey={flashKey} />}
       <AdminActionForm key={`yescaptcha:${captcha.configured}:${captcha.proxyConfigured}:${captcha.node}`} action={saveYesCaptchaSettingsAction}>
         <div className={styles.grid}>
           <div className={styles.field}>
@@ -281,8 +283,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </span>
         </div>
       </div>
-      {params.securityError && <p className={styles.error} role="alert">{localizeMessage(params.securityError, locale)}</p>}
-      {params.securitySaved && <p className={styles.notice} role="status">{t("安全设置已保存。", "Security settings saved.")}</p>}
+      {params.securityError && <FeedbackNotice tone="error" message={localizeMessage(params.securityError, locale)} clearParams={["securityError"]} triggerKey={flashKey} />}
+      {params.securitySaved && <FeedbackNotice tone="success" message={t("安全设置已保存。", "Security settings saved.")} clearParams={["securitySaved"]} triggerKey={flashKey} />}
       <p className={styles.notice} role="status">
         {t(`Turnstile：${security.turnstileConfigured ? "已启用" : "未启用"}。管理员双重验证：${security.adminTotpConfigured ? "已启用" : "未配置"}。请配置管理员验证器后使用其他后台功能，Turnstile 可按需启用。`,
           `Turnstile: ${security.turnstileConfigured ? "enabled" : "disabled"}. Admin two-factor authentication: ${security.adminTotpConfigured ? "enabled" : "not configured"}. Configure the authenticator before using other admin pages. Turnstile is optional.`)}

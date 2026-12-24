@@ -5,6 +5,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { ICON_GROUPS } from "@/lib/icon-catalog";
 import { getRecentChanges } from "../../../lib/db";
 import { AdminNavigation } from "../nav";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { ClearHistoryDialog } from "../clear-history-dialog";
 import { clearChangeHistoryAction } from "./actions";
 import styles from "../admin.module.css";
@@ -250,12 +251,12 @@ export default async function ChangesPage({ searchParams }: ChangesPageProps) {
           />
         </div>
         {params.cleared === "changes" ? (
-          <p role="status" className={styles.notice}>{t("已清理历史修改记录。", "Change log history cleared.")}</p>
+          <FeedbackNotice tone="success" message={t("已清理历史修改记录。", "Change log history cleared.")} clearParams={["cleared"]} triggerKey={Date.now()} />
         ) : params.clearError === "changes" && (
-          <p role="alert" className={styles.error}>{t(
+          <FeedbackNotice tone="error" message={t(
             "清理失败：管理员双重验证未通过。请确认已配置管理员 2FA，并输入当前未使用过的 6 位动态码。",
             "Could not clear history: admin two-factor verification failed. Make sure admin 2FA is configured and enter a current, unused 6-digit code.",
-          )}</p>
+          )} clearParams={["clearError"]} triggerKey={Date.now()} />
         )}
         <section className={styles.card}>
           {changes.length === 0 ? (

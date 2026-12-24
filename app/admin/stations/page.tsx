@@ -9,6 +9,7 @@ import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { StationMark } from "@/components/station-mark";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
@@ -123,37 +124,46 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
           </div>
         </div>
 
-        {message && <p className={styles.error} role="alert">{localizeMessage(message, locale)}</p>}
-        {params.saved && <p className={styles.notice}>{t("号台已保存。", "Platform saved.")}</p>}
+        {message && <FeedbackNotice tone="error" message={localizeMessage(message, locale)} clearParams={["error"]} triggerKey={Date.now()} />}
+        {params.saved && <FeedbackNotice tone="success" message={t("号台已保存。", "Platform saved.")} clearParams={["saved"]} triggerKey={Date.now()} />}
         {params.updated && (
-          <p className={styles.notice}>
-            {t(`已更新 ${params.updated} 个已发布号台的收量状态。`, `Updated the intake status of ${englishCount(params.updated, "published platform")}.`)}
-            {params.skipped ? t(`草稿未参与本次操作（${params.skipped} 个）。`, ` Skipped ${englishCount(params.skipped, "draft")}.`) : ""}
-          </p>
+          <FeedbackNotice
+            tone="success"
+            message={`${t(`已更新 ${params.updated} 个已发布号台的收量状态。`, `Updated the intake status of ${englishCount(params.updated, "published platform")}.`)}${params.skipped ? t(`草稿未参与本次操作（${params.skipped} 个）。`, ` Skipped ${englishCount(params.skipped, "draft")}.`) : ""}`}
+            clearParams={["updated", "skipped"]}
+            triggerKey={Date.now()}
+          />
         )}
         {params.published && (
-          <p className={styles.notice}>
-            {t(`已上线 ${params.published} 个号台。`, `Published ${englishCount(params.published, "platform")}.`)}
-            {params.skipped ? t(`已跳过 ${params.skipped} 个非草稿号台。`, ` Skipped ${englishCount(params.skipped, "non-draft platform")}.`) : ""}
-          </p>
+          <FeedbackNotice
+            tone="success"
+            message={`${t(`已上线 ${params.published} 个号台。`, `Published ${englishCount(params.published, "platform")}.`)}${params.skipped ? t(`已跳过 ${params.skipped} 个非草稿号台。`, ` Skipped ${englishCount(params.skipped, "non-draft platform")}.`) : ""}`}
+            clearParams={["published", "skipped"]}
+            triggerKey={Date.now()}
+          />
         )}
         {params.unpublished && (
-          <p className={styles.notice}>
-            {t(`已下线 ${params.unpublished} 个号台，记录仍保留为草稿。`, `Unpublished ${englishCount(params.unpublished, "platform")}. Records are retained as drafts.`)}
-            {params.skipped ? t(`已跳过 ${params.skipped} 个非已发布号台。`, ` Skipped ${englishCount(params.skipped, "unpublished platform")}.`) : ""}
-          </p>
+          <FeedbackNotice
+            tone="success"
+            message={`${t(`已下线 ${params.unpublished} 个号台，记录仍保留为草稿。`, `Unpublished ${englishCount(params.unpublished, "platform")}. Records are retained as drafts.`)}${params.skipped ? t(`已跳过 ${params.skipped} 个非已发布号台。`, ` Skipped ${englishCount(params.skipped, "unpublished platform")}.`) : ""}`}
+            clearParams={["unpublished", "skipped"]}
+            triggerKey={Date.now()}
+          />
         )}
-        {params.archived && <p className={styles.notice}>{t("号台已归档。", "Platform archived.")}</p>}
-        {params.restored && <p className={styles.notice}>{t("号台已恢复为草稿，请核对后重新发布。", "Platform restored as a draft. Review it before publishing again.")}</p>}
-        {params.deleted && <p className={styles.notice}>{t(`已删除 ${params.deleted} 个号台及其报价。`, `Deleted ${englishCount(params.deleted, "platform")} and all associated quotes.`)}</p>}
-        {params.copied && <p className={styles.notice}>{t("已复制为草稿，请检查内容后保存。", "Copied to a draft. Review the content before saving.")}</p>}
+        {params.archived && <FeedbackNotice tone="success" message={t("号台已归档。", "Platform archived.")} clearParams={["archived"]} triggerKey={Date.now()} />}
+        {params.restored && <FeedbackNotice tone="success" message={t("号台已恢复为草稿，请核对后重新发布。", "Platform restored as a draft. Review it before publishing again.")} clearParams={["restored"]} triggerKey={Date.now()} />}
+        {params.deleted && <FeedbackNotice tone="success" message={t(`已删除 ${params.deleted} 个号台及其报价。`, `Deleted ${englishCount(params.deleted, "platform")} and all associated quotes.`)} clearParams={["deleted"]} triggerKey={Date.now()} />}
+        {params.copied && <FeedbackNotice tone="success" message={t("已复制为草稿，请检查内容后保存。", "Copied to a draft. Review the content before saving.")} clearParams={["copied"]} triggerKey={Date.now()} />}
         {params.iconsFetched !== undefined && (
-          <p className={styles.notice}>
-            {t(
+          <FeedbackNotice
+            tone="success"
+            message={t(
               `已自动抓取 ${params.iconsFetched} 个号台图标${params.iconsFailed ? `，另有 ${params.iconsFailed} 个网址未能抓到图标（可在编辑页手动上传）` : ""}。`,
               `Auto-fetched ${englishCount(params.iconsFetched, "platform icon")}${params.iconsFailed ? `; ${params.iconsFailed} failed (you can upload custom icons in the editor)` : ""}.`,
             )}
-          </p>
+            clearParams={["iconsFetched", "iconsFailed"]}
+            triggerKey={Date.now()}
+          />
         )}
 
         {(showNew || editing) && <StationForm key={editing?.id ?? "new"} station={editing} meters={meters} error={message} adminPath={adminPath} />}

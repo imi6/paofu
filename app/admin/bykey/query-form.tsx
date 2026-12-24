@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { localizeMessage } from "@/lib/i18n";
 import { formatKnifeUsd, remainingKnifeUsd, roundUsdToFour } from "@/lib/knife-usd";
 import type { BykeyKnifeSummary, BykeyUsagePerson, BykeyUsageSummary } from "@/lib/bykey";
@@ -186,7 +187,12 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
               ? t(`已保存账号：${saved.usernameMasked} · 留空可使用`, `Saved account: ${saved.usernameMasked} · leave fields empty to use it`)
               : t("账号密码可选择加密保存", "Credentials can be saved encrypted")}</span>
           </div>
-          {feedback && <p className={local.help} role="status">{localizeMessage(feedback, locale)}</p>}
+          {feedback && (
+            <FeedbackNotice
+              tone={/失败|错误|请输入|填写|无效|未能/.test(feedback) ? "error" : "success"}
+              message={localizeMessage(feedback, locale)}
+            />
+          )}
         </form>
       </div>
 

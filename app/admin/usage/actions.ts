@@ -73,6 +73,7 @@ export async function usageAction(_previous: UsageActionState, form: FormData): 
     return {
       error: error instanceof DataValidationError || error instanceof VersionConflictError
         ? error.message : "保存失败，请刷新后重试。",
+      seq: Date.now(),
     };
   }
   revalidatePath("/admin/usage");

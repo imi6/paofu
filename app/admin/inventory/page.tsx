@@ -7,6 +7,7 @@ import { listMembers } from "../../../lib/members";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { AdminActionForm } from "../admin-action-form";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import { SettingsSubmitButton } from "../settings/submit-button";
 import { ConfirmSubmitButton } from "../stations/confirm-submit-button";
@@ -307,7 +308,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           </div>
         </div>
 
-        {!selected && error && <p className={styles.error} role="alert">{localizeMessage(error, locale)}</p>}
+        {!selected && error && <FeedbackNotice tone="error" message={localizeMessage(error, locale)} clearParams={["error"]} triggerKey={Date.now()} />}
 
         <section className={styles.card}>
           <div className={styles.tableHeading}>
@@ -321,12 +322,14 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           {stations.map((station) => {
             const isSelected = selected?.id === station.id;
             const status = isSelected ? <>
-              {error && <p className={styles.error} role="alert">{localizeMessage(error, locale)}</p>}
+              {error && <FeedbackNotice tone="error" message={localizeMessage(error, locale)} clearParams={["error"]} triggerKey={Date.now()} />}
               {!error && added !== null && (
-                <p className={styles.notice} role="status">
-                  {t(`${station.name} 的库存设置已保存。`, `Inventory settings saved for ${station.name}.`)}
-                  {added > 0 && t(`已新增 ${added} 个账号。`, ` Added ${added} ${added === 1 ? "seat" : "seats"}.`)}
-                </p>
+                <FeedbackNotice
+                  tone="success"
+                  message={`${t(`${station.name} 的库存设置已保存。`, `Inventory settings saved for ${station.name}.`)}${added > 0 ? t(`已新增 ${added} 个账号。`, ` Added ${added} ${added === 1 ? "seat" : "seats"}.`) : ""}`}
+                  clearParams={["added"]}
+                  triggerKey={Date.now()}
+                />
               )}
             </> : null;
             return (
@@ -371,9 +374,19 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
             {selected && <Link className={styles.buttonSecondary} href={`${path}#claimed-seats`}>{t("查看全部号台", "Show all platforms")}</Link>}
           </div>
           {typeof params.releaseError === "string" ? (
-            <p className={styles.error} role="alert">{releaseErrors.get(params.releaseError) ?? t("释放失败，请刷新后重试。", "Could not release the seat. Refresh and try again.")}</p>
+            <FeedbackNotice
+              tone="error"
+              message={releaseErrors.get(params.releaseError) ?? t("释放失败，请刷新后重试。", "Could not release the seat. Refresh and try again.")}
+              clearParams={["releaseError"]}
+              triggerKey={Date.now()}
+            />
           ) : params.released === "1" && (
-            <p className={styles.notice} role="status">{t("账号已释放并退回原号台。", "Seat released and returned to the original platform.")}</p>
+            <FeedbackNotice
+              tone="success"
+              message={t("账号已释放并退回原号台。", "Seat released and returned to the original platform.")}
+              clearParams={["released"]}
+              triggerKey={Date.now()}
+            />
           )}
           {claimedSeats.length === 0 ? <p className={styles.muted}>{t("暂无已领账号。", "No claimed seats.")}</p> : (
             <div className={`${styles.tableWrap} ${local.claimed}`}>

@@ -3,6 +3,7 @@
 import { useId, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/i18n";
+import { showFeedback } from "@/components/feedback-popup";
 import type { RegistrationPolicy } from "@/lib/registration-types";
 import admin from "../admin.module.css";
 import { saveRegistrationAction } from "./registration-actions";
@@ -37,13 +38,17 @@ export function RegistrationSettings({ policy, mailReady }: Props) {
           router.replace(result.redirectTo);
         } else if (result.error) {
           setError(result.error);
+          showFeedback({ tone: "error", message: result.error });
         } else {
           if (result.policy) setSaved(result.policy);
           setSuccess(true);
+          showFeedback({ tone: "success", message: t("注册设置已保存。", "Registration settings saved.") });
           router.refresh();
         }
       } catch {
-        setError(t("注册设置保存失败，请稍后重试。", "Could not save registration settings. Try again later."));
+        const msg = t("注册设置保存失败，请稍后重试。", "Could not save registration settings. Try again later.");
+        setError(msg);
+        showFeedback({ tone: "error", message: msg });
       }
     });
   }
@@ -68,9 +73,7 @@ export function RegistrationSettings({ policy, mailReady }: Props) {
           <button type="submit" className={admin.button} disabled={pending}>
             {pending ? t("保存中…", "Saving…") : t("保存注册设置", "Save registration settings")}
           </button>
-          <span role="status" className={styles.success}>{success && !pending && t("注册设置已保存。", "Registration settings saved.")}</span>
         </div>
-        {error && <p role="alert" className={admin.error}>{error}</p>}
       </form>
     </section>
   );

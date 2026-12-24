@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { useI18n } from "@/components/i18n";
+import { showFeedback } from "@/components/feedback-popup";
 import styles from "./admin.module.css";
 
 export interface AdminActionResult {
@@ -152,12 +153,20 @@ export function AdminActionForm({
           : !result?.error && navigate(window.location.pathname + window.location.search, false);
         if (!dispatched) {
           setFailed(true);
+          showFeedback({
+            tone: "error",
+            message: t("无法确认提交结果，输入已保留。请核对后重试。", "Could not confirm the submission. Your input is still here. Check the result before retrying."),
+          });
           return;
         }
         if (resetOnSuccess && !result?.error) form.reset();
       } catch (error) {
         unstable_rethrow(error);
         setFailed(true);
+        showFeedback({
+          tone: "error",
+          message: t("无法确认提交结果，输入已保留。请核对后重试。", "Could not confirm the submission. Your input is still here. Check the result before retrying."),
+        });
       }
     });
   }
@@ -166,11 +175,6 @@ export function AdminActionForm({
     <AdminFormPendingContext.Provider value={pending}>
       <form id={id} className={className} onSubmit={onSubmit} aria-busy={pending}>
         {children}
-        {failed && (
-          <p className={styles.error} role="alert">
-            {t("无法确认提交结果，输入已保留。请核对后重试。", "Could not confirm the submission. Your input is still here. Check the result before retrying.")}
-          </p>
-        )}
       </form>
     </AdminFormPendingContext.Provider>
   );

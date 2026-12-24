@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/i18n";
+import { showFeedback } from "@/components/feedback-popup";
 import { Icon } from "@/components/portal-icons";
 import { saveHomepageNotice } from "./actions";
 import admin from "../admin.module.css";
@@ -33,11 +34,24 @@ export function HomepageNotice({ text, updatedAt }: Notice) {
       try {
         const result = await saveHomepageNotice(draft.text, draft.updatedAt);
         if (result.redirectTo) return router.replace(result.redirectTo);
-        if (result.error) return setError(result.error);
+        if (result.error) {
+          setError(result.error);
+          showFeedback({ tone: "error", message: result.error });
+          return;
+        }
+        const published = !!draft.text.trim();
         setDraft(null);
         setSaved(true);
+        showFeedback({
+          tone: "success",
+          message: published
+            ? t("首页公告已发布。", "Announcement published.")
+            : t("首页公告已下线。", "Announcement removed."),
+        });
       } catch {
-        setError(t("未能确认保存结果，请核对后再试。", "Could not confirm the save. Check the announcement and try again."));
+        const msg = t("未能确认保存结果，请核对后再试。", "Could not confirm the save. Check the announcement and try again.");
+        setError(msg);
+        showFeedback({ tone: "error", message: msg });
       }
     });
   }
@@ -76,10 +90,7 @@ export function HomepageNotice({ text, updatedAt }: Notice) {
           <button className={admin.buttonSecondary} type="button" disabled={pending || !draft} onClick={() => edit(text)}>
             {t("还原修改", "Discard changes")}
           </button>
-          <span role="status" className={styles.success}>{saved && !pending && (text
-            ? t("首页公告已发布。", "Announcement published.") : t("首页公告已下线。", "Announcement removed."))}</span>
         </div>
-        {error && <p className={admin.error} role="alert">{error}</p>}
       </form>
     </section>
   );

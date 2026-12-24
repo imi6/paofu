@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { showFeedback } from "@/components/feedback-popup";
 import { requestWithdrawalAction } from "./withdrawal-actions";
 import styles from "./bills.module.css";
 
@@ -24,7 +25,9 @@ export function WithdrawalForm({ memberId, stationId, options, english }: {
     if (pending) return;
     setNotice(null);
     if (!payoutMethod || !options.some(option => option.value === payoutMethod)) {
-      setNotice({ error: true, text: t("请选择已绑定的收款方式。", "Choose one of your linked payout methods.") });
+      const text = t("请选择已绑定的收款方式。", "Choose one of your linked payout methods.");
+      setNotice({ error: true, text });
+      showFeedback({ tone: "error", message: text });
       return;
     }
     startTransition(async () => {
@@ -32,13 +35,17 @@ export function WithdrawalForm({ memberId, stationId, options, english }: {
         const result = await requestWithdrawalAction(memberId, stationId, payoutMethod);
         if (!result.ok) {
           setNotice({ error: true, text: result.error });
+          showFeedback({ tone: "error", message: result.error });
           if (result.sessionChanged) router.refresh();
           return;
         }
         setNotice({ error: false, text: result.message });
+        showFeedback({ tone: "success", message: result.message });
         router.refresh();
       } catch {
-        setNotice({ error: true, text: t("提现申请失败，请稍后重试。", "The withdrawal request failed. Try again later.") });
+        const text = t("提现申请失败，请稍后重试。", "The withdrawal request failed. Try again later.");
+        setNotice({ error: true, text });
+        showFeedback({ tone: "error", message: text });
       }
     });
   }
@@ -62,7 +69,6 @@ export function WithdrawalForm({ memberId, stationId, options, english }: {
       <button type="submit" className={styles.primary} disabled={pending} aria-busy={pending} lang={english ? "en" : "zh-CN"}>
         {pending ? t("提交中…", "Submitting…") : t("申请结算", "Apply to settle")}
       </button>
-      {notice && <p role={notice.error ? "alert" : "status"} className={styles.withdrawNotice}>{notice.text}</p>}
     </form>
   );
 }

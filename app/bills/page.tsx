@@ -154,7 +154,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
   const stationWithdrawals = withdrawals.filter(item => item.stationId === station);
   const pendingWithdrawal = stationWithdrawals.find(item => item.status === "pending");
   const displayedWithdrawals = withdrawals.filter(item => !station || item.stationId === station);
-  const withdrawalStatus = (status: string) => status === "pending" ? t("待处理", "Pending")
+  const withdrawalStatus = (status: string) => status === "pending" ? t("审核中", "Under review")
     : status === "approved" ? t("已打款", "Paid") : t("已拒绝", "Rejected");
   const payoutOptions = boundPayoutDestinations(profile).map(destination => ({
     value: destination.method,
@@ -300,7 +300,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
               </div>
               <div>
                 <span>{t("状态", "Status")}</span>
-                <strong>{withdrawalStatus(item.status)}</strong>
+                <span className={styles.withdrawStatus} data-status={item.status}>
+                  {withdrawalStatus(item.status)}
+                </span>
                 {item.reviewedAt && <small>{billTime(item.reviewedAt, locale)}</small>}
               </div>
             </li>)}

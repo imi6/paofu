@@ -5,6 +5,7 @@ import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { loginAction } from "./actions";
 import styles from "../admin.module.css";
 import { LanguageSwitch } from "@/components/i18n";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { Turnstile } from "@/components/turnstile";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import { getI18n } from "@/lib/i18n-server";
@@ -28,7 +29,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <div className="pf-login-heading"><p className={styles.muted}>{t("跑付平台管理后台", "Paofu Admin")}</p><LanguageSwitch /></div>
         <h1>{t("管理员登录", "Admin sign-in")}</h1>
         <p className={styles.muted}>{t("使用部署时配置的管理员账号进入。", "Use the administrator account configured for this site.")}</p>
-        {securityUpdated && <p className={styles.notice} role="status">{t("验证器设置已更新，请使用新密钥生成的动态码重新登录。", "Authenticator settings were updated. Sign in with a code from the new key.")}</p>}
+        {securityUpdated && <FeedbackNotice tone="success" message={t("验证器设置已更新，请使用新密钥生成的动态码重新登录。", "Authenticator settings were updated. Sign in with a code from the new key.")} clearParams={["securityUpdated"]} triggerKey={Date.now()} />}
         {!options ? (
           <p className={styles.error} role="alert">{t("管理员登录尚未配置完成。", "Admin sign-in is not configured.")}</p>
         ) : (
@@ -36,8 +37,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             {!options.requiresTotp && <p className={styles.notice} role="status">
               {t("首次登录后请前往站点设置配置管理员验证器。Turnstile 可按需启用。", "After your first sign-in, configure the admin authenticator in Site Settings. Turnstile is optional.")}
             </p>}
-            {error === "invalid" && <p className={styles.error} role="alert">{t("登录失败，请检查账号、密码并重新验证。", "Sign-in failed. Check your credentials and try verification again.")}</p>}
-            {error === "locked" && <p className={styles.error} role="alert">{t("尝试次数过多，请稍后再登录。", "Too many attempts. Try again later.")}</p>}
+            {error === "invalid" && <FeedbackNotice tone="error" message={t("登录失败，请检查账号、密码并重新验证。", "Sign-in failed. Check your credentials and try verification again.")} clearParams={["error"]} triggerKey={Date.now()} />}
+            {error === "locked" && <FeedbackNotice tone="error" message={t("尝试次数过多，请稍后再登录。", "Too many attempts. Try again later.")} clearParams={["error"]} triggerKey={Date.now()} />}
             <div className={styles.field}>
               <label htmlFor="username">{t("管理员账号", "Admin username")}</label>
               <input className={styles.input} id="username" name="username" autoComplete="username" required />

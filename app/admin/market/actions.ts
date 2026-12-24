@@ -49,8 +49,11 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
         throw new DataValidationError("操作无效，请刷新后重试。");
     }
   } catch (error) {
-    return { error: error instanceof DataValidationError || error instanceof VersionConflictError
-      ? error.message : "保存失败，请刷新后重试。" };
+    return {
+      error: error instanceof DataValidationError || error instanceof VersionConflictError
+        ? error.message : "保存失败，请刷新后重试。",
+      seq: Date.now(),
+    };
   }
   revalidatePath("/");
   let destination: string;
@@ -96,10 +99,13 @@ async function saveSchedule(data: FormData, operation: "create" | "cancel"): Pro
   } catch (error) {
     if (error instanceof ScheduleValidationError) {
       const { t } = await getI18n();
-      return { error: t(error.message, error.english) };
+      return { error: t(error.message, error.english), seq: Date.now() };
     }
-    return { error: error instanceof DataValidationError || error instanceof VersionConflictError
-      ? error.message : "保存失败，请刷新后重试。" };
+    return {
+      error: error instanceof DataValidationError || error instanceof VersionConflictError
+        ? error.message : "保存失败，请刷新后重试。",
+      seq: Date.now(),
+    };
   }
 
   revalidatePath("/");

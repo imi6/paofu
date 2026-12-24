@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { InlineIcon } from "@/components/portal-icons";
 import { Turnstile } from "@/components/turnstile";
 import { localizeMessage } from "@/lib/i18n";
@@ -345,7 +346,7 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
               autoCapitalize="none" spellCheck={false} pattern={recovery ? undefined : "[0-9]{6}"}
               maxLength={recovery ? 128 : 6} required autoFocus readOnly={!!busy} />
           </label>
-          {error && <p className={styles.error} role="alert">{message}</p>}
+          {error && <FeedbackNotice tone="error" message={message} />}
           <button className={styles.primary} disabled={!!busy}>
             {busy === "mfa" ? t("正在验证…", "Verifying…") : t("验证并登录", "Verify and sign in")}
           </button>
@@ -410,14 +411,14 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
               ? t("等待机器人回复，返回此页将自动更新。", "Waiting for the bot to reply. This page updates automatically when you return.")
               : t("等待本人确认，返回此页将自动更新。", "Waiting for your confirmation. This page updates automatically when you return.")}</p>
           )}
-          {error && <p className={styles.error} role="alert">{message}</p>}
+          {error && <FeedbackNotice tone="error" message={message} />}
           <button className={styles.link} disabled={!!busy} onClick={() => submit("cancel", { ref: challenge.ref })}>
             {busy === "cancel" ? t("正在取消…", "Canceling…") : t("取消本次登录", "Cancel sign-in")}
           </button>
         </div>
       ) : (
         <>
-          {retry && error && <p className={styles.error} role="alert">{message}</p>}
+          {retry && error && <FeedbackNotice tone="error" message={message} />}
           {!local && verification}
           {bot && !register && (
             <div>
@@ -480,9 +481,13 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
                             : emailProof ? t("重新发送", "Resend code") : t("发送验证码", "Send code")}
                         </button>
                       </div>
-                      {emailProof && <p className={styles.sent} role="status">
-                        {t("验证码已发送，请查看邮箱。", "Code sent. Check your inbox.")}
-                      </p>}
+                      {emailProof && (
+                        <FeedbackNotice
+                          tone="success"
+                          message={t("验证码已发送，请查看邮箱。", "Code sent. Check your inbox.")}
+                          triggerKey={emailProof.ref}
+                        />
+                      )}
                     </>
                   )}
                 </div>
@@ -494,7 +499,7 @@ export function LoginForm({ next, bot, local, siteKey, registration, initialRegi
               </button>
             </form>
           )}
-          {!retry && error && <p className={styles.error} role="alert">{message}</p>}
+          {!retry && error && <FeedbackNotice tone="error" message={message} />}
         </>
       )}
       <noscript>{t("请开启 JavaScript 后再登录。", "Enable JavaScript to sign in.")}</noscript>

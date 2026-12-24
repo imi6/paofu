@@ -8,6 +8,7 @@ import { catalogUrl, hasCatalogParams, primaryQuote, readCatalogPreferences, ser
 import { displayContent, displayTier, displayUnit, TIER_CATEGORIES, tierCategoryLabel, type TierCategory } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
 import { SiteIcon } from "@/components/icon-provider";
+import { showFeedback } from "@/components/feedback-popup";
 import type { MarketStation } from "@/lib/portal-types";
 import { BOARD_KEY, boardFlashes, boardSnapshot, knownStock, parseBoardSnapshot, validRate, visitChanges, type BoardSnapshot, type RowFlash, type VisitChange } from "@/lib/visit-changes";
 import type { PlatformGroup } from "@/lib/types";
@@ -944,8 +945,11 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 3000);
-    return () => window.clearTimeout(timer);
+    showFeedback({
+      tone: /失败|无法|未能|上限|最多|错误/.test(toast) ? "warning" : "success",
+      message: toast,
+    });
+    setToast("");
   }, [toast]);
 
   useEffect(() => {
@@ -1453,7 +1457,6 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
         />
       </div>
 
-      {toast && <div role="status" className="pf-toast">{toast}</div>}
       <dialog
         ref={previewDialog}
         className="pf-dialog pf-preview-dialog"

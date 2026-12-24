@@ -3,6 +3,7 @@
 import { useActionState, useCallback, useState } from "react";
 import { useI18n } from "@/components/i18n";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { price } from "@/lib/catalog";
 import type { AdminStation } from "@/lib/db";
 import { displayTier, displayUnit, localizeMessage } from "@/lib/i18n";
@@ -89,7 +90,7 @@ export function NoticeForm({ stationId }: { stationId: string }) {
         <input className={styles.input} type="datetime-local" lang={locale} id="notice-time" name="publishedAt"
           value={time} onChange={(event) => setTime(event.target.value)} />
       </div>
-      {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
       <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("提交中…", "Submitting…") : t("发布公告", "Publish announcement")}</button>
     </form>
   );
@@ -107,7 +108,7 @@ export function WithdrawForm({ stationId, noticeId, withdrawn }: { stationId: st
       <input type="hidden" name="stationId" value={stationId} />
       <input type="hidden" name="action" value="withdraw" />
       <input type="hidden" name="noticeId" value={noticeId} />
-      {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
       <ConfirmSubmitButton className={styles.buttonDanger} disabled={busy}
         confirmMessage={t("确认撤回这条公告？撤回后访客将无法查看。", "Withdraw this announcement? Visitors will no longer be able to see it.")}>
         {busy ? t("撤回中…", "Withdrawing…") : t("撤回公告", "Withdraw announcement")}
@@ -134,7 +135,7 @@ export function RateForm({ stationId, rate }: { stationId: string; rate: string 
         </div>
         <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("保存中…", "Saving…") : t("保存汇率", "Save rate")}</button>
       </div>
-      {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
     </form>
   );
 }
@@ -181,7 +182,7 @@ export function ScheduleForm({ stationId, quotes, dates }: ScheduleFormProps) {
         <input className={styles.input} id="schedule-note" name="note" maxLength={200}
           value={note} onChange={event => setNote(event.target.value)} />
       </div>
-      {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
       <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>
         {busy ? t("发布中…", "Publishing…") : t("发布预告", "Publish preview")}
       </button>
@@ -198,7 +199,7 @@ export function CancelScheduleForm({ stationId, scheduleId }: { stationId: strin
     <form action={action}>
       <input type="hidden" name="stationId" value={stationId} />
       <input type="hidden" name="scheduleId" value={scheduleId} />
-      {state.error && <p role="alert" className={styles.error}>{localizeMessage(state.error, locale)}</p>}
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
       <ConfirmSubmitButton className={styles.buttonDanger} disabled={busy}
         confirmMessage={t("确认取消这条价格预告？", "Cancel this price preview?")}>
         {busy ? t("取消中…", "Canceling…") : t("取消预告", "Cancel preview")}

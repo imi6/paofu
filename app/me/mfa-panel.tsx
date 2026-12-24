@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { Icon } from "@/components/portal-icons";
 import { SiteIcon } from "@/components/icon-provider";
 import { mfaAction, type MfaCommand, type MfaView } from "./mfa-actions";
@@ -122,11 +123,11 @@ export function MfaPanel({ memberId, initial }: { memberId: string; initial: Mfa
         }}>{t("取消", "Cancel")}</button>
       </div>
     </form>}
-    {failed && <p role="alert" className={styles.error}>{setup || disabling ?
+    {failed && <FeedbackNotice tone="error" message={setup || disabling ?
       t("验证未完成。请检查验证码，或稍后使用新码重试。", "Verification failed. Check your code or try a new one later.") :
-      t("暂时无法开启双重验证，请稍后重试。", "Could not start setup. Please try again later.")}</p>}
+      t("暂时无法开启双重验证，请稍后重试。", "Could not start setup. Please try again later.")} />}
     {view.kind === "expired" && <>
-      <p role="status">{t("设置已过期，请重新开启。", "Setup expired. Please start again.")}</p>
+      <FeedbackNotice tone="warning" message={t("设置已过期，请重新开启。", "Setup expired. Please start again.")} />
       <div className={css.buttons}><button type="button" className="pf-btn" onClick={() => setView(initial)}>{t("返回设置", "Back to settings")}</button></div>
     </>}
     {view.kind === "reauth" && <>
@@ -141,7 +142,9 @@ export function MfaPanel({ memberId, initial }: { memberId: string; initial: Mfa
       <div className={css.buttons}><button type="button" className="pf-btn pf-secondary" onClick={() => window.location.reload()}>{t("重新加载", "Reload")}</button></div>
     </>}
     {done && <>
-      <p role="status">{view.kind === "enabled" ? t("双重验证已开启。所有设备已退出，请使用新的动态码重新登录。", "2FA is on. All devices have been signed out. Use a new authenticator code to sign in again.") :
+      <FeedbackNotice tone="success" message={view.kind === "enabled" ? t("双重验证已开启。所有设备已退出，请使用新的动态码重新登录。", "2FA is on. All devices have been signed out. Use a new authenticator code to sign in again.") :
+        t("双重验证已关闭。所有设备已退出，请重新登录。", "2FA is off. All devices have been signed out. Sign in again.")} />
+      <p>{view.kind === "enabled" ? t("双重验证已开启。所有设备已退出，请使用新的动态码重新登录。", "2FA is on. All devices have been signed out. Use a new authenticator code to sign in again.") :
         t("双重验证已关闭。所有设备已退出，请重新登录。", "2FA is off. All devices have been signed out. Sign in again.")}</p>
       {view.kind === "enabled" && <>
         <div className={styles.codesHeader}>

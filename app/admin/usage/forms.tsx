@@ -2,6 +2,7 @@
 
 import { useActionState, useState, type ReactNode } from "react";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { displayTier, displayUnit, i18n, localizeMessage, type Locale } from "@/lib/i18n";
 import type { MeterChoice } from "@/lib/usage-types";
 import { useAdminActionRedirect } from "../admin-action-form";
@@ -24,7 +25,7 @@ export function UsageForm({ locale, children }: { locale: Locale; children: Reac
     }}>
       <fieldset className={css.controls} disabled={busy}>{children}</fieldset>
       {busy ? <p className={styles.muted} role="status">{t("处理中…", "Processing…")}</p>
-        : state.error && <p className={styles.error} role="alert">{localizeMessage(state.error, locale)}</p>}
+        : state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
     </form>
   );
 }

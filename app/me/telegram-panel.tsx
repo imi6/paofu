@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/i18n";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { telegramAction, type TelegramCommand, type TelegramView } from "./telegram-actions";
 import css from "../claim/seats.module.css";
 import styles from "./telegram.module.css";
@@ -117,8 +118,8 @@ export function TelegramPanel({ memberId, initial }: { memberId: string; initial
     {view.kind === "disabled" && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
     {view.kind === "failed" && <button type="button" className="pf-btn pf-secondary" onClick={() => run({action:"status"})}>{t("重新加载", "Reload")}</button>}
     {(view.kind === "idle" || view.kind === "expired" || view.kind === "cancelled") && <>
-      {view.kind === "expired" && <p role="status">{t("请求已过期、被拒绝或已失效，请重新发起绑定。", "This request expired, was declined or is no longer valid. Start again.")}</p>}
-      {view.kind === "cancelled" && <p role="status">{t("已取消绑定请求。", "Link request cancelled.")}</p>}
+      {view.kind === "expired" && <FeedbackNotice tone="warning" message={t("请求已过期、被拒绝或已失效，请重新发起绑定。", "This request expired, was declined or is no longer valid. Start again.")} />}
+      {view.kind === "cancelled" && <FeedbackNotice tone="info" message={t("已取消绑定请求。", "Link request cancelled.")} />}
       <p>{t("绑定自己的 Telegram 账号后，即可管理实时通知。无需提供密码或登录码。", "Link your own Telegram account to manage real-time notifications. No passwords or sign-in codes are needed.")}</p>
       <div className={css.buttons}><button type="button" className="pf-btn" disabled={busy} onClick={() => run({action:"start"})}>
         {view.kind === "idle" ? t("绑定 Telegram", "Link Telegram") : t("重新发起绑定", "Start again")}
@@ -164,9 +165,9 @@ export function TelegramPanel({ memberId, initial }: { memberId: string; initial
           {t("接收 Telegram 实时通知", "Receive real-time Telegram notifications")}
         </label>}
     </>}
-    {(view.kind === "failed" || error) && <p className={styles.error} role="alert">{error === "finish" ?
+    {(view.kind === "failed" || error) && <FeedbackNotice tone="error" message={error === "finish" ?
       t("绑定未完成。请检查该 Telegram 账号是否已绑定其他会员，或取消后重试。", "Could not finish linking. Check whether this Telegram account is already linked to another member, or cancel and retry.") :
       error === "unlink" ? t("切换未完成，请刷新资料后重试。", "Could not switch accounts. Refresh your profile and try again.") :
-      t("暂时无法完成操作，请重试。", "Could not complete the request. Please try again.")}</p>}
+      t("暂时无法完成操作，请重试。", "Could not complete the request. Please try again.")} />}
   </section>;
 }

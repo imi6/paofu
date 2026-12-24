@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n";
+import { showFeedback } from "@/components/feedback-popup";
 import admin from "../admin.module.css";
 import { useAdminNavigate } from "../admin-action-form";
 import local from "./member-seats-dialog.module.css";
@@ -63,26 +64,33 @@ export function SeatSettlementDialog({
         const result = await saveSeatSettlementAction(data);
         const target = result?.redirectTo;
         if (!target) {
-          setError(result?.error || genericError);
+          const msg = result?.error || genericError;
+          setError(msg);
+          showFeedback({ tone: "error", message: msg });
           return;
         }
         const status = new URL(target, window.location.origin).searchParams.get("settlement");
         if (status === "invalid") {
-          setError(t("已结算刀数无效，请填写非负数字，最多保留 4 位小数。", "Enter a nonnegative settled knife USD amount with up to four decimal places."));
+          const msg = t("已结算刀数无效，请填写非负数字，最多保留 4 位小数。", "Enter a nonnegative settled knife USD amount with up to four decimal places.");
+          setError(msg);
+          showFeedback({ tone: "error", message: msg });
           return;
         }
         if (status === "failed") {
           setError(genericError);
+          showFeedback({ tone: "error", message: genericError });
           return;
         }
         if (!navigate(target, false)) {
           setError(genericError);
+          showFeedback({ tone: "error", message: genericError });
           return;
         }
         dialog.current?.close();
       } catch (caught) {
         unstable_rethrow(caught);
         setError(genericError);
+        showFeedback({ tone: "error", message: genericError });
       }
     });
   }

@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalResult } from "@/components/external-result";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { StationMark } from "@/components/station-mark";
 import { bindingReasonText, type BindingView } from "@/lib/binding-types";
 import type { ExternalSummary } from "@/lib/external-summary";
@@ -172,7 +173,7 @@ function MemberForm({ memberId, english, stations, selected, requests, initial }
       </form>
     </div>}
     {!stations.length && <p>{t("暂无已发布的号台，仍可单独查询。", "No published platforms yet. You can still check your balance.")}</p>}
-    {notice && <p role={notice.error ? "alert" : "status"} className={css.notice}>{notice.text}</p>}
+    {notice && <FeedbackNotice tone={notice.error ? "error" : "success"} message={notice.text} />}
 
     <h3 id="applications" className={css.heading}>{t("我的账号绑定记录", "My account links")}</h3>
     {requests === null ? <div className={css.retry}>

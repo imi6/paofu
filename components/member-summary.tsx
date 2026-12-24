@@ -125,7 +125,10 @@ export function MemberSummary({
         }}
       >
         <Icon name="calendar" size={15} />
-        <span>{t("T+0 · 随时申请提现，不冻结用量", "T+0 · Withdraw anytime, no usage freeze")}</span>
+        <span className="pf-settlement-pill-text">
+          <span>{t("T+0 · 随时申请提现，不冻结用量", "T+0 · Withdraw anytime, no usage freeze")}</span>
+          <em className="pf-settlement-payout-red">{t("每天中午开始打款 12-16 期间均在打款", "Payouts run daily 12:00–16:00 (Beijing time)")}</em>
+        </span>
         <Icon name="chevronDown" size={15} />
       </button>
 
@@ -156,6 +159,9 @@ export function MemberSummary({
               "本站不冻结账号用量，也不设 T+1 统一结账。绑定账号的累计用量实时记录，你可以随时在会员后台手动提交提现申请，由管理员审核并打款。",
               "We never freeze account usage, and there is no T+1 batch settlement. Cumulative usage on linked accounts is recorded continuously. You can manually submit a withdrawal request from your member dashboard at any time; an administrator reviews it and pays out.",
             )}
+            <strong className="pf-settlement-intro-red">
+              {t("每天中午开始打款，12-16 期间均在打款。", "Payouts start at noon daily and are processed between 12:00 and 16:00 (Beijing time).")}
+            </strong>
           </p>
           <ol className="pf-settlement-steps">
             {steps.map(step => (

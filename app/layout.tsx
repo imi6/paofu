@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { cache } from "react";
 import { IconProvider } from "@/components/icon-provider";
+import { FeedbackProvider } from "@/components/feedback-popup";
 import type { IconMap } from "@/lib/icon-catalog";
 import { getIconMap } from "@/lib/site-icons";
 import { VisitLogger } from "@/components/visit-logger";
@@ -51,7 +52,9 @@ export default async function RootLayout({
         <LiquidGlassFilter />
         <VisitLogger />
         <I18nProvider locale={locale}>
-          <IconProvider icons={icons}>{children}</IconProvider>
+          <IconProvider icons={icons}>
+            <FeedbackProvider>{children}</FeedbackProvider>
+          </IconProvider>
         </I18nProvider>
       </body>
     </html>

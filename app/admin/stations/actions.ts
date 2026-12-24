@@ -85,7 +85,7 @@ export async function saveStationAction(
   const existing = new Map(currentStation?.quotes.map(quote => [quote.id, quote]));
   const knownIds = quoteIds.map(String).filter(Boolean);
   if (new Set(knownIds).size !== knownIds.length || knownIds.some(key => !existing.has(key))) {
-    return { error: new VersionConflictError().message };
+    return { error: new VersionConflictError().message, seq: Date.now() };
   }
 
   const input: StationInput = {
@@ -156,7 +156,7 @@ export async function saveStationAction(
       await syncStationAutoIcon(saved.id, saved.websiteUrl).catch(() => undefined);
     }
   } catch (error) {
-    return { error: getSafeError(error) };
+    return { error: getSafeError(error), seq: Date.now() };
   }
 
   revalidateStations();

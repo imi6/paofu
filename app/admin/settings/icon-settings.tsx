@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/i18n";
+import { FeedbackNotice, showFeedback } from "@/components/feedback-popup";
 import { useSiteIcons } from "@/components/icon-provider";
 import { ICON_ACCEPT, ICON_FILE_LIMIT, prepareIcon } from "@/components/prepare-icon";
 import { Icon } from "@/components/portal-icons";
@@ -107,6 +108,7 @@ export function IconSettings() {
       {editing && <IconEditor selection={editing} onClose={(message) => {
         setEditing(null);
         setNotice(message);
+        if (message) showFeedback({ tone: "success", message });
         if (message && !search && scope === "custom" && !icons[editing.key]) selector.current?.focus();
       }} />}
     </section>
@@ -223,7 +225,7 @@ function IconEditor({ selection, onClose }: { selection: Selection; onClose: (no
             : "PNG / JPEG / WebP / ICO / SVG · ≤ 2 MiB"}
         </p>
         {loadFailed && <p className={styles.error} role="alert">{t("当前图标加载失败，仍可更换或恢复内置。", "Current icon unavailable. You can still replace or reset it.")}</p>}
-        {error && <p className={styles.error} role="alert">{error}</p>}
+        {error && <FeedbackNotice tone="error" message={error} />}
         <div className={styles.actions}>
           {current && !source && <button type="button" className={admin.smallButton} disabled={busy}
             aria-pressed={reset} onClick={() => { setError(""); setReset(!reset); }}>

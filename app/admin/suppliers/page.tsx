@@ -17,6 +17,7 @@ import { G1Query } from "./g1-query-form";
 import { KangarooQuery } from "./kangaroo-query-form";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { SettingsSubmitButton } from "../settings/submit-button";
 import base from "../admin.module.css";
 import styles from "./suppliers.module.css";
@@ -92,8 +93,8 @@ export default async function SuppliersPage({ searchParams }: {
                         {guardCookie.configured ? t("已配置", "Configured") : t("未配置", "Not configured")}
                       </span>
                     </div>
-                    {params.cookieError && <p className={base.error} role="alert">{localizeMessage(params.cookieError, locale)}</p>}
-                    {params.cookieSaved && <p className={base.notice} role="status">{t("APIHub 验证 Cookie 已保存。", "APIHub verification cookie saved.")}</p>}
+                    {params.cookieError && <FeedbackNotice tone="error" message={localizeMessage(params.cookieError, locale)} clearParams={["cookieError"]} triggerKey={Date.now()} />}
+                    {params.cookieSaved && <FeedbackNotice tone="success" message={t("APIHub 验证 Cookie 已保存。", "APIHub verification cookie saved.")} clearParams={["cookieSaved"]} triggerKey={Date.now()} />}
                     <AdminActionForm key={`apihub-cookie:${guardCookie.configured}:${guardCookie.updatedAt ?? ""}`} action={saveApiHubGuardCookieAction}>
                       <div className={base.field}>
                         <label htmlFor="apihub-guard-cookie-input">{t("_ok3_ Cookie", "_ok3_ cookie")}</label>

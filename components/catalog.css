@@ -1746,14 +1746,14 @@ article.pf-row:focus-within .pf-row-actions {
 .pf-settlement-pill {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   justify-self: stretch;
   width: 100%;
   box-sizing: border-box;
-  min-height: 38px;
-  padding: 0 14px;
+  min-height: 44px;
+  padding: 9px 14px;
   border: 1px solid color-mix(in srgb, var(--brand-forest) 24%, var(--color-line));
-  border-radius: var(--radius-pill);
+  border-radius: 14px;
   background: var(--color-surface);
   color: var(--sp-slate-700);
   font-size: 13px;
@@ -1766,9 +1766,22 @@ article.pf-row:focus-within .pf-row-actions {
   border-color: var(--brand-forest);
   background: var(--color-surface-subtle);
 }
-.pf-settlement-pill > span { flex: 1; min-width: 0; text-align: left; }
-.pf-settlement-pill > svg:first-child { color: var(--brand-forest); }
-.pf-settlement-pill > svg:last-child { color: var(--sp-slate-400); }
+.pf-settlement-pill-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  line-height: 1.35;
+}
+.pf-settlement-payout-red {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--sp-outage-ink);
+}
+.pf-settlement-pill > svg:first-child { color: var(--brand-forest); flex: none; }
+.pf-settlement-pill > svg:last-child { color: var(--sp-slate-400); flex: none; }
 
 .pf-settlement-dialog {
   width: min(540px, calc(100vw - 24px));
@@ -1819,6 +1832,12 @@ article.pf-row:focus-within .pf-row-actions {
   color: var(--sp-slate-700);
   font-size: 13px;
   line-height: 1.65;
+}
+.pf-settlement-intro-red {
+  display: block;
+  margin-top: 6px;
+  color: var(--sp-outage-ink);
+  font-weight: 700;
 }
 .pf-settlement-steps {
   list-style: none;

@@ -14,6 +14,7 @@ import { seatTotalsKey, type WithdrawalTotals } from "@/lib/withdrawal-summary";
 import { formatCnyAmount, priceSettlementInterval, type SettlementTier } from "@/lib/settlement-pricing-math";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { AdminActionForm } from "../admin-action-form";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { batchBanMembersAction, batchDeleteMembersAction, batchReleaseMembersAction, batchUnbanMembersAction } from "./batch-actions";
@@ -69,44 +70,47 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const batchFailed = /^\d{1,6}$/.test(first(params.failed) ?? "") ? Number(first(params.failed)) : 0;
   const claimedLabel = t("已领个数", "Claimed");
 
+  const flashKey = Date.now();
+
   function batchStatus() {
+    const clear = ["batch", "batchError", "count", "failed"];
     if (batchError === "no-selection") {
-      return <p className={styles.error} role="alert">{t("请先勾选需要操作的会员。", "Select the members to act on first.")}</p>;
+      return <FeedbackNotice tone="error" message={t("请先勾选需要操作的会员。", "Select the members to act on first.")} clearParams={clear} triggerKey={flashKey} />;
     }
     if (batchError === "code") {
-      return <p className={styles.error} role="alert">{t(
+      return <FeedbackNotice tone="error" message={t(
         "批量操作失败：管理员双重验证未通过。请确认已配置管理员 2FA，并输入当前未使用过的 6 位动态码。",
         "Bulk action failed: admin two-factor verification failed. Make sure admin 2FA is configured and enter a current, unused 6-digit code.",
-      )}</p>;
+      )} clearParams={clear} triggerKey={flashKey} />;
     }
     if (batchError === "failed") {
-      return <p className={styles.error} role="alert">{t("批量操作失败，请稍后重试。", "Bulk action failed. Try again later.")}</p>;
+      return <FeedbackNotice tone="error" message={t("批量操作失败，请稍后重试。", "Bulk action failed. Try again later.")} clearParams={clear} triggerKey={flashKey} />;
     }
     const suffix = batchFailed ? t(`，${batchFailed} 项失败`, `, ${batchFailed} failed`) : "。";
     if (batchResult === "ban") {
-      return <p className={styles.notice} role="status">{t(`已批量封禁 ${batchCount} 名会员`, `Banned ${batchCount} selected members`)}{batchFailed ? suffix : "。"}</p>;
+      return <FeedbackNotice tone="success" message={`${t(`已批量封禁 ${batchCount} 名会员`, `Banned ${batchCount} selected members`)}${batchFailed ? suffix : "。"}`} clearParams={clear} triggerKey={flashKey} />;
     }
     if (batchResult === "unban") {
-      return <p className={styles.notice} role="status">{t(`已解除 ${batchCount} 名会员的封禁`, `Lifted bans for ${batchCount} selected members`)}{batchFailed ? suffix : "。"}</p>;
+      return <FeedbackNotice tone="success" message={`${t(`已解除 ${batchCount} 名会员的封禁`, `Lifted bans for ${batchCount} selected members`)}${batchFailed ? suffix : "。"}`} clearParams={clear} triggerKey={flashKey} />;
     }
     if (batchResult === "release") {
-      return <p className={styles.notice} role="status">{t(`已释放 ${batchCount} 个账号`, `Released ${batchCount} claimed seats`)}{batchFailed ? suffix : "。"}</p>;
+      return <FeedbackNotice tone="success" message={`${t(`已释放 ${batchCount} 个账号`, `Released ${batchCount} claimed seats`)}${batchFailed ? suffix : "。"}`} clearParams={clear} triggerKey={flashKey} />;
     }
     if (batchResult === "delete") {
-      return <p className={styles.notice} role="status">{t(`已批量删除 ${batchCount} 名会员`, `Deleted ${batchCount} selected members`)}{batchFailed ? suffix : "。"}</p>;
+      return <FeedbackNotice tone="success" message={`${t(`已批量删除 ${batchCount} 名会员`, `Deleted ${batchCount} selected members`)}${batchFailed ? suffix : "。"}`} clearParams={clear} triggerKey={flashKey} />;
     }
     return null;
   }
 
   function settlementStatus() {
     if (settlementResult === "saved") {
-      return <p className={styles.notice} role="status">{t("已保存该账号的已结算刀数。", "Saved the settled knife USD for this seat.")}</p>;
+      return <FeedbackNotice tone="success" message={t("已保存该账号的已结算刀数。", "Saved the settled knife USD for this seat.")} clearParams={["settlement"]} triggerKey={flashKey} />;
     }
     if (settlementResult === "invalid") {
-      return <p className={styles.error} role="alert">{t("已结算刀数无效，请填写非负数字，最多保留 4 位小数。", "Enter a nonnegative settled knife USD amount with up to four decimal places.")}</p>;
+      return <FeedbackNotice tone="error" message={t("已结算刀数无效，请填写非负数字，最多保留 4 位小数。", "Enter a nonnegative settled knife USD amount with up to four decimal places.")} clearParams={["settlement"]} triggerKey={flashKey} />;
     }
     if (settlementResult === "failed") {
-      return <p className={styles.error} role="alert">{t("保存已结算刀数失败，请稍后重试。", "Could not save the settled knife USD. Try again later.")}</p>;
+      return <FeedbackNotice tone="error" message={t("保存已结算刀数失败，请稍后重试。", "Could not save the settled knife USD. Try again later.")} clearParams={["settlement"]} triggerKey={flashKey} />;
     }
     return null;
   }

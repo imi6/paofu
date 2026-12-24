@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useI18n } from "@/components/i18n";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { ICON_ACCEPT, prepareIcon } from "@/components/prepare-icon";
 import { StationMark } from "@/components/station-mark";
 import { serviceLabel, statusLabel } from "@/lib/catalog";
@@ -251,7 +252,7 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
     <section className={styles.card} id="station-editor">
       <h2>{station ? t(`编辑${station.name}`, `Edit ${station.name}`) : t("新增号台", "Add platform")}</h2>
       {message && (
-        <p className={styles.error} role="alert">{localizeMessage(message, locale)}</p>
+        <FeedbackNotice tone="error" message={localizeMessage(message, locale)} triggerKey={saveState.seq} />
       )}
       <form
         action={(fd) => {
@@ -403,8 +404,8 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
                   </button>
                 )}
               </div>
-              {iconNotice && <span className={styles.muted} role="status">{iconNotice}</span>}
-              {iconError && <span className={styles.error} role="alert">{iconError}</span>}
+              {iconNotice && <FeedbackNotice tone="success" message={iconNotice} />}
+              {iconError && <FeedbackNotice tone="error" message={iconError} />}
             </div>
           </div>
         </div>

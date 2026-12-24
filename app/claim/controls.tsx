@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/portal-icons";
+import { showFeedback } from "@/components/feedback-popup";
 import { useI18n } from "@/components/i18n";
 import { localizeMessage } from "@/lib/i18n";
 import { claimAction } from "./actions";
@@ -164,9 +165,26 @@ export function ClaimButton({id, name, memberId, memberName, details}: {id:strin
           setError("");
           try {
             const result = await claimAction(id, memberId);
-            if (result.code) { dialog.current?.close(); setCode(result.code); setCredentials(result.credentials); }
-            else setError(result.error ? localizeMessage(result.error, locale) : t("请刷新后重试。", "Refresh and try again."));
-          } catch { setUncertain(true); }
+            if (result.code) {
+              dialog.current?.close();
+              setCode(result.code);
+              setCredentials(result.credentials);
+              showFeedback({
+                tone: "success",
+                message: t(`「${name}」账号领取成功，编号 ${result.code} 已自动绑定到你的会员账号。`, `Seat ${result.code} on ${name} claimed and linked to your account.`),
+              });
+            } else {
+              const msg = result.error ? localizeMessage(result.error, locale) : t("请刷新后重试。", "Refresh and try again.");
+              setError(msg);
+              showFeedback({ tone: "error", message: msg });
+            }
+          } catch {
+            setUncertain(true);
+            showFeedback({
+              tone: "warning",
+              message: t("网络异常，暂时无法确认是否领取成功。请刷新查看该号台是否已显示编号，不会重复提交。", "A network error prevented confirming your claim. Refresh to check for a seat ID on this platform."),
+            });
+          }
         })}>{busy ? t("正在分配…", "Assigning…") : t("确认领取", "Confirm claim")}</button>}
       </div>
     </dialog>

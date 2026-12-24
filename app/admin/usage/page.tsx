@@ -8,6 +8,7 @@ import { getMeterChoices, listMeters } from "@/lib/usage-meters";
 import { runtimeUsageConfig } from "@/lib/usage-provider";
 import type { MeterDay, MeterIssue, MeterView } from "@/lib/usage-types";
 import styles from "../admin.module.css";
+import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import { BindingForm, UsageForm } from "./forms";
 import css from "./usage.module.css";
@@ -180,7 +181,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           </div>
           <a href={`${adminPath}/usage`} className={styles.buttonSecondary}>{t("刷新", "Refresh")}</a>
         </div>
-        {notice && <p role="status" className={styles.notice}>{notice}</p>}
+        {notice && <FeedbackNotice tone="success" message={notice} clearParams={["saved"]} triggerKey={Date.now()} />}
         <section className={styles.card}>
           <h2>{t("绑定计量", "Bind a meter")}</h2>
           {choices.length ? <BindingForm locale={locale} choices={choices} autoUnit={config?.unitText ?? null} />
