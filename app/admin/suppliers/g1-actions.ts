@@ -74,6 +74,11 @@ export async function queryG1Action(formData: FormData): Promise<G1AdminQueryRes
         case "auth": return { ok: false, message: t("G1 平台账号或密码不正确。", "The G1 platform account or password is incorrect.") };
         case "unavailable": return { ok: false, message: t("暂时无法从 G1 平台获取数据，请稍后重试。", "Could not retrieve data from the G1 platform. Try again later.") };
         case "invalidResponse": return { ok: false, message: t("G1 平台返回的数据不完整，请稍后重试。", "The G1 platform returned incomplete data. Try again later.") };
+        case "rateLimited": return { ok: false, message: t("G1 平台请求过于频繁，请稍后重试。", "G1 is rate-limiting requests. Try again later.") };
+        case "blocked":
+        case "conflict":
+        case "rejected":
+        case "quota": return { ok: false, message: t("G1 平台未接受该操作，请稍后重试。", "The G1 platform did not accept this request. Try again later.") };
       }
     }
     return { ok: false, message: t("G1 查询失败，请稍后重试。", "The G1 query failed. Try again later.") };

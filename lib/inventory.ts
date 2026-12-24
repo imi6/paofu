@@ -2,17 +2,28 @@ import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { DataValidationError, type AdminStation } from "./db";
-import { apiHubAccountHash } from "./apihub-account";
+import { apiHubAccountHash, g1AccountHash, one19AccountHash } from "./apihub-account";
 import { memberBykeyStationId } from "./binding-types";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import type { Assignment, AvailableSeat, Stock } from "./portal-types";
+
+export interface InventoryAutoProvision {
+  enabled: boolean;
+  targetStock: number;
+  usernamePrefix: string;
+  status: string;
+  error: string;
+  lastRunAt: string | null;
+  lastCreatedAt: string | null;
+}
 
 export interface InventoryStation extends Stock {
   id: string;
   name: string;
   publicationStatus: AdminStation["publicationStatus"];
   revision: number;
+  autoProvision: InventoryAutoProvision;
 }
 
 export interface InventoryInput {
@@ -21,6 +32,7 @@ export interface InventoryInput {
   mode: string;
   message: string;
   codes: string;
+  autoProvision?: { enabled: boolean; targetStock: number; usernamePrefix?: string };
 }
 
 export interface SeatAccount {
@@ -49,6 +61,7 @@ const credentialContext = (seatId: string, stationId: string) => JSON.stringify(
 const bindingContext = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const bindingPasswordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 const accountHash = apiHubAccountHash;
+const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, one19AccountHash];
 
 interface AllocationRecord extends Assignment {
   memberId: string;
@@ -80,12 +93,37 @@ export async function inventoryCount(): Promise<number> {
 }
 
 export async function getAdminInventory(): Promise<InventoryStation[]> {
-  return await getDatabase().prepare(`
+  const rows = await getDatabase().prepare(`
     SELECT s.id, s.name, s.publication_status AS publicationStatus,
-      COALESCE(i.revision, 0) AS revision, ${stockFields}
+      COALESCE(i.revision, 0) AS revision, ${stockFields},
+      COALESCE(a.enabled, 0) AS autoEnabled, COALESCE(a.target_stock, 0) AS autoTargetStock,
+      COALESCE(a.username_prefix, 'xgzzs') AS autoUsernamePrefix,
+      COALESCE(a.last_status, '') AS autoStatus, COALESCE(a.last_error, '') AS autoError,
+      a.last_run_at AS autoLastRunAt, a.last_created_at AS autoLastCreatedAt
     FROM stations s LEFT JOIN station_inventory i ON i.station_id = s.id
+    LEFT JOIN station_auto_provision a ON a.station_id = s.id
     ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id
-  `).all<InventoryStation>();
+  `).all<InventoryStation & {
+    autoEnabled: number | boolean;
+    autoTargetStock: number;
+    autoUsernamePrefix: string;
+    autoStatus: string;
+    autoError: string;
+    autoLastRunAt: string | null;
+    autoLastCreatedAt: string | null;
+  }>();
+  return rows.map(({ autoEnabled, autoTargetStock, autoUsernamePrefix, autoStatus, autoError, autoLastRunAt, autoLastCreatedAt, ...station }) => ({
+    ...station,
+    autoProvision: {
+      enabled: Boolean(autoEnabled),
+      targetStock: Number(autoTargetStock),
+      usernamePrefix: autoUsernamePrefix,
+      status: autoStatus,
+      error: autoError,
+      lastRunAt: autoLastRunAt,
+      lastCreatedAt: autoLastCreatedAt,
+    },
+  }));
 }
 
 function validateId(value: string, label: string): void {
@@ -225,6 +263,23 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
   const message = input.message.trim();
   if (credentialPattern.test(message)) throw new DataValidationError("公开说明中请勿填写外站账号、密码或密钥。");
   const credentials = parseCredentials(input.codes);
+  let autoProvision: { enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
+  if (input.autoProvision !== undefined) {
+    const candidate = input.autoProvision;
+    if (!candidate || typeof candidate.enabled !== "boolean" ||
+        !Number.isSafeInteger(candidate.targetStock) || candidate.targetStock < 0 || candidate.targetStock > 500) {
+      throw new DataValidationError("自动开号目标库存必须为 0–500 的整数。");
+    }
+    if (candidate.enabled && candidate.targetStock < 1) {
+      throw new DataValidationError("开启自动开号时，目标库存必须为 1–500。");
+    }
+    const prefix = candidate.usernamePrefix === undefined ? "xgzzs"
+      : typeof candidate.usernamePrefix === "string" ? candidate.usernamePrefix.trim() : "";
+    if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) {
+      throw new DataValidationError("子账号前缀必须为 1–16 位英文字母、数字、连字符或下划线，且以字母开头。");
+    }
+    autoProvision = { enabled: candidate.enabled, targetStock: candidate.targetStock, usernamePrefix: prefix };
+  }
   const db = getDatabase();
   const save = async () => {
     const current = await lockStation(stationId);
@@ -239,6 +294,18 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         updated_at = VALUES(updated_at), revision = station_inventory.revision + 1
     `).run(stationId, mode, message, now);
     await insertBatch(stationId, credentials, now);
+    if (autoProvision) {
+      await db.prepare(`
+        INSERT INTO station_auto_provision
+          (station_id, provider, enabled, target_stock, username_prefix, next_run_ms, leased_until,
+            lease_token, last_status, last_error, created_at, updated_at)
+        VALUES (?, 'g1', ?, ?, ?, 0, 0, '', '', '', ?, ?)
+        ON DUPLICATE KEY UPDATE provider = 'g1', enabled = VALUES(enabled),
+          target_stock = VALUES(target_stock), username_prefix = VALUES(username_prefix),
+          next_run_ms = 0, updated_at = VALUES(updated_at)
+      `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
+        autoProvision.usernamePrefix, now, now);
+    }
     return credentials.length;
   };
   try {
@@ -272,9 +339,13 @@ function readCredentials(box: Buffer, seatId: string, stationId: string, expecte
     const value = JSON.parse(plain.toString("utf8")) as unknown;
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_SEAT_CREDENTIALS");
     const row = value as Record<string, unknown>;
-    if (typeof row.username !== "string" || typeof row.password !== "string") throw new Error("INVALID_SEAT_CREDENTIALS");
-    if (expectedHash && accountHash(row.username) !== expectedHash) throw new Error("INVALID_SEAT_CREDENTIALS");
-    return { username: row.username, password: row.password };
+    const username = row.username;
+    const password = row.password;
+    if (typeof username !== "string" || typeof password !== "string") throw new Error("INVALID_SEAT_CREDENTIALS");
+    if (expectedHash && !allowedAccountHashes.some(hash => hash(username) === expectedHash)) {
+      throw new Error("INVALID_SEAT_CREDENTIALS");
+    }
+    return { username, password };
   } finally { plain.fill(0); }
 }
 
@@ -383,18 +454,24 @@ export async function updateAvailableSeat(stationId: string, seatCode: string, c
   await db.transaction(async () => {
     if (!await lockStation(stationId)) throw new DataValidationError("号台不存在，请刷新后重试。");
     const seat = await db.prepare(`
-      SELECT CAST(seat.id AS CHAR) AS seatId, seat.code, secret.account_hash AS accountHash
+      SELECT CAST(seat.id AS CHAR) AS seatId, seat.code, secret.account_hash AS accountHash,
+        secret.credential_box AS credentialsBox
       FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
       WHERE seat.code = ? AND seat.available_station_id = ? AND seat.member_id IS NULL AND seat.claimed_at IS NULL
       FOR UPDATE
-    `).get<{ seatId: string; code: string; accountHash: string | null }>(seatCode, stationId);
+    `).get<{ seatId: string; code: string; accountHash: string | null; credentialsBox: Buffer | null }>(seatCode, stationId);
     if (!seat) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
     if (seat.accountHash) {
       const username = typeof changes.username === "string" ? changes.username.trim() : "";
       const password = typeof changes.password === "string" ? changes.password : "";
       validateSeatUsername(username);
       validateSeatPassword(password);
-      const hash = accountHash(username);
+      let hashOf = accountHash;
+      if (seat.credentialsBox) {
+        const previous = readCredentials(seat.credentialsBox, seat.seatId, stationId, seat.accountHash);
+        hashOf = [g1AccountHash, one19AccountHash, apiHubAccountHash].find(hash => hash(previous.username) === seat.accountHash) ?? accountHash;
+      }
+      const hash = hashOf(username);
       const conflict = await db.prepare(`
         SELECT 1 AS found FROM inventory_seat_credentials WHERE account_hash = ? AND seat_id <> ?
         UNION ALL
@@ -715,6 +792,43 @@ async function allocateSeat(memberId: string, stationId: string, allowRetry: boo
       claimedAt: now,
       ...(credentials ? { credentials } : {}),
     };
+  });
+}
+
+/** Inserts one G1 subaccount created by the auto-provision worker into available stock. */
+export async function saveAutoProvisionedSeat(
+  stationId: string,
+  username: string,
+  password: string,
+  addedAt: string,
+): Promise<"created" | "exists"> {
+  validateId(stationId, "号台");
+  validateSeatUsername(username);
+  validateSeatPassword(password);
+  const hash = g1AccountHash(username);
+  const db = getDatabase();
+  return await db.transaction(async () => {
+    const station = await db.prepare("SELECT id FROM stations WHERE id = ? FOR UPDATE").get<{ id: string }>(stationId);
+    if (!station) throw new DataValidationError("号台不存在，请刷新后重试。");
+    if (await db.prepare("SELECT 1 AS found FROM inventory_seat_credentials WHERE account_hash = ? LIMIT 1").get(hash)) {
+      return "exists";
+    }
+    if (await db.prepare(`SELECT 1 AS found FROM station_bindings
+      WHERE account_hash = ? AND status IN ('pending', 'approved') LIMIT 1`).get(hash)) {
+      throw new DataValidationError("账号已绑定，无法录入库存。");
+    }
+    const code = `SEAT-${randomBytes(12).toString("hex").toUpperCase()}`;
+    const inserted = await db.prepare(
+      "INSERT INTO inventory_seats (available_station_id, code, added_at) VALUES (?, ?, ?)",
+    ).run(stationId, code, addedAt);
+    const seatId = String(inserted.lastInsertRowid);
+    const plain = Buffer.from(JSON.stringify({ username, password }), "utf8");
+    try {
+      await db.prepare(`INSERT INTO inventory_seat_credentials (seat_id, station_id, account_hash, credential_box)
+        VALUES (?, ?, ?, ?)`).run(seatId, stationId, hash, seal(plain, credentialContext(seatId, stationId)));
+    } finally { plain.fill(0); }
+    await db.prepare("UPDATE station_inventory SET updated_at = ? WHERE station_id = ?").run(addedAt, stationId);
+    return "created";
   });
 }
 

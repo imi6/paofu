@@ -26,12 +26,28 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
     if (/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) params.set("station", stationId);
     const revision = field(data, "revision");
     if (!/^\d+$/.test(revision)) throw new DataValidationError("请刷新页面后重新提交。");
+    let autoProvision: { enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
+    const autoEnabled = data.get("autoEnabled");
+    const autoTarget = data.get("autoTarget");
+    const autoPrefix = data.get("autoPrefix");
+    if (autoEnabled !== null || autoTarget !== null || autoPrefix !== null) {
+      const targetText = typeof autoTarget === "string" ? autoTarget.trim() : "";
+      if (!/^\d{1,3}$/.test(targetText)) {
+        throw new DataValidationError("自动开号目标库存必须为 0–500 的整数。");
+      }
+      const prefixText = typeof autoPrefix === "string" ? autoPrefix.trim() : "";
+      if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefixText)) {
+        throw new DataValidationError("子账号前缀必须为 1–16 位英文字母、数字、连字符或下划线，且以字母开头。");
+      }
+      autoProvision = { enabled: autoEnabled === "1", targetStock: Number(targetText), usernamePrefix: prefixText };
+    }
     const added = await saveInventory({
       stationId,
       revision: Number(revision),
       mode: field(data, "mode"),
       message: field(data, "message"),
       codes: field(data, "codes"),
+      ...(autoProvision ? { autoProvision } : {}),
     });
     params.set("added", String(added));
   } catch (error) {

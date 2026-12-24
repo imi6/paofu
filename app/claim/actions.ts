@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { currentMember } from "@/lib/members";
 import { claimSeat } from "@/lib/inventory";
+import { completeG1ClaimSnapshot } from "@/lib/g1-claim-snapshot";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { DataValidationError } from "@/lib/db";
 
@@ -16,8 +17,16 @@ export async function claimAction(station: string, expectedMember: string): Prom
     if (!member || member.id !== expectedMember) return {error: "登录信息有变化，请刷新页面并确认当前会员。"};
     if (!hasPayoutAddress(await getSettlementProfile(member.id))) return {error: "请先在个人中心绑定收款方式。"};
     const seat = await claimSeat(member.id, station);
+    let snapshot = false;
+    if (seat.credentials) {
+      snapshot = await completeG1ClaimSnapshot(member.id, station, seat.credentials);
+    }
     revalidatePath("/claim");
     revalidatePath("/me");
+    if (snapshot) {
+      revalidatePath("/unsettled");
+      revalidatePath("/bills");
+    }
     return {code: seat.code, ...(seat.credentials ? { credentials: seat.credentials } : {})};
   } catch (error) {
     if (error instanceof DataValidationError) return {error: error.message};

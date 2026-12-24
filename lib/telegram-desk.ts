@@ -4,6 +4,7 @@ import { canClaim } from "./catalog";
 import { DataValidationError, getPublicStation, getPublicStations } from "./db";
 import { i18n, type Locale } from "./i18n";
 import { claimSeat, getAssignments, getStocks } from "./inventory";
+import { completeG1ClaimSnapshot } from "./g1-claim-snapshot";
 import { getOrCreateTelegramMember, memberByTelegram, pairMemberLink, respondMemberLink } from "./members";
 import { getDatabase } from "./mysql";
 import { formatStationPackage } from "./station-package";
@@ -82,7 +83,7 @@ export async function deskReply(name: string, chatId: number, origin: string | n
     if (!station || station.name !== choice.station_name) return expired();
     try {
       // A validation failure consumes the button but rolls back any newly created member.
-      const seat = await db.transaction(async () => {
+      const result = await db.transaction(async () => {
         const applicant = member ?? await getOrCreateTelegramMember(id);
         // A browser may have finished linking while getOrCreate waited for the identity lock.
         // A selection for a new TG membership cannot authorize a linked site's account.
@@ -91,9 +92,11 @@ export async function deskReply(name: string, chatId: number, origin: string | n
         }
         const claimed = await claimSeat(applicant.id, station.id);
         if (claimed.stationName !== choice.station_name) throw new DataValidationError("线路已变更。");
-        return claimed;
+        return { seat: claimed, memberId: applicant.id };
       });
-      if (!seat) return expired();
+      if (!result) return expired();
+      const { seat, memberId } = result;
+      if (seat.credentials) await completeG1ClaimSnapshot(memberId, station.id, seat.credentials);
       return reply(t(`领取成功 · ${clean(seat.stationName)}\n席位：${seat.code}\n席位账号可在个人中心查看。`,
         `Seat claimed · ${clean(seat.stationName)}\nSeat: ${seat.code}\nView your seat account in My Account.`),
         [...site(t("查看席位账号", "View seat account"), "/me"), seatsButton]);

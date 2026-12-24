@@ -27,10 +27,11 @@ type ModeLabels = Record<InventoryStation["mode"], string>;
 interface InventoryEditorProps {
   station: InventoryStation;
   modeLabels: ModeLabels;
+  autoStatus: string;
   t: Awaited<ReturnType<typeof getI18n>>["t"];
 }
 
-function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
+function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditorProps) {
   return (
     <AdminActionForm key={`${station.id}:${station.revision}`} action={saveInventoryAction}>
       <input type="hidden" name="stationId" value={station.id} />
@@ -85,6 +86,33 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
           </div>
         </div>
       </div>
+      <div className={local.auto}>
+        <div className={local.autoHeading}>
+          <label className={local.autoToggle} htmlFor="inventory-auto-enabled">
+            <input id="inventory-auto-enabled" type="checkbox" name="autoEnabled" value="1"
+              defaultChecked={station.autoProvision.enabled} />
+            <span>{t("G1 自动开号", "Automatic G1 provisioning")}</span>
+          </label>
+          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。使用「供应商」页保存的 G1 平台账号，自动创建子账号补足本站点的可领取余量；停止后不再开号，已有未领取席位和 G1 子账号都会保留。", "Runs only when this platform’s claim mode is Open. Uses the saved G1 platform credentials on the Suppliers page to create subaccounts and refill this platform’s unassigned stock. When stopped, no new accounts are created and existing unassigned seats and G1 subaccounts are kept.")}</span>
+        </div>
+        <div className={styles.grid}>
+          <div className={styles.field}>
+            <label htmlFor="inventory-auto-target">{t("目标可领取库存（保持可领取 N 个）", "Target available stock (keep N claimable)")}</label>
+            <input id="inventory-auto-target" className={styles.input} type="number" name="autoTarget"
+              min={0} max={500} step={1} inputMode="numeric" defaultValue={station.autoProvision.targetStock}
+              aria-describedby="inventory-auto-status inventory-auto-prefix" />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="inventory-auto-prefix">{t("子账号前缀", "Subaccount prefix")}</label>
+            <input id="inventory-auto-prefix" className={styles.input} type="text" name="autoPrefix"
+              maxLength={16} pattern="[A-Za-z][A-Za-z0-9_-]{0,15}" required
+              defaultValue={station.autoProvision.usernamePrefix || "xgzzs"}
+              aria-describedby="inventory-auto-prefix-hint" />
+          </div>
+        </div>
+        <p id="inventory-auto-prefix-hint" className={local.hint}>{t("子账号按「前缀 + 001」开始顺序递增（例如 xgzzs001、xgzzs002）；密码由系统随机生成 12 位。", "Subaccounts are numbered sequentially from prefix + 001 (for example xgzzs001, xgzzs002). Passwords are randomly generated 12-character strings.")}</p>
+        <p id="inventory-auto-status" className={local.hint}>{autoStatus}</p>
+      </div>
       <div className={styles.actions}>
         <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存库存设置", "Save inventory settings")}</SettingsSubmitButton>
         <span id="code-binding" className={local.hint}>
@@ -97,6 +125,72 @@ function InventoryEditor({ station, modeLabels, t }: InventoryEditorProps) {
       <AvailableSeats stationId={station.id} available={station.available} />
     </AdminActionForm>
   );
+}
+
+function autoStatusText(
+  auto: InventoryStation["autoProvision"],
+  mode: InventoryStation["mode"],
+  t: Awaited<ReturnType<typeof getI18n>>["t"],
+  formatDate: Intl.DateTimeFormat,
+): string {
+  const errorText: Record<string, [string, string]> = {
+    auth: ["G1 平台账号或密码不正确，请到「供应商」页更新。", "The G1 platform account or password is incorrect. Update it on the Suppliers page."],
+    credentials: ["G1 平台账号配置无效，请到「供应商」页更新。", "The saved G1 credentials are invalid. Update them on the Suppliers page."],
+    invalidUsername: ["G1 平台账号配置无效，请到「供应商」页更新。", "The saved G1 credentials are invalid. Update them on the Suppliers page."],
+    invalidPassword: ["G1 平台账号配置无效，请到「供应商」页更新。", "The saved G1 credentials are invalid. Update them on the Suppliers page."],
+    blocked: ["当前 G1 账号被限制创建子账号。", "This G1 account is currently blocked from creating subaccounts."],
+    rateLimited: ["G1 平台请求过于频繁，稍后会自动重试。", "G1 is rate-limiting requests. It will retry automatically."],
+  };
+  if (!auto.enabled) return t("未开启自动开号。", "Automatic provisioning is off.");
+  let text: string;
+  if (mode !== "open" && auto.status !== "running") {
+    text = t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取席位和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
+    if (auto.lastRunAt) {
+      text += ` ${t("最近运行", "Last run")} ${formatDate.format(new Date(auto.lastRunAt))}`;
+    }
+    return text;
+  }
+  switch (auto.status) {
+    case "unconfigured":
+      text = t("请先在「供应商」页保存 G1 平台账号。", "Save the G1 platform credentials on the Suppliers page first.");
+      break;
+    case "quota":
+      text = t("G1 子账号配额已满或当前不可创建，库存未补足。", "The G1 child-account quota is full or creation is currently unavailable.");
+      break;
+    case "above_target":
+      text = t("当前余量已高于目标库存，不会删除已有席位。", "Current stock is above the target; existing seats are not deleted.");
+      break;
+    case "provisioned":
+      text = t("上次运行已自动补充库存。", "The last run added seats automatically.");
+      break;
+    case "paused":
+      text = mode === "open"
+        ? t("领取模式已开放，等待后台任务检查并补充库存。", "Claims are open; waiting for the background worker to check stock.")
+        : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取席位和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
+      break;
+    case "idle":
+      text = t("库存已达标，无需补充。", "Stock meets the target; nothing to add.");
+      break;
+    case "running":
+      text = t("正在检查并补充库存…", "Checking and replenishing stock…");
+      break;
+    case "error":
+      text = errorText[auto.error]
+        ? t(errorText[auto.error][0], errorText[auto.error][1])
+        : t("自动开号失败，稍后会自动重试。", "Automatic provisioning failed and will retry later.");
+      break;
+    case "":
+      text = auto.enabled
+        ? t("已开启，等待后台任务运行。", "Enabled; waiting for the background worker.")
+        : t("未开启自动开号。", "Automatic provisioning is off.");
+      break;
+    default:
+      text = t("状态未知，稍后会自动重试。", "Unknown status; it will retry later.");
+  }
+  if (auto.lastRunAt) {
+    text += ` ${t("最近运行", "Last run")} ${formatDate.format(new Date(auto.lastRunAt))}`;
+  }
+  return text;
 }
 
 export default async function InventoryPage({ searchParams }: InventoryPageProps) {
@@ -199,7 +293,8 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
                   defaultOpen={isSelected && (added !== null || !!error)}
                   status={status}
                 >
-                  <InventoryEditor station={station} modeLabels={modeLabels} t={t} />
+                  <InventoryEditor station={station} modeLabels={modeLabels}
+                    autoStatus={autoStatusText(station.autoProvision, station.mode, t, dateFormat)} t={t} />
                 </InventoryDialog>
               </div>
             );

@@ -90,6 +90,11 @@ export async function saveSupplierCredentials(
       updated_at=VALUES(updated_at)`)
     .run(provider, seal(credentials.username, usernameContext(provider)),
       seal(credentials.password, passwordContext(provider)), now);
+  if (provider === "g1") {
+    await getDatabase().prepare(
+      "UPDATE station_auto_provision SET next_run_ms = 0 WHERE provider = 'g1' AND enabled = 1",
+    ).run();
+  }
   return { configured: true, usernameMasked: maskUsername(credentials.username), updatedAt: now };
 }
 

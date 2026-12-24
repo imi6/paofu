@@ -92,6 +92,11 @@ function g1ErrorMessage(code: G1Error["code"]): string {
     case "auth": return "G1 平台账号或密码不正确。";
     case "unavailable": return "暂时无法从 G1 平台获取数据，请稍后重试。";
     case "invalidResponse": return "G1 平台返回的数据不完整，暂时无法确认未结算刀数。";
+    case "rateLimited": return "G1 平台请求过于频繁，请稍后重试。";
+    case "blocked": return "当前 G1 平台账号被限制，暂时无法操作。";
+    case "conflict":
+    case "rejected":
+    case "quota": return "G1 平台未接受该操作，请稍后重试。";
   }
 }
 
@@ -102,5 +107,10 @@ function englishMessage(code: G1Error["code"]): string {
     case "auth": return "The G1 platform account or password is incorrect.";
     case "unavailable": return "Could not retrieve data from the G1 platform. Try again later.";
     case "invalidResponse": return "The G1 platform returned incomplete data. Unsettled knife USD cannot be confirmed right now.";
+    case "rateLimited": return "G1 is rate-limiting requests. Try again later.";
+    case "blocked": return "This G1 platform account is currently restricted.";
+    case "conflict":
+    case "rejected":
+    case "quota": return "The G1 platform did not accept this request. Try again later.";
   }
 }

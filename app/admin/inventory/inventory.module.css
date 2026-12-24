@@ -271,3 +271,32 @@
   .stock { grid-column: 2 / 4; text-align: right; }
   .time { grid-column: 1 / -1; }
 }
+
+.auto {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-card);
+  background: var(--sp-slate-50);
+}
+
+.autoHeading {
+  display: grid;
+  gap: 4px;
+}
+
+.autoToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.autoToggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand-forest);
+}
