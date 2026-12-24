@@ -4,8 +4,10 @@ import { useId, useRef } from "react";
 import { useI18n } from "@/components/i18n";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import {
+  cnyToUsdAmount,
   formatCnyAmount,
   formatSettlementPrice,
+  formatUsdAmount,
   type SettlementSegment,
 } from "@/lib/settlement-pricing-math";
 import adminStyles from "../admin.module.css";
@@ -27,7 +29,10 @@ export type WithdrawalDetail = {
   fallbackPayouts: FallbackPayout[];
   amountUsd: string;
   payableCny: string | null;
+  payableUsd: string | null;
   payableSegments: SettlementSegment[];
+  unitPrice: string;
+  rate: string;
   totalUsd: string;
   settledUsd: string;
   submittedAt: string;
@@ -116,21 +121,39 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             </div>
             <div><dt>{t("申请金额（USD）", "Requested (USD)")}</dt><dd>{detail.amountUsd}</dd></div>
             {detail.payableCny && (
-              <div>
-                <dt>{t("应结金额（CNY）", "Payable (CNY)")}</dt>
-                <dd>
-                  {formatCnyAmount(detail.payableCny)}
-                  {detail.payableSegments.length > 1 && (
-                    <ul className={styles.segments}>
-                      {detail.payableSegments.map((segment, index) => (
-                        <li key={index}>
-                          {formatKnifeUsd(segment.usd)} × ¥{formatSettlementPrice(segment.priceCny)} = {formatCnyAmount(segment.cny)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </dd>
-              </div>
+              <>
+                <div><dt>{t("结算单价（CNY/刀）", "Unit price (CNY/USD)")}</dt><dd>{detail.unitPrice}</dd></div>
+                <div><dt>{t("站点汇率", "Site exchange rate")}</dt><dd>¥{detail.rate}/U</dd></div>
+                <div>
+                  <dt>{t("应结（USD）", "Payable (USD)")}</dt>
+                  <dd>
+                    {detail.payableUsd ? formatUsdAmount(detail.payableUsd) : "—"}
+                    <span className={styles.formula}>
+                      {t(`申请金额 ÷ 汇率 ¥${detail.rate} × 单价`, `Requested ÷ rate ¥${detail.rate} × unit price`)}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("应结 U（USDT）", "Payable (USDT)")}</dt>
+                  <dd>
+                    {detail.payableUsd ? <strong>{detail.payableUsd} U</strong> : "—"}
+                    {detail.payableSegments.length > 1 && (
+                      <ul className={styles.segments}>
+                        {detail.payableSegments.map((segment, index) => {
+                          const segmentUsd = cnyToUsdAmount(segment.cny, detail.rate);
+                          return (
+                            <li key={index}>
+                              {formatKnifeUsd(segment.usd)} × ¥{formatSettlementPrice(segment.priceCny)} = {formatCnyAmount(segment.cny)}
+                              {segmentUsd ? ` ≈ ${segmentUsd} U` : ""}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </dd>
+                </div>
+                <div><dt>{t("应结金额（CNY）", "Payable (CNY)")}</dt><dd>{formatCnyAmount(detail.payableCny)}</dd></div>
+              </>
             )}
             <div><dt>{t("总额（USD）", "Total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
             <div><dt>{t("申请前已结算（USD）", "Settled before (USD)")}</dt><dd>{detail.settledUsd}</dd></div>

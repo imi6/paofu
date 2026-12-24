@@ -2,7 +2,8 @@ import Link from "next/link";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { requireAdminPage } from "@/lib/admin-access";
 import { formatKnifeUsd } from "@/lib/knife-usd";
-import { formatCnyAmount } from "@/lib/settlement-pricing-math";
+import { readRate } from "@/lib/market-admin";
+import { cnyToUsdAmount, formatSettlementPrice, formatUsdAmount, type SettlementSegment } from "@/lib/settlement-pricing-math";
 import { getI18n } from "@/lib/i18n-server";
 import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -21,6 +22,14 @@ export const metadata = { robots: { index: false, follow: false }, referrer: "no
 
 const filters = ["pending", "approved", "rejected", "all"] as const;
 
+function unitPriceLabel(segments: SettlementSegment[], english: boolean): string {
+  const prices = [...new Set(segments.map(segment => segment.priceCny))];
+  if (!prices.length) return "—";
+  const unit = english ? "USD" : "刀";
+  const text = prices.map(price => `¥${formatSettlementPrice(price)}/${unit}`).join(" / ");
+  return prices.length > 1 ? (english ? `Tiered ${text}` : `分段 ${text}`) : text;
+}
+
 export default async function WithdrawalsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPage();
   const adminPath = await getRequestAdminPath();
@@ -33,9 +42,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const rawStation = Array.isArray(params.station) ? params.station[0] : params.station;
   const station = normalizeWithdrawalStation(rawStation);
   const path = adminPath + "/withdrawals";
-  const [{ records, hasMore }, stationOptions] = await Promise.all([
+  const [{ records, hasMore }, stationOptions, rate] = await Promise.all([
     listWithdrawalRequests(status, page, station),
     listWithdrawalStations(),
+    readRate().catch(() => "6.7"),
   ]);
   const stationName = station ? stationOptions.find(option => option.id === station)?.name ?? station : null;
   const queryHref = (overrides: { status?: string; page?: number } = {}) => {
@@ -126,7 +136,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <th>{t("绑定账号", "Linked account")}</th>
                     <th>{t("收款方式 / 收款信息", "Payout method / details")}</th>
                     <th>{t("申请金额（USD）", "Requested (USD)")}</th>
-                    <th>{t("应结（CNY）", "Payable (CNY)")}</th>
+                    <th>{t("单价（CNY/刀）", "Unit price (CNY/USD)")}</th>
+                    <th>{t("应结（USD）", "Payable (USD)")}</th>
+                    <th>{t("应结 U", "Payable (USDT)")}</th>
                     <th>{t("总额 / 申请前已结算", "Total / settled before")}</th>
                     <th>{t("提交时间", "Submitted")}</th>
                     <th>{t("状态", "Status")}</th>
@@ -134,7 +146,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                   </tr>
                 </thead>
                 <tbody>
-                  {records.map(record => <tr key={record.id}>
+                  {records.map(record => {
+                    const payableUsd = record.payableCny ? cnyToUsdAmount(record.payableCny, rate) : null;
+                    return <tr key={record.id}>
                     <td data-label={t("会员", "Member")}><bdi>{record.memberName}</bdi></td>
                     <td data-label={t("号台", "Platform")}><bdi>{record.stationName}</bdi></td>
                     <td data-label={t("绑定账号", "Linked account")}><bdi>{record.accountId ?? record.accountMasked}</bdi></td>
@@ -149,7 +163,16 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                       </> : <PayoutFallbackDialog payouts={fallbackPayouts.get(record.memberId) ?? []} />}
                     </td>
                     <td data-label={t("申请金额（USD）", "Requested (USD)")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
-                    <td data-label={t("应结（CNY）", "Payable (CNY)")}>{record.payableCny ? formatCnyAmount(record.payableCny) : "—"}</td>
+                    <td data-label={t("单价（CNY/刀）", "Unit price (CNY/USD)")}>{unitPriceLabel(record.payableSegments, locale === "en")}</td>
+                    <td data-label={t("应结（USD）", "Payable (USD)")}>
+                      {payableUsd ? <>
+                        <strong>{formatUsdAmount(payableUsd)}</strong>
+                        <small className={pageStyles.rateHint}>{t(`汇率 ¥${rate}/U`, `Rate ¥${rate}/U`)}</small>
+                      </> : "—"}
+                    </td>
+                    <td data-label={t("应结 U", "Payable (USDT)")}>
+                      {payableUsd ? <strong>{payableUsd} U</strong> : "—"}
+                    </td>
                     <td data-label={t("总额 / 申请前已结算", "Total / settled before")}>{formatKnifeUsd(record.totalUsd)} / {formatKnifeUsd(record.settledUsd)}</td>
                     <td data-label={t("提交时间", "Submitted")}><time dateTime={record.createdAt}>{memberTime(record.createdAt, locale)}</time></td>
                     <td data-label={t("状态", "Status")}>
@@ -184,7 +207,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           fallbackPayouts: fallbackPayouts.get(record.memberId) ?? [],
                           amountUsd: formatKnifeUsd(record.amountUsd),
                           payableCny: record.payableCny,
+                          payableUsd,
                           payableSegments: record.payableSegments,
+                          unitPrice: unitPriceLabel(record.payableSegments, locale === "en"),
+                          rate,
                           totalUsd: formatKnifeUsd(record.totalUsd),
                           settledUsd: formatKnifeUsd(record.settledUsd),
                           submittedAt: memberTime(record.createdAt, locale),
@@ -195,7 +221,8 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                         }} />
                       </div>
                     </td>
-                  </tr>)}
+                  </tr>;
+                  })}
                 </tbody>
               </table>
             </div>

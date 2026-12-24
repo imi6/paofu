@@ -12,7 +12,9 @@ import { SchedulePreview } from "@/components/schedule-preview";
 import CopyInquiry from "@/components/copy-inquiry";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "@/components/portal-icons";
 import { StationMark } from "@/components/station-mark";
+import { bindingProviderLabel } from "@/lib/binding-types";
 import { formatStationPackage } from "@/lib/station-package";
+import { stationBindingProvider } from "@/lib/station-provider";
 import { beijing, canClaim, serviceLabel, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit, localizeEvent } from "@/lib/i18n";
 import { dayChange, formatPrice } from "@/lib/price-display";
@@ -88,6 +90,14 @@ export function StationDetail({ id }: { id: string }) {
   const [copied, setCopied] = useState<boolean | string>(false);
   const s = stations.find(item => item.id === id);
   if (!s) return <Link className="pf-textlink" href="/platforms">{t("号台已下线，返回大厅", "This platform is no longer available. Back to platforms")}</Link>;
+  const provider = stationBindingProvider(s);
+  const providerLabel = bindingProviderLabel(provider, locale === "en");
+  const bindingHref = `/unsettled?station=${encodeURIComponent(s.id)}#${provider}`;
+  const bindingActionLabel = provider === "bykey"
+    ? t("量序云查询", "Check Liangxu")
+    : provider === "apihub"
+      ? t("APIHub 绑定与查询", "Link or check APIHub")
+      : t(`${providerLabel}绑定与查询`, `Link or check ${providerLabel}`);
   const quote = s.quotes.find(item => item.id === quoteId) ?? s.quotes[0];
   // The server supplies Beijing calendar days, including days without a public quote.
   const points = quote ? (s.trends[quote.id] ?? []).slice(-7) : [];
@@ -329,7 +339,7 @@ export function StationDetail({ id }: { id: string }) {
             {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
             {s.stock.updatedAt && <p>{t("库存更新于", "Stock updated")} {beijing(s.stock.updatedAt, locale)} · {t("北京时间", "Beijing time")}</p>}
             <div className="sd-controls">
-              <Link className="pf-btn pf-secondary" href={`/unsettled?station=${encodeURIComponent(s.id)}#apihub`}>{t("APIHub 绑定与查询", "Link or check APIHub")}</Link>
+              <Link className="pf-btn pf-secondary" href={bindingHref}>{bindingActionLabel}</Link>
               <Link className="pf-textlink" href="/me?tab=seats">{t("我的账号", "My account")} <InlineIcon name="arrow" /></Link>
             </div>
           </section>

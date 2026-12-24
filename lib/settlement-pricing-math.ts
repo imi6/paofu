@@ -62,6 +62,28 @@ export function formatCnyAmount(value: string): string {
   return `¥${grouped}.${match[2]}`;
 }
 
+/**
+ * Converts a CNY payable amount to USD/USDT at the site reference rate
+ * (CNY per USDT), rounded half-up to cents.
+ */
+export function cnyToUsdAmount(amountCny: string, rate: string): string | null {
+  const cnyMatch = /^(\d{1,12})\.(\d{2})$/.exec(amountCny);
+  const rateMatch = /^(\d{1,12})(?:\.(\d{1,6}))?$/.exec(rate);
+  if (!cnyMatch || !rateMatch) return null;
+  const rateUnits = BigInt(rateMatch[1]) * 1_000_000n + BigInt((rateMatch[2] ?? "").padEnd(6, "0"));
+  if (rateUnits === 0n) return null;
+  const cents = BigInt(cnyMatch[1]) * 100n + BigInt(cnyMatch[2]);
+  const usdCents = (2n * cents * 1_000_000n + rateUnits) / (2n * rateUnits);
+  return `${usdCents / 100n}.${String(usdCents % 100n).padStart(2, "0")}`;
+}
+
+export function formatUsdAmount(value: string): string {
+  const match = /^(\d{1,12})\.(\d{2})$/.exec(value);
+  if (!match) return "—";
+  const grouped = match[1].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `$${grouped}.${match[2]}`;
+}
+
 function centsToCny(cents: bigint): string {
   return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }

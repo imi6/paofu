@@ -8,7 +8,7 @@ const { DataValidationError } = require("../lib/db.ts");
 const { seal } = require("../lib/field-vault.cjs");
 const {
   canonicalSettlementPrice, formatSettlementPrice, formatCnyAmount, priceSettlementInterval, isValidCnyAmount,
-  stationManagedSettlementPrice,
+  stationManagedSettlementPrice, cnyToUsdAmount, formatUsdAmount,
 } = require("../lib/settlement-pricing-math.ts");
 const {
   getStationSettlementPrice, getStationSettlementPrices, listSettlementPriceStations,
@@ -29,6 +29,28 @@ test("结算单价解析与展示保持 4 位小数精度", () => {
   assert.equal(formatCnyAmount("1234.50"), "¥1,234.50");
   assert.equal(isValidCnyAmount("0.00"), true);
   assert.equal(isValidCnyAmount("1.5"), false);
+});
+
+test("人民币应结按站点汇率折算 USD/USDT，四舍五入到分", () => {
+  // 100 刀 × ¥1.60/刀 = ¥160.00，¥160.00 ÷ 6.7 = 23.8806 → 23.88 U。
+  assert.equal(cnyToUsdAmount("160.00", "6.7"), "23.88");
+  // 10 刀 × ¥7.20/刀 = ¥72.00，¥72.00 ÷ 6.7 = 10.7463 → 10.75 U。
+  assert.equal(cnyToUsdAmount("72.00", "6.7"), "10.75");
+  // 48.00 ÷ 6.7 = 7.1642 → 7.16。
+  assert.equal(cnyToUsdAmount("48.00", "6.7"), "7.16");
+  // 汇率支持最多 6 位小数；半入。
+  assert.equal(cnyToUsdAmount("1.00", "2"), "0.50");
+  assert.equal(cnyToUsdAmount("0.01", "2"), "0.01");
+  assert.equal(cnyToUsdAmount("100.00", "7.123456"), "14.04");
+  assert.equal(formatUsdAmount("1234.50"), "$1,234.50");
+  assert.equal(formatUsdAmount("7.16"), "$7.16");
+  for (const [amount, rate] of [
+    ["48", "6.7"], ["48.0", "6.7"], ["bad", "6.7"], ["48.00", "0"], ["48.00", "0.000000"],
+    ["48.00", "-1"], ["48.00", "1.1234567"], ["48.00", "abc"], [null, "6.7"], ["48.00", null],
+  ]) {
+    assert.equal(cnyToUsdAmount(amount, rate), null);
+  }
+  assert.equal(formatUsdAmount("1234.5"), "—");
 });
 
 test("按分界档位分段计算应结人民币，并处理边界与四舍五入", () => {
