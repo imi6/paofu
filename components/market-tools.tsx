@@ -239,14 +239,15 @@ export function TrendChart({ points, unit, compact = false }: TrendProps) {
     const padX = 5;
     const topY = 7;
     const botY = H - 8;
-    const span = Math.max(days.length - 1, 1);
-    const coords: { idx: number; x: number; y: number }[] = [];
-    days.forEach((p, idx) => {
-      if (p.amount === null || !Number.isFinite(p.amount)) return;
-      const x = days.length === 1 ? W / 2 : padX + (idx / span) * (W - padX * 2);
+    const knownWithIdx = days
+      .map((p, idx) => ({ idx, amount: p.amount }))
+      .filter((p): p is { idx: number; amount: number } => p.amount !== null && Number.isFinite(p.amount));
+    const span = Math.max(knownWithIdx.length - 1, 1);
+    const coords: { idx: number; x: number; y: number }[] = knownWithIdx.map((p, kIdx) => {
+      const x = knownWithIdx.length === 1 ? W / 2 : padX + (kIdx / span) * (W - padX * 2);
       const norm = low === high ? 0.54 : (p.amount - low) / (high - low);
       const y = botY - norm * (botY - topY);
-      coords.push({ idx, x, y });
+      return { idx: p.idx, x, y };
     });
 
     const linePath = smoothSvgPath(coords);

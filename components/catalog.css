@@ -470,12 +470,12 @@
 .pf-comparebar > span { margin-right: auto; font-weight: 600; }
 .pf-comparebar .pf-btn { min-height: 32px; font-size: 12.5px; }
 
-/* ── Rounded Inner Rate Table Frame ───────────────────────────────────── */
+/* ── Flush Rate Table Container (no inner box border) ─────────────────── */
 .pf-table-frame {
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-panel);
-  overflow: hidden;
-  background: var(--color-surface);
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
 }
 
 .pf-expand-all-btn { display: none; }
@@ -630,13 +630,16 @@
 .pf-row {
   display: grid;
   align-items: center;
-  padding: 18px 18px;
+  padding: 16px 12px;
   column-gap: 14px;
   border-top: 1px solid var(--color-line-subtle);
   transition: background-color 140ms var(--ease-ui);
 }
-.pf-row:first-of-type { border-top: 0; }
-article.pf-row:hover { background: var(--color-surface-subtle); }
+article.pf-row:first-of-type { border-top: 0; }
+article.pf-row:hover {
+  background: var(--color-surface-subtle);
+  border-radius: 10px;
+}
 article.pf-row.pf-selected {
   background: var(--sp-operational-soft);
   box-shadow: inset 3px 0 0 var(--sp-operational);
@@ -1016,7 +1019,8 @@ article.pf-row:focus-within .pf-row-actions {
   gap: 8px 16px;
   font-size: 12.5px;
   color: var(--sp-slate-400);
-  padding-top: 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-line-subtle);
 }
 .pf-book-footer-actions {
   display: flex;
@@ -1657,14 +1661,14 @@ article.pf-row:focus-within .pf-row-actions {
   }
 
   .pf-row-head {
-    min-height: 40px;
-    padding-block: 10px;
+    min-height: 38px;
+    padding: 9px 12px;
     font-size: 12px;
     font-weight: 600;
     color: var(--sp-slate-500);
     background: var(--color-surface-subtle);
-    border-top: 0;
-    border-bottom: 1px solid var(--color-line-subtle);
+    border-radius: 9px;
+    border: 0;
   }
   .pf-row-head span:nth-child(4) {
     text-align: center;

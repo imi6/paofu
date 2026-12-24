@@ -326,20 +326,6 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
   const open = canClaim(s.stock);
   const showDrawer = expanded;
 
-  const subtitleParts: string[] = [];
-  if (s.serviceTypes.length > 0) {
-    subtitleParts.push(
-      s.serviceTypes.includes("coding") && s.serviceTypes.includes("distillation")
-        ? t("API 独立号台", "Dedicated API")
-        : s.serviceTypes.includes("distillation")
-          ? t("高并发节点", "High-concurrency node")
-          : t("API 独立号台", "Dedicated API"),
-    );
-  } else if (platform) {
-    subtitleParts.push(`${platform} ${t("号台", "Node")}`);
-  }
-  subtitleParts.push(s.instantSettlement ? t("实时结算", "Instant settle") : t("稳定跑量", "Stable intake"));
-
   const serviceChip = s.serviceTypes.length > 0
     ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")
     : platform || "";
@@ -363,7 +349,7 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
             <input type="checkbox" disabled={disabled} checked={checked} onChange={toggle} aria-label={t(`对比${s.name}`, `Compare ${s.name}`)} />
           </label>
         )}
-        <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={28} />
+        <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={32} />
         <div className="pf-station-main">
           <div className="pf-station-top">
             <Link href={path} className="pf-station-link">
@@ -375,9 +361,6 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
                 <FollowButton stationId={s.id} name={s.name} compact />
               </span>
             )}
-          </div>
-          <div className="pf-station-sub">
-            <span>{subtitleParts.join(" · ")}</span>
           </div>
         </div>
       </div>

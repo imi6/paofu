@@ -8,7 +8,7 @@ import { MemberLogin } from "@/components/member-login";
 import { getMarket } from "@/lib/market";
 import { getAssignments } from "@/lib/inventory";
 import { currentMember, memberDestination } from "@/lib/members";
-import { canClaim, beijing, price } from "@/lib/catalog";
+import { canClaim, beijing, price, serviceLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import type { MarketStation } from "@/lib/portal-types";
 import { formatStationPackage } from "@/lib/station-package";
@@ -19,11 +19,11 @@ import css from "./seats.module.css";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
   const { t } = await getI18n();
-  return {title:t("自助领号 · 跑付平台", "Claim a Seat · Paofu Platform"), robots:{index:false,follow:false}};
+  return { title: t("自助领号 · 跑付平台", "Claim a Seat · Paofu Platform"), robots: { index: false, follow: false } };
 }
 
-export default async function ClaimPage({searchParams}: {searchParams: Promise<{station?:string}>}) {
-  const [user, query, {locale, t}, {stations}] = await Promise.all([
+export default async function ClaimPage({ searchParams }: { searchParams: Promise<{ station?: string }> }) {
+  const [user, query, { locale, t }, { stations }] = await Promise.all([
     currentMember(), searchParams, getI18n(), getMarket(),
   ]);
   const [profile, assignments] = user
@@ -34,14 +34,18 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     redirect(`/me?next=${encodeURIComponent(next)}`);
   }
   const target = stations.find(s => s.id === query.station);
-  const ordered = target ? [target,...stations.filter(s => s !== target)] : stations;
+  const ordered = target ? [target, ...stations.filter(s => s !== target)] : stations;
   const own = new Map(assignments.map(a => [a.stationId, a]));
   const unclaimed = ordered.filter(s => !own.has(s.id));
   const available = unclaimed.filter(s => canClaim(s.stock));
+  const totalSeats = available.reduce((sum, s) => sum + s.stock.available, 0);
+
   const emptyMessage = !stations.length
     ? t("暂无已发布的号台，请稍后再来。", "No platforms have been published yet. Check back later.")
     : !available.length
-      ? t("暂无可领取的号台，请稍后再来。", "No platforms are available to claim right now. Check back later.")
+      ? own.size > 0
+        ? t("当前开放的号台你均已领取，或其余号台正在补号轮候中。", "You have claimed all open platforms, or remaining platforms are restocking.")
+        : t("当前号池正在实时轮候补号，开放后可在此一键领取。", "Seat pools are currently in live queue. Refresh or check back shortly.")
       : "";
 
   function stationDetails(s: MarketStation) {
@@ -60,84 +64,301 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     const id = encodeURIComponent(s.id);
     const name = displayContent(s.name, locale);
     const updated = s.stock.updatedAt ? beijing(s.stock.updatedAt, locale) : null;
-    const models = s.models.map(m => displayContent(m.name, locale)).join(t("、", ", ")) || displayContent(s.modelDescription, locale);
-    const subtitle = s.platformTags.join(" / ") || (s.quotes[0] ? displayUnit(s.quotes[0].unitText, locale) : "");
+    const serviceChip = s.serviceTypes.length > 0
+      ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")
+      : s.platformTags[0] || "";
+    const modelTags = s.modelTags.length > 0
+      ? s.modelTags.slice(0, 3)
+      : s.models.slice(0, 2).map(m => displayContent(m.name, locale));
+    const pkg = formatStationPackage(s, locale);
     const details = stationDetails(s);
-    return <article id={s === target ? "claim-selected" : undefined} tabIndex={s === target ? -1 : undefined}
-      className={css.card} key={s.id} data-current={s === target}>
-      <header className={css.cardHead}>
-        <StationMark stationId={s.id} name={name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={40} className={css.cardMark}/>
-        <div className={css.cardTitle}>
-          <h3>
-            <Link href={`/stations/${id}`}>{name}</Link>
-            {s === target && <small>{t("当前选择", "Selected")}</small>}
-          </h3>
-          {subtitle && <p>{subtitle}</p>}
+
+    return (
+      <article
+        id={s === target ? "claim-selected" : undefined}
+        tabIndex={s === target ? -1 : undefined}
+        className={css.card}
+        key={s.id}
+        data-current={s === target}
+      >
+        <header className={css.cardHead}>
+          <StationMark stationId={s.id} name={name} platform={s.platformTags[0]} iconUrl={s.iconUrl} size={42} className={css.cardMark} />
+          <div className={css.cardTitle}>
+            <h3>
+              <Link href={`/stations/${id}`}>{name}</Link>
+              {s === target && <small>{t("当前选择", "Selected")}</small>}
+            </h3>
+            <p>
+              {[
+                ...s.platformTags,
+                s.instantSettlement ? t("实时结算", "Instant settle") : t("稳定核算", "Verified billing"),
+              ].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+          <span className={css.cardBadge}>
+            <span className={css.cardBadgeDot} aria-hidden="true" />
+            {t(`可领 ${s.stock.available} 席`, `${s.stock.available} left`)}
+          </span>
+        </header>
+
+        {s.quotes.length > 0 && (
+          <ul className={css.cardRates} aria-label={t("当前报价", "Current rates")}>
+            {s.quotes.map(q => (
+              <li key={q.id}>
+                <span className={css.rateName}>{displayTier(q.label || "统一价", locale)}</span>
+                <strong className={css.ratePrice}>
+                  ¥{price(q.amount, locale)}<small> / {displayUnit(q.unitText, locale)}</small>
+                </strong>
+                {q.note && <span className={css.rateNote}>{displayContent(q.note, locale)}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className={css.cardTags}>
+          {serviceChip && <span className={css.tagIndigo}>{serviceChip}</span>}
+          {modelTags.map(tag => (
+            <span key={tag} className={css.tagNeutral}>{tag}</span>
+          ))}
+          {s.instantSettlement && <span className={css.tagEmerald}>{t("随时结算", "Instant")}</span>}
         </div>
-        <span className={css.cardBadge}>{t("可领取", "Available")}</span>
-      </header>
-      {s.quotes.length > 0 && <ul className={css.cardRates} aria-label={t("当前报价", "Current rates")}>
-        {s.quotes.map(q => <li key={q.id}>
-          <span className={css.rateName}>{displayTier(q.label || "统一价", locale)}</span>
-          <strong className={css.ratePrice}>¥{price(q.amount, locale)}<small>/{displayUnit(q.unitText, locale)}</small></strong>
-          {q.note && <span className={css.rateNote}>{displayContent(q.note, locale)}</span>}
-        </li>)}
-      </ul>}
-      <div className={css.cardBody}>
-        {models && <p>{t("模型：", "Models: ")}{models}</p>}
-        {(s.requirementText || s.accountTags.length > 0) && <p>{formatStationPackage(s, locale)}</p>}
-        {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
-        {updated && <p className={css.cardUpdated}>{t(`${updated} 更新`, `Updated ${updated}`)}</p>}
-      </div>
-      <div className={css.cardFoot}>
-        <Link href={`/stations/${id}`} className={css.detailLink}>{t("平台详情", "Platform details")} <InlineIcon name="arrow"/></Link>
-        <span className={css.stockCount}>
-          {t(`剩余可领取账号 ${s.stock.available} 个`, `${s.stock.available.toLocaleString(locale)} seats left`)}
-        </span>
-      </div>
-      <div className={css.cardAction}>
-        {user ? <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details}/>
-          : <Link className={css.cardButton} href={`/claim?station=${id}#login`}>{t("登录后领取", "Sign in to claim")}</Link>}
-        <Link className={`${css.cardButton} pf-btn pf-secondary`} href={`/unsettled?station=${id}#apihub`}>
-          {t("已有账号点击绑定", "Already have an account? Link it")}
-        </Link>
-      </div>
-    </article>;
+
+        {(pkg || s.stock.message) && (
+          <div className={css.cardBody}>
+            {pkg && <p>{pkg}</p>}
+            {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
+          </div>
+        )}
+
+        <div className={css.cardFoot}>
+          <Link href={`/stations/${id}`} className={css.detailLink}>
+            {t("查看号台详情与走势", "Details & trend")} <InlineIcon name="arrow" />
+          </Link>
+          {updated && <span className={css.stockCount}>{t(`${updated} 更新`, `Updated ${updated}`)}</span>}
+        </div>
+
+        <div className={css.cardAction}>
+          {user ? (
+            <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details} />
+          ) : (
+            <Link className="pf-btn" href={`/claim?station=${id}#login`}>
+              <Icon name="ticket" size={15} />
+              <span>{t("登录后领取", "Sign in to claim")}</span>
+            </Link>
+          )}
+          <Link className="pf-btn pf-secondary" href={`/unsettled?station=${id}#apihub`}>
+            <span>{t("已有账号绑定", "Link existing")}</span>
+          </Link>
+        </div>
+      </article>
+    );
   }
 
-  return <PortalShell member={user}>
-    <div className={css.heading}>
-      <div>
-        <h1>{t("自助领号", "Claim a Seat")}</h1>
-        <p>{t("每人每台限领一个本站账号，领取后可在「我的账号」查看。", "You can claim one seat per platform. Find your seats in My Account.")}</p>
-      </div>
-      <RefreshSeats/>
-    </div>
-    <section className={css.availableSection} aria-label={t("号台库存", "Platform availability")}>
-      {query.station && !target && <p id="claim-selected" tabIndex={-1} role="status">{t("所选的号台已下架或不存在，请选择其他号台。", "The selected platform was removed or doesn't exist. Choose another platform.")}</p>}
-      {!available.length && <div className={css.emptyState}>
-        <span className={css.emptyIcon} aria-hidden="true"><Icon name="ticket" size={22}/></span>
-        <p role="status">{emptyMessage}</p>
-        <div className={css.emptyActions}>
-          <Link className="pf-btn" href="/platforms"><Icon name="grid" size={16}/>{t("前往号台大厅", "Browse platforms")}</Link>
-          {own.size > 0 && <Link className="pf-btn pf-secondary" href="/me?tab=seats"><Icon name="ticket" size={16}/>{t("查看我的账号", "View My Account")}</Link>}
+  const guideSteps = [
+    [
+      "01",
+      t("配置收款资料", "Set up payout method"),
+      t("首次领号前在「我的账号」绑定冷钱包、币安 UID 或欧易账号，用于自动出账与提现结算。", "Add a cold wallet, Binance UID, or OKX ID in My Account before your first seat claim."),
+    ],
+    [
+      "02",
+      t("一键分配专属子号", "Claim dedicated subaccount"),
+      t("每人每台限领 1 个席位，确认领取后系统即刻下发专属账号与密码，并自动关联至本站账户。", "One seat per platform. Your assigned credentials are encrypted and linked immediately."),
+    ],
+    [
+      "03",
+      t("接入跑量与透明核账", "Run volume & track bills"),
+      t("领号库存与收量状态独立维护，开跑前请核对号台支持模型与套餐要求，账单在「我的账单」实时同步。", "Check each platform's supported models and intake status before running. Track payouts in My Bills."),
+    ],
+  ] as const;
+
+  return (
+    <PortalShell member={user}>
+      {/* Open-Canvas Hero Header matching Homepage */}
+      <header className={css.heroHeader}>
+        <div className={css.heroLead}>
+          <span className={css.heroPill}>
+            <span className={css.heroDot} aria-hidden="true" />
+            <span>{t("SELF-SERVE CLAIM · 自助领号中枢", "SELF-SERVE SEAT DISTRIBUTION")}</span>
+          </span>
+          <h1>{t("自助领号", "Claim a Seat")}</h1>
+          <p>{t("每人每台限领一个专属子账号，领取后自动绑定对账，可在「我的账号」随时查看凭据。", "Claim one dedicated subaccount per platform. Credentials auto-link to your account for transparent billing.")}</p>
         </div>
-      </div>}
-      {available.length > 0 && <div className={css.cards}>{available.map(renderCard)}</div>}
-    </section>
-    <div className={css.bottomGrid}>
-      <div id="login">
-        {user ? <section className={css.panel}>
-          <h2>{user.name}</h2>
-          <p>{t(`已领 ${own.size} 个账号。已有账号也可申请绑定旧账号。`, `You've claimed ${own.size} ${own.size === 1 ? "seat" : "seats"}. You can still link an existing account.`)}</p>
-          <Link className="pf-textlink" href="/me?tab=seats">{t("查看我的账号", "View My Account")} <InlineIcon name="arrow" /></Link>
-        </section> : <MemberLogin next={target ? `/claim?station=${target.id}` : "/claim"}/>}
-      </div>
-      <section className={css.panel}>
-        <h2>{t("领取前须知", "Before you claim")}</h2>
-        <p>{t("领取后会显示分配给你的子账号和密码，并自动关联到本站账号。领号库存与收量状态分别维护，请先查看号台的模型与套餐要求。", "After claiming, your assigned subaccount and password will be shown and linked to your site account. Seat availability and intake status are managed separately. Check the platform’s model and plan requirements first.")}</p>
-        <Link className="pf-textlink" href="/platforms">{t("对比号台", "Compare platforms")} <InlineIcon name="arrow" /></Link>
+        <div className={css.heroActions}>
+          <RefreshSeats />
+          <Link className="pf-btn pf-secondary" href="/unsettled">
+            <Icon name="compare" size={14} />
+            <span>{t("已有账号绑定", "Link existing")}</span>
+          </Link>
+          {user ? (
+            <Link className="pf-btn" href="/me?tab=seats">
+              <Icon name="user" size={15} />
+              <span>{t(`我的已领 (${own.size})`, `My seats (${own.size})`)}</span>
+            </Link>
+          ) : (
+            <a className="pf-btn" href="#login">
+              <Icon name="user" size={15} />
+              <span>{t("会员登录", "Sign in")}</span>
+            </a>
+          )}
+        </div>
+      </header>
+
+      {/* 3-Card Live KPI Summary Strip */}
+      <section className={css.kpiGrid} aria-label={t("领号概览", "Seat claim summary")}>
+        <div className={css.kpiCard}>
+          <div className={css.kpiTop}>
+            <span>{t("开放领号号台", "Platforms open")}</span>
+            <span className={css.kpiHalo} aria-hidden="true"><span /></span>
+          </div>
+          <div className={css.kpiVal}>
+            <strong>{available.length}</strong>
+            <small>/ {stations.length} {t("台", "total")}</small>
+          </div>
+          <p className={css.kpiDesc}>
+            {available.length > 0
+              ? t("号池实时开放中 · 即领即用", "Open now · Instant credential assignment")
+              : t("已领号台不重复展示在下方列表", "Claimed platforms move to My Account")}
+          </p>
+        </div>
+
+        <div className={css.kpiCard}>
+          <div className={css.kpiTop}>
+            <span>{t("当前可领总席位", "Available seats")}</span>
+            <em className={css.kpiTag} data-tone={totalSeats > 0 ? "emerald" : "amber"}>
+              {totalSeats > 0 ? t("实时放号", "In stock") : t("实时轮候", "Live queue")}
+            </em>
+          </div>
+          <div className={css.kpiVal}>
+            <strong>{totalSeats.toLocaleString(locale)}</strong>
+            <small>{t("席", "seats")}</small>
+          </div>
+          <p className={css.kpiDesc}>
+            {totalSeats > 0
+              ? t("点击下方号台卡片即可分配子号", "Select any open platform card below")
+              : t("管理员补号后刷新即可第一时间领取", "New seats appear automatically upon restock")}
+          </p>
+        </div>
+
+        <div className={css.kpiCard}>
+          <div className={css.kpiTop}>
+            <span>{t("我的账号状态", "Account status")}</span>
+            <em className={css.kpiTag} data-tone={user ? "emerald" : "neutral"}>
+              {user ? t("已就绪", "Ready") : t("待登录", "Guest")}
+            </em>
+          </div>
+          <div className={css.kpiVal}>
+            <strong>{user ? own.size : "—"}</strong>
+            <small>{user ? t("席已领", "claimed") : t("未登录", "sign in required")}</small>
+          </div>
+          <p className={css.kpiDesc}>
+            {user ? (
+              <Link href="/me?tab=seats" className={css.kpiLink}>
+                {t(`${user.name} · 查看已领账号与密码`, `${user.name} · View credentials`)} <InlineIcon name="arrow" />
+              </Link>
+            ) : (
+              <a href="#login" className={css.kpiLink}>
+                {t("登录或注册会员后即可自助领号", "Sign in below to claim seats")} <InlineIcon name="arrow" />
+              </a>
+            )}
+          </p>
+        </div>
       </section>
-    </div>
-  </PortalShell>;
+
+      {query.station && !target && (
+        <div className={css.alertBanner} id="claim-selected" tabIndex={-1} role="status">
+          <Icon name="info" size={16} />
+          <span>{t("所选的号台已下架或不存在，请选择其他开放中的号台。", "The selected platform was removed or doesn't exist. Choose another platform.")}</span>
+        </div>
+      )}
+
+      {/* Available Station Cards or Refined Empty Queue Card */}
+      <section className={css.availableSection} aria-label={t("号台库存", "Platform availability")}>
+        {!available.length ? (
+          <div className={css.emptyState}>
+            <span className={css.emptyIcon} aria-hidden="true"><Icon name="ticket" size={24} /></span>
+            <div className={css.emptyText}>
+              <h2>{t("当前暂无可新领的席位", "No claimable seats at the moment")}</h2>
+              <p role="status">{emptyMessage}</p>
+            </div>
+            <div className={css.emptyActions}>
+              <Link className="pf-btn" href="/">
+                <Icon name="home" size={15} />
+                <span>{t("查看实时行情", "Live market")}</span>
+              </Link>
+              <Link className="pf-btn pf-secondary" href="/unsettled">
+                <Icon name="compare" size={15} />
+                <span>{t("绑定已有外站账号", "Link external account")}</span>
+              </Link>
+              {own.size > 0 && (
+                <Link className="pf-btn pf-secondary" href="/me?tab=seats">
+                  <Icon name="user" size={15} />
+                  <span>{t("查看我的已领账号", "View My Account")}</span>
+                </Link>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className={css.cards}>{available.map(renderCard)}</div>
+        )}
+      </section>
+
+      {/* Bottom 2-Column Bento Section: Auth / Member Hub + 3-Step Claim Guide */}
+      <div className={css.bottomGrid}>
+        <div id="login" className={css.loginCol}>
+          {user ? (
+            <section className={`${css.panel} ${css.memberSummaryCard}`}>
+              <div className={css.memberBadgeRow}>
+                <span className={css.memberAvatar} aria-hidden="true"><Icon name="user" size={18} /></span>
+                <div>
+                  <h2>{user.name}</h2>
+                  <p>{t(`当前已领取 ${own.size} 个号台席位 · 收款资料已验证`, `${own.size} ${own.size === 1 ? "seat" : "seats"} claimed · Payout verified`)}</p>
+                </div>
+              </div>
+              <div className={css.memberQuickGrid}>
+                <Link href="/me?tab=seats" className={css.memberQuickTile}>
+                  <strong>{t("已领账号与密码", "Claimed seats")}</strong>
+                  <span>{t("复制子号凭据与查看套餐", "Copy credentials & plans")} <InlineIcon name="arrow" /></span>
+                </Link>
+                <Link href="/unsettled" className={css.memberQuickTile}>
+                  <strong>{t("外站账号绑定", "External bindings")}</strong>
+                  <span>{t("接入已有 APIHub / G1 / 袋鼠账号", "Link existing supplier accounts")} <InlineIcon name="arrow" /></span>
+                </Link>
+                <Link href="/bills" className={css.memberQuickTile}>
+                  <strong>{t("我的结算账单", "Settlement bills")}</strong>
+                  <span>{t("核对每日跑量与申请提现", "Verify usage & withdraw")} <InlineIcon name="arrow" /></span>
+                </Link>
+                <Link href="/me?tab=settings" className={css.memberQuickTile}>
+                  <strong>{t("收款与安全设置", "Payout & 2FA")}</strong>
+                  <span>{t("管理收款地址、Telegram 与两步验证", "Manage wallet, Telegram & MFA")} <InlineIcon name="arrow" /></span>
+                </Link>
+              </div>
+            </section>
+          ) : (
+            <MemberLogin next={target ? `/claim?station=${target.id}` : "/claim"} />
+          )}
+        </div>
+
+        <section className={`${css.panel} ${css.guideCard}`}>
+          <div className={css.guideHead}>
+            <h2>{t("领取前须知与接入流程", "How seat claiming works")}</h2>
+            <Link className="pf-textlink" href="/platforms">
+              {t("对比全部号台", "Compare platforms")} <InlineIcon name="arrow" />
+            </Link>
+          </div>
+          <ol className={css.guideList}>
+            {guideSteps.map(([num, title, desc]) => (
+              <li key={num}>
+                <span className={css.guideNum} aria-hidden="true">{num}</span>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{desc}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </PortalShell>
+  );
 }
