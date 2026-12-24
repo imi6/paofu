@@ -68,9 +68,10 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
       ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")
       : s.platformTags[0] || "";
     const modelTags = s.modelTags.length > 0
-      ? s.modelTags.slice(0, 3)
-      : s.models.slice(0, 2).map(m => displayContent(m.name, locale));
-    const pkg = formatStationPackage(s, locale);
+      ? s.modelTags.map(tag => displayContent(tag, locale))
+      : s.models.map(m => displayContent(m.name, locale));
+    const accountTags = s.accountTags.map(tag => displayContent(tag, locale));
+    const reqText = displayContent(s.requirementText, locale).trim();
     const details = stationDetails(s);
 
     return (
@@ -120,12 +121,15 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
           {modelTags.map(tag => (
             <span key={tag} className={css.tagNeutral}>{tag}</span>
           ))}
+          {accountTags.map(tag => (
+            <span key={tag} className={css.tagEmerald}>{tag}</span>
+          ))}
           {s.instantSettlement && <span className={css.tagEmerald}>{t("随时结算", "Instant")}</span>}
         </div>
 
-        {(pkg || s.stock.message) && (
+        {(reqText || s.stock.message) && (
           <div className={css.cardBody}>
-            {pkg && <p>{pkg}</p>}
+            {reqText && <p>{reqText}</p>}
             {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
           </div>
         )}

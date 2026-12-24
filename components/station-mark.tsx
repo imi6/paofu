@@ -35,7 +35,6 @@ export function StationMark({
   const boxStyle: CSSProperties = {
     width: size,
     height: size,
-    borderRadius: 0,
     fontSize,
   };
   const cls = className ? `${styles.mark} ${className}` : styles.mark;

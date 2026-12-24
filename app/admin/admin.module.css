@@ -4,7 +4,7 @@
 }
 
 .shell {
-  width: min(1220px, calc(100% - 48px));
+  width: min(2160px, calc(100% - 48px));
   margin: 0 auto;
   padding: 26px 0 64px;
 }

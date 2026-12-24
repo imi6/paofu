@@ -3,8 +3,8 @@
   place-items: center;
   flex: none;
   overflow: hidden;
+  border: 0;
   border-radius: 10px;
-  border: 1px solid var(--color-line-subtle);
   background: var(--color-surface-subtle);
   color: var(--sp-slate-900);
   font-weight: 700;
@@ -14,17 +14,18 @@
 }
 
 .mark[data-has-image="true"] {
-  background: var(--color-surface);
-  border-color: var(--color-line);
-  padding: 2px;
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
 
 .mark img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  border-radius: 8px;
+  object-fit: cover;
+  border: 0;
+  border-radius: inherit;
 }
 
 .mark svg {
@@ -35,36 +36,31 @@
 .mark[data-platform="Claude"] {
   color: var(--major-design);
   background: var(--sp-partial-soft);
-  border-color: color-mix(in srgb, var(--major-design) 25%, var(--color-line));
 }
 
 .mark[data-platform="Gemini"] {
   color: var(--major-movie);
   background: var(--sp-maintenance-soft);
-  border-color: color-mix(in srgb, var(--major-movie) 25%, var(--color-line));
 }
 
 .mark[data-platform="ChatGPT"] {
   color: var(--major-photo);
   background: var(--sp-operational-soft);
-  border-color: color-mix(in srgb, var(--major-photo) 25%, var(--color-line));
 }
 
 .mark[data-platform="OpenAI"] {
   color: var(--major-media);
   background: var(--color-surface-subtle);
-  border-color: color-mix(in srgb, var(--major-media) 25%, var(--color-line));
 }
 
 .mark[data-platform="GCP300"] {
   color: var(--sp-degraded-ink);
   background: var(--sp-degraded-soft);
-  border-color: color-mix(in srgb, var(--major-game) 35%, var(--color-line));
 }
 
 :global(html[data-theme="dark"]) .mark[data-has-image="true"] {
-  background: var(--color-surface-subtle);
-  border-color: var(--color-line-strong);
+  background: transparent;
+  border: 0;
 }
 
 :global(html[data-theme="dark"]) .mark[data-platform="Claude"] {
@@ -90,5 +86,4 @@
 :global(html[data-theme="dark"]) .mark[data-platform="OpenAI"] {
   color: #f4f7fb;
   background: var(--color-surface-subtle);
-  border-color: var(--color-line-strong);
 }

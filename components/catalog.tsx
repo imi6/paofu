@@ -329,16 +329,10 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
   const serviceChip = s.serviceTypes.length > 0
     ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")
     : platform || "";
-  const modelChip = s.modelTags.length > 0
-    ? s.modelTags.slice(0, 2).join("/")
-    : s.models.length > 0
-      ? s.models.slice(0, 2).map(m => m.name).join(" / ")
-      : "";
-  const featureChip = s.instantSettlement
-    ? t("实时结算", "Instant settle")
-    : s.accountTags[0]
-      ? displayContent(s.accountTags[0], locale)
-      : "";
+  const modelList = s.modelTags.length > 0
+    ? s.modelTags.map(tag => displayContent(tag, locale))
+    : s.models.map(m => displayContent(m.name, locale));
+  const accountList = s.accountTags.map(tag => displayContent(tag, locale));
 
   return (
     <article className={`pf-row ${checked ? "pf-selected" : ""}${flashClass(flash?.row)}`} data-expanded={showDrawer ? "true" : "false"}>
@@ -438,12 +432,25 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
       {/* 5. 支持模型 / 标签 */}
       <div className="pf-col-tags">
         {serviceChip && <span className="pf-tag-pill pf-tag-indigo">{serviceChip}</span>}
-        {modelChip && (
-          <button type="button" className="pf-tag-pill pf-tag-btn" onClick={onExpand} title={t("展开全部支持模型与要求", "Toggle all models & notes")}>
-            {modelChip}
-          </button>
+        {modelList.length > 0 && (
+          <div className="pf-tag-group">
+            {modelList.map(model => (
+              <button key={model} type="button" className="pf-tag-pill pf-tag-btn" onClick={onExpand} title={t("展开号台详细说明", "Toggle platform details")}>
+                {model}
+              </button>
+            ))}
+          </div>
         )}
-        {featureChip && <span className="pf-tag-pill pf-tag-emerald">{featureChip}</span>}
+        {(accountList.length > 0 || s.instantSettlement) && (
+          <div className="pf-tag-group">
+            {accountList.map(tag => (
+              <span key={tag} className="pf-tag-pill pf-tag-emerald">{tag}</span>
+            ))}
+            {s.instantSettlement && (
+              <span className="pf-tag-pill pf-tag-emerald">{t("随时结算", "Settle anytime")}</span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 6. 状态 & 席位 */}

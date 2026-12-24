@@ -354,51 +354,36 @@ function drawPlatformBadge(
   const radius = Math.min(8, size * 0.28);
   roundRectPath(ctx, x, y, size, size, radius);
   if (stationIconKey && icons.has(stationIconKey)) {
-    ctx.fillStyle = theme === "dark" ? "rgba(255, 255, 255, 0.08)" : "#ffffff";
-    ctx.fill();
     ctx.save();
-    roundRectPath(ctx, x + 1, y + 1, size - 2, size - 2, Math.max(2, radius - 1));
+    roundRectPath(ctx, x, y, size, size, radius);
     ctx.clip();
-    const pad = Math.round(size * 0.1);
-    const drawn = drawPosterIcon(ctx, icons, stationIconKey, x + pad, y + pad, size - pad * 2);
+    const drawn = drawPosterIcon(ctx, icons, stationIconKey, x, y, size);
     ctx.restore();
     if (drawn) {
-      roundRectPath(ctx, x, y, size, size, radius);
-      ctx.strokeStyle = theme === "dark" ? "rgba(255, 255, 255, 0.14)" : "#e2e7f0";
-      ctx.lineWidth = 1;
-      ctx.stroke();
       ctx.restore();
       return;
     }
   }
 
   let bg = theme === "dark" ? "rgba(255, 255, 255, 0.06)" : "#f3f5f9";
-  let stroke = theme === "dark" ? "rgba(255, 255, 255, 0.12)" : "#e2e7f0";
   let fg = theme === "dark" ? "#e2e8f0" : "#111622";
 
   if (platform === "Claude") {
     bg = theme === "dark" ? "rgba(217, 119, 87, 0.15)" : "#fff4ef";
-    stroke = theme === "dark" ? "rgba(217, 119, 87, 0.32)" : "#f6d7ca";
     fg = theme === "dark" ? "#f29b7e" : "#b44c2a";
   } else if (platform === "Gemini") {
     bg = theme === "dark" ? "rgba(96, 165, 250, 0.14)" : "#eff5ff";
-    stroke = theme === "dark" ? "rgba(96, 165, 250, 0.30)" : "#d5e4ff";
     fg = theme === "dark" ? "#93c5fd" : "#2563eb";
   } else if (platform === "ChatGPT") {
     bg = theme === "dark" ? "rgba(16, 163, 127, 0.16)" : "#ecfdf5";
-    stroke = theme === "dark" ? "rgba(52, 211, 153, 0.32)" : "#bbf7d0";
     fg = theme === "dark" ? "#6ee7b7" : "#059669";
   } else if (platform === "GCP300") {
     bg = theme === "dark" ? "rgba(59, 130, 246, 0.16)" : "#eef6ff";
-    stroke = theme === "dark" ? "rgba(96, 165, 250, 0.30)" : "#cfe2ff";
     fg = theme === "dark" ? "#93c5fd" : "#1d4ed8";
   }
 
   ctx.fillStyle = bg;
   ctx.fill();
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = 1;
-  ctx.stroke();
 
   const iconSize = size * 0.56;
   const pad = (size - iconSize) / 2;
