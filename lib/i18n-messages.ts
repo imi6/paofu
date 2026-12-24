@@ -79,12 +79,12 @@ const messages = new Map([
   ["子账号前缀必须为 1–16 位英文字母、数字、连字符或下划线，且以字母开头。", "The subaccount prefix must be 1–16 English letters, digits, hyphens or underscores, starting with a letter."],
   ["该号台不存在或尚未发布。", "This platform does not exist or has not been published yet."],
   ["该号台暂不开放领取。", "This platform is not accepting seat claims right now."],
-  ["该号台暂无可领取的席位。", "No seats are available to claim on this platform right now."],
-  ["该席位不在可领取余量中，请刷新后重试。", "This seat is no longer in available stock. Refresh and try again."],
+  ["该号台暂无可领取的账号。", "No seats are available to claim on this platform right now."],
+  ["该账号不在可领取余量中，请刷新后重试。", "This seat is no longer in available stock. Refresh and try again."],
   ["账号格式无效，请使用 1–128 位英文字母、数字、连字符或下划线。", "Invalid username. Use 1–128 English letters, digits, hyphens or underscores."],
   ["密码不能为空，最多 256 位，且不能包含控制字符。", "The password cannot be empty, must be at most 256 characters, and cannot contain control characters."],
-  ["席位编号格式无效，请使用 1–32 位英文字母、数字、连字符或下划线。", "Invalid seat code. Use 1–32 English letters, digits, hyphens or underscores."],
-  ["席位编号已存在，请换一个。", "That seat code already exists. Use a different one."],
+  ["账号编号格式无效，请使用 1–32 位英文字母、数字、连字符或下划线。", "Invalid seat code. Use 1–32 English letters, digits, hyphens or underscores."],
+  ["账号编号已存在，请换一个。", "That seat code already exists. Use a different one."],
   ["登录信息有变化，请刷新页面并确认当前会员。", "Your sign-in details have changed. Refresh the page and check which member is signed in."],
 
   // Bills
@@ -139,7 +139,7 @@ const messages = new Map([
   ["该号台正在计量，请先停表再下线、删除或更改报价名称和单位。", "Stop active meters before unpublishing, deleting or changing a quote name or unit."],
   ["请填写有效的当日累计量，最多 4 位小数。", "Enter a valid daily total with up to 4 decimal places."],
   ["该账号或报价已有计量记录，或与手工账期重叠。", "This account or quote is already metered or overlaps a manual billing period."],
-  ["请选择已分配席位的会员和已发布的有效报价。", "Select a member with a seat and a valid published quote."],
+  ["请选择已分配账号的会员和已发布的有效报价。", "Select a member with a seat and a valid published quote."],
   ["请核对上游字段、清零时区、令牌和报价单位。", "Check the provider field, reset time zone, token and quote unit."],
   ["计量记录不存在或已停表。", "This meter no longer exists or has been stopped."],
   ["账号标识仅允许字母、数字、下划线和短横线，最多 128 位。", "Use up to 128 letters, digits, underscores or hyphens for the account ID."],
@@ -284,7 +284,7 @@ function qrLabel(channel: string): string {
 }
 
 const templates: [RegExp, (...values: string[]) => string][] = [
-  [/^第 (\d+) 行不是有效的本站席位编号，请勿填写账号、密码或密钥。$/,
+  [/^第 (\d+) 行不是有效的本站账号编号，请勿填写账号、密码或密钥。$/,
     (line) => `Line ${line}: Invalid seat code for this site. Do not enter account details, passwords, or keys.`],
   [/^第 (\d+) 个编号重复或已录入，本次更改未保存。$/,
     (index) => `Seat code ${index} is a duplicate or has already been entered. Changes were not saved.`],

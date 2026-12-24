@@ -127,7 +127,7 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
             <AccountTodos bindings={bindings} english={locale === "en"}/>
             <section className={`${css.panel} ${account.seats}`}>
               <h2 className={account.counts}>
-                {t("已领席位", "My Seats")}
+                {t("已领账号", "My Seats")}
                 <span>{t(`当前 ${currentCount}`, `Current ${currentCount}`)}</span>
                 <span>{t(`历史 ${historicalCount}`, `Past ${historicalCount}`)}</span>
               </h2>

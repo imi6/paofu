@@ -4,7 +4,6 @@
   flex: none;
   overflow: hidden;
   border-radius: 0;
-  border: 1px solid var(--color-line-strong);
   background: var(--color-surface-subtle);
   color: var(--sp-slate-900);
   font-weight: 700;

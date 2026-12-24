@@ -302,7 +302,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         VALUES (?, 'g1', ?, ?, ?, 0, 0, '', '', '', ?, ?)
         ON DUPLICATE KEY UPDATE provider = 'g1', enabled = VALUES(enabled),
           target_stock = VALUES(target_stock), username_prefix = VALUES(username_prefix),
-          next_run_ms = 0, updated_at = VALUES(updated_at)
+          next_run_ms = 0, last_status = '', last_error = '', updated_at = VALUES(updated_at)
       `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
         autoProvision.usernamePrefix, now, now);
     }
@@ -449,7 +449,7 @@ function validateSeatPassword(password: string): void {
 /** Edit one unassigned seat: credentials for account seats, or the code for legacy code-only seats. */
 export async function updateAvailableSeat(stationId: string, seatCode: string, changes: AvailableSeatChanges): Promise<void> {
   validateId(stationId, "号台");
-  if (!isSeatCode(seatCode)) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
+  if (!isSeatCode(seatCode)) throw new DataValidationError("该账号不在可领取余量中，请刷新后重试。");
   const db = getDatabase();
   await db.transaction(async () => {
     if (!await lockStation(stationId)) throw new DataValidationError("号台不存在，请刷新后重试。");
@@ -460,7 +460,7 @@ export async function updateAvailableSeat(stationId: string, seatCode: string, c
       WHERE seat.code = ? AND seat.available_station_id = ? AND seat.member_id IS NULL AND seat.claimed_at IS NULL
       FOR UPDATE
     `).get<{ seatId: string; code: string; accountHash: string | null; credentialsBox: Buffer | null }>(seatCode, stationId);
-    if (!seat) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
+    if (!seat) throw new DataValidationError("该账号不在可领取余量中，请刷新后重试。");
     if (seat.accountHash) {
       const username = typeof changes.username === "string" ? changes.username.trim() : "";
       const password = typeof changes.password === "string" ? changes.password : "";
@@ -489,13 +489,13 @@ export async function updateAvailableSeat(stationId: string, seatCode: string, c
     } else {
       const newCode = typeof changes.newCode === "string" ? changes.newCode.trim() : "";
       if (!isSeatCode(newCode)) {
-        throw new DataValidationError("席位编号格式无效，请使用 1–32 位英文字母、数字、连字符或下划线。");
+        throw new DataValidationError("账号编号格式无效，请使用 1–32 位英文字母、数字、连字符或下划线。");
       }
       if (newCode !== seat.code) {
         const duplicate = await db.prepare(
           "SELECT 1 FROM inventory_seats WHERE LOWER(code) = LOWER(?) AND code <> ? LIMIT 1",
         ).get(newCode, seat.code);
-        if (duplicate) throw new DataValidationError("席位编号已存在，请换一个。");
+        if (duplicate) throw new DataValidationError("账号编号已存在，请换一个。");
         await db.prepare("UPDATE inventory_seats SET code = ? WHERE id = ? AND available_station_id = ? AND member_id IS NULL")
           .run(newCode, seat.seatId, stationId);
       }
@@ -507,7 +507,7 @@ export async function updateAvailableSeat(stationId: string, seatCode: string, c
 /** Delete one unassigned seat from available stock. Claimed seats are never touched. */
 export async function deleteAvailableSeat(stationId: string, seatCode: string): Promise<void> {
   validateId(stationId, "号台");
-  if (!isSeatCode(seatCode)) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
+  if (!isSeatCode(seatCode)) throw new DataValidationError("该账号不在可领取余量中，请刷新后重试。");
   const db = getDatabase();
   await db.transaction(async () => {
     if (!await lockStation(stationId)) throw new DataValidationError("号台不存在，请刷新后重试。");
@@ -516,7 +516,7 @@ export async function deleteAvailableSeat(stationId: string, seatCode: string): 
       WHERE seat.code = ? AND seat.available_station_id = ? AND seat.member_id IS NULL AND seat.claimed_at IS NULL
       FOR UPDATE
     `).get<{ seatId: string }>(seatCode, stationId);
-    if (!seat) throw new DataValidationError("该席位不在可领取余量中，请刷新后重试。");
+    if (!seat) throw new DataValidationError("该账号不在可领取余量中，请刷新后重试。");
     await db.prepare("DELETE FROM inventory_seats WHERE id = ? AND available_station_id = ? AND member_id IS NULL")
       .run(seat.seatId, stationId);
     await db.prepare("UPDATE station_inventory SET updated_at = ? WHERE station_id = ?").run(new Date().toISOString(), stationId);
@@ -680,7 +680,7 @@ export async function releaseSeat(
     const log = await db.prepare(`
       INSERT INTO change_logs (station_id, station_name, \`action\`, actor, changes_json, created_at)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run(stationId, stationName, "换号释放席位 / Seat released", actor, JSON.stringify(changes), now);
+    `).run(stationId, stationName, "换号释放账号 / Seat released", actor, JSON.stringify(changes), now);
     if (log.changes !== 1) throw new Error("SEAT_LOG_FAILED");
     return { stationId, stationName, memberId };
   });
@@ -740,7 +740,7 @@ async function allocateSeat(memberId: string, stationId: string, allowRetry: boo
           ? { credentials: readCredentials(existing.credentialsBox, existing.seatId, existing.credentialStationId, existing.accountHash) }
           : {}),
       };
-      throw new DataValidationError("该会员已领取此号台的席位。");
+      throw new DataValidationError("该会员已领取此号台的账号。");
     }
     if (station?.publicationStatus !== "published") throw new DataValidationError("该号台不存在或尚未发布。");
     if (station.mode !== "open") throw new DataValidationError("该号台暂不开放领取。");
@@ -751,7 +751,7 @@ async function allocateSeat(memberId: string, stationId: string, allowRetry: boo
       FROM inventory_seats seat LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
       WHERE seat.available_station_id = ? ORDER BY seat.id LIMIT 1 FOR UPDATE
     `).get<Pick<Assignment, "id" | "code"> & { accountHash: string | null; credentialsBox: Buffer | null }>(stationId);
-    if (!seat) throw new DataValidationError("该号台暂无可领取的席位。");
+    if (!seat) throw new DataValidationError("该号台暂无可领取的账号。");
     const credentials = seat.credentialsBox ? readCredentials(seat.credentialsBox, seat.id, stationId, seat.accountHash) : undefined;
     if (credentials && seat.accountHash) {
       const existing = await db.prepare(`SELECT 1 FROM station_bindings
@@ -764,7 +764,7 @@ async function allocateSeat(memberId: string, stationId: string, allowRetry: boo
         claimed_station_id = ?, available_station_id = NULL
       WHERE id = ? AND available_station_id = ? AND member_id IS NULL
     `).run(memberId, station.name, now, stationId, seat.id, stationId);
-    if (result.changes !== 1) throw new DataValidationError("该号台暂无可领取的席位。");
+    if (result.changes !== 1) throw new DataValidationError("该号台暂无可领取的账号。");
     if (credentials && seat.accountHash) {
       const bindingId = randomUUID();
       const usernameBox = seal(credentials.username, bindingContext(bindingId, memberId, stationId));

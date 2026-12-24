@@ -77,7 +77,7 @@ export async function submitBinding(memberId: string, stationId: string, account
   });
 }
 
-/** 查询已验证的供应商凭据后，直接绑定账号并建立会员席位记录；密码加密保存，仅供本人查看。 */
+/** 查询已验证的供应商凭据后，直接绑定账号并建立会员账号记录；密码加密保存，仅供本人查看。 */
 export async function bindVerifiedAccount(
   memberId: string,
   stationId: string,

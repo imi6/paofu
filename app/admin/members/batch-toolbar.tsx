@@ -60,13 +60,13 @@ export function MemberBatchToolbar() {
     confirmLabel: t("确认解封", "Unban"),
     confirmMessage: t("确认解除所选会员的封禁？", "Lift the bans on the selected members?"),
   } : kind === "release" ? {
-    title: t("批量释放席位", "Release claimed seats"),
-    description: t("将所选会员已领席位退回原号台，其他会员可以重新领取。请输入管理员 6 位验证器动态码。", "Return the selected members' claimed seats to their original platforms so others can claim them. Enter the admin 6-digit authenticator code."),
+    title: t("批量释放账号", "Release claimed seats"),
+    description: t("将所选会员已领账号退回原号台，其他会员可以重新领取。请输入管理员 6 位验证器动态码。", "Return the selected members' claimed seats to their original platforms so others can claim them. Enter the admin 6-digit authenticator code."),
     confirmLabel: t("确认释放", "Release"),
-    confirmMessage: t("确认释放所选会员的全部已领席位？席位将退回原号台，其他会员可以重新领取。", "Release all claimed seats of the selected members? Seats return to their original platforms and can be claimed by others."),
+    confirmMessage: t("确认释放所选会员的全部已领账号？账号将退回原号台，其他会员可以重新领取。", "Release all claimed seats of the selected members? Seats return to their original platforms and can be claimed by others."),
   } : kind === "delete" ? {
     title: t("批量删除会员", "Delete selected members"),
-    description: t("删除会永久清除所选会员的账号、资料及相关数据，并释放其已领席位，无法恢复。请输入管理员 6 位验证器动态码。", "Deleting permanently removes the selected members' accounts, profiles and related data, and releases their claimed seats. This cannot be undone. Enter the admin 6-digit authenticator code."),
+    description: t("删除会永久清除所选会员的账号、资料及相关数据，并释放其已领账号，无法恢复。请输入管理员 6 位验证器动态码。", "Deleting permanently removes the selected members' accounts, profiles and related data, and releases their claimed seats. This cannot be undone. Enter the admin 6-digit authenticator code."),
     confirmLabel: t("确认删除", "Delete"),
     confirmMessage: t("确认永久删除所选会员？账号、资料及关联数据将被清除，且无法恢复。", "Permanently delete the selected members? Their accounts, profiles and related data will be removed and cannot be recovered."),
   } : null;
@@ -77,7 +77,7 @@ export function MemberBatchToolbar() {
         <span className={styles.bulkEyebrow}>{t("批量管理", "Bulk actions")}</span>
         <strong>{t("先勾选会员，再执行操作", "Select members before choosing an action")}</strong>
         <span>{t(
-          "所有批量操作都必须输入管理员 6 位 2FA 动态码，点击对应功能后在弹窗中输入。封禁后会员无法登录；释放席位会将所选会员已领席位退回原号台；删除会员会永久清除其账号及相关数据并释放席位。",
+          "所有批量操作都必须输入管理员 6 位 2FA 动态码，点击对应功能后在弹窗中输入。封禁后会员无法登录；释放账号会将所选会员已领账号退回原号台；删除会员会永久清除其账号及相关数据并释放账号。",
           "Every bulk action requires the admin 6-digit 2FA code, entered in a dialog after choosing the action. Banned members cannot sign in; releasing seats returns claimed seats to their original platforms; deleting members permanently removes their accounts and related data and releases their seats.",
         )}</span>
         <div className={styles.selectionTools}>
@@ -104,7 +104,7 @@ export function MemberBatchToolbar() {
             {t("批量解封", "Unban selected")}
           </button>
           <button type="button" className={styles.buttonSecondary} disabled={selectedCount === 0} onClick={() => open("release")}>
-            {t("批量释放席位", "Release claimed seats")}
+            {t("批量释放账号", "Release claimed seats")}
           </button>
           <button type="button" className={styles.buttonDanger} disabled={selectedCount === 0} onClick={() => open("delete")}>
             {t("批量删除", "Delete selected")}

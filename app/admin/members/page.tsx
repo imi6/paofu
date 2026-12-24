@@ -84,7 +84,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
       return <p className={styles.notice} role="status">{t(`已解除 ${batchCount} 名会员的封禁`, `Lifted bans for ${batchCount} selected members`)}{batchFailed ? suffix : "。"}</p>;
     }
     if (batchResult === "release") {
-      return <p className={styles.notice} role="status">{t(`已释放 ${batchCount} 个席位`, `Released ${batchCount} claimed seats`)}{batchFailed ? suffix : "。"}</p>;
+      return <p className={styles.notice} role="status">{t(`已释放 ${batchCount} 个账号`, `Released ${batchCount} claimed seats`)}{batchFailed ? suffix : "。"}</p>;
     }
     if (batchResult === "delete") {
       return <p className={styles.notice} role="status">{t(`已批量删除 ${batchCount} 名会员`, `Deleted ${batchCount} selected members`)}{batchFailed ? suffix : "。"}</p>;
@@ -94,7 +94,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
 
   function settlementStatus() {
     if (settlementResult === "saved") {
-      return <p className={styles.notice} role="status">{t("已保存该席位的已结算刀数。", "Saved the settled knife USD for this seat.")}</p>;
+      return <p className={styles.notice} role="status">{t("已保存该账号的已结算刀数。", "Saved the settled knife USD for this seat.")}</p>;
     }
     if (settlementResult === "invalid") {
       return <p className={styles.error} role="alert">{t("已结算刀数无效，请填写非负数字，最多保留 4 位小数。", "Enter a nonnegative settled knife USD amount with up to four decimal places.")}</p>;
@@ -198,7 +198,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                     <th className={styles.selectionColumn}><SelectAllMembers className={styles.selectAllStations} /></th>
                     <th>{t("会员名称 / 编号", "Member name / ID")}</th><th>Telegram</th>
                     <th>{labels.payout}</th><th>{labels.lastActive}</th>
-                    <th>{claimedLabel}</th><th>{t("领取席位", "Claimed seats")}</th>
+                    <th>{claimedLabel}</th><th>{t("领取账号", "Claimed seats")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -238,18 +238,18 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                         <td data-label={claimedLabel}><strong>{seats.length}</strong></td>
                         <td>
                           <MemberSeatsDialog
-                            triggerLabel={t("查看领取席位", "View claimed seats")}
-                            triggerAriaLabel={t(`查看 ${member.name} 的领取席位`, `View claimed seats for ${member.name}`)}
-                            dialogTitle={`${t(`${member.name} 的领取席位`, `Seats claimed by ${member.name}`)} · ${seats.length}`}
+                            triggerLabel={t("查看领取账号", "View claimed seats")}
+                            triggerAriaLabel={t(`查看 ${member.name} 的领取账号`, `View claimed seats for ${member.name}`)}
+                            dialogTitle={`${t(`${member.name} 的领取账号`, `Seats claimed by ${member.name}`)} · ${seats.length}`}
                             closeLabel={t("关闭", "Close")}
                             defaultOpen={settlementMemberId === member.id}
                             memberId={member.id}
                             memberIdLabel={t("会员编号", "Member ID")}
                             status={settlementMemberId === member.id ? settlementStatus() : null}
                           >
-                            <p className={seatsLocal.hint}>{t("可在此登记每个席位账号的已结算刀数，前台按「总供应刀数 − 已结算刀数」计算可申请结算刀数。", "Record the settled knife USD for each seat account here. The member portal calculates available settlement as total supplied minus settled.")}</p>
+                            <p className={seatsLocal.hint}>{t("可在此登记每个账号的已结算刀数，前台按「总供应刀数 − 已结算刀数」计算可申请结算刀数。", "Record the settled knife USD for each seat account here. The member portal calculates available settlement as total supplied minus settled.")}</p>
                             {seats.length === 0 ? (
-                              <p className={seatsLocal.empty}>{t("该会员尚未领取席位。", "This member has not claimed any seats yet.")}</p>
+                              <p className={seatsLocal.empty}>{t("该会员尚未领取账号。", "This member has not claimed any seats yet.")}</p>
                             ) : (
                               <div className={seatsLocal.seatList}>
                                 {seats.map((seat) => {

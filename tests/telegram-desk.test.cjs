@@ -129,7 +129,7 @@ test('两个不同更新同时确认同一选线，只消费一次且只领取�
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM opening_requests').get()).n, 0);
 });
 
-test('选线后暂停开放会消费按钮，但不留下新会员或席位', async () => {
+test('选线后暂停开放会消费按钮，但不留下新会员或账号', async () => {
   const confirm = await choose(chatId);
   await db.exec("UPDATE station_inventory SET mode = 'paused' WHERE station_id = 'desk'");
   assert.match((await send(confirm)).text, /暂时无法领取/);
@@ -139,7 +139,7 @@ test('选线后暂停开放会消费按钮，但不留下新会员或席位', as
   assert.equal((await getStocks()).desk.available, 2);
 });
 
-test('新会员明确确认后立即领取席位，已处理按钮及不同用户的席位互不干扰', async () => {
+test('新会员明确确认后立即领取账号，已处理按钮及不同用户的账号互不干扰', async () => {
   const confirm = await choose(chatId);
   assert.equal(await memberByTelegram(String(chatId)), null);
   const request = update(confirm);
@@ -151,14 +151,14 @@ test('新会员明确确认后立即领取席位，已处理按钮及不同用�
   assert.equal(seats.length, 1);
   assert.equal(seats[0].code, 'SEAT-ONE');
   assert.match((await send('/open')).text, /暂无可领取/);
-  assert.match((await send('/progress', chatId + 1)).text, /暂无已领取的席位/);
+  assert.match((await send('/progress', chatId + 1)).text, /暂无已领取的账号/);
   assert.match((await send('/progress')).text, /测试线路 · SEAT-ONE/);
   assert.equal((await getStocks()).desk.available, 1);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM opening_requests').get()).n, 0);
   assert.deepEqual(sent, []);
 });
 
-test('原网页会员双端确认后立即领取席位，凭据不进入聊天或通知', async () => {
+test('原网页会员双端确认后立即领取账号，凭据不进入聊天或通知', async () => {
   const id = chatId + 2;
   const oldChoice = await choose(id);
   const { url, ref } = await startMemberLink('existing');

@@ -148,8 +148,8 @@ export function ClaimButton({id, name, memberId, memberName, details}: {id:strin
   }, [uncertain, busy]);
   if (code) return <CopySeat code={code} credentials={credentials} details={details}/>;
   return <>
-    <button type="button" className="pf-btn" disabled={!ready || busy} onClick={() => {setError("");dialog.current?.showModal();}}>{uncertain ? t("查看领取结果", "Check claim result") : t("领取席位", "Claim seat")}<Icon name="arrow" size={16}/></button>
-    <dialog className={`pf-dialog ${css.dialog}`} ref={dialog} aria-label={uncertain ? t("查看领取结果", "Check claim result") : t("确认领取席位", "Confirm seat claim")} onCancel={e => {if (busy) e.preventDefault();}}>
+    <button type="button" className="pf-btn" disabled={!ready || busy} onClick={() => {setError("");dialog.current?.showModal();}}>{uncertain ? t("查看领取结果", "Check claim result") : t("领取账号", "Claim seat")}<Icon name="arrow" size={16}/></button>
+    <dialog className={`pf-dialog ${css.dialog}`} ref={dialog} aria-label={uncertain ? t("查看领取结果", "Check claim result") : t("确认领取账号", "Confirm seat claim")} onCancel={e => {if (busy) e.preventDefault();}}>
       <h2>{uncertain ? t(`「${name}」领取结果待确认`, `Claim pending verification: ${name}`) : t(`确认领取「${name}」？`, `Claim a seat on ${name}?`)}</h2>
       {uncertain ? <p className={css.error} role="alert">{t("网络异常，暂时无法确认是否领取成功。刷新后查看该号台是否显示编号，不会再次提交领取。", "A network error prevented us from confirming your claim. Refresh to check for a seat ID on this platform. This won’t submit another claim.")}</p>
         : <p>{t("编号将绑定到会员 ", "This seat ID will be linked to ")}<strong>{memberName}</strong>{t("。每人每个号台限领一次，确认后不能自行更换。", ". You can claim only one seat per platform and cannot change it yourself after confirming.")}</p>}

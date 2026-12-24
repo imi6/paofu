@@ -41,9 +41,9 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
   const format = (value?: number) => value?.toLocaleString(locale) ?? "—";
   const metrics = [
     [t("社区成员", "Community members"), format(stats?.members)],
-    [t("在册席位", "Registered seats"), stats ? `${format(stats.seatsClaimed)} / ${format(stats.seatsTotal)}` : "—", t("已领 / 总数", "Claimed / total")],
+    [t("在册账号", "Registered seats"), stats ? `${format(stats.seatsClaimed)} / ${format(stats.seatsTotal)}` : "—", t("已领 / 总数", "Claimed / total")],
     [t("开放号台", "Open platforms"), stats ? `${format(stats.stationsCollecting)} / ${format(stats.stationsPublished)}` : "—", t("收量中 / 公开数", "Accepting usage / public")],
-    [t("可领席位", "Available seats"), format(stats?.seatsFree)],
+    [t("可领账号", "Available seats"), format(stats?.seatsFree)],
   ] as const;
 
   return (

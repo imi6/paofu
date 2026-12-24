@@ -61,7 +61,7 @@ function addSnapshot(db, bindingId, memberId, stationId, summary) {
     VALUES (?, ?, ?, ?, ?)`).run(bindingId, memberId, stationId, snapshotBox, summary.fetchedAt);
 }
 
-test("批量查询一次返回多个会员的席位、快照与已结算刀数", async (t) => {
+test("批量查询一次返回多个会员的账号、快照与已结算刀数", async (t) => {
   const db = fixture(t);
   db.exec(`
     INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at) VALUES
@@ -101,7 +101,7 @@ test("批量查询一次返回多个会员的席位、快照与已结算刀数",
   await assert.rejects(getMemberSeatSettlementsForMembers(["bad id"]));
 });
 
-test("已领席位列表返回号台账号名，凭据缺失时回退到已通过绑定的账号", async (t) => {
+test("已领账号列表返回号台账号名，凭据缺失时回退到已通过绑定的账号", async (t) => {
   const db = fixture(t);
   db.exec(`INSERT INTO members (id, name) VALUES ('m1', 'Alice'), ('m2', 'Bob')`);
   db.exec(`INSERT INTO inventory_seats (id, code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at) VALUES

@@ -144,7 +144,7 @@ test("会员按总额减已结算提交提现申请，待处理期间不能重�
   assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM member_withdrawal_requests").get().count), 1);
 });
 
-test("没有可申请金额、未领取席位或非法数据时不创建提现申请", async (t) => {
+test("没有可申请金额、未领取账号或非法数据时不创建提现申请", async (t) => {
   fixture(t);
   for (const input of [
     { ...base, settledUsd: "10" },

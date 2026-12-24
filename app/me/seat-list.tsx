@@ -51,7 +51,7 @@ export function SeatList({ seats }: { seats: Seat[] }) {
 
   if (!seats.length) {
     return <div className={css.seatEmpty}>
-      <p>{t("还没有领取席位。先从大厅确认套餐要求，再前往自助领号。", "You haven't claimed a seat yet. Check the plan requirements under Platforms, then go to Claim a Seat.")}</p>
+      <p>{t("还没有领取账号。先从大厅确认套餐要求，再前往自助领号。", "You haven't claimed a seat yet. Check the plan requirements under Platforms, then go to Claim a Seat.")}</p>
       <Link className="pf-btn" href="/claim"><Icon name="ticket"/>{t("自助领号", "Claim a Seat")}</Link>
     </div>;
   }
@@ -62,8 +62,8 @@ export function SeatList({ seats }: { seats: Seat[] }) {
         type="search"
         value={search}
         onChange={event => setSearch(event.target.value)}
-        aria-label={t("搜索号台名或席位编号", "Search by platform name or seat ID")}
-        placeholder={t("搜索号台名或席位编号", "Search by platform name or seat ID")}
+        aria-label={t("搜索号台名或账号编号", "Search by platform name or seat ID")}
+        placeholder={t("搜索号台名或账号编号", "Search by platform name or seat ID")}
       />
       <SelectDropdown
         compact
@@ -88,6 +88,6 @@ export function SeatList({ seats }: { seats: Seat[] }) {
       <summary>{t(`历史账号 ${history.length}`, `Past accounts (${history.length})`)}</summary>
       <div className={css.seatGrid}>{history.map(renderSeat)}</div>
     </details>}
-    {!current.length && !history.length && <p role="status">{t("没有找到匹配的席位。", "No matching seats.")}</p>}
+    {!current.length && !history.length && <p role="status">{t("没有找到匹配的账号。", "No matching seats.")}</p>}
   </>;
 }

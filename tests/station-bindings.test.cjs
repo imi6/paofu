@@ -203,7 +203,7 @@ test("会员可查看本人绑定账号，管理员可核实账号；账号加�
   }
 });
 
-test("批准直接创建已归属席位，不预留、不消耗或替换可领库存", async () => {
+test("批准直接创建已归属账号，不预留、不消耗或替换可领库存", async () => {
   const before = await freeSeats();
   assert.deepEqual(before.map(s => s.code), ["FREE-1", "FREE-2"]);
   const id = await submitBinding("a", "desk", "Linked_01");
@@ -219,7 +219,7 @@ test("批准直接创建已归属席位，不预留、不消耗或替换可领�
   assert.deepEqual(await claimSeat("a", "desk"), seats[0]);
 });
 
-test("已有席位仍可申请，批准时复用原席位及领取时间", async () => {
+test("已有账号仍可申请，批准时复用原账号及领取时间", async () => {
   const existing = await claimSeat("a", "desk");
   const before = await freeSeats();
   const id = await submitBinding("a", "desk", "Linked_02");
@@ -231,7 +231,7 @@ test("已有席位仍可申请，批准时复用原席位及领取时间", async
 
 for (const secondStation of ["desk", "other"]) {
   const scope = secondStation === "desk" ? "同站" : "跨站";
-  test(`不同会员${scope}并发批准仅大小写不同的账号，仅一人成功，另一申请仍待审且无席位`, async () => {
+  test(`不同会员${scope}并发批准仅大小写不同的账号，仅一人成功，另一申请仍待审且无账号`, async () => {
     if (secondStation !== "desk") await station(secondStation, { codes: "OTHER-1" });
     const before = await freeSeats();
     const requests = [
@@ -285,7 +285,7 @@ function openUtf8(box, context) {
   try { return plain.toString("utf8"); } finally { plain.fill(0); }
 }
 
-test("验证绑定立即建立席位并加密保存密码，仅本人的账号视图返回账号和密码", async () => {
+test("验证绑定立即建立账号并加密保存密码，仅本人的账号视图返回账号和密码", async () => {
   const accountId = "Yu_Supplier-01";
   const password = "Pass \"word\\ 123";
   const id = await bindVerifiedAccount("a", "desk", accountId, password);
@@ -324,7 +324,7 @@ test("验证绑定立即建立席位并加密保存密码，仅本人的账号�
   }
 });
 
-test("同一会员对同一号台重新验证只更新加密密码，不新增绑定或席位", async () => {
+test("同一会员对同一号台重新验证只更新加密密码，不新增绑定或账号", async () => {
   const id = await bindVerifiedAccount("a", "desk", "Yu_Update", "first-password");
   const second = await bindVerifiedAccount("a", "desk", "yu_update", "second-password");
   assert.equal(second, id);

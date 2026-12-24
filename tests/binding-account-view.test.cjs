@@ -107,7 +107,7 @@ function openUtf8(box, context) {
 
 function bindingPasswordContext(id) { return JSON.stringify(["station-binding-password", id]); }
 
-test("验证绑定立即建立席位并加密保存密码，仅本人的账号视图返回账号和密码", async (t) => {
+test("验证绑定立即建立账号并加密保存密码，仅本人的账号视图返回账号和密码", async (t) => {
   const db = fixture(t);
   const accountId = "Yu_Supplier-01";
   const password = "Pass \"word\\ 123-中文";
@@ -149,7 +149,7 @@ test("验证绑定立即建立席位并加密保存密码，仅本人的账号�
   }
 });
 
-test("同一会员对同一号台重新验证只更新加密密码，不新增绑定或席位", async (t) => {
+test("同一会员对同一号台重新验证只更新加密密码，不新增绑定或账号", async (t) => {
   const db = fixture(t);
   const id = await bindVerifiedAccount("a", "desk", "Yu_Update", "first-password");
   const second = await bindVerifiedAccount("a", "desk", "yu_update", "second-password");
@@ -336,7 +336,7 @@ test("管理员绑定列表展示 APIHub、119 平台和量序云脱敏快照，
   await assert.rejects(adminDeleteBykeySnapshot("snap-1", ""), DataValidationError);
 });
 
-test("管理员解绑已批准绑定会清理凭据、快照与拒绝记录并释放自动创建的 LINK- 席位，会员可重新绑定", async (t) => {
+test("管理员解绑已批准绑定会清理凭据、快照与拒绝记录并释放自动创建的 LINK- 账号，会员可重新绑定", async (t) => {
   const db = fixture(t);
   const accountId = "Unbind_Account_01";
   const password = "unbind-secret-pass";
@@ -365,7 +365,7 @@ test("管理员解绑已批准绑定会清理凭据、快照与拒绝记录并�
   await assert.rejects(adminUnbindBinding(id, "admin-x"), DataValidationError);
 });
 
-test("管理员解绑保留会员普通领取的席位；已拒绝绑定不能解绑但可删除", async (t) => {
+test("管理员解绑保留会员普通领取的账号；已拒绝绑定不能解绑但可删除", async (t) => {
   const db = fixture(t);
   db.prepare(`INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at)
     VALUES ('SEAT-A1', '2026-12-01T00:00:00.000Z', 'a', 'desk', '号台-desk', '2026-12-01T00:00:00.000Z')`).run();

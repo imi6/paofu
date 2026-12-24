@@ -31,7 +31,7 @@ export default async function PartnerPage() {
   const metrics = [
     [t("累计核定用量", "Total verified usage"), stats.usage],
     [t("社区成员", "Community members"), members?.total ?? 0],
-    [t("在册席位", "Registered seats"), seats],
+    [t("在册账号", "Registered seats"), seats],
     [t("公开号台", "Public platforms"), stations.length],
     [t("有库存家数", "Platforms with available seats"), inStock],
   ] as const;
@@ -42,11 +42,11 @@ export default async function PartnerPage() {
     ],
     [
       t("STEP 02 · 出账与日结对账", "STEP 02 · Billing and daily reconciliation"),
-      t("约定每日出账时间和结算周期，按席位导出用量明细。双方核对日期、档位、用量与金额，差异项单独复核。", "Agree on a daily billing time and settlement cycle. Export usage by seat and compare dates, tiers, usage and amounts, flagging discrepancies for review."),
+      t("约定每日出账时间和结算周期，按账号导出用量明细。双方核对日期、档位、用量与金额，差异项单独复核。", "Agree on a daily billing time and settlement cycle. Export usage by seat and compare dates, tiers, usage and amounts, flagging discrepancies for review."),
     ],
     [
       t("STEP 03 · 放量上线与异常处理", "STEP 03 · Rollout and incident handling"),
-      t("首批席位试收量并完成对账后，再逐步放量。遇到用量异常或风控停用，暂停相关席位，凭席位编号和时间记录复核。", "Start with a small batch of seats and expand after reconciling the first bills. For unusual usage or risk suspensions, pause affected seats and review their IDs and timestamps."),
+      t("首批账号试收量并完成对账后，再逐步放量。遇到用量异常或风控停用，暂停相关账号，凭账号编号和时间记录复核。", "Start with a small batch of seats and expand after reconciling the first bills. For unusual usage or risk suspensions, pause affected seats and review their IDs and timestamps."),
     ],
   ] as const;
   const comparison = t("比价咨询\n平台/套餐：\n对方报价：", "Price comparison inquiry\nPlatform/plan:\nOther offer:");
@@ -78,8 +78,8 @@ export default async function PartnerPage() {
               </div>
             ))}
           </dl>
-          <p>{t("用量为已核算及已付款账单的原始计量值合计，包含不同单位，仅用于说明业务规模，不是结算金额。会员按本站账号去重；在册席位含公开号台中未领取的编号。", "Usage combines the raw quantities from calculated and paid bills across different units. It illustrates the scale of activity, not the settlement amount. Each site account counts as one member. Registered seats include unclaimed seat numbers on public platforms.")}</p>
-          <p>{t("有库存家数仅统计收量中且有可领席位的公开号台。", "Only public platforms accepting usage with seats available to claim count as in stock.")}</p>
+          <p>{t("用量为已核算及已付款账单的原始计量值合计，包含不同单位，仅用于说明业务规模，不是结算金额。会员按本站账号去重；在册账号含公开号台中未领取的编号。", "Usage combines the raw quantities from calculated and paid bills across different units. It illustrates the scale of activity, not the settlement amount. Each site account counts as one member. Registered seats include unclaimed seat numbers on public platforms.")}</p>
+          <p>{t("有库存家数仅统计收量中且有可领账号的公开号台。", "Only public platforms accepting usage with seats available to claim count as in stock.")}</p>
           <p>{stats.updatedAt ? `${t("最近账单更新：", "Bills last updated: ")}${beijing(stats.updatedAt, locale)}${t("（北京时间）", " (Beijing time)")}` : t("暂无已核算账单", "No bills have been calculated yet")}</p>
           <Link className="pf-textlink" href="/platforms">{t("查看号台大厅", "Browse platforms")} <Icon name="arrow" size={14} /></Link>
         </div>

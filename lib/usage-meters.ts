@@ -14,7 +14,7 @@ const needReview = "累计读数异常，原价未变。请先到跑量管理核
 const stopFirst = "该号台正在计量，请先停表再下线、删除或更改报价名称和单位。";
 const badReading = "请填写有效的当日累计量，最多 4 位小数。";
 const conflict = "该账号或报价已有计量记录，或与手工账期重叠。";
-const noQuote = "请选择已分配席位的会员和已发布的有效报价。";
+const noQuote = "请选择已分配账号的会员和已发布的有效报价。";
 const configError = "请核对上游字段、清零时区、令牌和报价单位。";
 const held = (issue: string | null) => issue === "rollover" || issue === "gap" || issue === "rollback";
 const accountContext = (id: string) => JSON.stringify(["usage-account", id]);

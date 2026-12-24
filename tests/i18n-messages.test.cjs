@@ -16,7 +16,7 @@ test('translates platform, bill, seat and form messages', () => {
   check('请选择1至100条号台记录删除。', /1.*100 platforms.*delete/i);
   check('请先勾选需要上线或下线的号台。', /platforms.*publish.*unpublish/i);
   check('保存失败，请检查输入后重试。', /save.*check/i);
-  check('该号台暂无可领取的席位。', /seats.*platform/i);
+  check('该号台暂无可领取的账号。', /seats.*platform/i);
   check('该成员在此号台、报价下已有重叠账期，请核对原账单。', /overlap.*platform.*bill/i);
   check('请填写真实付款回执号，限单行 160 字以内。', /receipt.*160/i);
   check('请填写有效的北京时间，或留空立即发布。', /Beijing time.*immediately/i);
@@ -45,7 +45,7 @@ test('preserves field names in translation and numeric limits', () => {
 });
 
 test('distinguishes inventory line numbers and code positions', () => {
-  check('第 17 行不是有效的本站席位编号，请勿填写账号、密码或密钥。', /line 17.*seat.*passwords.*keys/i);
+  check('第 17 行不是有效的本站账号编号，请勿填写账号、密码或密钥。', /line 17.*seat.*passwords.*keys/i);
   check('第 52 个编号重复或已录入，本次更改未保存。', /52.*duplicate.*not saved/i);
 });
 

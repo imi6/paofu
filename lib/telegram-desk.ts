@@ -71,10 +71,10 @@ export async function deskReply(name: string, chatId: number, origin: string | n
   if (name === "status") {
     const seats = member ? await getAssignments(member.id) : [];
     const lines = seats.slice(0,10).map(seat => `${clean(seat.stationName)} · ${seat.code}`);
-    return reply([t("已领取的席位", "Your claimed seats"), lines.join("\n") || t("暂无已领取的席位。", "No seats claimed yet.")].join("\n\n"),
-      [[action(t("选线路领号", "Choose a route"),"open")], ...site(t("查看我的席位", "View my seats"),"/me")]);
+    return reply([t("已领取的账号", "Your claimed seats"), lines.join("\n") || t("暂无已领取的账号。", "No seats claimed yet.")].join("\n\n"),
+      [[action(t("选线路领号", "Choose a route"),"open")], ...site(t("查看我的账号", "View my seats"),"/me")]);
   }
-  const seatsButton = [action(t("查看已领席位", "My seats"),"status")];
+  const seatsButton = [action(t("查看已领账号", "My seats"),"status")];
   const retry = [action(t("重新选择线路", "Choose another route"),"open")];
   const expired = () => reply(t("本次选择已失效，请重新选择线路。", "Your selection has expired. Please choose again."), [retry, seatsButton]);
   if (apply) {
@@ -97,12 +97,12 @@ export async function deskReply(name: string, chatId: number, origin: string | n
       if (!result) return expired();
       const { seat, memberId } = result;
       if (seat.credentials) await completeG1ClaimSnapshot(memberId, station.id, seat.credentials);
-      return reply(t(`领取成功 · ${clean(seat.stationName)}\n席位：${seat.code}\n席位账号可在个人中心查看。`,
+      return reply(t(`领取成功 · ${clean(seat.stationName)}\n账号：${seat.code}\n登录账号可在个人中心查看。`,
         `Seat claimed · ${clean(seat.stationName)}\nSeat: ${seat.code}\nView your seat account in My Account.`),
-        [...site(t("查看席位账号", "View seat account"), "/me"), seatsButton]);
+        [...site(t("查看账号", "View seat account"), "/me"), seatsButton]);
     } catch (error) {
       if (!(error instanceof DataValidationError)) throw error;
-      return reply(t("暂时无法领取。请检查已领席位和最新库存。", "Could not claim. Check your claimed seats and availability."), [seatsButton, retry]);
+      return reply(t("暂时无法领取。请检查已领账号和最新库存。", "Could not claim. Check your claimed seats and availability."), [seatsButton, retry]);
     }
   }
   const page = /^open(?::(\d{1,6}))?$/.exec(name);
@@ -124,13 +124,13 @@ export async function deskReply(name: string, chatId: number, origin: string | n
       ON DUPLICATE KEY UPDATE nonce = VALUES(nonce), station_id = VALUES(station_id),
         station_name = VALUES(station_name), member_id = VALUES(member_id), expires_at = VALUES(expires_at)`)
       .run(owner, nonce, station.id, station.name, member?.id ?? null, Date.now() + 300000);
-    const intro = member ? t("使用当前已绑定会员领取席位。", "Claim a seat with your linked membership.")
-      : t("确认后将创建本站 TG 会员并立即领取席位。已有网页账号？请先绑定，避免重复开户。", "Confirm to create a site membership and claim a seat immediately. Already a member? Link your existing account first.");
+    const intro = member ? t("使用当前已绑定会员领取账号。", "Claim a seat with your linked membership.")
+      : t("确认后将创建本站 TG 会员并立即领取账号。已有网页账号？请先绑定，避免重复开户。", "Confirm to create a site membership and claim a seat immediately. Already a member? Link your existing account first.");
     const plan = clean(formatStationPackage(station, locale));
     return reply([t(`确认线路：${clean(station.name)}`, `Confirm route: ${clean(station.name)}`),
       t(`套餐要求：${plan}`, `Plan requirements: ${plan}`), intro,
-      t("5 分钟内有效，确认后立即领取席位并占用库存。", "Valid for 5 minutes. Confirming claims a seat and reserves it immediately.")].join("\n\n"), [
-      [action(t("确认领取席位", "Confirm claim"), `apply:${nonce}`)],
+      t("5 分钟内有效，确认后立即领取账号并占用库存。", "Valid for 5 minutes. Confirming claims a seat and reserves it immediately.")].join("\n\n"), [
+      [action(t("确认领取账号", "Confirm claim"), `apply:${nonce}`)],
       ...site(t("查看线路详情", "Route details"), `/stations/${encodeURIComponent(station.id)}`),
       ...(!member ? site(t("绑定已有账号", "Link existing account"), "/me?bind=1#telegram") : []), retry,
     ]);

@@ -2,8 +2,7 @@ import Link from "next/link";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { requireAdminPage } from "@/lib/admin-access";
 import { formatKnifeUsd } from "@/lib/knife-usd";
-import { listSettlementPriceStations } from "@/lib/settlement-pricing";
-import { formatCnyAmount, formatSettlementPrice } from "@/lib/settlement-pricing-math";
+import { formatCnyAmount } from "@/lib/settlement-pricing-math";
 import { getI18n } from "@/lib/i18n-server";
 import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -34,10 +33,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const rawStation = Array.isArray(params.station) ? params.station[0] : params.station;
   const station = normalizeWithdrawalStation(rawStation);
   const path = adminPath + "/withdrawals";
-  const [{ records, hasMore }, stationOptions, priceStations] = await Promise.all([
+  const [{ records, hasMore }, stationOptions] = await Promise.all([
     listWithdrawalRequests(status, page, station),
     listWithdrawalStations(),
-    listSettlementPriceStations(),
   ]);
   const stationName = station ? stationOptions.find(option => option.id === station)?.name ?? station : null;
   const queryHref = (overrides: { status?: string; page?: number } = {}) => {
@@ -79,50 +77,13 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
         <div className={styles.heading}>
           <div>
             <h1>{t("提现申请", "Withdrawal requests")}</h1>
-            <p className={styles.muted}>{t("会员在账单页按可申请结算刀数提交，并选择已绑定的收款方式。批准后会把申请金额累计登记到该席位的已结算刀数；拒绝不会修改已结算刀数。", "Members submit requests from My Bills for the amount available to settle and choose one of their linked payout methods. Approval adds the requested amount to the seat's settled knife USD; rejection leaves settled amounts unchanged.")}</p>
+            <p className={styles.muted}>{t("会员在账单页按可申请结算刀数提交，并选择已绑定的收款方式。批准后会把申请金额累计登记到该账号的已结算刀数；拒绝不会修改已结算刀数。", "Members submit requests from My Bills for the amount available to settle and choose one of their linked payout methods. Approval adds the requested amount to the seat's settled knife USD; rejection leaves settled amounts unchanged.")}</p>
           </div>
         </div>
         {result === "approved" && <p className={styles.notice} role="status">{t("已批准提现申请并登记已结算刀数。", "Withdrawal request approved and settled knife USD recorded.")}</p>}
         {result === "rejected" && <p className={styles.notice} role="status">{t("已拒绝提现申请。", "Withdrawal request rejected.")}</p>}
         {result === "invalid" && <p className={styles.error} role="alert">{t("申请无效或已被处理，请刷新后重试。", "The request is invalid or was already reviewed. Refresh and try again.")}</p>}
         {result === "failed" && <p className={styles.error} role="alert">{t("处理失败，请稍后重试。", "Could not process the request. Try again later.")}</p>}
-        <section className={styles.card}>
-          <div className={styles.tableHeading}>
-            <h2>{t("结算单价", "Settlement price")}</h2>
-            <span className={styles.countPill}>{t("人民币 / 1 USD 额度", "CNY per 1 USD quota")}</span>
-          </div>
-          <p className={styles.muted}>{t("结算单价自动跟随号台管理中的报价（元/刀，即人民币 / 1 USD 额度），无需在此单独配置；如需调整请前往号台管理修改报价。号台报价调整时，会以会员当前绑定账号的总额作为分界：分界前的未结算额度仍按原单价，分界后的新增额度按新单价，历史已打款不追溯。会员提现申请会快照提交时的应结金额。", "The settlement price automatically follows the platform's managed quote (CNY per 刀, i.e. CNY per 1 USD quota) and is not configured here; edit the quote in platform management instead. When the quote changes, each member's current linked-account total is captured as a boundary: unsettled quota up to that total keeps its previous price, new quota uses the new price, and already-paid quota is never repriced. Withdrawal requests snapshot the payable amount at submission.")}</p>
-          {priceStations.length === 0 ? <p className={styles.muted}>{t("暂无已领取席位的号台。", "No platforms with claimed seats yet.")}</p> : (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>{t("号台", "Platform")}</th>
-                    <th>{t("当前结算单价（CNY/USD）", "Current price (CNY/USD)")}</th>
-                    <th>{t("最近调整", "Last updated")}</th>
-                    <th>{t("号台报价", "Managed quote")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {priceStations.map(item => <tr key={item.id}>
-                    <td data-label={t("号台", "Platform")}><bdi>{item.name}</bdi></td>
-                    <td data-label={t("当前结算单价（CNY/USD）", "Current price (CNY/USD)")}>
-                      {item.priceCny ? `¥${formatSettlementPrice(item.priceCny)}` : t("未设置", "Not set")}
-                    </td>
-                    <td data-label={t("最近调整", "Last updated")}>
-                      {item.updatedAt ? <>{memberTime(item.updatedAt, locale)}{item.updatedBy ? ` · ${item.updatedBy}` : ""}</> : "—"}
-                    </td>
-                    <td data-label={t("号台报价", "Managed quote")}>
-                      <Link className={styles.buttonSecondary} href={`${adminPath}/stations?edit=${encodeURIComponent(item.id)}`}>
-                        {t("前往号台管理", "Open platform management")}
-                      </Link>
-                    </td>
-                  </tr>)}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
         <section className={styles.card}>
           <div className={styles.tableHeading}>
             <h2>{t("提现申请列表", "Withdrawal request list")}</h2>

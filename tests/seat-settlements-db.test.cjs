@@ -16,7 +16,7 @@ test.beforeEach(async () => {
     VALUES ('SEAT-A1', 'now', 'a', 'desk', 'Desk', 'now'), ('SEAT-B1', 'now', 'b', 'desk', 'Desk', 'now')`).run();
 });
 
-test("管理员可保存并读取每个席位的已结算刀数", async () => {
+test("管理员可保存并读取每个账号的已结算刀数", async () => {
   assert.equal(await getSeatSettlement("a", "desk"), null);
   assert.equal(await saveSeatSettlement("a", "desk", "12.5"), "12.5000");
   const first = await getSeatSettlement("a", "desk");
@@ -30,7 +30,7 @@ test("管理员可保存并读取每个席位的已结算刀数", async () => {
   assert.equal(await db.prepare("SELECT settled_usd FROM member_seat_settlements WHERE member_id='a'").get().then(r => r.settled_usd), "0.0000");
 });
 
-test("非法金额、未知会员或未领取席位不写入已结算刀数", async () => {
+test("非法金额、未知会员或未领取账号不写入已结算刀数", async () => {
   for (const bad of ["", " ", "-1", "1.23456", "NaN", "1e3", null, 12]) {
     await assert.rejects(saveSeatSettlement("a", "desk", bad), DataValidationError);
   }
@@ -39,7 +39,7 @@ test("非法金额、未知会员或未领取席位不写入已结算刀数", as
   assert.equal(await db.prepare("SELECT COUNT(*) AS count FROM member_seat_settlements").get().then(r => Number(r.count)), 0);
 });
 
-test("删除会员时一并清理其席位已结算刀数", async () => {
+test("删除会员时一并清理其账号已结算刀数", async () => {
   await saveSeatSettlement("a", "desk", "1");
   await saveSeatSettlement("b", "desk", "2");
   await db.prepare("DELETE FROM members WHERE id='a'").run();

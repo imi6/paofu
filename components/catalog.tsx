@@ -854,7 +854,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
   const heroSummary = directory
     ? t("按模型、号型和套餐筛选公开号台，支持勾选 2–3 个号台横向对比。", "Filter published platforms by model, account type, or plan, and compare 2–3 side by side.")
     : !stations.length
-      ? t("管理员发布号台后，这里会实时展示结算报价、七日走势和可领席位。", "Published rates, 7-day price bars, and available seats will appear here.")
+      ? t("管理员发布号台后，这里会实时展示结算报价、七日走势和可领账号。", "Published rates, 7-day price bars, and available seats will appear here.")
       : t(
         `当前公开 ${stations.length} 个号台、${tiers.length} 档报价；${available.length} 个号台开放领号（可领 ${totalSeats} 席）。`,
         `${countLabel(stations.length, "published platform")} · ${countLabel(tiers.length, "rate tier")} · ${totalSeats.toLocaleString(locale)} claimable ${totalSeats === 1 ? "seat" : "seats"} across ${countLabel(available.length, "platform")}.`,
@@ -950,7 +950,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
               {totalSeats > 0 ? (
                 <Link href="/claim" className="pf-metric pf-metric-btn" title={t("前往自助领号", "Go to claim a seat")}>
                   <div className="pf-metric-head">
-                    <span><em className="pf-metric-kicker">SEATS</em> {t("当前可领席位", "Claimable seats")}</span>
+                    <span><em className="pf-metric-kicker">SEATS</em> {t("当前可领账号", "Claimable seats")}</span>
                     <Icon name="arrow" size={13} />
                   </div>
                   <strong data-accent="true">{totalSeats.toLocaleString(locale)} <small>{t(`席 · ${available.length} 台开放`, `across ${available.length}`)}</small></strong>
@@ -958,7 +958,7 @@ export default function Catalog({ directory = false }: { directory?: boolean }) 
               ) : (
                 <div className="pf-metric">
                   <div className="pf-metric-head">
-                    <span><em className="pf-metric-kicker">SEATS</em> {t("当前可领席位", "Claimable seats")}</span>
+                    <span><em className="pf-metric-kicker">SEATS</em> {t("当前可领账号", "Claimable seats")}</span>
                   </div>
                   <strong data-accent="false">0 <small>{missingStock ? t("席 · 部分未知", "confirmed") : t("席 · 暂满", "available")}</small></strong>
                 </div>

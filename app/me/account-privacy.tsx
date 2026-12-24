@@ -10,14 +10,14 @@ export function AccountPrivacy({ memberId, english }: { memberId: string; englis
   const [notice, setNotice] = useState("");
   const t = (zh: string, en: string) => english ? en : zh;
   const scope = t(
-    "仅清除本站保存的数据。APIHub 站内绑定、席位和日志都会保留，外站授权不会撤销。",
+    "仅清除本站保存的数据。APIHub 站内绑定、账号和日志都会保留，外站授权不会撤销。",
     "Only data saved on this site is cleared. Your APIHub links, seats and logs stay intact. Access granted on other sites is not revoked.",
   );
   const options = [
     {
       key: "credentials",
       label: t("清除已保存密码", "Clear saved passwords"),
-      detail: t("移除本站保存的量序账号，以及绑定 APIHub 时保存的账号密码。号台席位和绑定记录会保留，需要时可重新验证并保存密码。",
+      detail: t("移除本站保存的量序账号，以及绑定 APIHub 时保存的账号密码。号台账号和绑定记录会保留，需要时可重新验证并保存密码。",
         "Remove the Liangxu login and the APIHub password saved when linking. Seats and link records stay intact; verify an account again to save its password."),
       done: t("已清除本站保存的密码。", "Saved passwords cleared from this site."),
       action: clearLegacyCredentialsAction,

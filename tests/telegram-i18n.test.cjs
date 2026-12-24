@@ -33,7 +33,7 @@ const menu = load("lib/telegram-menu.ts", {
   "./catalog": { beijing: (_, locale) => `08:00 ${locale}`, stockLabel: (_, locale) => `Stock ${locale}` },
   "./market": { getMarket: async () => ({
     settings,
-    stations: [{ name: "Demo", stock: 2, quotes: [{ label: "标准", amount: 10, unitText: "席位" }] }],
+    stations: [{ name: "Demo", stock: 2, quotes: [{ label: "标准", amount: 10, unitText: "账号" }] }],
     events: [{ kind: "price", title: "新价格", body: "Demo https://example.test" }],
   }) },
 });

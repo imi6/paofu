@@ -109,7 +109,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
     <div className={css.heading}>
       <div>
         <h1>{t("自助领号", "Claim a Seat")}</h1>
-        <p>{t("每人每台限领一个本站席位，领取后可在「我的账号」查看。", "You can claim one seat per platform. Find your seats in My Account.")}</p>
+        <p>{t("每人每台限领一个本站账号，领取后可在「我的账号」查看。", "You can claim one seat per platform. Find your seats in My Account.")}</p>
       </div>
       <RefreshSeats/>
     </div>
@@ -129,7 +129,7 @@ export default async function ClaimPage({searchParams}: {searchParams: Promise<{
       <div id="login">
         {user ? <section className={css.panel}>
           <h2>{user.name}</h2>
-          <p>{t(`已领 ${own.size} 个席位。已有席位也可申请绑定旧账号。`, `You've claimed ${own.size} ${own.size === 1 ? "seat" : "seats"}. You can still link an existing account.`)}</p>
+          <p>{t(`已领 ${own.size} 个账号。已有账号也可申请绑定旧账号。`, `You've claimed ${own.size} ${own.size === 1 ? "seat" : "seats"}. You can still link an existing account.`)}</p>
           <Link className="pf-textlink" href="/me?tab=seats">{t("查看我的账号", "View My Account")} <InlineIcon name="arrow" /></Link>
         </section> : <MemberLogin next={target ? `/claim?station=${target.id}` : "/claim"}/>}
       </div>

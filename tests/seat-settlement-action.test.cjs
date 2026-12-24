@@ -43,7 +43,7 @@ test("未登录后台时不保存已结算刀数", async t => {
   assert.equal(saved.mock.callCount(), 0);
 });
 
-test("保存成功后返回原席位面板并刷新账单页", async t => {
+test("保存成功后返回原账号面板并刷新账单页", async t => {
   const { submit, saved, revalidate } = fixture(t);
   const result = await submit(form());
   assert.equal(saved.mock.callCount(), 1);

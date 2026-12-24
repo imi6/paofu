@@ -34,7 +34,7 @@ const STEPS: TourStep[] = [
     icon: "home",
     titleZh: "实时行情中枢与高清海报",
     titleEn: "Live market telemetry & HD posters",
-    bodyZh: "一眼掌握收量中的号台、可领席位与参考汇率；点击右上角「生成海报」可一键导出 2× 高清行情图分享。",
+    bodyZh: "一眼掌握收量中的号台、可领账号与参考汇率；点击右上角「生成海报」可一键导出 2× 高清行情图分享。",
     bodyEn: "Monitor active intake, claimable seats, and live exchange rates at a glance. Click Poster to export a 2× HD market image.",
     padding: 8,
     radius: 24,

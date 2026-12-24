@@ -281,7 +281,7 @@ test('同日回退需依据且只允许复核一次：补清零前尾量、计�
   assert.equal(closed.days[0].segments.at(-1).toUnits, 1_650_000);
 });
 
-test('仅有席位可选；账号全局唯一，会员报价独占，个人查询不返回他人计量或内部标识', async () => {
+test('仅有账号可选；账号全局唯一，会员报价独占，个人查询不返回他人计量或内部标识', async () => {
   await assert.rejects(open({ memberId: 'visitor' }), DataValidationError);
   const a = await open();
   await assert.rejects(open({ memberId: 'bob', quoteId: 'other' }), DataValidationError);
@@ -330,7 +330,7 @@ test('活表和待核表均阻止号台下线、归档、删除和改报价名�
   assert.deepEqual(await listMeters('alice'), [history]);
 });
 
-test('停表当天不能另绑同账号或同席位报价；次日可重新建表，基线与旧表互不影响', async t => {
+test('停表当天不能另绑同账号或同账号报价；次日可重新建表，基线与旧表互不影响', async t => {
   const id = await open();
   await stopMeter(id, '110');
   const history = await meter(id);

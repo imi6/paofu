@@ -221,7 +221,7 @@ test("设置与调整号台结算单价时按会员当前总额记录分界，�
   const grouped = await getMemberSettlementTiersForMembers(["a", "b", "c"]);
   assert.equal(grouped.get("a").get("desk").length, 3);
   assert.equal(grouped.has("b"), false);
-  // 价格列表包含已设单价的号台和有领取席位的号台（不重复）。
+  // 价格列表包含已设单价的号台和有领取账号的号台（不重复）。
   assert.deepEqual((await listSettlementPriceStations()).map(item => [item.id, item.priceCny]), [["desk", "9.0000"]]);
 
   // 新单价与当前一致时不重复记录分界。

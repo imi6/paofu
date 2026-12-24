@@ -82,7 +82,7 @@ test("批量操作必须验证 2FA 动态码，校验失败不执行操作", asy
   assert.equal(del.mock.callCount(), 0);
 });
 
-test("批量封禁、解封与释放席位在 2FA 通过后执行并返回结果", async (t) => {
+test("批量封禁、解封与释放账号在 2FA 通过后执行并返回结果", async (t) => {
   const { batchBanMembersAction, batchUnbanMembersAction, batchReleaseMembersAction, ban, unban, release } = fixture(t);
   const banned = await batchBanMembersAction(form());
   assert.deepEqual(ban.mock.calls[0].arguments, [["m-1", "m-2"], "管理员", 7]);
@@ -105,7 +105,7 @@ test("批量释放部分失败时返回失败数量，外部返回地址被拒�
   assert.equal(result.redirectTo, "/ops/members?batch=release&count=1&failed=2");
 });
 
-test("批量删除先释放每个会员的席位，释放失败的不删除", async (t) => {
+test("批量删除先释放每个会员的账号，释放失败的不删除", async (t) => {
   const { batchDeleteMembersAction, release, del } = fixture(t, {
     release: async (ids) => ids[0] === "m-2" ? { released: 0, failed: 1 } : { released: 1, failed: 0 },
   });

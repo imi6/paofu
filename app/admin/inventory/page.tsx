@@ -40,7 +40,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
         <div>
           <p className={styles.muted}>
             {station.publicationStatus !== "published" && t("此号台尚未发布，设置开放后也不能领取。", "Members cannot claim seats on this unpublished platform, even if claims are open. ")}
-            {t("暂停或仅保留历史时，不再分配新席位，已领记录仍可查看。", "In paused or history-only mode, no new seats are assigned. Past claims remain visible.")}
+            {t("暂停或仅保留历史时，不再分配新账号，已领记录仍可查看。", "In paused or history-only mode, no new seats are assigned. Past claims remain visible.")}
           </p>
         </div>
         <span className={styles.countPill}>{t("余量", "Available")} {station.available}</span>
@@ -60,7 +60,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
           <div className={styles.field}>
             <label htmlFor="inventory-message">{t("公开说明（可选，最多 200 字）", "Public note (optional, up to 200 characters)")}</label>
             <textarea id="inventory-message" className={styles.textarea} name="message" defaultValue={station.message}
-              maxLength={200} placeholder={t("例如：下批席位将于周五开放", "Example: More seats will be available on Friday")} />
+              maxLength={200} placeholder={t("例如：下批账号将于周五开放", "Example: More seats will be available on Friday")} />
           </div>
         </div>
         <div className={local.batch}>
@@ -91,13 +91,13 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
           <label className={local.autoToggle} htmlFor="inventory-auto-enabled">
             <input id="inventory-auto-enabled" type="checkbox" name="autoEnabled" value="1"
               defaultChecked={station.autoProvision.enabled} />
-            <span>{t("G1 自动开号", "Automatic G1 provisioning")}</span>
+            <span>{t("G1 自动开号（单批）", "Automatic G1 provisioning (single batch)")}</span>
           </label>
-          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。使用「供应商」页保存的 G1 平台账号，自动创建子账号补足本站点的可领取余量；停止后不再开号，已有未领取席位和 G1 子账号都会保留。", "Runs only when this platform’s claim mode is Open. Uses the saved G1 platform credentials on the Suppliers page to create subaccounts and refill this platform’s unassigned stock. When stopped, no new accounts are created and existing unassigned seats and G1 subaccounts are kept.")}</span>
+          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。使用「供应商」页保存的 G1 平台账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1 platform credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
         </div>
         <div className={styles.grid}>
           <div className={styles.field}>
-            <label htmlFor="inventory-auto-target">{t("目标可领取库存（保持可领取 N 个）", "Target available stock (keep N claimable)")}</label>
+            <label htmlFor="inventory-auto-target">{t("本批目标可领取账号数", "Target claimable accounts for this batch")}</label>
             <input id="inventory-auto-target" className={styles.input} type="number" name="autoTarget"
               min={0} max={500} step={1} inputMode="numeric" defaultValue={station.autoProvision.targetStock}
               aria-describedby="inventory-auto-status inventory-auto-prefix" />
@@ -141,10 +141,24 @@ function autoStatusText(
     blocked: ["当前 G1 账号被限制创建子账号。", "This G1 account is currently blocked from creating subaccounts."],
     rateLimited: ["G1 平台请求过于频繁，稍后会自动重试。", "G1 is rate-limiting requests. It will retry automatically."],
   };
-  if (!auto.enabled) return t("未开启自动开号。", "Automatic provisioning is off.");
+  if (!auto.enabled) {
+    if (auto.status === "completed") {
+      if (auto.lastRunAt) {
+        return `${t("本批已生成到目标数量，自动开号已停止。", "This batch reached the target and provisioning has stopped.")} ${t("最近运行", "Last run")} ${formatDate.format(new Date(auto.lastRunAt))}`;
+      }
+      return t("本批已生成到目标数量，自动开号已停止。", "This batch reached the target and provisioning has stopped.");
+    }
+    if (auto.status === "above_target") {
+      if (auto.lastRunAt) {
+        return `${t("当前可领取数量已不低于目标，本批未生成新账号，自动已停止。", "Claimable stock already meets or exceeds the target; no accounts were added and provisioning has stopped.")} ${t("最近运行", "Last run")} ${formatDate.format(new Date(auto.lastRunAt))}`;
+      }
+      return t("当前可领取数量已不低于目标，本批未生成新账号，自动已停止。", "Claimable stock already meets or exceeds the target; no accounts were added and provisioning has stopped.");
+    }
+    return t("未开启自动开号。", "Automatic provisioning is off.");
+  }
   let text: string;
   if (mode !== "open" && auto.status !== "running") {
-    text = t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取席位和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
+    text = t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
     if (auto.lastRunAt) {
       text += ` ${t("最近运行", "Last run")} ${formatDate.format(new Date(auto.lastRunAt))}`;
     }
@@ -158,7 +172,7 @@ function autoStatusText(
       text = t("G1 子账号配额已满或当前不可创建，库存未补足。", "The G1 child-account quota is full or creation is currently unavailable.");
       break;
     case "above_target":
-      text = t("当前余量已高于目标库存，不会删除已有席位。", "Current stock is above the target; existing seats are not deleted.");
+      text = t("当前余量已高于目标库存，不会删除已有账号。", "Current stock is above the target; existing seats are not deleted.");
       break;
     case "provisioned":
       text = t("上次运行已自动补充库存。", "The last run added seats automatically.");
@@ -166,7 +180,7 @@ function autoStatusText(
     case "paused":
       text = mode === "open"
         ? t("领取模式已开放，等待后台任务检查并补充库存。", "Claims are open; waiting for the background worker to check stock.")
-        : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取席位和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
+        : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
       break;
     case "idle":
       text = t("库存已达标，无需补充。", "Stock meets the target; nothing to add.");
@@ -223,10 +237,10 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
   ]);
   const members = new Map(historyMembers.map((member) => [member.id, member.name] as const));
   const releaseErrors = new Map([
-    ["SEAT_NOT_FOUND", t("席位不存在，请刷新列表。", "Seat not found. Refresh the list.")],
-    ["SEAT_NOT_CLAIMED", t("该席位已在可用池中，无需再次释放。", "This seat is already back in the pool.")],
-    ["SEAT_CHANGED", t("席位已重新分配，请核对后再操作。", "This seat has been reassigned. Check the new claim before releasing it.")],
-    ["SEAT_STATION_MISSING", t("原号台或库存已不存在，无法释放该席位。", "The original platform or inventory no longer exists. This seat cannot be released.")],
+    ["SEAT_NOT_FOUND", t("账号不存在，请刷新列表。", "Seat not found. Refresh the list.")],
+    ["SEAT_NOT_CLAIMED", t("该账号已在可用池中，无需再次释放。", "This seat is already back in the pool.")],
+    ["SEAT_CHANGED", t("账号已重新分配，请核对后再操作。", "This seat has been reassigned. Check the new claim before releasing it.")],
+    ["SEAT_STATION_MISSING", t("原号台或库存已不存在，无法释放该账号。", "The original platform or inventory no longer exists. This seat cannot be released.")],
   ]);
   const error = typeof params.error === "string" && params.error.slice(0, 120);
   const added = typeof params.added === "string" && /^\d{1,3}$/.test(params.added) ? Number(params.added) : null;
@@ -237,14 +251,14 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
         <AdminNavigation />
         <div className={styles.heading}>
           <div>
-            <h1>{t("席位库存", "Seat inventory")}</h1>
+            <h1>{t("账号库存", "Seat inventory")}</h1>
             <p className={styles.muted}>{t(
               "每位会员每台限领一个。仅已发布、开放领取且有余量的号台可分配，与收量状态无关。",
               "Each member can claim one seat per platform. Only published platforms with open claims and available seats can assign seats, regardless of intake status.",
             )}</p>
           </div>
           <div className={styles.actions}>
-            <a href="#claimed-seats" className={styles.buttonSecondary}>{t("已领席位 / 换号", "Claimed seats / Reassignments")}</a>
+            <a href="#claimed-seats" className={styles.buttonSecondary}>{t("已领账号 / 换号", "Claimed seats / Reassignments")}</a>
             <a href="#allocations" className={styles.buttonSecondary}>{t("查看分配记录", "View allocation history")}</a>
           </div>
         </div>
@@ -255,7 +269,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           <div className={styles.tableHeading}>
             <div>
               <h2>{t("各台余量", "Available seats by platform")}</h2>
-              <p className={styles.muted}>{t("余量包含暂停领取的未分配席位。点击「管理」调整模式、说明或批量补货。", "Counts include unassigned seats on paused platforms. Select Manage to change the mode, edit the note or add seats in bulk.")}</p>
+              <p className={styles.muted}>{t("余量包含暂停领取的未分配账号。点击「管理」调整模式、说明或批量补货。", "Counts include unassigned seats on paused platforms. Select Manage to change the mode, edit the note or add seats in bulk.")}</p>
             </div>
             <span className={styles.countPill}>{t("已发布台余量", "Available on published platforms:")} {publicStock}</span>
           </div>
@@ -267,7 +281,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               {!error && added !== null && (
                 <p className={styles.notice} role="status">
                   {t(`${station.name} 的库存设置已保存。`, `Inventory settings saved for ${station.name}.`)}
-                  {added > 0 && t(`已新增 ${added} 个席位。`, ` Added ${added} ${added === 1 ? "seat" : "seats"}.`)}
+                  {added > 0 && t(`已新增 ${added} 个账号。`, ` Added ${added} ${added === 1 ? "seat" : "seats"}.`)}
                 </p>
               )}
             </> : null;
@@ -304,9 +318,9 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
         <section className={`${styles.card} ${local.anchor}`} id="claimed-seats">
           <div className={styles.tableHeading}>
             <div>
-              <h2>{t("已领席位 / 换号", "Claimed seats / Reassignments")}{selected && ` · ${selected.name}`}</h2>
+              <h2>{t("已领账号 / 换号", "Claimed seats / Reassignments")}{selected && ` · ${selected.name}`}</h2>
               <p className={styles.muted}>{t(
-                "显示最近 200 条领取记录（北京时间）。释放后席位退回原号台，开放领取时会员可重新领取。",
+                "显示最近 200 条领取记录（北京时间）。释放后账号退回原号台，开放领取时会员可重新领取。",
                 "Showing the 200 most recent claims in Beijing time. Released seats return to the original platform. Members can claim again when claims are open.",
               )}</p>
             </div>
@@ -315,11 +329,11 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           {typeof params.releaseError === "string" ? (
             <p className={styles.error} role="alert">{releaseErrors.get(params.releaseError) ?? t("释放失败，请刷新后重试。", "Could not release the seat. Refresh and try again.")}</p>
           ) : params.released === "1" && (
-            <p className={styles.notice} role="status">{t("席位已释放并退回原号台。", "Seat released and returned to the original platform.")}</p>
+            <p className={styles.notice} role="status">{t("账号已释放并退回原号台。", "Seat released and returned to the original platform.")}</p>
           )}
-          {claimedSeats.length === 0 ? <p className={styles.muted}>{t("暂无已领席位。", "No claimed seats.")}</p> : (
+          {claimedSeats.length === 0 ? <p className={styles.muted}>{t("暂无已领账号。", "No claimed seats.")}</p> : (
             <div className={`${styles.tableWrap} ${local.claimed}`}>
-              <table className={`${styles.table} ${local.history}`} aria-label={t("已领席位", "Claimed seats")}>
+              <table className={`${styles.table} ${local.history}`} aria-label={t("已领账号", "Claimed seats")}>
                 <thead>
                   <tr>
                     <th>{t("号台", "Platform")}</th><th>{t("账号名", "Account name")}</th><th>{t("会员", "Member")}</th>
@@ -343,7 +357,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
                           <input type="hidden" name="claimedAt" value={seat.claimedAt} />
                           {selected && <input type="hidden" name="filtered" value="1" />}
                           <ConfirmSubmitButton className={styles.buttonDanger} confirmMessage={t(
-                            `确认释放会员 ${seat.memberId} 的席位 ${accountLabel}？席位将退回「${seat.stationName}」，其他会员也可以领取。`,
+                            `确认释放会员 ${seat.memberId} 的账号 ${accountLabel}？账号将退回「${seat.stationName}」，其他会员也可以领取。`,
                             `Release seat ${accountLabel} from member ${seat.memberId}? It will return to ${seat.stationName} and other members can claim it.`,
                           )}>{t("换号释放", "Release seat")}</ConfirmSubmitButton>
                         </AdminActionForm>
@@ -367,10 +381,10 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           </div>
           {records.length === 0 ? <p className={styles.muted}>{t("本页暂无分配记录。", "No allocations on this page.")}</p> : (
             <div className={styles.tableWrap}>
-              <table className={`${styles.table} ${local.history}`} aria-label={t("席位分配记录", "Seat allocation history")}>
+              <table className={`${styles.table} ${local.history}`} aria-label={t("账号分配记录", "Seat allocation history")}>
                 <thead>
                   <tr>
-                    <th>{t("领取时间", "Claimed at")}</th><th>{t("号台", "Platform")}</th><th>{t("席位编号", "Seat code")}</th>
+                    <th>{t("领取时间", "Claimed at")}</th><th>{t("号台", "Platform")}</th><th>{t("账号编号", "Seat code")}</th>
                     <th>{t("会员名称", "Member name")}</th><th>{t("会员 ID", "Member ID")}</th>
                   </tr>
                 </thead>

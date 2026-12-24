@@ -105,7 +105,7 @@ export function Questions() {
   const faq = [
     [
       t("有号可领就代表号台在收量吗？", "Does an available seat mean the platform is accepting usage?"),
-      t("不是。可领数量指本站尚未分配的席位，收量状态由号台单独维护。领号前请核对号型、模型要求和最新公告。", "No. The count shows how many seats this site has yet to assign. Each platform manages its own intake status. Before claiming a seat, check the account type, model requirements and latest notices."),
+      t("不是。可领数量指本站尚未分配的账号，收量状态由号台单独维护。领号前请核对号型、模型要求和最新公告。", "No. The count shows how many seats this site has yet to assign. Each platform manages its own intake status. Before claiming a seat, check the account type, model requirements and latest notices."),
       "/claim", t("查看领号状态", "Check seat availability"),
     ],
     [

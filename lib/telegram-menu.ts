@@ -62,7 +62,7 @@ export async function telegramMenu(command: string, chatId: number, origin: stri
       return send(t("命令菜单", "Command menu"), [
         t("/start 工作台　/keyboard 底部快捷键", "/start Workbench  /keyboard Shortcuts"),
         t("/bind 绑定已有账号　/open 选线路领号", "/bind Link existing account  /open Claim a seat"),
-        t("/progress 已领席位　/guide 上号教程　/language 切换语言", "/progress My seats  /guide Tutorial  /language Switch language"),
+        t("/progress 已领账号　/guide 上号教程　/language 切换语言", "/progress My seats  /guide Tutorial  /language Switch language"),
         t("/market 平台报价　/stock 领号库存", "/market Platform prices  /stock Availability"),
         t("/updates 最近调价与公告", "/updates Recent price changes and notices"),
         t("/login 网页登录　/me 个人中心", "/login Sign in on the website  /me My account"),
@@ -90,7 +90,7 @@ export async function telegramMenu(command: string, chatId: number, origin: stri
     case "me":
       return send(t("个人中心", "My account"), [t("请在网站登录后查看个人信息。", "Sign in on the website to view your personal information.")], [["/me"]]);
     case "claim":
-      return send(pages["/claim"], [t("可在 Telegram 使用 /open 自动领取席位，或登录网站前往领号页领取。", "Use /open in Telegram to claim a seat automatically, or sign in on the website and go to the claim page.")], [["/claim", "/me"]]);
+      return send(pages["/claim"], [t("可在 Telegram 使用 /open 自动领取账号，或登录网站前往领号页领取。", "Use /open in Telegram to claim a seat automatically, or sign in on the website and go to the claim page.")], [["/claim", "/me"]]);
     case "bills":
       return send(pages["/bills"], [t("请在网站登录后查看账单。", "Sign in on the website to view your bills.")], [["/bills", "/me"]]);
     default:

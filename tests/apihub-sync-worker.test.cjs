@@ -67,7 +67,7 @@ test("同步用已保存凭据拉取下游账单，按最新已批准绑定写�
   await saveApiHubCredentials(adminUsername, adminPassword);
   // 手动验证绑定
   await bindVerifiedAccount("alice", desk.id, "Supplier_Alpha", "pass-alice");
-  // 领取席位自动创建的子账号绑定
+  // 领取账号自动创建的子账号绑定
   await saveInventory({ stationId: desk2.id, mode: "open", codes: "supplier_beta|pass-bob", message: "", revision: 0 });
   const claimed = await claimSeat("bob", desk2.id);
   assert.deepEqual(claimed.credentials, { username: "supplier_beta", password: "pass-bob" });

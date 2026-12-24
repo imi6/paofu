@@ -19,7 +19,7 @@ const passwordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456
 const maxSequence = 999_999;
 
 export type AutoProvisionOutcome =
-  | "idle" | "provisioned" | "paused" | "above_target" | "quota" | "unconfigured" | "error";
+  | "idle" | "provisioned" | "completed" | "paused" | "above_target" | "quota" | "unconfigured" | "error";
 
 export interface AutoProvisionConfigRow {
   stationId: string;
@@ -243,16 +243,18 @@ async function releaseLease(
   status: string,
   error: string,
   created: boolean,
+  stop: boolean,
 ): Promise<void> {
   const nowIso = new Date().toISOString();
   await getDatabase().prepare(`
     UPDATE station_auto_provision
     SET leased_until = 0, lease_token = '', next_run_ms = ?,
+      enabled = CASE WHEN ? = 1 THEN 0 ELSE enabled END,
       last_status = ?, last_error = ?,
       last_created_at = CASE WHEN ? = 1 THEN ? ELSE last_created_at END,
       updated_at = ?
     WHERE station_id = ? AND lease_token = ?
-  `).run(nextRunMs, status, error, created ? 1 : 0, nowIso, nowIso, stationId, token);
+  `).run(nextRunMs, stop ? 1 : 0, status, error, created ? 1 : 0, nowIso, nowIso, stationId, token);
 }
 
 function errorCodeOf(error: unknown): string {
@@ -272,12 +274,16 @@ export async function provisionG1Station(stationId: string): Promise<AutoProvisi
   let status: AutoProvisionOutcome = "idle";
 
   const finish = async (finalStatus: AutoProvisionOutcome, finalError: string, retryDelay?: number): Promise<AutoProvisionOutcome> => {
-    const delay = finalStatus === "error" || finalStatus === "quota" || finalStatus === "unconfigured"
-      ? RETRY_INTERVAL_MS
-      : finalStatus === "provisioned" ? (retryDelay ?? TICK_MS)
-        : IDLE_RECHECK_MS;
+    // A batch ends as soon as the target is reached: disable further runs instead of
+    // refilling every time a member claims one of this batch's accounts.
+    const stop = finalStatus === "completed" || finalStatus === "above_target";
+    const delay = stop ? 0
+      : finalStatus === "error" || finalStatus === "quota" || finalStatus === "unconfigured"
+        ? RETRY_INTERVAL_MS
+        : finalStatus === "provisioned" ? (retryDelay ?? TICK_MS)
+          : IDLE_RECHECK_MS;
     try {
-      await releaseLease(stationId, lease.token, Date.now() + delay, finalStatus, finalError, created > 0);
+      await releaseLease(stationId, lease.token, Date.now() + delay, finalStatus, finalError, created > 0, stop);
     } catch {
       // A missing config row (station deleted) or lost lease needs no further action.
     }
@@ -429,13 +435,19 @@ export async function provisionG1Station(stationId: string): Promise<AutoProvisi
     if (status === "quota") {
       return await finish("quota", "");
     }
-    if (created > 0) {
-      status = "provisioned";
-      const belowTarget = !!finalConfig?.enabled && finalStock.available + finalStock.pending < finalConfig.targetStock;
-      return await finish("provisioned", "", belowTarget ? TICK_MS : IDLE_RECHECK_MS);
+    if (finalConfig?.enabled) {
+      if (finalStock.available + finalStock.pending >= finalConfig.targetStock) {
+        if (finalStock.available > finalConfig.targetStock && created === 0) {
+          return await finish("above_target", "");
+        }
+        return await finish("completed", "");
+      }
+      if (created > 0) {
+        return await finish("provisioned", "", TICK_MS);
+      }
     }
-    if (finalConfig?.enabled && finalStock.available > finalConfig.targetStock) {
-      return await finish("above_target", "");
+    if (created > 0) {
+      return await finish("provisioned", "", IDLE_RECHECK_MS);
     }
     return await finish("idle", "");
   } catch (caught) {

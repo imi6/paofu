@@ -84,7 +84,7 @@ const english = new Map<string, string>([
   ["请核对套餐与接口格式。", "Check the plan and API format."],
   ["仅供本地流程演示", "For local testing only"],
   ["本地演示环境，报价、库存与账单均为示例，请勿填写真实收款资料。", "Local demo. Rates, inventory and bills are examples. Do not enter real payout details."],
-  ["绿洲计算 · 本期新增可领席位", "绿洲计算 · New seats available"],
+  ["绿洲计算 · 本期新增可领账号", "绿洲计算 · New seats available"],
   ["演示号池已补充，结算价格保持不变。", "Demo seats have been restocked. Rates remain unchanged."],
   ["从报价、模型到套餐信息，先把每台内容看清楚。确认适配后，再联系沟通合作。", "Compare rates, models and plan requirements before contacting a platform."],
   ["我们长期收量，不是短期活动。多台号台同步收量，Coding / 蒸馏多种类型可选，报价透明。24H 随时结算，回款及时。量大支持长期稳定合作。后续持续增加号台，扩大收量规模。有号就上，有量就收。", "We work with partners on an ongoing basis. Compare published rates for coding and distillation across platforms. Settlement is available around the clock. Contact us about larger volumes or long-term partnerships."],

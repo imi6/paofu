@@ -110,14 +110,14 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
           <div>
             <h1>{t("账号绑定", "Account bindings")}</h1>
             <p className={styles.muted}>{t(
-              "审核会员提交的平台账号绑定申请；批准绑定不消耗席位库存。",
+              "审核会员提交的平台账号绑定申请；批准绑定不消耗账号库存。",
               "Review platform account binding requests. Approving a binding does not use a seat.",
             )}</p>
           </div>
-          <Link className={styles.buttonSecondary} href={`${adminPath}/inventory`}>{t("席位库存", "Seat inventory")}</Link>
+          <Link className={styles.buttonSecondary} href={`${adminPath}/inventory`}>{t("账号库存", "Seat inventory")}</Link>
         </div>
         {params.binding === "approved" && <p className={styles.notice} role="status">{t(
-          "已批准绑定，未消耗席位库存。请在用量计量页确认授权数据源。",
+          "已批准绑定，未消耗账号库存。请在用量计量页确认授权数据源。",
           "Binding approved without using a seat. Confirm the authorized data source on the usage metering page.",
         )}</p>}
         {params.binding === "rejected" && <p className={styles.notice} role="status">{t("已拒绝绑定申请。", "Binding request rejected.")}</p>}
@@ -127,7 +127,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
         )}</p>}
         {params.binding === "failed" && <p className={styles.error} role="alert">{t("绑定操作失败，请稍后重试。", "Binding action failed. Please try again later.")}</p>}
         {params.binding === "unbound" && <p className={styles.notice} role="status">{t(
-          "已解绑账号绑定并清理关联凭据与快照；自动创建的 LINK- 席位已释放，普通领取的席位不受影响。会员可重新绑定。",
+          "已解绑账号绑定并清理关联凭据与快照；自动创建的 LINK- 账号已释放，普通领取的账号不受影响。会员可重新绑定。",
           "Binding unbound and related credentials and snapshots cleared. The auto-created LINK- seat was released; normally claimed seats are unaffected. The member can bind again.",
         )}</p>}
         {params.binding === "deleted" && <p className={styles.notice} role="status">{t(
@@ -144,7 +144,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
             "The list shows APIHub and 119 platform bindings plus masked Liangxu member query snapshots. Liangxu snapshots have no review status; they are labeled \"Query snapshot\" and always shown.",
           )}</p>
           <p className={styles.muted}>{t(
-            "批准绑定不消耗席位库存。批准后请在用量计量页确认授权数据源。解绑或删除会清理关联的加密凭据、拒绝原因与同步快照，并释放由绑定自动创建的 LINK- 席位；普通领取的席位不受影响。",
+            "批准绑定不消耗账号库存。批准后请在用量计量页确认授权数据源。解绑或删除会清理关联的加密凭据、拒绝原因与同步快照，并释放由绑定自动创建的 LINK- 账号；普通领取的账号不受影响。",
             "Approval does not use a seat. After approval, confirm the authorized data source on the usage metering page. Unbinding or deleting clears related encrypted credentials, rejection reasons and sync snapshots, and releases LINK- seats created automatically by the binding; normally claimed seats are unaffected.",
           )}</p>
           {filters()}
@@ -200,7 +200,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
                             <AdminActionForm action={unbindBindingAction} scrollOnRedirect>
                               {sharedInputs}
                               <ConfirmSubmitButton className={styles.smallButton} confirmMessage={t(
-                                "解绑后将删除该绑定的加密账号密码、同步快照和拒绝记录，并释放绑定自动创建的 LINK- 席位（普通领取的席位不受影响），会员可重新绑定。",
+                                "解绑后将删除该绑定的加密账号密码、同步快照和拒绝记录，并释放绑定自动创建的 LINK- 账号（普通领取的账号不受影响），会员可重新绑定。",
                                 "Unbinding deletes this binding's encrypted account password, sync snapshots and rejection records, and releases the LINK- seat created automatically by the binding (normally claimed seats are unaffected). The member can bind again.",
                               )}>{t("解绑", "Unbind")}</ConfirmSubmitButton>
                             </AdminActionForm>
@@ -210,7 +210,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
                             <input type="hidden" name="kind" value={isSnapshot ? "bykey_snapshot" : "binding"} />
                             <ConfirmSubmitButton className={`${styles.smallButton} ${styles.smallButtonDanger}`} confirmMessage={isSnapshot
                               ? t("永久删除该会员的量序云脱敏查询快照，且无法恢复。", "Permanently delete this member's masked Liangxu query snapshot. This cannot be undone.")
-                              : t("永久删除该绑定/申请记录及关联的加密凭据、拒绝原因和同步快照（绑定自动创建的 LINK- 席位也会释放），且无法恢复。", "Permanently delete this binding/request record and its encrypted credentials, rejection reasons and sync snapshots (LINK- seats created automatically by the binding are released too). This cannot be undone.")}>
+                              : t("永久删除该绑定/申请记录及关联的加密凭据、拒绝原因和同步快照（绑定自动创建的 LINK- 账号也会释放），且无法恢复。", "Permanently delete this binding/request record and its encrypted credentials, rejection reasons and sync snapshots (LINK- seats created automatically by the binding are released too). This cannot be undone.")}>
                               {t("删除", "Delete")}
                             </ConfirmSubmitButton>
                           </AdminActionForm>

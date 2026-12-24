@@ -742,7 +742,7 @@ function renderPosterCanvas(params: {
         color: p.ink,
       },
       {
-        label: en ? "CLAIMABLE SEATS" : "当前可领席位",
+        label: en ? "CLAIMABLE SEATS" : "当前可领账号",
         value: totalSeats.toLocaleString(locale),
         unit: en ? "seats" : "席",
         color: totalSeats > 0 ? p.openInk : p.ink,

@@ -123,7 +123,7 @@ test("provisions G1 child accounts to target, stores encrypted credentials and l
   await saveSupplierCredentials("g1", supplierUsername, supplierPassword);
   const upstream = fakeUpstream(t);
 
-  assert.equal(await provisionG1Station("g1"), "provisioned");
+  assert.equal(await provisionG1Station("g1"), "completed");
   assert.equal(upstream.state.calls.length, 2);
   for (const call of upstream.state.calls) {
     assert.deepEqual(call.scope, defaultScope);
@@ -134,9 +134,9 @@ test("provisions G1 child accounts to target, stores encrypted credentials and l
 
   let row = (await getAdminInventory()).find(item => item.id === "g1");
   assert.equal(row.available, 2);
-  assert.equal(row.autoProvision.enabled, true);
+  assert.equal(row.autoProvision.enabled, false);
   assert.equal(row.autoProvision.targetStock, 2);
-  assert.equal(row.autoProvision.status, "provisioned");
+  assert.equal(row.autoProvision.status, "completed");
   assert.equal(row.autoProvision.error, "");
   assert.ok(row.autoProvision.lastRunAt);
   assert.ok(row.autoProvision.lastCreatedAt);
@@ -170,18 +170,30 @@ test("provisions G1 child accounts to target, stores encrypted credentials and l
   assert.equal(binding.accountHash, g1AccountHash(seats[0].username));
   assert.equal(binding.status, "approved");
 
-  // A claim lowers stock; the next due run replenishes one seat.
+  // The batch finished, so claiming one account must not trigger automatic refill.
   await makeDue("g1");
-  assert.equal(await provisionG1Station("g1"), "provisioned");
+  assert.equal(await provisionG1Station("g1"), "idle");
+  assert.equal(upstream.state.calls.length, 2);
+  row = (await getAdminInventory()).find(item => item.id === "g1");
+  assert.equal(row.available, 1);
+  assert.equal(row.autoProvision.enabled, false);
+
+  // Explicitly enabling another batch tops up to the target and stops again.
+  await saveInventory({
+    stationId: "g1", revision: row.revision, mode: "open", message: "", codes: "",
+    autoProvision: { enabled: true, targetStock: 2, usernamePrefix: "xgzzs" },
+  });
+  assert.equal(await provisionG1Station("g1"), "completed");
   assert.equal(upstream.state.calls.length, 3);
   assert.equal(upstream.state.calls[2].username, "xgzzs003");
   row = (await getAdminInventory()).find(item => item.id === "g1");
   assert.equal(row.available, 2);
+  assert.equal(row.autoProvision.enabled, false);
+  assert.equal(row.autoProvision.status, "completed");
 
   await makeDue("g1");
   assert.equal(await provisionG1Station("g1"), "idle");
   assert.equal(upstream.state.calls.length, 3);
-  assert.equal((await autoRow("g1")).lastStatus, "idle");
 });
 
 function insertPendingJob(id, stationId, username, password, at) {
@@ -200,7 +212,7 @@ test("pending jobs that already exist upstream are finalized without duplicates"
   upstream.state.children.add("pfrecover01");
   insertPendingJob("job-existing", "g1", "pfrecover01", "fixture-recovered-pass", new Date().toISOString());
 
-  assert.equal(await provisionG1Station("g1"), "provisioned");
+  assert.equal(await provisionG1Station("g1"), "completed");
   assert.equal(upstream.state.calls.length, 0);
   assert.deepEqual((await listAvailableSeats("g1")).map(seat => [seat.username, seat.password]), [
     ["pfrecover01", "fixture-recovered-pass"],
@@ -214,7 +226,7 @@ test("pending jobs missing upstream are recreated with the staged password", asy
   const upstream = fakeUpstream(t);
   insertPendingJob("job-new", "g1", "pfresume02", "fixture-resumed-pass", new Date().toISOString());
 
-  assert.equal(await provisionG1Station("g1"), "provisioned");
+  assert.equal(await provisionG1Station("g1"), "completed");
   assert.equal(upstream.state.calls.length, 1);
   assert.equal(upstream.state.calls[0].username, "pfresume02");
   assert.equal(upstream.state.calls[0].password, "fixture-resumed-pass");
@@ -271,7 +283,7 @@ test("rejected child creation removes the staged job; above-target stock is neve
 
   upstream.state.createError = null;
   await station("above", { enabled: true, targetStock: 2 });
-  assert.equal(await provisionG1Station("above"), "provisioned");
+  assert.equal(await provisionG1Station("above"), "completed");
   assert.equal(upstream.state.calls.length, 2);
   const current = (await getAdminInventory()).find(item => item.id === "above");
   await saveInventory({
@@ -300,7 +312,7 @@ test("auto-provision respects a custom prefix and continues after the highest up
   const upstream = fakeUpstream(t);
   upstream.state.children.add("abc001");
   upstream.state.children.add("abc007");
-  assert.equal(await provisionG1Station("prefix"), "provisioned");
+  assert.equal(await provisionG1Station("prefix"), "completed");
   assert.deepEqual(upstream.state.calls.map(call => call.username), ["abc008", "abc009"]);
   assert.equal((await getAdminInventory()).find(item => item.id === "prefix").autoProvision.usernamePrefix, "abc");
 });
@@ -309,7 +321,7 @@ test("auto-provision only creates accounts while the station is open and keeps s
   await station("modes", { enabled: true, targetStock: 2 });
   await saveSupplierCredentials("g1", supplierUsername, supplierPassword);
   const upstream = fakeUpstream(t);
-  assert.equal(await provisionG1Station("modes"), "provisioned");
+  assert.equal(await provisionG1Station("modes"), "completed");
   assert.deepEqual(upstream.state.calls.map(call => call.username), ["xgzzs001", "xgzzs002"]);
   await claimSeat("m1", "modes");
   let current = (await getAdminInventory()).find(item => item.id === "modes");
@@ -332,7 +344,7 @@ test("auto-provision only creates accounts while the station is open and keeps s
     stationId: "modes", revision: current.revision, mode: "open", message: "", codes: "",
     autoProvision: { enabled: true, targetStock: 2, usernamePrefix: "xgzzs" },
   });
-  assert.equal(await provisionG1Station("modes"), "provisioned");
+  assert.equal(await provisionG1Station("modes"), "completed");
   assert.deepEqual(upstream.state.calls.map(call => call.username), ["xgzzs001", "xgzzs002", "xgzzs003"]);
   assert.equal((await getAdminInventory()).find(item => item.id === "modes").available, 2);
 });
@@ -362,7 +374,7 @@ test("claiming an auto-provisioned G1 seat stores the G1 binding and balance sna
   await station("snapshot", { enabled: true, targetStock: 1 });
   await saveSupplierCredentials("g1", supplierUsername, supplierPassword);
   const upstream = fakeUpstream(t);
-  assert.equal(await provisionG1Station("snapshot"), "provisioned");
+  assert.equal(await provisionG1Station("snapshot"), "completed");
   const receipt = await claimSeat("m1", "snapshot");
   assert.equal(receipt.credentials.username, "xgzzs001");
 
@@ -397,7 +409,7 @@ test("G1 snapshot failure after claiming never throws or removes the binding", a
   await station("snapshot-fail", { enabled: true, targetStock: 1 });
   await saveSupplierCredentials("g1", supplierUsername, supplierPassword);
   fakeUpstream(t);
-  assert.equal(await provisionG1Station("snapshot-fail"), "provisioned");
+  assert.equal(await provisionG1Station("snapshot-fail"), "completed");
   const receipt = await claimSeat("m1", "snapshot-fail");
   t.mock.method(g1, "readG1Account", async () => { throw new g1.G1Error("unavailable"); });
   assert.equal(await completeG1ClaimSnapshot("m1", "snapshot-fail", receipt.credentials), false);
@@ -406,4 +418,32 @@ test("G1 snapshot failure after claiming never throws or removes the binding", a
   assert.equal(binding.status, "approved");
   assert.equal((await getBindingSnapshots("m1")).length, 0);
   assert.equal((await getSnapshots("m1")).length, 0);
+});
+
+
+test("large batches continue across runs and stop once the target count is reached", async t => {
+  await station("batch7", { enabled: true, targetStock: 7 });
+  await saveSupplierCredentials("g1", supplierUsername, supplierPassword);
+  const upstream = fakeUpstream(t);
+  assert.equal(await provisionG1Station("batch7"), "provisioned");
+  assert.equal(upstream.state.calls.length, 5);
+  let row = (await getAdminInventory()).find(item => item.id === "batch7");
+  assert.equal(row.available, 5);
+  assert.equal(row.autoProvision.enabled, true);
+  assert.equal(row.autoProvision.status, "provisioned");
+
+  await makeDue("batch7");
+  assert.equal(await provisionG1Station("batch7"), "completed");
+  assert.equal(upstream.state.calls.length, 7);
+  row = (await getAdminInventory()).find(item => item.id === "batch7");
+  assert.equal(row.available, 7);
+  assert.equal(row.autoProvision.enabled, false);
+  assert.equal(row.autoProvision.status, "completed");
+  assert.deepEqual(upstream.state.calls.map(call => call.username),
+    ["xgzzs001", "xgzzs002", "xgzzs003", "xgzzs004", "xgzzs005", "xgzzs006", "xgzzs007"]);
+
+  await claimSeat("m1", "batch7");
+  await makeDue("batch7");
+  assert.equal(await provisionG1Station("batch7"), "idle");
+  assert.equal(upstream.state.calls.length, 7);
 });

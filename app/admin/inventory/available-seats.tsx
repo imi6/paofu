@@ -120,7 +120,7 @@ export function AvailableSeats({ stationId, available }: AvailableSeatsProps) {
   async function removeSeat(seat: AvailableSeat) {
     if (busy) return;
     if (!window.confirm(t(
-      `确认删除席位 ${seat.code}${seat.username ? `（账号 ${seat.username}）` : ""}？删除后不可恢复。`,
+      `确认删除账号 ${seat.code}${seat.username ? `（账号 ${seat.username}）` : ""}？删除后不可恢复。`,
       `Delete seat ${seat.code}${seat.username ? ` (account ${seat.username})` : ""}? This cannot be undone.`,
     ))) return;
     setBusy(seat.code);
@@ -172,7 +172,7 @@ export function AvailableSeats({ stationId, available }: AvailableSeatsProps) {
                 <tr>
                   <th>{t("账号", "Username")}</th>
                   <th>{t("密码", "Password")}</th>
-                  <th>{t("席位编号", "Seat code")}</th>
+                  <th>{t("账号编号", "Seat code")}</th>
                   <th>{t("操作", "Actions")}</th>
                 </tr>
               </thead>
@@ -223,7 +223,7 @@ export function AvailableSeats({ stationId, available }: AvailableSeatsProps) {
                             <td>
                               <input
                                 className={`${admin.input} ${local.editInput}`}
-                                aria-label={t("席位编号", "Seat code")}
+                                aria-label={t("账号编号", "Seat code")}
                                 value={editing.newCode}
                                 maxLength={32}
                                 autoComplete="off"

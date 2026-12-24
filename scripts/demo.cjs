@@ -43,7 +43,7 @@ for (const [i, [name, platform, mode, prices, count, unitText]] of samples.entri
     codes: Array.from({ length: count }, (_, j) => `DEMO-${i + 1}-${j + 1}`).join('\n')});
 }
 await db.saveSiteSettings({...await db.getSiteSettings(), announcement: '本地演示环境，报价、库存与账单均为示例，请勿填写真实收款资料。'}, 'demo');
-await publishNotice('seed-2', '绿洲计算 · 本期新增可领席位', '演示号池已补充，结算价格保持不变。');
+await publishNotice('seed-2', '绿洲计算 · 本期新增可领账号', '演示号池已补充，结算价格保持不变。');
 }
 
 async function demo() {
