@@ -1091,15 +1091,6 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
       {/* Main Asymmetric 2-Column Bento Dashboard */}
       <div className={`pf-dashboard ${directory ? "pf-wide" : ""}`}>
         <div className="pf-column">
-          {!directory && (
-            <MemberSummary
-              signedIn={Boolean(memberSummary)}
-              summary={memberSummary}
-              claimedSeats={memberSummary?.claimedSeats ?? 0}
-              claimableSeats={totalSeats}
-              onCalculate={calculate}
-            />
-          )}
           {/* 3-Card KPI Metric Strip (Top-aligned with Right Sidebar Calculator) */}
           {!directory && (
             <section className="pf-kpi-grid" aria-label={t("实时关键指标", "Live platform metrics")}>
@@ -1449,7 +1440,17 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
           {directory && <Questions />}
         </div>
 
-        <CatalogAside />
+        <CatalogAside
+          header={!directory ? (
+            <MemberSummary
+              signedIn={Boolean(memberSummary)}
+              summary={memberSummary}
+              claimedSeats={memberSummary?.claimedSeats ?? 0}
+              claimableSeats={totalSeats}
+              onCalculate={calculate}
+            />
+          ) : null}
+        />
       </div>
 
       {toast && <div role="status" className="pf-toast">{toast}</div>}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useI18n } from "@/components/i18n";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { estimate } from "@/lib/money";
@@ -20,7 +20,7 @@ function useSettlementInfo() {
   };
 }
 
-export function CatalogAside() {
+export function CatalogAside({ header }: { header?: ReactNode }) {
   const { market: { rate, stations } } = useMarket();
   const { locale, t } = useI18n();
   const [usdAmount, setUsdAmount] = useState(10000);
@@ -57,6 +57,7 @@ export function CatalogAside() {
 
   return (
     <aside className="pf-aside" aria-label={t("收益试算与社区数据", "Earnings calculator and community stats")}>
+      {header}
       <section className="pf-box pf-inline-calc" aria-label={t("收益试算", "Earnings calculator")}>
         <div className="pf-inline-calc-head">
           <div className="pf-inline-calc-title">
