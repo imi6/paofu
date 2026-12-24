@@ -19,7 +19,7 @@ const base = "https://d1ogpuv0mrjjvp.cloudfront.net";
 const loginUrl = `${base}/api/admin-login`;
 const meUrl = `${base}/api/me`;
 const vendorsUrl = `${base}/api/vendor/vendors`;
-const usageSummaryUrl = `${base}/api/vendor/vendors/usage-summary?window=all`;
+const usageSummaryUrl = `${base}/api/vendor/vendors/usage-summary?window=30d`;
 const billingSummaryUrl = `${base}/api/vendor/billing-summary`;
 
 function loginResponse() {

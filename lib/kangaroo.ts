@@ -313,8 +313,12 @@ async function fetchAllChildren(fetcher: typeof fetch, cookie: string, deadline:
   return usernames;
 }
 
+// Upstream only accepts today, yesterday, 7d, 30d, this_month or last_month;
+// "all" is rejected with 400 invalid_filter.
+const usageSummaryWindow = "30d";
+
 async function fetchUsageSummary(fetcher: typeof fetch, cookie: string, deadline: number): Promise<unknown> {
-  return await requestJson(fetcher, cookie, `${usageSummaryUrl}?window=all`, { method: "GET" }, deadline);
+  return await requestJson(fetcher, cookie, `${usageSummaryUrl}?window=${usageSummaryWindow}`, { method: "GET" }, deadline);
 }
 
 async function fetchBillingSummary(fetcher: typeof fetch, cookie: string, deadline: number): Promise<unknown> {
