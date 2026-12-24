@@ -31,7 +31,7 @@ export default async function OpeningsPage({ searchParams }: OpeningsPageProps) 
   const { locale, t } = await getI18n();
   const params = await searchParams;
   const path = adminPath + "/openings";
-  const status = params.status === "all" || params.status === "approved" || params.status === "rejected" ? params.status : "pending";
+  const status = params.status === "pending" || params.status === "approved" || params.status === "rejected" ? params.status : "all";
   const bindingPage = pageNumber(params.bindingPage);
   const bindings: ReviewPage<AdminPlatformRecord> = await adminPlatformBindings(bindingPage, status);
   const labels: Record<"pending" | "approved" | "rejected" | "all", string> = {
