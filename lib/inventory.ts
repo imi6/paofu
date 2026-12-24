@@ -2,13 +2,13 @@ import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { DataValidationError, type AdminStation } from "./db";
-import { apiHubAccountHash, g1AccountHash, one19AccountHash } from "./apihub-account";
+import { apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash } from "./apihub-account";
 import { memberBykeyStationId } from "./binding-types";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import type { Assignment, AvailableSeat, Stock } from "./portal-types";
 
-export type AutoProvisionProvider = "g1" | "apihub";
+export type AutoProvisionProvider = "g1" | "apihub" | "kangaroo";
 
 export interface InventoryAutoProvision {
   provider: AutoProvisionProvider;
@@ -64,7 +64,7 @@ const credentialContext = (seatId: string, stationId: string) => JSON.stringify(
 const bindingContext = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const bindingPasswordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 const accountHash = apiHubAccountHash;
-const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, one19AccountHash];
+const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash];
 
 interface AllocationRecord extends Assignment {
   memberId: string;
@@ -109,10 +109,16 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
       COALESCE(b.target_stock, 0) AS apiTargetStock,
       COALESCE(b.username_prefix, 'apihub') AS apiUsernamePrefix,
       COALESCE(b.last_status, '') AS apiStatus, COALESCE(b.last_error, '') AS apiError,
-      b.last_run_at AS apiLastRunAt, b.last_created_at AS apiLastCreatedAt, b.updated_at AS apiUpdatedAt
+      b.last_run_at AS apiLastRunAt, b.last_created_at AS apiLastCreatedAt, b.updated_at AS apiUpdatedAt,
+      c.station_id AS kangarooConfigStationId, COALESCE(c.enabled, 0) AS kangarooEnabled,
+      COALESCE(c.target_stock, 0) AS kangarooTargetStock,
+      COALESCE(c.username_prefix, 'dsmt') AS kangarooUsernamePrefix,
+      COALESCE(c.last_status, '') AS kangarooStatus, COALESCE(c.last_error, '') AS kangarooError,
+      c.last_run_at AS kangarooLastRunAt, c.last_created_at AS kangarooLastCreatedAt, c.updated_at AS kangarooUpdatedAt
     FROM stations s LEFT JOIN station_inventory i ON i.station_id = s.id
     LEFT JOIN station_auto_provision a ON a.station_id = s.id
     LEFT JOIN station_apihub_auto_provision b ON b.station_id = s.id
+    LEFT JOIN station_kangaroo_auto_provision c ON c.station_id = s.id
     ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id
   `).all<InventoryStation & {
     g1ConfigStationId: string | null;
@@ -133,27 +139,75 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     apiLastRunAt: string | null;
     apiLastCreatedAt: string | null;
     apiUpdatedAt: string | null;
+    kangarooConfigStationId: string | null;
+    kangarooEnabled: number | boolean;
+    kangarooTargetStock: number;
+    kangarooUsernamePrefix: string;
+    kangarooStatus: string;
+    kangarooError: string;
+    kangarooLastRunAt: string | null;
+    kangarooLastCreatedAt: string | null;
+    kangarooUpdatedAt: string | null;
   }>();
   return rows.map(({
     g1ConfigStationId, g1Enabled, g1TargetStock, g1UsernamePrefix, g1Status, g1Error,
     g1LastRunAt, g1LastCreatedAt, g1UpdatedAt,
     apiConfigStationId, apiEnabled, apiTargetStock, apiUsernamePrefix, apiStatus, apiError,
     apiLastRunAt, apiLastCreatedAt, apiUpdatedAt,
+    kangarooConfigStationId, kangarooEnabled, kangarooTargetStock, kangarooUsernamePrefix,
+    kangarooStatus, kangarooError, kangarooLastRunAt, kangarooLastCreatedAt, kangarooUpdatedAt,
     ...station
   }) => {
-    const useApi = apiConfigStationId !== null &&
-      (g1ConfigStationId === null || String(apiUpdatedAt ?? "") > String(g1UpdatedAt ?? ""));
+    type ProvisionChoice = {
+      provider: AutoProvisionProvider;
+      enabled: boolean;
+      targetStock: number;
+      usernamePrefix: string;
+      status: string;
+      error: string;
+      lastRunAt: string | null;
+      lastCreatedAt: string | null;
+      updatedAt: string;
+    };
+    const candidates: Array<ProvisionChoice | null> = [
+      g1ConfigStationId !== null ? {
+        provider: "g1" as const, enabled: Boolean(g1Enabled), targetStock: Number(g1TargetStock),
+        usernamePrefix: g1UsernamePrefix, status: g1Status, error: g1Error,
+        lastRunAt: g1LastRunAt, lastCreatedAt: g1LastCreatedAt, updatedAt: String(g1UpdatedAt ?? ""),
+      } : null,
+      apiConfigStationId !== null && (g1ConfigStationId === null || String(apiUpdatedAt ?? "") > String(g1UpdatedAt ?? "")) ? {
+        provider: "apihub" as const, enabled: Boolean(apiEnabled), targetStock: Number(apiTargetStock),
+        usernamePrefix: apiUsernamePrefix, status: apiStatus, error: apiError,
+        lastRunAt: apiLastRunAt, lastCreatedAt: apiLastCreatedAt, updatedAt: String(apiUpdatedAt ?? ""),
+      } : null,
+    ];
+    let chosen = candidates[0] ?? candidates[1];
+    if (kangarooConfigStationId !== null &&
+        (!chosen || String(kangarooUpdatedAt ?? "") > chosen.updatedAt)) {
+      chosen = {
+        provider: "kangaroo" as const, enabled: Boolean(kangarooEnabled), targetStock: Number(kangarooTargetStock),
+        usernamePrefix: kangarooUsernamePrefix, status: kangarooStatus, error: kangarooError,
+        lastRunAt: kangarooLastRunAt, lastCreatedAt: kangarooLastCreatedAt, updatedAt: String(kangarooUpdatedAt ?? ""),
+      };
+    }
+    if (!chosen) {
+      chosen = {
+        provider: "g1" as const, enabled: Boolean(g1Enabled), targetStock: Number(g1TargetStock),
+        usernamePrefix: g1UsernamePrefix, status: g1Status, error: g1Error,
+        lastRunAt: g1LastRunAt, lastCreatedAt: g1LastCreatedAt, updatedAt: String(g1UpdatedAt ?? ""),
+      };
+    }
     return {
       ...station,
       autoProvision: {
-        provider: useApi ? "apihub" as const : "g1" as const,
-        enabled: Boolean(useApi ? apiEnabled : g1Enabled),
-        targetStock: Number(useApi ? apiTargetStock : g1TargetStock),
-        usernamePrefix: useApi ? apiUsernamePrefix : g1UsernamePrefix,
-        status: useApi ? apiStatus : g1Status,
-        error: useApi ? apiError : g1Error,
-        lastRunAt: useApi ? apiLastRunAt : g1LastRunAt,
-        lastCreatedAt: useApi ? apiLastCreatedAt : g1LastCreatedAt,
+        provider: chosen.provider,
+        enabled: chosen.enabled,
+        targetStock: chosen.targetStock,
+        usernamePrefix: chosen.usernamePrefix,
+        status: chosen.status,
+        error: chosen.error,
+        lastRunAt: chosen.lastRunAt,
+        lastCreatedAt: chosen.lastCreatedAt,
       },
     };
   });
@@ -307,10 +361,11 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
       throw new DataValidationError("开启自动开号时，目标库存必须为 1–500。");
     }
     const provider = candidate.provider === undefined ? "g1" : candidate.provider;
-    if (provider !== "g1" && provider !== "apihub") {
+    if (provider !== "g1" && provider !== "apihub" && provider !== "kangaroo") {
       throw new DataValidationError("请选择有效的自动开号平台。");
     }
-    const prefix = candidate.usernamePrefix === undefined ? (provider === "apihub" ? "apihub" : "xgzzs")
+    const defaultPrefix = provider === "apihub" ? "apihub" : provider === "kangaroo" ? "dsmt" : "xgzzs";
+    const prefix = candidate.usernamePrefix === undefined ? defaultPrefix
       : typeof candidate.usernamePrefix === "string" ? candidate.usernamePrefix.trim() : "";
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) {
       throw new DataValidationError("子账号前缀必须为 1–16 位英文字母、数字、连字符或下划线，且以字母开头。");
@@ -332,11 +387,42 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     `).run(stationId, mode, message, now);
     await insertBatch(stationId, credentials, now);
     if (autoProvision) {
-      if (autoProvision.provider === "g1") {
-        if (await db.prepare(`SELECT 1 AS found FROM inventory_apihub_auto_provision_jobs
-          WHERE station_id = ? AND status = 'pending' LIMIT 1`).get(stationId)) {
-          throw new DataValidationError("该号台仍有未完成的 APIHub 自动开号任务，请稍后再切换开号平台。");
+      const otherJobs = autoProvision.provider === "g1"
+        ? [
+            ["inventory_apihub_auto_provision_jobs", "该号台仍有未完成的 APIHub 自动开号任务，请稍后再切换开号平台。"],
+            ["inventory_kangaroo_auto_provision_jobs", "该号台仍有未完成的袋鼠总供货商自动开号任务，请稍后再切换开号平台。"],
+          ]
+        : autoProvision.provider === "apihub"
+          ? [
+              ["inventory_auto_provision_jobs", "该号台仍有未完成的 G1 自动开号任务，请稍后再切换开号平台。"],
+              ["inventory_kangaroo_auto_provision_jobs", "该号台仍有未完成的袋鼠总供货商自动开号任务，请稍后再切换开号平台。"],
+            ]
+          : [
+              ["inventory_auto_provision_jobs", "该号台仍有未完成的 G1 自动开号任务，请稍后再切换开号平台。"],
+              ["inventory_apihub_auto_provision_jobs", "该号台仍有未完成的 APIHub 自动开号任务，请稍后再切换开号平台。"],
+            ];
+      for (const [table, message] of otherJobs) {
+        const pendingFilter = table === "inventory_auto_provision_jobs"
+          ? "station_id = ? AND provider = 'g1' AND status = 'pending'"
+          : "station_id = ? AND status = 'pending'";
+        if (await db.prepare(`SELECT 1 AS found FROM ${table} WHERE ${pendingFilter} LIMIT 1`).get(stationId)) {
+          throw new DataValidationError(message);
         }
+      }
+      if (autoProvision.provider === "kangaroo") {
+        await db.prepare(`
+          INSERT INTO station_kangaroo_auto_provision
+            (station_id, enabled, target_stock, username_prefix, next_run_ms, leased_until,
+              lease_token, last_status, last_error, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 0, 0, '', '', '', ?, ?)
+          ON DUPLICATE KEY UPDATE enabled = VALUES(enabled),
+            target_stock = VALUES(target_stock), username_prefix = VALUES(username_prefix),
+            next_run_ms = 0, last_status = '', last_error = '', updated_at = VALUES(updated_at)
+        `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
+          autoProvision.usernamePrefix, now, now);
+        await db.prepare("DELETE FROM station_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_apihub_auto_provision WHERE station_id = ?").run(stationId);
+      } else if (autoProvision.provider === "g1") {
         await db.prepare(`
           INSERT INTO station_auto_provision
             (station_id, provider, enabled, target_stock, username_prefix, next_run_ms, leased_until,
@@ -348,11 +434,8 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
           autoProvision.usernamePrefix, now, now);
         await db.prepare("DELETE FROM station_apihub_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_kangaroo_auto_provision WHERE station_id = ?").run(stationId);
       } else {
-        if (await db.prepare(`SELECT 1 AS found FROM inventory_auto_provision_jobs
-          WHERE station_id = ? AND provider = 'g1' AND status = 'pending' LIMIT 1`).get(stationId)) {
-          throw new DataValidationError("该号台仍有未完成的 G1 自动开号任务，请稍后再切换开号平台。");
-        }
         await db.prepare(`
           INSERT INTO station_apihub_auto_provision
             (station_id, enabled, target_stock, username_prefix, next_run_ms, leased_until,
@@ -364,6 +447,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
           autoProvision.usernamePrefix, now, now);
         await db.prepare("DELETE FROM station_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_kangaroo_auto_provision WHERE station_id = ?").run(stationId);
       }
     }
     return credentials.length;
@@ -529,7 +613,8 @@ export async function updateAvailableSeat(stationId: string, seatCode: string, c
       let hashOf = accountHash;
       if (seat.credentialsBox) {
         const previous = readCredentials(seat.credentialsBox, seat.seatId, stationId, seat.accountHash);
-        hashOf = [g1AccountHash, one19AccountHash, apiHubAccountHash].find(hash => hash(previous.username) === seat.accountHash) ?? accountHash;
+        hashOf = [g1AccountHash, kangarooAccountHash, one19AccountHash, apiHubAccountHash]
+          .find(hash => hash(previous.username) === seat.accountHash) ?? accountHash;
       }
       const hash = hashOf(username);
       const conflict = await db.prepare(`
@@ -893,7 +978,8 @@ export async function saveAutoProvisionedSeat(
   validateId(stationId, "号台");
   validateSeatUsername(username);
   validateSeatPassword(password);
-  const hash = provider === "apihub" ? apiHubAccountHash(username) : g1AccountHash(username);
+  const hash = provider === "apihub" ? apiHubAccountHash(username)
+    : provider === "kangaroo" ? kangarooAccountHash(username) : g1AccountHash(username);
   const db = getDatabase();
   return await db.transaction(async () => {
     const station = await db.prepare("SELECT id FROM stations WHERE id = ? FOR UPDATE").get<{ id: string }>(stationId);

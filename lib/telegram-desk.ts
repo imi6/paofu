@@ -5,6 +5,7 @@ import { DataValidationError, getPublicStation, getPublicStations } from "./db";
 import { i18n, type Locale } from "./i18n";
 import { claimSeat, getAssignments, getStocks } from "./inventory";
 import { completeG1ClaimSnapshot } from "./g1-claim-snapshot";
+import { completeKangarooClaimSnapshot } from "./kangaroo-claim-snapshot";
 import { getOrCreateTelegramMember, memberByTelegram, pairMemberLink, respondMemberLink } from "./members";
 import { getDatabase } from "./mysql";
 import { formatStationPackage } from "./station-package";
@@ -96,7 +97,10 @@ export async function deskReply(name: string, chatId: number, origin: string | n
       });
       if (!result) return expired();
       const { seat, memberId } = result;
-      if (seat.credentials) await completeG1ClaimSnapshot(memberId, station.id, seat.credentials);
+      if (seat.credentials) {
+        await completeG1ClaimSnapshot(memberId, station.id, seat.credentials);
+        await completeKangarooClaimSnapshot(memberId, station.id, seat.credentials);
+      }
       return reply(t(`领取成功 · ${clean(seat.stationName)}\n账号：${seat.code}\n登录账号可在个人中心查看。`,
         `Seat claimed · ${clean(seat.stationName)}\nSeat: ${seat.code}\nView your seat account in My Account.`),
         [...site(t("查看账号", "View seat account"), "/me"), seatsButton]);

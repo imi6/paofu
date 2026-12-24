@@ -2,6 +2,7 @@ import "server-only";
 import type { ApiHubKnifeSummary } from "./apihub-knife";
 import type { BykeyKnifeSummary } from "./bykey";
 import type { G1Summary } from "./g1";
+import type { KangarooSummary } from "./kangaroo";
 import type { One19ChildAccount, One19KnifeSummary } from "./one19";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
@@ -13,7 +14,8 @@ export type AdminSupplierResult =
   | { provider: "bykey"; result: BykeyKnifeSummary }
   | { provider: "119"; result: One19KnifeSummary }
   | { provider: "apihub"; result: ApiHubKnifeSummary }
-  | { provider: "g1"; result: G1Summary };
+  | { provider: "g1"; result: G1Summary }
+  | { provider: "kangaroo"; result: KangarooSummary };
 
 type SnapshotRow = { provider: string; snapshot_box: Buffer; fetched_at: string };
 
@@ -87,6 +89,21 @@ function validG1(value: unknown): G1Summary | null {
   return { username: row.username, totalUsd: row.totalUsd, users, fetchedAt: row.fetchedAt };
 }
 
+function validKangaroo(value: unknown): KangarooSummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isFetchedAt(row.fetchedAt) ||
+      !Array.isArray(row.users) || row.users.length > 10_000) return null;
+  const users = [];
+  for (const rawUser of row.users) {
+    if (!rawUser || typeof rawUser !== "object" || Array.isArray(rawUser)) return null;
+    const user = rawUser as Record<string, unknown>;
+    if (!isText(user.username, 128) || !isUsd(user.totalUsd)) return null;
+    users.push({ username: user.username, totalUsd: user.totalUsd });
+  }
+  return { username: row.username, totalUsd: row.totalUsd, users, fetchedAt: row.fetchedAt };
+}
+
 function validChild(value: unknown): One19ChildAccount | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
@@ -133,13 +150,15 @@ export async function saveAdminSupplierSnapshot(provider: "bykey", result: Bykey
 export async function saveAdminSupplierSnapshot(provider: "119", result: One19KnifeSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "apihub", result: ApiHubKnifeSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "g1", result: G1Summary): Promise<void>;
+export async function saveAdminSupplierSnapshot(provider: "kangaroo", result: KangarooSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary,
+  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary,
 ): Promise<void> {
   const validated = provider === "bykey" ? validBykey(result)
     : provider === "119" ? validOne19(result)
-      : provider === "apihub" ? validApiHub(result) : validG1(result);
+      : provider === "apihub" ? validApiHub(result)
+        : provider === "g1" ? validG1(result) : validKangaroo(result);
   if (!validated) throw new TypeError("Invalid admin supplier result");
   const box = seal(JSON.stringify({ provider, result: validated }), context(provider));
   await getDatabase().prepare(`INSERT INTO admin_supplier_snapshots (provider, snapshot_box, fetched_at)
@@ -151,12 +170,13 @@ export async function getAdminSupplierSnapshot(provider: "bykey"): Promise<Bykey
 export async function getAdminSupplierSnapshot(provider: "119"): Promise<One19KnifeSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "apihub"): Promise<ApiHubKnifeSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "g1"): Promise<G1Summary | null>;
+export async function getAdminSupplierSnapshot(provider: "kangaroo"): Promise<KangarooSummary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | null>;
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | null> {
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | null> {
   const row = await getDatabase().prepare(
     "SELECT provider, snapshot_box, fetched_at FROM admin_supplier_snapshots WHERE provider = ?",
   ).get<SnapshotRow>(provider);
@@ -168,7 +188,8 @@ export async function getAdminSupplierSnapshot(
     if (parsed.provider !== provider) return null;
     const result = provider === "bykey" ? validBykey(parsed.result)
       : provider === "119" ? validOne19(parsed.result)
-        : provider === "apihub" ? validApiHub(parsed.result) : validG1(parsed.result);
+        : provider === "apihub" ? validApiHub(parsed.result)
+          : provider === "g1" ? validG1(parsed.result) : validKangaroo(parsed.result);
     if (!result || result.fetchedAt !== row.fetched_at) return null;
     return result;
   } catch {

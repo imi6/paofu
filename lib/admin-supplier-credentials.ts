@@ -2,7 +2,7 @@ import "server-only";
 import { getDatabase } from "./mysql";
 import { open, seal } from "./field-vault.cjs";
 
-export type SupplierCredentialProvider = "bykey" | "119" | "g1";
+export type SupplierCredentialProvider = "bykey" | "119" | "g1" | "kangaroo";
 
 export type SupplierCredentials = { username: string; password: string };
 export type SupplierCredentialsSummary = {
@@ -19,7 +19,9 @@ const passwordContext = (provider: SupplierCredentialProvider) =>
   JSON.stringify(["admin-supplier-credentials", provider, "password"]);
 
 function checkProvider(provider: unknown): asserts provider is SupplierCredentialProvider {
-  if (provider !== "bykey" && provider !== "119" && provider !== "g1") throw new TypeError("Invalid supplier provider");
+  if (provider !== "bykey" && provider !== "119" && provider !== "g1" && provider !== "kangaroo") {
+    throw new TypeError("Invalid supplier provider");
+  }
 }
 
 function reveal(box: Buffer, context: string): string {
@@ -34,7 +36,8 @@ export function normalizeSupplierCredentials(
   password: unknown,
 ): SupplierCredentials {
   checkProvider(provider);
-  const platformLabel = provider === "119" ? "119 平台" : provider === "g1" ? "G1 平台" : "量序";
+  const platformLabel = provider === "119" ? "119 平台"
+    : provider === "g1" ? "G1 平台" : provider === "kangaroo" ? "袋鼠总供货商" : "量序";
   const accountLabel = `${platformLabel}账号`;
   const passwordLabel = `${platformLabel}密码`;
   if (typeof username !== "string") throw new Error(`请填写有效的${accountLabel}。`);
@@ -93,6 +96,11 @@ export async function saveSupplierCredentials(
   if (provider === "g1") {
     await getDatabase().prepare(
       "UPDATE station_auto_provision SET next_run_ms = 0 WHERE provider = 'g1' AND enabled = 1",
+    ).run();
+  }
+  if (provider === "kangaroo") {
+    await getDatabase().prepare(
+      "UPDATE station_kangaroo_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
     ).run();
   }
   return { configured: true, usernameMasked: maskUsername(credentials.username), updatedAt: now };

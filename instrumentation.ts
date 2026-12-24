@@ -22,6 +22,8 @@ export async function register() {
     startG1AutoProvisionWorker();
     const { startApiHubAutoProvisionWorker } = await import("./lib/apihub-auto-provision");
     startApiHubAutoProvisionWorker();
+    const { startKangarooAutoProvisionWorker } = await import("./lib/kangaroo-auto-provision");
+    startKangarooAutoProvisionWorker();
     {
       const { flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };

@@ -14,6 +14,7 @@ import { BindingForm } from "../claim/binding-form";
 import { BykeyQueryForm } from "../claim/bykey-query-form";
 import { One19BindingForm } from "../claim/one19-binding-form";
 import { G1BindingForm } from "../claim/g1-binding-form";
+import { KangarooBindingForm } from "../claim/kangaroo-binding-form";
 import { ProviderTabs, type ProviderTabId } from "./provider-tabs";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
@@ -44,7 +45,9 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const apiHubRequests = requests?.filter(item => bindingProviderOf(item) === "apihub") ?? null;
   const one19Requests = requests?.filter(item => bindingProviderOf(item) === "119") ?? null;
   const g1Requests = requests?.filter(item => bindingProviderOf(item) === "g1") ?? null;
-  const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" || query.tab === "g1" ? query.tab : "apihub";
+  const kangarooRequests = requests?.filter(item => bindingProviderOf(item) === "kangaroo") ?? null;
+  const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ||
+    query.tab === "g1" || query.tab === "kangaroo" ? query.tab : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
       <div>
@@ -82,6 +85,12 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
           <h2 id="g1-title">{t("G1平台", "G1 platform")}</h2>
           <G1BindingForm key={`g1:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
             requests={g1Requests} initial={history?.find(row => row.provider === "g1") ?? null} />
+        </section> },
+      { id: "kangaroo", label: t("袋鼠总供货商", "Kangaroo supplier"), content:
+        <section id="kangaroo" className={`${seats.panel} ${styles.section}`} aria-labelledby="kangaroo-title" tabIndex={-1}>
+          <h2 id="kangaroo-title">{t("袋鼠总供货商", "Kangaroo supplier")}</h2>
+          <KangarooBindingForm key={`kangaroo:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={kangarooRequests} initial={history?.find(row => row.provider === "kangaroo") ?? null} />
         </section> },
     ]} />
   </PortalShell>;

@@ -80,6 +80,7 @@ const messages = new Map([
   ["请选择有效的自动开号平台。", "Select a valid provisioning platform."],
   ["该号台仍有未完成的 APIHub 自动开号任务，请稍后再切换开号平台。", "This platform still has an unfinished APIHub provisioning job. Wait before switching providers."],
   ["该号台仍有未完成的 G1 自动开号任务，请稍后再切换开号平台。", "This platform still has an unfinished G1 provisioning job. Wait before switching providers."],
+  ["该号台仍有未完成的袋鼠总供货商自动开号任务，请稍后再切换开号平台。", "This platform still has an unfinished Kangaroo supplier provisioning job. Wait before switching providers."],
   ["该号台不存在或尚未发布。", "This platform does not exist or has not been published yet."],
   ["该号台暂不开放领取。", "This platform is not accepting seat claims right now."],
   ["该号台暂无可领取的账号。", "No seats are available to claim on this platform right now."],

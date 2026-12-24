@@ -10,7 +10,9 @@ export const apiHubAccountHash = (accountId: string) => fingerprint("station-bin
 // never collide on the same account identifier.
 export const one19AccountHash = (accountId: string) => fingerprint("station-binding:119", accountId.toLowerCase());
 export const g1AccountHash = (accountId: string) => fingerprint("station-binding:g1", accountId.toLowerCase());
+export const kangarooAccountHash = (accountId: string) => fingerprint("station-binding:kangaroo", accountId.toLowerCase());
 
 export const bindingAccountHash = (provider: BindingProvider, accountId: string) =>
   provider === "119" ? one19AccountHash(accountId)
-    : provider === "g1" ? g1AccountHash(accountId) : apiHubAccountHash(accountId);
+    : provider === "g1" ? g1AccountHash(accountId)
+      : provider === "kangaroo" ? kangarooAccountHash(accountId) : apiHubAccountHash(accountId);

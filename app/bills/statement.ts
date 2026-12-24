@@ -37,7 +37,7 @@ export type LinkedBindingSnapshot = { bindingId: string; stationId: string; summ
 // background-synced summary stored for that station's approved binding.
 export function linkedAccountSummary(
   stationId: string,
-  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string; provider?: "apihub" | "119" | "g1" }>,
+  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string; provider?: "apihub" | "119" | "g1" | "kangaroo" }>,
   snapshots: readonly LinkedBindingSnapshot[],
 ) {
   if (!stationId) return null;

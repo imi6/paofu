@@ -218,7 +218,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                 ? t("尚未保存该绑定账号的 119 平台数据，请在「账号绑定」重新查询一次 119 平台账号。", "No 119 platform summary has been saved for this linked account yet. Run the 119 platform lookup on the Account linking page once.")
                 : linkedProvider === "g1"
                   ? t("尚未保存该绑定账号的 G1 平台数据，请在「账号绑定」重新查询一次 G1 平台账号。", "No G1 platform summary has been saved for this linked account yet. Run the G1 platform lookup on the Account linking page once.")
-                  : t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>}
+                  : linkedProvider === "kangaroo"
+                    ? t("尚未保存该绑定账号的袋鼠总供货商数据，请在「账号绑定」重新查询一次袋鼠总供货商账号。", "No Kangaroo supplier summary has been saved for this linked account yet. Run the Kangaroo supplier lookup on the Account linking page once.")
+                    : t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>}
           </section>
         )}
         {meters === null ? (
