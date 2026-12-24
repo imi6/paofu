@@ -8,7 +8,15 @@ import { getI18n } from "@/lib/i18n-server";
 import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSettlementProfile } from "@/lib/settlement-profile";
-import { listWithdrawalRequests, listWithdrawalStations, normalizeWithdrawalStation } from "@/lib/withdrawal-requests";
+import { memberById } from "@/lib/members";
+import {
+  getWithdrawalTotalsForMembers,
+  listWithdrawalRequests,
+  listWithdrawalStations,
+  normalizeWithdrawalMember,
+  normalizeWithdrawalStation,
+} from "@/lib/withdrawal-requests";
+import { remainingAfterWithdrawal, seatTotalsKey, type WithdrawalTotals } from "@/lib/withdrawal-summary";
 import { AdminActionForm } from "../admin-action-form";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
@@ -41,17 +49,25 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const page = typeof rawPage === "string" && /^[1-9]\d{0,7}$/.test(rawPage) ? Number(rawPage) : 1;
   const rawStation = Array.isArray(params.station) ? params.station[0] : params.station;
   const station = normalizeWithdrawalStation(rawStation);
+  const rawMember = Array.isArray(params.member) ? params.member[0] : params.member;
+  const member = normalizeWithdrawalMember(rawMember);
   const path = adminPath + "/withdrawals";
-  const [{ records, hasMore }, stationOptions, rate] = await Promise.all([
-    listWithdrawalRequests(status, page, station),
+  const [{ records, hasMore }, stationOptions, rate, memberProfile] = await Promise.all([
+    listWithdrawalRequests(status, page, station, member),
     listWithdrawalStations(),
     readRate().catch(() => "6.7"),
+    member ? memberById(member).catch(() => null) : Promise.resolve(null),
   ]);
   const stationName = station ? stationOptions.find(option => option.id === station)?.name ?? station : null;
-  const queryHref = (overrides: { status?: string; page?: number } = {}) => {
+  const memberName = member ? memberProfile?.name ?? member : null;
+  const totals = await getWithdrawalTotalsForMembers(records.map(record => record.memberId))
+    .catch(() => ({ bySeat: new Map<string, WithdrawalTotals>(), byMember: new Map<string, WithdrawalTotals>() }));
+  const queryHref = (overrides: { status?: string; page?: number; member?: string | null } = {}) => {
     const query = new URLSearchParams();
     query.set("status", overrides.status ?? status);
     if (station) query.set("station", station);
+    const nextMember = overrides.member === undefined ? member : overrides.member;
+    if (nextMember) query.set("member", nextMember);
     if (overrides.page && overrides.page > 1) query.set("page", String(overrides.page));
     return `${path}?${query}`;
   };
@@ -102,6 +118,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
           <div className={pageStyles.filterBar}>
             <form className={pageStyles.stationForm} method="get" action={path}>
               <input type="hidden" name="status" value={status} />
+              {member && <input type="hidden" name="member" value={member} />}
               <label className={pageStyles.filterField}>
                 {t("号台", "Platform")}
                 <SelectDropdown
@@ -118,15 +135,23 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
               </label>
               <button className={styles.button} type="submit">{t("筛选", "Filter")}</button>
               <Link className={styles.buttonSecondary} href={`${path}?status=${status}`}>{t("清除", "Clear")}</Link>
+              {memberName && (
+                <span className={pageStyles.activeFilter}>
+                  {t("会员：", "Member: ")}<bdi>{memberName}</bdi>
+                  <Link href={queryHref({ member: null, page: 1 })}>{t("移除会员筛选", "Remove member filter")}</Link>
+                </span>
+              )}
             </form>
             <nav className={pageStyles.statusTabs} aria-label={t("按提现状态筛选", "Filter withdrawals by status")}>
               {filters.map(item => <Link key={item} href={statusHref(item)} className={status === item ? styles.button : styles.buttonSecondary}
                 aria-current={status === item ? "page" : undefined}>{labels[item]}</Link>)}
             </nav>
           </div>
-          {records.length === 0 ? <p className={styles.muted}>{stationName
-            ? t(`号台「${stationName}」暂无符合条件的提现申请。`, `No matching withdrawal requests for ${stationName}.`)
-            : t("暂无提现申请。", "No withdrawal requests.")}</p> : (
+          {records.length === 0 ? <p className={styles.muted}>{memberName
+            ? t(`会员「${memberName}」暂无符合条件的提现申请。`, `No matching withdrawal requests for ${memberName}.`)
+            : stationName
+              ? t(`号台「${stationName}」暂无符合条件的提现申请。`, `No matching withdrawal requests for ${stationName}.`)
+              : t("暂无提现申请。", "No withdrawal requests.")}</p> : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead>
@@ -134,12 +159,14 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <th>{t("会员", "Member")}</th>
                     <th>{t("号台", "Platform")}</th>
                     <th>{t("绑定账号", "Linked account")}</th>
+                    <th>{t("会员累计已批准 / 待审核（USD）", "Member approved / pending (USD)")}</th>
                     <th>{t("收款方式 / 收款信息", "Payout method / details")}</th>
                     <th>{t("申请金额（USD）", "Requested (USD)")}</th>
                     <th>{t("单价（CNY/刀）", "Unit price (CNY/USD)")}</th>
                     <th>{t("应结（USD）", "Payable (USD)")}</th>
                     <th>{t("应结 U", "Payable (USDT)")}</th>
                     <th>{t("总额 / 申请前已结算", "Total / settled before")}</th>
+                    <th>{t("申请后剩余（USD）", "Remaining after request (USD)")}</th>
                     <th>{t("提交时间", "Submitted")}</th>
                     <th>{t("状态", "Status")}</th>
                     <th>{t("操作", "Actions")}</th>
@@ -148,10 +175,24 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                 <tbody>
                   {records.map(record => {
                     const payableUsd = record.payableCny ? cnyToUsdAmount(record.payableCny, rate) : null;
+                    const memberTotals = totals.byMember.get(record.memberId);
+                    const seatTotals = totals.bySeat.get(seatTotalsKey(record.memberId, record.stationId));
+                    const remainingAfter = remainingAfterWithdrawal(record);
                     return <tr key={record.id}>
                     <td data-label={t("会员", "Member")}><bdi>{record.memberName}</bdi></td>
                     <td data-label={t("号台", "Platform")}><bdi>{record.stationName}</bdi></td>
                     <td data-label={t("绑定账号", "Linked account")}><bdi>{record.accountId ?? record.accountMasked}</bdi></td>
+                    <td data-label={t("会员累计已批准 / 待审核（USD）", "Member approved / pending (USD)")}>
+                      <strong>{formatKnifeUsd(memberTotals?.approvedUsd ?? "0.0000")}</strong>
+                      {memberTotals && memberTotals.pendingCount > 0 && (
+                        <small className={pageStyles.rateHint}>{t(`待审核 ${formatKnifeUsd(memberTotals.pendingUsd)}`, `Pending ${formatKnifeUsd(memberTotals.pendingUsd)}`)}</small>
+                      )}
+                      {seatTotals && seatTotals.approvedCount + seatTotals.pendingCount > 0 && (
+                        <small className={pageStyles.rateHint}>
+                          {t(`本号台已批准 ${formatKnifeUsd(seatTotals.approvedUsd)}`, `This platform approved ${formatKnifeUsd(seatTotals.approvedUsd)}`)}
+                        </small>
+                      )}
+                    </td>
                     <td data-label={t("收款方式 / 收款信息", "Payout method / details")}>
                       {record.payout ? <>
                         <bdi>{payoutDestinationText(record.payout, locale === "en", false)}</bdi>
@@ -174,6 +215,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                       {payableUsd ? <strong>{payableUsd} U</strong> : "—"}
                     </td>
                     <td data-label={t("总额 / 申请前已结算", "Total / settled before")}>{formatKnifeUsd(record.totalUsd)} / {formatKnifeUsd(record.settledUsd)}</td>
+                    <td data-label={t("申请后剩余（USD）", "Remaining after request (USD)")}>
+                      <strong>{remainingAfter ? formatKnifeUsd(remainingAfter) : "—"}</strong>
+                      {record.status === "rejected" && <small className={pageStyles.rateHint}>{t("已拒绝，额度未扣减", "Rejected, balance unchanged")}</small>}
+                    </td>
                     <td data-label={t("提交时间", "Submitted")}><time dateTime={record.createdAt}>{memberTime(record.createdAt, locale)}</time></td>
                     <td data-label={t("状态", "Status")}>
                       <span className={`${styles.status} ${record.status === "approved" ? styles.publicationpublished : record.status === "rejected" ? styles.publicationarchived : ""}`}>
@@ -213,6 +258,12 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           rate,
                           totalUsd: formatKnifeUsd(record.totalUsd),
                           settledUsd: formatKnifeUsd(record.settledUsd),
+                          remainingAfterUsd: remainingAfter ? formatKnifeUsd(remainingAfter) : "—",
+                          memberApprovedUsd: formatKnifeUsd(memberTotals?.approvedUsd ?? "0.0000"),
+                          memberPendingUsd: formatKnifeUsd(memberTotals?.pendingUsd ?? "0.0000"),
+                          memberApprovedCount: memberTotals?.approvedCount ?? 0,
+                          memberPendingCount: memberTotals?.pendingCount ?? 0,
+                          seatApprovedUsd: formatKnifeUsd(seatTotals?.approvedUsd ?? "0.0000"),
                           submittedAt: memberTime(record.createdAt, locale),
                           createdAt: record.createdAt,
                           status: record.status,

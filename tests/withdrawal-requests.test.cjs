@@ -7,7 +7,7 @@ const mysql = require("../lib/mysql.ts");
 const { DataValidationError } = require("../lib/db.ts");
 const {
   createWithdrawalRequest, reviewWithdrawalRequest, getMemberWithdrawalRequests, listWithdrawalRequests,
-  getWithdrawalPayoutQr,
+  getWithdrawalPayoutQr, getWithdrawalTotalsForMembers,
 } = require("../lib/withdrawal-requests.ts");
 const { open, seal } = require("../lib/field-vault.cjs");
 
@@ -390,4 +390,36 @@ test("按号台筛选时保持每页 50 条与 hasMore", async (t) => {
   const desk = await listWithdrawalRequests("pending", 1, "desk");
   assert.deepEqual(desk.records.map(item => item.id), ["desk-01"]);
   assert.equal(desk.hasMore, false);
+});
+
+test("管理员可按会员筛选提现申请，并读取按会员/号台汇总的提现额度", async (t) => {
+  const db = fixture(t);
+  const aDesk = await createWithdrawalRequest("a", "desk", base);
+  db.prepare(`INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at)
+    VALUES ('SEAT-A2', '2026-12-01T00:00:00.000Z', 'a', 'other', 'Other', '2026-12-01T00:00:00.000Z')`).run();
+  const aOther = await createWithdrawalRequest("a", "other", { ...base, stationName: "Other" });
+  const bDesk = await createWithdrawalRequest("b", "desk", { ...base, accountMasked: "bb***01", accountId: "b-full-account" });
+
+  const byMember = await listWithdrawalRequests("all", 1, null, "a");
+  assert.deepEqual(new Set(byMember.records.map(item => item.id)), new Set([aDesk.id, aOther.id]));
+  assert.ok(byMember.records.every(item => item.memberId === "a"));
+  const byBoth = await listWithdrawalRequests("all", 1, "other", "a");
+  assert.deepEqual(byBoth.records.map(item => item.id), [aOther.id]);
+  for (const member of [null, undefined, "", "bad id", "x".repeat(129), 42]) {
+    assert.equal((await listWithdrawalRequests("all", 1, null, member)).records.length, 3, String(member));
+  }
+
+  await reviewWithdrawalRequest(aDesk.id, "approve", "admin");
+  await reviewWithdrawalRequest(aOther.id, "reject", "admin");
+  const totals = await getWithdrawalTotalsForMembers(["a", "b"]);
+  const { seatTotalsKey } = require("../lib/withdrawal-summary.ts");
+  assert.equal(totals.bySeat.get(seatTotalsKey("a", "desk")).approvedUsd, "7.0000");
+  assert.equal(totals.bySeat.get(seatTotalsKey("a", "other")).rejectedUsd, "7.0000");
+  assert.equal(totals.bySeat.get(seatTotalsKey("b", "desk")).pendingUsd, "7.0000");
+  assert.equal(totals.byMember.get("a").approvedUsd, "7.0000");
+  assert.equal(totals.byMember.get("a").pendingUsd, "0.0000");
+  assert.equal(totals.byMember.get("b").pendingUsd, "7.0000");
+  assert.equal(totals.byMember.get("a").rejectedCount, 1);
+  await assert.rejects(getWithdrawalTotalsForMembers(["bad id"]), DataValidationError);
+  assert.equal((await getWithdrawalTotalsForMembers([])).byMember.size, 0);
 });

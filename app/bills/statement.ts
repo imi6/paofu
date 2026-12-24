@@ -1,7 +1,8 @@
 import type { Bill } from "@/lib/billing";
 import type { ExternalSummary } from "@/lib/external-summary";
 import { translate, type Locale } from "@/lib/i18n";
-import { remainingKnifeUsd, wholeKnifeUsd } from "@/lib/knife-usd";
+import { addKnifeUsd, remainingKnifeUsd, wholeKnifeUsd } from "@/lib/knife-usd";
+import type { MemberUnsettledSummary } from "@/lib/member-summary";
 import type { MeterView } from "@/lib/usage-types";
 
 export function meterDays(meter: MeterView) {
@@ -103,6 +104,22 @@ export function billStationOptions(input: BillStationInput): BillStationOption[]
       withdrawableUsd,
     };
   });
+}
+
+/** Sums the unsettled balance across every platform that has a linked summary. */
+export function totalUnsettledUsd(options: ReadonlyArray<{ availableUsd: string | null }>): MemberUnsettledSummary | null {
+  let usd: string | null = null;
+  let platforms = 0;
+  for (const option of options) {
+    if (option.availableUsd === null) continue;
+    const normalized = addKnifeUsd(option.availableUsd, "0.0000");
+    if (normalized === null) return null;
+    const next: string | null = usd === null ? normalized : addKnifeUsd(usd, normalized);
+    if (next === null) return null;
+    usd = next;
+    platforms += 1;
+  }
+  return usd === null ? null : { usd, platforms };
 }
 
 /** Uses the requested station when it belongs to the member, otherwise the first one. */

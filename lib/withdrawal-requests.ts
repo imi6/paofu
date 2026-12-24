@@ -13,6 +13,7 @@ import {
   type SettlementQuote,
   type SettlementSegment,
 } from "./settlement-pricing-math";
+import { summarizeWithdrawals, type WithdrawalRecordLike, type WithdrawalTotals } from "./withdrawal-summary";
 
 export type WithdrawalStatus = "pending" | "approved" | "rejected";
 
@@ -308,15 +309,21 @@ export function normalizeWithdrawalStation(value: unknown): string | null {
   return checkId(value) ? value : null;
 }
 
+/** Returns the requested member filter, or null when it is absent or invalid. */
+export function normalizeWithdrawalMember(value: unknown): string | null {
+  return checkId(value) ? value : null;
+}
+
 export async function listWithdrawalStations(): Promise<{ id: string; name: string }[]> {
   const rows = await getDatabase().prepare(`SELECT r.station_id AS id, MAX(r.station_name) AS name
     FROM member_withdrawal_requests r GROUP BY r.station_id ORDER BY name, id`).all<{ id: string; name: string }>();
   return rows.filter(row => checkId(row.id)).map(row => ({ id: row.id, name: row.name ?? row.id }));
 }
 
-export async function listWithdrawalRequests(status: string, page: number, station?: string | null) {
+export async function listWithdrawalRequests(status: string, page: number, station?: string | null, member?: string | null) {
   const selected = statuses.includes(status as WithdrawalStatus) ? status as WithdrawalStatus : "all";
   const stationId = normalizeWithdrawalStation(station);
+  const memberId = normalizeWithdrawalMember(member);
   if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
   const db = getDatabase();
   const conditions: string[] = [];
@@ -328,6 +335,10 @@ export async function listWithdrawalRequests(status: string, page: number, stati
   if (stationId) {
     conditions.push("r.station_id=?");
     params.push(stationId);
+  }
+  if (memberId) {
+    conditions.push("r.member_id=?");
+    params.push(memberId);
   }
   const rows = await db.prepare(`${columnsFrom}
     ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
@@ -347,6 +358,36 @@ export async function listWithdrawalRequests(status: string, page: number, stati
     if (account) record.accountId = account;
   }
   return { records, hasMore: rows.length > 50 };
+}
+
+/** Approved/pending/rejected totals grouped by member and by member+platform. */
+export async function getWithdrawalTotalsForMembers(memberIds: string[]): Promise<{
+  bySeat: Map<string, WithdrawalTotals>;
+  byMember: Map<string, WithdrawalTotals>;
+}> {
+  const ids = [...new Set(memberIds)];
+  for (const id of ids) if (!checkId(id)) throw new DataValidationError(invalid);
+  const records: WithdrawalRecordLike[] = [];
+  const batchSize = 1000;
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const batch = ids.slice(i, i + batchSize);
+    if (!batch.length) continue;
+    const rows = await getDatabase().prepare(`SELECT member_id AS memberId, station_id AS stationId,
+      amount_usd AS amountUsd, status FROM member_withdrawal_requests
+      WHERE member_id IN (${batch.map(() => "?").join(", ")})
+      ORDER BY member_id, station_id, created_at`).all<{
+      memberId: string; stationId: string; amountUsd: string; status: string;
+    }>(...batch);
+    for (const row of rows) {
+      records.push({
+        memberId: row.memberId,
+        stationId: row.stationId,
+        amountUsd: readAmount(row.amountUsd),
+        status: readStatus(row.status),
+      });
+    }
+  }
+  return summarizeWithdrawals(records);
 }
 
 export async function reviewWithdrawalRequest(id: string, decision: "approve" | "reject", actor: string): Promise<WithdrawalRequest> {

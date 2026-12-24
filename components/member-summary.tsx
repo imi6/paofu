@@ -3,21 +3,13 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useI18n } from "@/components/i18n";
-import type { YesterdayBillSummary } from "@/lib/member-summary";
+import { formatKnifeUsd } from "@/lib/knife-usd";
+import type { MemberUnsettledSummary } from "@/lib/member-summary";
 import { Icon } from "./portal-icons";
 
 export interface MemberSummaryData {
   claimedSeats: number;
-  yesterday: YesterdayBillSummary | null;
-}
-
-function formatCnyFen(fen: number, locale: string) {
-  return (fen / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function formatUsdt(value: string, locale: string) {
-  const parsed = Number(value);
-  return parsed.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  unsettled: MemberUnsettledSummary | null;
 }
 
 export function MemberSummary({
@@ -36,8 +28,7 @@ export function MemberSummary({
   const { locale, t } = useI18n();
   const [hidden, setHidden] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const yesterday = summary?.yesterday ?? null;
-  const hasAmount = Boolean(yesterday && yesterday.count > 0 && (yesterday.cnyFen > 0 || yesterday.unpriced < yesterday.count));
+  const unsettled = summary?.unsettled ?? null;
   const closeDialog = () => dialogRef.current?.close();
 
   const steps = [
@@ -45,8 +36,8 @@ export function MemberSummary({
       n: "01",
       title: t("用量实时记录", "Usage tracked live"),
       body: t(
-        "绑定账号的累计用量持续同步，不冻结、不锁仓；可申请额度按「累计总刀数 − 已结算刀数」计算。",
-        "Cumulative usage on linked accounts syncs continuously—nothing is frozen or locked. Your available amount is total USD minus settled USD.",
+        "绑定账号的累计用量持续同步，不冻结、不锁仓；首页汇总所有平台的未结算金额，可申请额度按「累计总刀数 − 已结算刀数」计算。",
+        "Cumulative usage on linked accounts syncs continuously—nothing is frozen or locked. The homepage totals unsettled USD across all platforms; available amount is total USD minus settled USD.",
       ),
     },
     {
@@ -82,27 +73,25 @@ export function MemberSummary({
         {t("登录后查看", "Sign in to view")}
       </Link>
     );
-  } else if (!yesterday || yesterday.count === 0) {
-    amount = <span className="pf-member-card-empty">{t("昨日暂无账单", "No bill for yesterday")}</span>;
-  } else if (!hasAmount) {
-    amount = <span className="pf-member-card-empty">{t("账单核算中", "Bill under review")}</span>;
+  } else if (!unsettled || unsettled.platforms === 0) {
+    amount = <span className="pf-member-card-empty">{t("暂无未结算金额", "No unsettled amount")}</span>;
   } else if (hidden) {
-    amount = <span>¥ ••••••</span>;
+    amount = <span>$ ••••••</span>;
   } else {
     amount = (
       <span>
-        ¥{formatCnyFen(yesterday.cnyFen, locale)}
-        <small>≈ {formatUsdt(yesterday.usdt, locale)} USDT</small>
+        {formatKnifeUsd(unsettled.usd)}
+        <small>{t(`共 ${unsettled.platforms} 个平台`, `${unsettled.platforms} ${unsettled.platforms === 1 ? "platform" : "platforms"} total`)}</small>
       </span>
     );
   }
 
   return (
-    <section className="pf-member-summary" aria-label={t("我的昨日账单", "My yesterday bill")}>
+    <section className="pf-member-summary" aria-label={t("我的未结算金额", "My unsettled balance")}>
       <div className="pf-member-card">
         <div className="pf-member-card-head">
           <span className="pf-member-card-label">
-            {t("昨日待结算金额", "Yesterday's pending settlement")}
+            {t("所有平台未结算金额", "Total unsettled across platforms")}
             {signedIn && (
               <button
                 type="button"

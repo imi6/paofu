@@ -9,6 +9,8 @@ import { memberEmailViews } from "@/lib/member-email";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getMemberSeatSettlementsForMembers, type SeatSettlement } from "@/lib/seat-settlements";
 import { getMemberSettlementTiersForMembers, getStationSettlementPrices } from "@/lib/settlement-pricing";
+import { getWithdrawalTotalsForMembers } from "@/lib/withdrawal-requests";
+import { seatTotalsKey, type WithdrawalTotals } from "@/lib/withdrawal-summary";
 import { formatCnyAmount, priceSettlementInterval, type SettlementTier } from "@/lib/settlement-pricing-math";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { AdminActionForm } from "../admin-action-form";
@@ -41,7 +43,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const { page, pages, start, end } = memberPaging(rows.length, first(params.page));
   const visible = rows.slice(start, end);
   const visibleIds = visible.map((member) => member.id);
-  const [emails, assignmentsByMember, snapshotsByMember, settlementsByMember, stationPrices, tiersByMember, bansByMember] = await Promise.all([
+  const [emails, assignmentsByMember, snapshotsByMember, settlementsByMember, stationPrices, tiersByMember, bansByMember, withdrawalTotals] = await Promise.all([
     memberEmailViews(visibleIds),
     getAssignmentsForMembers(visibleIds),
     getBindingSnapshotsForMembers(visibleIds).catch(() => new Map<string, BindingSnapshot[]>()),
@@ -49,6 +51,10 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     getStationSettlementPrices().catch(() => new Map()),
     getMemberSettlementTiersForMembers(visibleIds).catch(() => new Map<string, Map<string, SettlementTier[]>>()),
     getActiveMemberBans(visibleIds).catch(() => new Map<string, number>()),
+    getWithdrawalTotalsForMembers(visibleIds).catch(() => ({
+      bySeat: new Map<string, WithdrawalTotals>(),
+      byMember: new Map<string, WithdrawalTotals>(),
+    })),
   ]);
   const query = new URLSearchParams(filters).toString();
   const pageUrl = (n: number) => memberPageHref(path, filters, n);
@@ -208,6 +214,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                     const settlements = settlementsByMember.get(member.id) ?? new Map<string, SeatSettlement>();
                     const seatReturnTo = `${memberPageHref(path, filters, page, { seats: member.id })}#seats`;
                     const banUntil = bansByMember.get(member.id);
+                    const memberWithdrawalTotals = withdrawalTotals.byMember.get(member.id);
                     return (
                       <tr key={member.id}>
                         <td>
@@ -247,7 +254,24 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                             memberIdLabel={t("会员编号", "Member ID")}
                             status={settlementMemberId === member.id ? settlementStatus() : null}
                           >
-                            <p className={seatsLocal.hint}>{t("可在此登记每个账号的已结算刀数，前台按「总供应刀数 − 已结算刀数」计算可申请结算刀数。", "Record the settled knife USD for each seat account here. The member portal calculates available settlement as total supplied minus settled.")}</p>
+                            <dl className={seatsLocal.memberTotals} aria-label={t("该会员提现汇总", "Member withdrawal totals")}>
+                              <div>
+                                <dt>{t("累计已批准提现", "Total approved withdrawals")}</dt>
+                                <dd>{formatKnifeUsd(memberWithdrawalTotals?.approvedUsd ?? "0.0000")}</dd>
+                                <small>{t(`${memberWithdrawalTotals?.approvedCount ?? 0} 笔`, `${memberWithdrawalTotals?.approvedCount ?? 0} requests`)}</small>
+                              </div>
+                              <div>
+                                <dt>{t("待审核提现", "Pending withdrawals")}</dt>
+                                <dd>{formatKnifeUsd(memberWithdrawalTotals?.pendingUsd ?? "0.0000")}</dd>
+                                <small>{t(`${memberWithdrawalTotals?.pendingCount ?? 0} 笔`, `${memberWithdrawalTotals?.pendingCount ?? 0} requests`)}</small>
+                              </div>
+                              <div>
+                                <dt>{t("累计已拒绝", "Total rejected")}</dt>
+                                <dd>{formatKnifeUsd(memberWithdrawalTotals?.rejectedUsd ?? "0.0000")}</dd>
+                                <small>{t(`${memberWithdrawalTotals?.rejectedCount ?? 0} 笔`, `${memberWithdrawalTotals?.rejectedCount ?? 0} requests`)}</small>
+                              </div>
+                            </dl>
+                            <p className={seatsLocal.hint}>{t("已批准/待审核提现来自会员提交的提现申请；未提现额度按「总供应刀数 − 已结算刀数」计算，已结算刀数可在此手动登记。", "Approved and pending withdrawals come from member requests. Unwithdrawn balance is total supplied minus settled; you can also record settled knife USD manually here.")}</p>
                             {seats.length === 0 ? (
                               <p className={seatsLocal.empty}>{t("该会员尚未领取账号。", "This member has not claimed any seats yet.")}</p>
                             ) : (
@@ -256,6 +280,8 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                                   const snapshot = snapshots.find((item) => item.stationId === seat.stationId);
                                   const settled = settlements.get(seat.stationId)?.settledUsd ?? "0.0000";
                                   const remaining = snapshot ? remainingKnifeUsd(snapshot.summary.totalUsd, settled) : null;
+                                  const seatWithdrawalTotals = withdrawalTotals.bySeat.get(seatTotalsKey(member.id, seat.stationId));
+                                  const withdrawalHref = `${adminPath}/withdrawals?status=all&station=${encodeURIComponent(seat.stationId)}&member=${encodeURIComponent(member.id)}`;
                                   const stationPrice = stationPrices.get(seat.stationId)?.priceCny ?? null;
                                   const tiers = tiersByMember.get(member.id)?.get(seat.stationId) ?? [];
                                   const quote = snapshot && remaining
@@ -274,6 +300,9 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                                           {seat.accountName && (
                                             <span>{t("账号：", "Account: ")}<code className={seatsLocal.seatCode}>{seat.accountName}</code></span>
                                           )}
+                                          <Link className={seatsLocal.historyLink} href={withdrawalHref} prefetch={false}>
+                                            {t("查看提现记录", "Withdrawal history")}
+                                          </Link>
                                         </div>
                                         <time className={seatsLocal.claimedAt} dateTime={seat.claimedAt}>{memberTime(seat.claimedAt, locale)}</time>
                                       </div>
@@ -283,8 +312,26 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                                           <dd>{snapshot ? formatKnifeUsd(snapshot.summary.totalUsd) : "—"}</dd>
                                         </div>
                                         <div className={seatsLocal.figure}>
-                                          <dt>{t("可申请结算", "Available to settle")}</dt>
+                                          <dt>{t("未提现额度", "Unwithdrawn balance")}</dt>
                                           <dd>{remaining ? formatKnifeUsd(remaining) : "—"}</dd>
+                                        </div>
+                                        <div className={seatsLocal.figure}>
+                                          <dt>{t("已批准提现", "Approved withdrawals")}</dt>
+                                          <dd>
+                                            {formatKnifeUsd(seatWithdrawalTotals?.approvedUsd ?? "0.0000")}
+                                            {(seatWithdrawalTotals?.approvedCount ?? 0) > 0 && (
+                                              <small className={seatsLocal.figureNote}>{t(`${seatWithdrawalTotals?.approvedCount} 笔`, `${seatWithdrawalTotals?.approvedCount} requests`)}</small>
+                                            )}
+                                          </dd>
+                                        </div>
+                                        <div className={seatsLocal.figure}>
+                                          <dt>{t("待审核提现", "Pending withdrawals")}</dt>
+                                          <dd>
+                                            {formatKnifeUsd(seatWithdrawalTotals?.pendingUsd ?? "0.0000")}
+                                            {(seatWithdrawalTotals?.pendingCount ?? 0) > 0 && (
+                                              <small className={seatsLocal.figureNote}>{t(`${seatWithdrawalTotals?.pendingCount} 笔`, `${seatWithdrawalTotals?.pendingCount} requests`)}</small>
+                                            )}
+                                          </dd>
                                         </div>
                                         {stationPrice && (
                                           <div className={seatsLocal.figure}>

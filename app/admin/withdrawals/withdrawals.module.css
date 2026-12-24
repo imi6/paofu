@@ -38,6 +38,26 @@
   max-width: 100%;
 }
 
+.activeFilter {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--sp-slate-50);
+  color: var(--sp-slate-700);
+  font-size: 12px;
+}
+
+.activeFilter a {
+  color: var(--sp-blue-600, #2563eb);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
 .statusTabs {
   display: flex;
   flex-wrap: wrap;

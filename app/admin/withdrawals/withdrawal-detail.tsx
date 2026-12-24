@@ -35,6 +35,12 @@ export type WithdrawalDetail = {
   rate: string;
   totalUsd: string;
   settledUsd: string;
+  remainingAfterUsd: string;
+  memberApprovedUsd: string;
+  memberPendingUsd: string;
+  memberApprovedCount: number;
+  memberPendingCount: number;
+  seatApprovedUsd: string;
   submittedAt: string;
   createdAt: string;
   status: "pending" | "approved" | "rejected";
@@ -157,6 +163,30 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             )}
             <div><dt>{t("总额（USD）", "Total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
             <div><dt>{t("申请前已结算（USD）", "Settled before (USD)")}</dt><dd>{detail.settledUsd}</dd></div>
+            <div>
+              <dt>{t("申请后剩余（USD）", "Remaining after request (USD)")}</dt>
+              <dd>
+                {detail.remainingAfterUsd}
+                {detail.status === "rejected" && (
+                  <span className={styles.formula}>{t("已拒绝，额度未扣减", "Rejected, balance unchanged")}</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("该会员累计已批准（USD）", "Member total approved (USD)")}</dt>
+              <dd>
+                {detail.memberApprovedUsd}
+                <span className={styles.formula}>{t(`${detail.memberApprovedCount} 笔已批准`, `${detail.memberApprovedCount} approved`)}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>{t("该会员待审核（USD）", "Member pending (USD)")}</dt>
+              <dd>
+                {detail.memberPendingUsd}
+                <span className={styles.formula}>{t(`${detail.memberPendingCount} 笔待处理`, `${detail.memberPendingCount} pending`)}</span>
+              </dd>
+            </div>
+            <div><dt>{t("该会员本号台累计已批准（USD）", "Member approved on this platform (USD)")}</dt><dd>{detail.seatApprovedUsd}</dd></div>
             <div><dt>{t("提交时间", "Submitted")}</dt><dd><time dateTime={detail.createdAt}>{detail.submittedAt}</time></dd></div>
             <div><dt>{t("审核时间", "Reviewed at")}</dt><dd>{detail.reviewedAt ?? "—"}</dd></div>
             <div><dt>{t("审核人", "Reviewed by")}</dt><dd><bdi>{detail.reviewedBy ?? "—"}</bdi></dd></div>

@@ -1,3 +1,9 @@
+/** Homepage card total: all linked platforms' unsettled USD combined. */
+export interface MemberUnsettledSummary {
+  usd: string;
+  platforms: number;
+}
+
 export interface YesterdayBillSummary {
   date: string;
   count: number;

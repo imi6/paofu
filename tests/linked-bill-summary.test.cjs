@@ -1,7 +1,7 @@
 require("./register.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { linkedAccountSummary, billStationOptions, selectBillStation } = require("../app/bills/statement.ts");
+const { linkedAccountSummary, billStationOptions, selectBillStation, totalUnsettledUsd } = require("../app/bills/statement.ts");
 
 const summary = {
   provider: "apihub", masked: "xa***26", totalUsd: "30.5000", settledUsd: "5.1234",
@@ -80,5 +80,17 @@ test("账单页按各号台生成可切换的额度选项与默认选中号台",
   assert.equal(selectBillStation(options, "unknown"), "desk");
   assert.equal(selectBillStation(options, ""), "desk");
   assert.equal(selectBillStation([], "desk"), "");
+});
+
+test("首页汇总所有已绑定平台的未结算金额，忽略没有摘要的号台", () => {
+  assert.deepEqual(totalUnsettledUsd([
+    { availableUsd: "25.3766" },
+    { availableUsd: null },
+    { availableUsd: "30.5000" },
+  ]), { usd: "55.8766", platforms: 2 });
+  assert.deepEqual(totalUnsettledUsd([{ availableUsd: "0.0000" }]), { usd: "0.0000", platforms: 1 });
+  assert.equal(totalUnsettledUsd([{ availableUsd: null }]), null);
+  assert.equal(totalUnsettledUsd([]), null);
+  assert.equal(totalUnsettledUsd([{ availableUsd: "bad" }]), null);
 });
 
