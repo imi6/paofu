@@ -5,6 +5,7 @@ import { DataValidationError, getAdminStations } from "./db";
 import { fingerprint, open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import { getAssignments } from "./inventory";
+import { beijingDateKey, type YesterdayBillSummary } from "./member-summary";
 import { getRate } from "./market";
 import { estimate } from "./money";
 import type { Locale } from "./i18n";
@@ -284,6 +285,33 @@ export async function getMemberBills(memberId: string): Promise<Bill[]> {
   const rows = await getDatabase().prepare(`${selectBills} WHERE member_id = ? ORDER BY end_date DESC, created_at DESC, id DESC`)
     .all<BillRow>(memberId);
   return billsWithSegments(rows);
+}
+
+export async function getMemberYesterdayBillSummary(
+  memberId: string,
+  now: Date = new Date(),
+): Promise<YesterdayBillSummary> {
+  const date = beijingDateKey(now, -1);
+  const row = await getDatabase().prepare(`
+    SELECT COUNT(*) AS count,
+      COALESCE(SUM(CASE WHEN cny_fen IS NULL THEN 1 ELSE 0 END), 0) AS unpriced,
+      COALESCE(SUM(cny_fen), 0) AS cnyFen,
+      COALESCE(SUM(usdt), 0) AS usdt
+    FROM billing_records
+    WHERE member_id = ? AND end_date = ? AND paid_at IS NULL
+  `).get<{
+    count: number | string;
+    unpriced: number | string;
+    cnyFen: number | string;
+    usdt: number | string;
+  }>(memberId, date);
+  return {
+    date,
+    count: Number(row?.count ?? 0),
+    unpriced: Number(row?.unpriced ?? 0),
+    cnyFen: Number(row?.cnyFen ?? 0),
+    usdt: String(row?.usdt ?? "0"),
+  };
 }
 
 export async function getAdminBills(): Promise<Bill[]> {

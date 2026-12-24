@@ -4,7 +4,6 @@ import { StationMark } from "@/components/station-mark";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { PortalShell } from "@/components/portal-shell";
-import { MemberLogin } from "@/components/member-login";
 import { getMarket } from "@/lib/market";
 import { getAssignments } from "@/lib/inventory";
 import { currentMember, memberDestination } from "@/lib/members";
@@ -34,6 +33,8 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
     redirect(`/me?next=${encodeURIComponent(next)}`);
   }
   const target = stations.find(s => s.id === query.station);
+  const returnPath = target ? `/claim?station=${encodeURIComponent(target.id)}` : "/claim";
+  const signInHref = (next: string) => `/me?next=${encodeURIComponent(next)}`;
   const ordered = target ? [target, ...stations.filter(s => s !== target)] : stations;
   const own = new Map(assignments.map(a => [a.stationId, a]));
   const unclaimed = ordered.filter(s => !own.has(s.id));
@@ -145,7 +146,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
           {user ? (
             <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details} />
           ) : (
-            <Link className="pf-btn" href={`/claim?station=${id}#login`}>
+            <Link className="pf-btn" href={signInHref(`/claim?station=${id}`)}>
               <Icon name="ticket" size={15} />
               <span>{t("登录后领取", "Sign in to claim")}</span>
             </Link>
@@ -200,10 +201,10 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
               <span>{t(`我的已领 (${own.size})`, `My seats (${own.size})`)}</span>
             </Link>
           ) : (
-            <a className="pf-btn" href="#login">
+            <Link className="pf-btn" href={signInHref(returnPath)}>
               <Icon name="user" size={15} />
               <span>{t("会员登录", "Sign in")}</span>
-            </a>
+            </Link>
           )}
         </div>
       </header>
@@ -261,9 +262,9 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
                 {t(`${user.name} · 查看已领账号与密码`, `${user.name} · View credentials`)} <InlineIcon name="arrow" />
               </Link>
             ) : (
-              <a href="#login" className={css.kpiLink}>
-                {t("登录或注册会员后即可自助领号", "Sign in below to claim seats")} <InlineIcon name="arrow" />
-              </a>
+              <Link href={signInHref(returnPath)} className={css.kpiLink}>
+                {t("登录或注册会员后即可自助领号", "Sign in to claim seats")} <InlineIcon name="arrow" />
+              </Link>
             )}
           </p>
         </div>
@@ -309,7 +310,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
 
       {/* Bottom 2-Column Bento Section: Auth / Member Hub + 3-Step Claim Guide */}
       <div className={css.bottomGrid}>
-        <div id="login" className={css.loginCol}>
+        <div className={css.loginCol}>
           {user ? (
             <section className={`${css.panel} ${css.memberSummaryCard}`}>
               <div className={css.memberBadgeRow}>
@@ -332,14 +333,40 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
                   <strong>{t("我的结算账单", "Settlement bills")}</strong>
                   <span>{t("核对每日跑量与申请提现", "Verify usage & withdraw")} <InlineIcon name="arrow" /></span>
                 </Link>
-                <Link href="/me?tab=settings" className={css.memberQuickTile}>
+                <Link href="/me?tab=account" className={css.memberQuickTile}>
                   <strong>{t("收款与安全设置", "Payout & 2FA")}</strong>
                   <span>{t("管理收款地址、Telegram 与两步验证", "Manage wallet, Telegram & MFA")} <InlineIcon name="arrow" /></span>
                 </Link>
               </div>
             </section>
           ) : (
-            <MemberLogin next={target ? `/claim?station=${target.id}` : "/claim"} />
+            <section className={`${css.panel} ${css.memberSummaryCard}`}>
+              <div className={css.memberBadgeRow}>
+                <span className={css.memberAvatar} aria-hidden="true"><Icon name="user" size={18} /></span>
+                <div>
+                  <h2>{t("暂未登录", "Not signed in")}</h2>
+                  <p>{t("当前已领取 0 个号台席位 · 收款资料已验证", "0 seats claimed · Payout verified")}</p>
+                </div>
+              </div>
+              <div className={css.memberQuickGrid}>
+                <Link href={signInHref("/me?tab=seats")} className={css.memberQuickTile}>
+                  <strong>{t("已领账号与密码", "Claimed seats")}</strong>
+                  <span>{t("复制子号凭据与查看套餐", "Copy credentials & plans")} <InlineIcon name="arrow" /></span>
+                </Link>
+                <Link href={signInHref("/unsettled")} className={css.memberQuickTile}>
+                  <strong>{t("外站账号绑定", "External bindings")}</strong>
+                  <span>{t("接入已有 APIHub / G1 / 袋鼠账号", "Link existing supplier accounts")} <InlineIcon name="arrow" /></span>
+                </Link>
+                <Link href={signInHref("/bills")} className={css.memberQuickTile}>
+                  <strong>{t("我的结算账单", "Settlement bills")}</strong>
+                  <span>{t("核对每日跑量与申请提现", "Verify usage & withdraw")} <InlineIcon name="arrow" /></span>
+                </Link>
+                <Link href={signInHref("/me?tab=account")} className={css.memberQuickTile}>
+                  <strong>{t("收款与安全设置", "Payout & 2FA")}</strong>
+                  <span>{t("管理收款地址、Telegram 与两步验证", "Manage wallet, Telegram & MFA")} <InlineIcon name="arrow" /></span>
+                </Link>
+              </div>
+            </section>
           )}
         </div>
 

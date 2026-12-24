@@ -1625,6 +1625,251 @@ article.pf-row:focus-within .pf-row-actions {
 .pf-schedule-preview li + li { margin-top: 7px; border-top: 1px solid var(--color-line-subtle); }
 .pf-schedule-preview time { color: var(--sp-slate-500); font-size: 12px; }
 
+/* ── Member Yesterday Summary & T+0 Settlement ────────────────────────── */
+.pf-member-summary {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.pf-member-card {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px 18px;
+  border-radius: var(--radius-card);
+  color: #fff;
+  background:
+    radial-gradient(circle at 92% 8%, rgb(255 255 255 / 20%) 0, transparent 42%),
+    linear-gradient(125deg, #0e734d 0%, #16a36e 52%, #0d8a64 100%);
+  box-shadow: 0 16px 32px -20px rgb(14 115 77 / 70%);
+  overflow: hidden;
+}
+.pf-member-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: relative;
+  z-index: 1;
+}
+.pf-member-card-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 86%);
+}
+.pf-member-card-eye {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 12%);
+  color: rgb(255 255 255 / 88%);
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-ui);
+}
+.pf-member-card-eye:hover { background: rgb(255 255 255 / 22%); }
+.pf-member-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 88%);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 140ms var(--ease-ui);
+}
+.pf-member-card-link:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.pf-member-card-amount {
+  position: relative;
+  z-index: 1;
+  min-height: 38px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.pf-member-card-amount small {
+  margin-left: 8px;
+  font-family: var(--font-en);
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: 0;
+  color: rgb(255 255 255 / 72%);
+}
+.pf-member-card-empty,
+.pf-member-card-login {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: rgb(255 255 255 / 82%);
+  text-decoration: none;
+}
+.pf-member-card-login:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.pf-member-card-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 16%);
+  font-size: 12.5px;
+  color: rgb(255 255 255 / 76%);
+}
+.pf-member-card-foot strong {
+  margin-left: 3px;
+  font-family: var(--font-en);
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.pf-member-card-sep {
+  width: 1px;
+  height: 12px;
+  background: rgb(255 255 255 / 24%);
+}
+.pf-settlement-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--brand-forest) 24%, var(--color-line));
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--sp-slate-700);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: border-color 140ms var(--ease-ui), background-color 140ms var(--ease-ui);
+}
+.pf-settlement-pill:hover {
+  border-color: var(--brand-forest);
+  background: var(--color-surface-subtle);
+}
+.pf-settlement-pill > svg:first-child { color: var(--brand-forest); }
+.pf-settlement-pill > svg:last-child { color: var(--sp-slate-400); }
+
+.pf-settlement-dialog {
+  width: min(540px, calc(100vw - 24px));
+  max-height: 88dvh;
+  overflow: hidden;
+}
+.pf-settlement-sheet {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  max-height: 88dvh;
+  padding: 22px 22px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pf-settlement-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-right: 28px;
+}
+.pf-settlement-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--sp-operational-soft);
+  color: var(--brand-forest);
+}
+.pf-settlement-head h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+}
+.pf-settlement-head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--sp-slate-500);
+}
+.pf-settlement-intro {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-panel);
+  border: 1px solid color-mix(in srgb, var(--brand-forest) 18%, var(--color-line));
+  background: color-mix(in srgb, var(--brand-forest) 6%, var(--color-surface));
+  color: var(--sp-slate-700);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.pf-settlement-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.pf-settlement-steps li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.pf-settlement-step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-line);
+  color: var(--brand-forest-deep);
+  font-family: var(--font-en);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pf-settlement-steps h3 {
+  margin: 0 0 3px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sp-slate-900);
+}
+.pf-settlement-steps p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--sp-slate-500);
+}
+.pf-settlement-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 4px;
+}
+.pf-settlement-actions .pf-btn {
+  min-height: 42px;
+  justify-content: center;
+  font-size: 13.5px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
 /* ── Responsive Breakpoints ───────────────────────────────────────────── */
 @media (max-width: 799px) {
   .pf-kpi-grid {
@@ -1710,6 +1955,10 @@ article.pf-row:focus-within .pf-row-actions {
 }
 
 @media (max-width: 639px) {
+  .pf-member-card { padding: 18px 16px 16px; }
+  .pf-member-card-amount { font-size: 28px; }
+  .pf-settlement-sheet { padding: 20px 16px 18px; }
+  .pf-settlement-actions { grid-template-columns: 1fr; }
   .pf-visit summary { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .pf-visit-pills { grid-column: 1 / -1; margin-right: -64px; }
   .pf-visit li a { grid-template-columns: auto minmax(0, 1fr) auto; }

@@ -19,6 +19,7 @@ import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
 import { MarketPosterModal, beijingDateParts } from "./market-poster";
 import { CatalogAside, Questions } from "./catalog-aside";
+import { MemberSummary, type MemberSummaryData } from "./member-summary";
 import { SchedulePreview } from "./schedule-preview";
 import { SelectDropdown } from "./select-dropdown";
 
@@ -807,7 +808,11 @@ function CompareTable({ stations, flashes, restocks, claimed }: { stations: Mark
   );
 }
 
-export default function Catalog({ directory = false, claimedStationIds }: { directory?: boolean; claimedStationIds?: readonly string[] }) {
+export default function Catalog({ directory = false, claimedStationIds, memberSummary = null }: {
+  directory?: boolean;
+  claimedStationIds?: readonly string[];
+  memberSummary?: MemberSummaryData | null;
+}) {
   const { market: source, refresh, pending, failed, calculate } = useMarket();
   const claimed = useMemo(() => new Set(claimedStationIds ?? []), [claimedStationIds]);
   const schedules = useMarketSchedules();
@@ -1086,6 +1091,15 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
       {/* Main Asymmetric 2-Column Bento Dashboard */}
       <div className={`pf-dashboard ${directory ? "pf-wide" : ""}`}>
         <div className="pf-column">
+          {!directory && (
+            <MemberSummary
+              signedIn={Boolean(memberSummary)}
+              summary={memberSummary}
+              claimedSeats={memberSummary?.claimedSeats ?? 0}
+              claimableSeats={totalSeats}
+              onCalculate={calculate}
+            />
+          )}
           {/* 3-Card KPI Metric Strip (Top-aligned with Right Sidebar Calculator) */}
           {!directory && (
             <section className="pf-kpi-grid" aria-label={t("实时关键指标", "Live platform metrics")}>
