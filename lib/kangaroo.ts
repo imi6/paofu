@@ -5,7 +5,6 @@ const loginUrl = `${baseUrl}/api/admin-login`;
 const meUrl = `${baseUrl}/api/me`;
 const vendorsUrl = `${baseUrl}/api/vendor/vendors`;
 const usageSummaryUrl = `${baseUrl}/api/vendor/vendors/usage-summary`;
-const billingSummaryUrl = `${baseUrl}/api/vendor/billing-summary`;
 const sessionCookieName = "sub_club_session";
 const timeoutMs = 20_000;
 const maxResponseBytes = 8 * 1024 * 1024;
@@ -113,12 +112,6 @@ function usdValue(value: unknown): string {
   const padded = fraction.padEnd(5, "0");
   let units = BigInt(whole) * 10_000n + BigInt(padded.slice(0, 4) || "0");
   if (padded.length > 4 && Number(padded[4]) >= 5) units += 1n;
-  return `${units / 10_000n}.${String(units % 10_000n).padStart(4, "0")}`;
-}
-
-function addUsd(left: string, right: string): string {
-  const toUnits = (value: string) => BigInt(value.replace(".", ""));
-  const units = toUnits(left) + toUnits(right);
   return `${units / 10_000n}.${String(units % 10_000n).padStart(4, "0")}`;
 }
 
@@ -257,17 +250,12 @@ export function parseKangarooSummary(payload: unknown, username: string, fetched
 }
 
 export function parseKangarooAccountReading(payload: unknown, username: string, fetchedAt: string): KangarooAccountReading {
-  const root = objectValue(payload);
-  const unsettled = usdValue(root.unsettled_amount);
-  const pending = root.pending_amount === undefined || root.pending_amount === null ? "0.0000" : usdValue(root.pending_amount);
-  const settled = usdValue(root.paid_amount);
-  const unsettledUsd = addUsd(unsettled, pending);
-  const totalUsd = addUsd(settled, unsettledUsd);
+  const summary = parseKangarooSummary(payload, username, fetchedAt);
   return {
     username,
-    totalUsd,
-    settledUsd: settled,
-    unsettledUsd,
+    totalUsd: summary.totalUsd,
+    settledUsd: "0.0000",
+    unsettledUsd: summary.totalUsd,
     entryCount: 0,
     fetchedAt,
   };
@@ -321,10 +309,6 @@ async function fetchUsageSummary(fetcher: typeof fetch, cookie: string, deadline
   return await requestJson(fetcher, cookie, `${usageSummaryUrl}?window=${usageSummaryWindow}`, { method: "GET" }, deadline);
 }
 
-async function fetchBillingSummary(fetcher: typeof fetch, cookie: string, deadline: number): Promise<unknown> {
-  return await requestJson(fetcher, cookie, billingSummaryUrl, { method: "GET" }, deadline);
-}
-
 export async function readKangarooSummary(
   username: unknown,
   password: unknown,
@@ -353,7 +337,7 @@ export async function readKangarooAccount(
   const deadline = Date.now() + timeoutMs;
   try {
     const cookie = await login(fetcher, credentials, deadline);
-    const payload = await fetchBillingSummary(fetcher, cookie, deadline);
+    const payload = await fetchUsageSummary(fetcher, cookie, deadline);
     return parseKangarooAccountReading(payload, credentials.username, now().toISOString());
   } catch (error) {
     if (error instanceof KangarooError) throw error;

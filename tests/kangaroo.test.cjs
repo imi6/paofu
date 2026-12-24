@@ -20,7 +20,6 @@ const loginUrl = `${base}/api/admin-login`;
 const meUrl = `${base}/api/me`;
 const vendorsUrl = `${base}/api/vendor/vendors`;
 const usageSummaryUrl = `${base}/api/vendor/vendors/usage-summary?window=30d`;
-const billingSummaryUrl = `${base}/api/vendor/billing-summary`;
 
 function loginResponse() {
   return new Response(JSON.stringify({ role: "vendor", id: "session_fixture", admin_id: "vendor_fixture", username }), {
@@ -109,37 +108,31 @@ test("validates Kangaroo credentials before calling upstream", async t => {
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("parses Kangaroo billing summary into settled, pending and unsettled USD", () => {
-  const result = parseKangarooAccountReading({
-    currency: "USD",
-    settlement_rate: "0.8",
-    unsettled_amount: "2.5000",
-    pending_amount: "1.2500",
-    paid_amount: "4.0000",
-  }, username, fetchedAt);
+test("parses Kangaroo 30-day usage summary into unsettled original USD", () => {
+  const result = parseKangarooAccountReading(summaryPayload(), username, fetchedAt);
   assert.deepEqual(result, {
     username,
-    totalUsd: "7.7500",
-    settledUsd: "4.0000",
-    unsettledUsd: "3.7500",
+    totalUsd: "10.0000",
+    settledUsd: "0.0000",
+    unsettledUsd: "10.0000",
     entryCount: 0,
     fetchedAt,
   });
 });
 
-test("reads Kangaroo member account from login and billing summary without leaking secrets", async t => {
+test("reads Kangaroo member account from login and 30-day usage summary without leaking secrets", async t => {
   const fetch = t.mock.fn(async (url, init) => {
     if (url === loginUrl) return loginResponse();
-    assert.equal(url, billingSummaryUrl);
+    assert.equal(url, usageSummaryUrl);
     assert.equal(init.method, "GET");
     assert.equal(init.headers.Cookie, `sub_club_session=${session}`);
-    return Response.json({ currency: "USD", settlement_rate: "0.8", unsettled_amount: "2.5000", pending_amount: "0", paid_amount: "4.0000" });
+    return Response.json(summaryPayload());
   });
   const result = await readKangarooAccount(username, password, fetch, () => new Date(fetchedAt));
   assert.equal(fetch.mock.callCount(), 2);
-  assert.equal(result.totalUsd, "6.5000");
-  assert.equal(result.settledUsd, "4.0000");
-  assert.equal(result.unsettledUsd, "2.5000");
+  assert.equal(result.totalUsd, "10.0000");
+  assert.equal(result.settledUsd, "0.0000");
+  assert.equal(result.unsettledUsd, "10.0000");
   assert.equal(JSON.stringify(result).includes(password), false);
   assert.equal(JSON.stringify(result).includes(session), false);
 });
