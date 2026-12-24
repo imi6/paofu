@@ -14,8 +14,7 @@
   width: min(100%, 540px);
   margin: clamp(16px, 5vw, 48px) auto;
   padding: clamp(24px, 4vw, 34px);
-  border-radius: 0;
-  border-top: 3px solid var(--sp-slate-900);
+  border-radius: var(--radius-card);
 }
 
 .stepper {
@@ -47,7 +46,7 @@
   width: 24px;
   height: 24px;
   aspect-ratio: 1;
-  border-radius: 0;
+  border-radius: 50%;
   line-height: 1;
   font-size: 12px;
   font-weight: 600;
@@ -230,7 +229,8 @@
 }
 .fields > label > input:focus {
   border-color: var(--brand-forest);
-  box-shadow: 0 0 0 3px rgb(20 25 35 / 9%);
+  box-shadow: 0 0 0 3px rgb(22 163 110 / 12%);
+  outline: none;
 }
 .fields > label > input[aria-invalid="true"] { border-color: var(--sp-degraded); }
 .fields > label > input:user-invalid, .fields > label > input[aria-describedby^="payout-error"] { border-color: var(--sp-outage); }
@@ -275,10 +275,10 @@
 .picker input + span, .cancel {
   padding: 6px 12px;
   border: 1px solid var(--color-line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
-  color: var(--sp-slate-900);
-  font-weight: 500;
+  color: var(--sp-slate-800);
+  font-weight: 550;
   cursor: pointer;
 }
 .cancel { align-self: flex-start; font-size: 12.5px; }
@@ -290,9 +290,10 @@
   min-height: 42px;
   padding: 0 22px;
   border: 1px solid var(--brand-forest);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   color: #ffffff;
   background: var(--brand-forest);
+  box-shadow: var(--shadow-emerald);
   font-size: 13.5px;
   font-weight: 600;
 }

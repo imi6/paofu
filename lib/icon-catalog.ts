@@ -70,6 +70,7 @@ const groups = [
     ["upload", "上传图标", "Upload icon"],
     ["download", "下载", "Download"],
     ["zoomIn", "放大", "Zoom in"],
+    ["users", "社区数据", "Community"],
   ]),
   group("后台导航", "Admin navigation", [
     ["admin-stations", "号台管理", "Platforms"],

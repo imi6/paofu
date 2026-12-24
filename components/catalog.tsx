@@ -12,25 +12,15 @@ import type { MarketStation } from "@/lib/portal-types";
 import { BOARD_KEY, boardFlashes, boardSnapshot, knownStock, parseBoardSnapshot, validRate, visitChanges, type BoardSnapshot, type RowFlash, type VisitChange } from "@/lib/visit-changes";
 import type { PlatformGroup } from "@/lib/types";
 import { formatStationPackage, getStationPackageInfo } from "@/lib/station-package";
-import { useMarket, useMarketSchedules } from "./portal-frame";
+import { GLOBAL_SEARCH_EVENT, useMarket, useMarketSchedules } from "./portal-frame";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "./portal-icons";
-import { PlatformIcon } from "./platform-icon";
 import { StationMark } from "./station-mark";
 import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
-import { MarketPosterModal } from "./market-poster";
+import { MarketPosterModal, beijingDateParts } from "./market-poster";
 import { CatalogAside, Questions } from "./catalog-aside";
 import { SchedulePreview } from "./schedule-preview";
 import { SelectDropdown } from "./select-dropdown";
-
-function beijingGreeting(locale: "zh-CN" | "en") {
-  const hour = Number(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", hour: "2-digit", hourCycle: "h23" }).format(new Date()),
-  );
-  if (hour >= 5 && hour < 12) return locale === "en" ? "Good morning" : "早安";
-  if (hour >= 12 && hour < 18) return locale === "en" ? "Good afternoon" : "午安";
-  return locale === "en" ? "Good evening" : "晚上好";
-}
 
 function countLabel(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -96,7 +86,7 @@ function savePreferences(key: string, preferences: CatalogPreferences) {
 }
 
 function filterCount(filters: Filters) {
-  return Object.entries(filters).filter(([key, value]) => value && key !== "q" && key !== "view").length;
+  return Object.entries(filters).filter(([key, value]) => value && key !== "q" && key !== "view" && key !== "platform").length;
 }
 
 const dismissedKey = `${BOARD_KEY}.dismissed`;
@@ -116,7 +106,6 @@ function useTemporaryFlashes(duration: number) {
       timers.current.delete(timer);
       setActive(old => {
         const next = new Map(old);
-        // A manual refresh may have started another flash for the same station.
         for (const [id, flash] of batch) if (next.get(id) === flash) next.delete(id);
         return next;
       });
@@ -136,7 +125,6 @@ function useBoard(stations: MarketStation[]) {
 
   useEffect(() => {
     if (!stations.length || previous.current === snapshot) return;
-    // Keep the visit baseline fixed while the poll-to-poll reference advances.
     if (!previous.current) {
       try {
         if (!sessionStorage.getItem(dismissedKey)) setBaseline(parseBoardSnapshot(localStorage.getItem(BOARD_KEY)));
@@ -209,7 +197,6 @@ function SyncWarnings({ missingStock }: { missingStock: number }) {
   const { market: { stations }, failed, pending, refresh } = useMarket();
   const [stale, setStale] = useState(false);
   useEffect(() => {
-    // A publication timestamp can stay unchanged for days. Watch for three missed polls instead.
     setStale(false);
     const timer = window.setTimeout(() => setStale(true), 90_000);
     return () => window.clearTimeout(timer);
@@ -233,6 +220,53 @@ function SyncWarnings({ missingStock }: { missingStock: number }) {
 
 type LiveProps = { flash?: RowFlash; restocked: boolean };
 const flashClass = (tone?: RowFlash["row"]) => tone ? ` pf-flash-${tone}` : "";
+
+function DonutRing({ ratio }: { ratio: number }) {
+  const r = 19.5;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(100, ratio));
+  const offset = c - (clamped / 100) * c;
+  return (
+    <svg className="pf-donut" width="50" height="50" viewBox="0 0 50 50" aria-hidden="true">
+      <circle cx="25" cy="25" r={r} fill="none" stroke="var(--sp-operational-soft)" strokeWidth="5.2" />
+      <circle
+        cx="25"
+        cy="25"
+        r={r}
+        fill="none"
+        stroke="var(--sp-operational)"
+        strokeWidth="5.2"
+        strokeLinecap="round"
+        strokeDasharray={c.toFixed(2)}
+        strokeDashoffset={offset.toFixed(2)}
+        transform="rotate(-90 25 25)"
+      />
+    </svg>
+  );
+}
+
+function FxSparkline() {
+  return (
+    <svg className="pf-fx-spark" width="68" height="28" viewBox="0 0 68 28" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="pf-fx-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--sp-operational)" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="var(--sp-operational)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M2 18 C 14 17.5, 20 14, 32 14.5 C 44 15, 52 10.5, 66 9.5 L 66 27 L 2 27 Z"
+        fill="url(#pf-fx-grad)"
+      />
+      <path
+        d="M2 18 C 14 17.5, 20 14, 32 14.5 C 44 15, 52 10.5, 66 9.5"
+        stroke="var(--sp-operational)"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 function StockBadge({ station, flash, restocked, desktop, claimed }: LiveProps & { station: MarketStation; desktop?: boolean; claimed?: boolean }) {
   const { locale, t } = useI18n();
@@ -276,101 +310,221 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
 }) {
   const { calculate } = useMarket();
   const { locale, t } = useI18n();
-  const primary = primaryQuote(s, filters);
+  const primary = primaryQuote(s, filters) ?? s.quotes[0];
+  const secondaryQuotes = useMemo(
+    () => (primary ? s.quotes.filter(q => q.id !== primary.id) : []),
+    [s.quotes, primary],
+  );
+  const tierQuote = secondaryQuotes[0];
+  const extraTiers = secondaryQuotes.length > 1 ? secondaryQuotes.length - 1 : 0;
+
   const path = `/stations/${encodeURIComponent(s.id)}`;
   const platform = s.platformTags[0];
   const updatedAt = s.publicUpdatedAt && beijing(s.publicUpdatedAt, locale);
   const tone = collectionTone(s.collectionStatus);
   const pkg = formatStationPackage(s, locale);
+  const open = canClaim(s.stock);
   const showDrawer = expanded;
+
+  const subtitleParts: string[] = [];
+  if (s.serviceTypes.length > 0) {
+    subtitleParts.push(
+      s.serviceTypes.includes("coding") && s.serviceTypes.includes("distillation")
+        ? t("API 独立号台", "Dedicated API")
+        : s.serviceTypes.includes("distillation")
+          ? t("高并发节点", "High-concurrency node")
+          : t("API 独立号台", "Dedicated API"),
+    );
+  } else if (platform) {
+    subtitleParts.push(`${platform} ${t("号台", "Node")}`);
+  }
+  subtitleParts.push(s.instantSettlement ? t("实时结算", "Instant settle") : t("稳定跑量", "Stable intake"));
+
+  const serviceChip = s.serviceTypes.length > 0
+    ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")
+    : platform || "";
+  const modelChip = s.modelTags.length > 0
+    ? s.modelTags.slice(0, 2).join("/")
+    : s.models.length > 0
+      ? s.models.slice(0, 2).map(m => m.name).join(" / ")
+      : "";
+  const featureChip = s.instantSettlement
+    ? t("实时结算", "Instant settle")
+    : s.accountTags[0]
+      ? displayContent(s.accountTags[0], locale)
+      : "";
 
   return (
     <article className={`pf-row ${checked ? "pf-selected" : ""}${flashClass(flash?.row)}`} data-expanded={showDrawer ? "true" : "false"}>
+      {/* 1. 号台名称 */}
       <div className="pf-station">
-        {comparing ? (
+        {comparing && (
           <label className="pf-check">
             <input type="checkbox" disabled={disabled} checked={checked} onChange={toggle} aria-label={t(`对比${s.name}`, `Compare ${s.name}`)} />
           </label>
-        ) : (
-          <FollowButton stationId={s.id} name={s.name} compact />
         )}
+        <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={28} />
         <div className="pf-station-main">
           <div className="pf-station-top">
-            <StatusGlyph tone={tone} size={20} />
             <Link href={path} className="pf-station-link">
-              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={36} />
               <strong>{s.name}</strong>
             </Link>
             {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
-            <button
-              type="button"
-              className="pf-expand-toggle"
-              aria-expanded={expanded}
-              aria-label={t(`展开${s.name}详情`, `Toggle ${s.name} details`)}
-              onClick={onExpand}
-            >
-              <span>{s.models.length > 0 ? t(`${s.models.length} 个模型`, countLabel(s.models.length, "model")) : t("详情", "Details")}</span>
-              <Icon name="chevronDown" size={13} />
-            </button>
+            {!comparing && (
+              <span className="pf-station-follow">
+                <FollowButton stationId={s.id} name={s.name} compact />
+              </span>
+            )}
+          </div>
+          <div className="pf-station-sub">
+            <span>{subtitleParts.join(" · ")}</span>
           </div>
         </div>
       </div>
 
-      <div className="pf-prices">
-        {s.quotes.map(q => {
-          const tier = displayTier(q.label || "统一价", locale);
-          const unit = displayUnit(q.unitText, locale);
-          const amount = price(q.amount, locale);
-          return (
-            <button
-              type="button"
-              key={q.id}
-              className={flashClass(flash?.rates.get(q.label || "统一价"))}
-              title={t("点击按此报价试算收益", "Click to estimate earnings at this rate")}
-              aria-label={t(`${s.name} ${tier} ${q.amount} 元每${unit}，收益试算`, `${s.name}, ${tier}, ${amount} CNY per ${unit}, Earnings calculator`)}
-              onClick={() => calculate(s.id, q.id)}
-            >
-              <span>{tier}{q.priceIncreased && <em className="pf-up" title={t("价格上涨", "Price increased")}> ↑</em>}</span>
-              <b><i>¥</i>{amount}<small>/{unit}</small></b>
-              {q.note && <small className="pf-price-note">{displayContent(q.note, locale)}</small>}
-            </button>
-          );
-        })}
+      {/* 2. 基础单价 */}
+      <div className="pf-col-base">
+        {primary ? (
+          <button
+            type="button"
+            className={`pf-quote-btn${flashClass(flash?.rates.get(primary.label || "统一价"))}`}
+            title={t("点击按此报价试算收益", "Click to estimate earnings at this rate")}
+            aria-label={t(`${s.name} ${displayTier(primary.label || "统一价", locale)} ${primary.amount} 元每${displayUnit(primary.unitText, locale)}，收益试算`, `${s.name}, ${price(primary.amount, locale)} CNY, Earnings calculator`)}
+            onClick={() => calculate(s.id, primary.id)}
+          >
+            <span className="pf-quote-num">
+              <b>¥{price(primary.amount, locale)}</b>
+              <small>/ {displayUnit(primary.unitText, locale)}</small>
+              {primary.priceIncreased && <em className="pf-up" title={t("价格上涨", "Price increased")}> ↑</em>}
+            </span>
+          </button>
+        ) : (
+          <span className="pf-quote-empty">—</span>
+        )}
       </div>
 
-      {primary && (
-        <Link href={path} className="pf-trend" title={`${displayTier(primary.label || "统一价", locale)} · ${t("查看七日走势", "View 7-day trend")}`}>
-          <TrendChart compact points={s.trends[primary.id] ?? []} unit={displayUnit(primary.unitText, locale)} />
-        </Link>
-      )}
-
-      <div className="pf-stock">
-        <StockBadge station={s} flash={flash} restocked={restocked} desktop claimed={claimed} />
+      {/* 3. 保量单价 / 档位报价 */}
+      <div className="pf-col-tier">
+        {tierQuote ? (
+          <button
+            type="button"
+            className={`pf-quote-btn${flashClass(flash?.rates.get(tierQuote.label || "统一价"))}`}
+            title={t("点击按此档位试算收益", "Click to estimate earnings at this tier")}
+            onClick={() => calculate(s.id, tierQuote.id)}
+          >
+            <span className="pf-tier-kicker">
+              {displayTier(tierQuote.label || "档位价", locale)}
+              {extraTiers > 0 && <i> +{extraTiers}</i>}
+            </span>
+            <span className="pf-quote-num">
+              <b>¥{price(tierQuote.amount, locale)}</b>
+              <small>/ {displayUnit(tierQuote.unitText, locale)}</small>
+              {tierQuote.priceIncreased && <em className="pf-up"> ↑</em>}
+            </span>
+          </button>
+        ) : primary ? (
+          <button
+            type="button"
+            className="pf-quote-btn"
+            onClick={() => calculate(s.id, primary.id)}
+          >
+            <span className="pf-tier-kicker">
+              {displayTier(primary.label || (s.instantSettlement ? "实时保量" : "统一单价"), locale)}
+            </span>
+            <span className="pf-quote-num">
+              <b>¥{price(primary.amount, locale)}</b>
+              <small>/ {displayUnit(primary.unitText, locale)}</small>
+            </span>
+          </button>
+        ) : (
+          <span className="pf-quote-empty">—</span>
+        )}
       </div>
 
-      <div className="pf-row-actions">
-        <button
-          type="button"
-          className="pf-iconbtn"
-          data-copied={copied ? "true" : "false"}
-          aria-label={copied ? t(`已复制${s.name}信息`, `Copied details for ${s.name}`) : t(`复制${s.name}信息`, `Copy details for ${s.name}`)}
-          title={copied ? t("已复制", "Copied") : t("复制信息", "Copy details")}
-          onClick={copy}
-        >
-          <Icon name={copied ? "check" : "copy"} size={15} />
-        </button>
-        <Link className="pf-iconbtn" aria-label={t(`查看${s.name}详情`, `View details for ${s.name}`)} href={path}>
-          <Icon name="right" size={15} />
-        </Link>
+      {/* 4. 7天价格走势 */}
+      <div className="pf-col-trend">
+        {primary ? (
+          <Link href={path} className="pf-trend" title={`${displayTier(primary.label || "统一价", locale)} · ${t("查看七日走势", "View 7-day trend")}`}>
+            <TrendChart compact points={s.trends[primary.id] ?? []} unit={displayUnit(primary.unitText, locale)} />
+          </Link>
+        ) : (
+          <span className="pf-quote-empty">—</span>
+        )}
       </div>
 
+      {/* 5. 支持模型 / 标签 */}
+      <div className="pf-col-tags">
+        {serviceChip && <span className="pf-tag-pill pf-tag-indigo">{serviceChip}</span>}
+        {modelChip && (
+          <button type="button" className="pf-tag-pill pf-tag-btn" onClick={onExpand} title={t("展开全部支持模型与要求", "Toggle all models & notes")}>
+            {modelChip}
+          </button>
+        )}
+        {featureChip && <span className="pf-tag-pill pf-tag-emerald">{featureChip}</span>}
+      </div>
+
+      {/* 6. 状态 & 席位 */}
+      <div className="pf-col-status">
+        <span className="pf-intake-pill" data-tone={tone}>
+          <span className="pf-intake-dot" aria-hidden="true" />
+          <span>{s.collectionStatus === "collecting" ? t("正常收量", "Operational") : statusLabel(s.collectionStatus, locale)}</span>
+        </span>
+        {claimed ? (
+          <Link href="/me?tab=seats" className="pf-seat-sublink" data-claimed="true">
+            {t("已领取 · 查看账号", "Claimed · Account")}
+          </Link>
+        ) : open ? (
+          <Link href={`/claim?station=${encodeURIComponent(s.id)}`} className={`pf-seat-sublink${flashClass(flash?.stock)}`} data-open="true">
+            {stockLabel(s.stock, locale)}
+          </Link>
+        ) : null}
+        {open && restocked && <small className="pf-restocked">{t("刚刚补货", "Restocked")}</small>}
+        <div className="pf-row-actions">
+          <button
+            type="button"
+            className="pf-iconbtn"
+            aria-expanded={expanded}
+            aria-label={t(`展开${s.name}详情`, `Toggle ${s.name} details`)}
+            title={t("展开详情", "Toggle details")}
+            onClick={onExpand}
+          >
+            <Icon name="chevronDown" size={14} />
+          </button>
+          <button
+            type="button"
+            className="pf-iconbtn"
+            data-copied={copied ? "true" : "false"}
+            aria-label={copied ? t(`已复制${s.name}信息`, `Copied details for ${s.name}`) : t(`复制${s.name}信息`, `Copy details for ${s.name}`)}
+            title={copied ? t("已复制", "Copied") : t("复制信息", "Copy details")}
+            onClick={copy}
+          >
+            <Icon name={copied ? "check" : "copy"} size={14} />
+          </button>
+          <Link className="pf-iconbtn" aria-label={t(`查看${s.name}详情`, `View details for ${s.name}`)} href={path}>
+            <Icon name="right" size={14} />
+          </Link>
+        </div>
+      </div>
+
+      {/* Expandable Full Details & Multi-Quote Drawer */}
       <div className="pf-metadata-wrap" data-open={showDrawer ? "true" : "false"} aria-hidden={!showDrawer} inert={!showDrawer}>
         <div className="pf-metadata-clip">
           <div className="pf-metadata">
+            {s.quotes.length > 2 && (
+              <div className="pf-drawer-quotes">
+                {s.quotes.map(q => (
+                  <button key={q.id} type="button" className="pf-drawer-quote" onClick={() => calculate(s.id, q.id)}>
+                    <span>{displayTier(q.label || "统一价", locale)}</span>
+                    <strong>¥{price(q.amount, locale)}<small>/{displayUnit(q.unitText, locale)}</small></strong>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="pf-meta-grid">
               {s.serviceTypes.length > 0 && <span><em>{t("业务", "Services")}</em>{s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")}</span>}
               {s.modelTags.length > 0 && <span><em>{t("模型", "Models")}</em>{s.modelTags.join(t("、", ", "))}</span>}
               {pkg && <span><em>{t("要求", "Plan")}</em>{pkg}</span>}
+              {knownStock(s.stock) && <span><em>{t("库存", "Seats")}</em>{stockLabel(s.stock, locale)}</span>}
               {s.publicNote && <span><em>{t("备注", "Note")}</em>{displayContent(s.publicNote, locale)}</span>}
             </div>
             {expanded && s.models.length > 0 && (
@@ -409,7 +563,7 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
   onPreview: () => void; toggle: () => void; claimed?: boolean;
 }) {
   const { locale, t } = useI18n();
-  const primary = primaryQuote(s, filters);
+  const primary = primaryQuote(s, filters) ?? s.quotes[0];
   const platform = s.platformTags[0];
   const tone = collectionTone(s.collectionStatus);
   const tierNames = s.quotes.slice(0, 2).map(q => displayTier(q.label || "统一价", locale)).join(" · ");
@@ -432,7 +586,7 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
                 {checked && <Icon name="check" size={12} />}
               </span>
             ) : (
-              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={44} />
+              <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={42} />
             )}
             <div className="pf-mcard-titlewrap">
               <div className="pf-mcard-name">
@@ -440,7 +594,10 @@ const MobileStationCard = memo(function MobileStationCard({ station: s, filters,
                 {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
               </div>
               <small className="pf-mcard-sub">
-                <StatusGlyph tone={tone} size={17} />
+                <span className="pf-intake-pill pf-intake-pill-sm" data-tone={tone}>
+                  <span className="pf-intake-dot" aria-hidden="true" />
+                  {statusLabel(s.collectionStatus, locale)}
+                </span>
               </small>
             </div>
           </div>
@@ -491,7 +648,7 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
   const path = `/stations/${encodeURIComponent(s.id)}`;
   const platform = s.platformTags[0];
   const tone = collectionTone(s.collectionStatus);
-  const primary = primaryQuote(s, filters);
+  const primary = primaryQuote(s, filters) ?? s.quotes[0];
   const pkgInfo = getStationPackageInfo(s, locale);
   const updatedAt = s.publicUpdatedAt && beijing(s.publicUpdatedAt, locale);
 
@@ -499,15 +656,16 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
     <div className="pf-preview-sheet">
       <div className="pf-preview-head">
         <div className="pf-preview-id">
-          <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={50} />
+          <StationMark stationId={s.id} name={s.name} platform={platform} iconUrl={s.iconUrl} size={48} />
           <div className="pf-preview-title">
             <div>
               <h2 id="pf-preview-title">{s.name}</h2>
               {s.isPinned && <em className="pf-pinned">{t("推荐", "Featured")}</em>}
             </div>
             <p className="pf-preview-status">
-              <StatusGlyph tone={tone} size={18} />
+              <StatusGlyph tone={tone} size={16} />
               {[
+                statusLabel(s.collectionStatus, locale),
                 s.instantSettlement ? t("随时结算", "Settle anytime") : "",
                 s.serviceTypes.length > 0 ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ") : "",
               ].filter(Boolean).join(" · ")}
@@ -664,7 +822,6 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
   const claimed = useMemo(() => new Set(claimedStationIds ?? []), [claimedStationIds]);
   const schedules = useMarketSchedules();
   const { locale, t } = useI18n();
-  // Normalize incomplete responses before passing data to filters, sorting or the poster.
   const market = useMemo(() => ({
     ...source,
     stations: (source.stations ?? []).map(s => ({
@@ -680,13 +837,13 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
   const initial = useRef(true);
   const [{ filters, sortBy }, setPreferences] = useState(() => readCatalogPreferences(new URLSearchParams(params.toString())));
   const matchCount = filterCount(filters);
-  const [more, setMore] = useState(matchCount > 0);
+  const [more, setMore] = useState(() => directory || matchCount > 0 || Boolean(filters.q));
+
   useEffect(() => {
     const path = window.location.pathname;
     const sync = () => {
       if (window.location.pathname !== path) return;
       const query = new URLSearchParams(window.location.search);
-      // Restore only on entry. An empty history entry or a reset must stay empty.
       const restore = initial.current && !hasCatalogParams(query);
       initial.current = false;
       let saved = null;
@@ -696,7 +853,7 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
       const next = readCatalogPreferences(query, saved);
       if (saved && serializeCatalogPreferences(next)) {
         window.history.replaceState(null, "", catalogUrl(window.location.href, next));
-        if (filterCount(next.filters)) setMore(true);
+        if (filterCount(next.filters) || next.filters.q) setMore(true);
       }
       setPreferences(current => current.sortBy === next.sortBy && filtersEqual(current.filters, next.filters) ? current : next);
       if (!restore) savePreferences(storageKey, next);
@@ -705,12 +862,13 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, [params, storageKey]);
+
   const [comparing, setComparing] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [posterOpen, setPosterOpen] = useState(false);
-  const [greeting, setGreeting] = useState("");
+  const [todayDot, setTodayDot] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [fallback, setFallback] = useState("");
@@ -719,10 +877,35 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    setTodayDot(beijingDateParts().dotDate);
+  }, []);
+
+  useEffect(() => {
     if (directory && window.matchMedia("(min-width: 740px)").matches) {
       setMore(true);
     }
   }, [directory]);
+
+  const update = useCallback((changes: Partial<Filters>, nextSort?: SortKey) => {
+    setPreferences(current => {
+      const resolvedSort = nextSort ?? current.sortBy;
+      const next = { filters: { ...current.filters, ...changes }, sortBy: resolvedSort };
+      if (current.sortBy === resolvedSort && filtersEqual(current.filters, next.filters)) return current;
+      window.history.replaceState(null, "", catalogUrl(window.location.href, next));
+      savePreferences(storageKey, next);
+      return next;
+    });
+  }, [storageKey]);
+
+  // Listen to live searches typed into the top header search input.
+  useEffect(() => {
+    const onGlobalSearch = (event: Event) => {
+      const q = String((event as CustomEvent<string>).detail ?? "");
+      update({ q });
+    };
+    window.addEventListener(GLOBAL_SEARCH_EVENT, onGlobalSearch);
+    return () => window.removeEventListener(GLOBAL_SEARCH_EVENT, onGlobalSearch);
+  }, [update]);
 
   const previewStation = useMemo(
     () => (previewId ? stations.find(s => s.id === previewId) ?? null : null),
@@ -741,9 +924,6 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
     setPreviewId(null);
   }
 
-  useEffect(() => {
-    setGreeting(beijingGreeting(locale));
-  }, [locale]);
   const chosen = stations.filter(s => selected.includes(s.id));
   const filtered = useMemo(() => filterStations(stations, filters, ids), [stations, filters, ids]);
   const visible = useMemo(() => sortStations(filtered, sortBy, filters), [filtered, sortBy, filters]);
@@ -779,7 +959,7 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
     return () => window.clearTimeout(timer);
   }, [copiedId]);
 
-  // Press "/" anywhere outside inputs to focus search immediately.
+  // Press "/" anywhere outside inputs to open & focus search immediately.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -787,19 +967,12 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (document.querySelector("dialog[open]")) return;
       event.preventDefault();
-      searchInput.current?.focus();
+      setMore(true);
+      window.setTimeout(() => searchInput.current?.focus(), 20);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  function update(changes: Partial<Filters>, nextSort: SortKey = sortBy) {
-    const next = { filters: { ...filters, ...changes }, sortBy: nextSort };
-    if (sortBy === nextSort && filtersEqual(filters, next.filters)) return;
-    setPreferences(next);
-    window.history.replaceState(null, "", catalogUrl(window.location.href, next));
-    savePreferences(storageKey, next);
-  }
 
   function reset() {
     update(defaults, "default");
@@ -831,9 +1004,9 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
     }
   }
 
-  // Active filter chips for instant visual clarity & 1-click removal
   const activeChips: { key: keyof Filters; label: string }[] = [];
   if (filters.q) activeChips.push({ key: "q", label: `${t("搜索", "Query")}: ${filters.q}` });
+  if (filters.platform) activeChips.push({ key: "platform", label: `${t("分组", "Group")}: ${filters.platform}` });
   if (filters.tier) activeChips.push({ key: "tier", label: `${t("套餐", "Plan")}: ${displayTier(filters.tier, locale)}` });
   if (filters.group) activeChips.push({ key: "group", label: t("档位分类：", "Tier group: ") + tierCategoryLabel(filters.group as TierCategory, locale) });
   if (filters.type) activeChips.push({ key: "type", label: `${t("业务", "Service")}: ${serviceLabel(filters.type as keyof typeof service, locale)}` });
@@ -841,23 +1014,6 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
   if (filters.model) activeChips.push({ key: "model", label: `${t("模型", "Model")}: ${displayContent(filters.model, locale)}` });
   if (filters.account) activeChips.push({ key: "account", label: `${t("号型", "Account")}: ${displayContent(filters.account, locale)}` });
   if (filters.unit) activeChips.push({ key: "unit", label: `${t("单位", "Unit")}: ${displayUnit(filters.unit, locale)}` });
-
-  // Compute authentic status.openai.com Heads-Up hero banner state purely from live data.
-  const heroTone: "operational" | "warning" | "neutral" = failed
-    ? "warning"
-    : !stations.length
-      ? "neutral"
-      : collecting.length > 0
-        ? "operational"
-        : "warning";
-
-  const heroGlyph: StatusTone = failed
-    ? "degraded"
-    : !stations.length
-      ? "unknown"
-      : collecting.length > 0
-        ? "operational"
-        : "degraded";
 
   const heroTitle = directory
     ? t("号台大厅", "Platform directory")
@@ -871,20 +1027,15 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
             ? t(`${collecting.length} / ${stations.length} 个号台正常收量`, `${collecting.length} of ${stations.length} platforms accepting usage`)
             : t("当前暂无收量中的号台", "No platforms currently accepting usage");
 
-  const heroSummary = directory
-    ? t("按模型、号型和套餐筛选公开号台，支持勾选 2–3 个号台横向对比。", "Filter published platforms by model, account type, or plan, and compare 2–3 side by side.")
-    : !stations.length
-      ? t("管理员发布号台后，这里会实时展示结算报价、七日走势和可领账号。", "Published rates, 7-day price bars, and available seats will appear here.")
-      : t(
-        `当前公开 ${stations.length} 个号台、${tiers.length} 档报价；${available.length} 个号台开放领号（可领 ${totalSeats} 席）。`,
-        `${countLabel(stations.length, "published platform")} · ${countLabel(tiers.length, "rate tier")} · ${totalSeats.toLocaleString(locale)} claimable ${totalSeats === 1 ? "seat" : "seats"} across ${countLabel(available.length, "platform")}.`,
-      );
+  const heroDotDate = useMemo(() => {
+    if (!lastUpdate) return todayDot;
+    const parsed = Date.parse(lastUpdate);
+    return Number.isFinite(parsed) ? beijingDateParts(new Date(parsed)).dotDate : todayDot;
+  }, [lastUpdate, todayDot]);
 
-  const tabs = [
-    ["", t("全部", "All"), stations.length, "tab-all"],
-    ["open", t("有号可领", "Available"), available.length, "tab-open"],
-    ["followed", t("已关注", "Following"), followed.length, "tab-followed"],
-  ] as const;
+  const heroSub = directory
+    ? t("按模型、号型和套餐筛选公开号台，支持勾选 2–3 个号台横向对比", "Filter published platforms by model, account type, or plan, and compare 2–3 side by side")
+    : `${heroDotDate ? `${heroDotDate} ` : ""}${t("实时监测 · 自动刷新中", "Live monitoring · Auto-refreshing")}`;
 
   const sortOptions = [
     { value: "default", label: t("默认排序", "Default order") },
@@ -897,262 +1048,276 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
 
   return (
     <div className="pf-catalog" lang={locale}>
-      {/* KOUGEI Stepped Architectural Hero Centerpiece */}
-      <div className="pf-hero-stage">
-        <div className="pf-hero-ledge" aria-hidden="true" />
-        <section className="pf-status-card pf-hero-status pf-liquid-surface" data-tone={heroTone} data-tour="hero" aria-label={t("系统行情概览", "Platform status overview")}>
-          <div className="pf-status-head pf-hero-head">
-            <div className="pf-hero-lead">
-              <span className="pf-hero-badge">
-                <span className={`pf-dot ${failed ? "pf-stale" : ""}`} aria-hidden="true" />
-                <span>
-                  {directory
-                    ? t("DIRECTORY · 公开号台全景目录", "PUBLISHED PLATFORM DIRECTORY")
-                    : greeting
-                      ? `${greeting} · ${t("LIVE MARKET · 实时行情中枢", "LIVE MARKET TELEMETRY")}`
-                      : t("LIVE MARKET · 实时行情中枢", "LIVE MARKET TELEMETRY")}
-                </span>
-              </span>
-              <h1 className="pf-status-title pf-hero-title">
-                <StatusGlyph tone={heroGlyph} size={20} />
-                <span>{heroTitle}</span>
-              </h1>
-              <span className="pf-hero-rule" aria-hidden="true" />
-              <p className="pf-hero-summary">
-                {heroSummary}
-              </p>
-            </div>
-            <div className="pf-hero-right">
-              <div className="pf-heading-actions">
-                <button
-                  className="pf-btn pf-secondary pf-refresh-btn"
-                  disabled={pending}
-                  data-spinning={pending ? "true" : "false"}
-                  onClick={async () => { if (await refresh()) setToast(t("已获取最新行情", "Rates updated")); }}
-                  aria-label={t("刷新行情", "Refresh rates")}
-                >
-                  <Icon name="refresh" size={14} />
-                  <span>{pending ? t("刷新中", "Refreshing") : t("刷新行情", "Refresh")}</span>
-                </button>
-                <button
-                  type="button"
-                  className="pf-btn pf-secondary"
-                  disabled={!stations.length}
-                  onClick={() => setPosterOpen(true)}
-                >
-                  <Icon name="poster" size={14} />
-                  <span>{t("生成海报", "Poster")}</span>
-                </button>
-                <Link href="/claim" className="pf-btn" data-tour="claim-entry">
-                  <Icon name="ticket" size={14} />
-                  <span>{t("自助领号", "Claim a seat")}</span>
-                  <Icon name="arrow" size={13} />
-                </Link>
-              </div>
-              <span className="pf-hero-time">
-                <Icon name="clock" size={13} />
-                {lastUpdate ? t(`${updatedAt} 更新 · 北京时间`, `Updated ${updatedAt} · Beijing time`) : t("等待首次发布 · 北京时间", "Awaiting first publish · Beijing time")}
-              </span>
-            </div>
-          </div>
-          {stations.length > 0 && !directory && (
-            <div className="pf-hero-metrics" aria-label={t("实时关键指标", "Live platform metrics")}>
-              <div className="pf-metric">
-                <div className="pf-metric-head">
-                  <span><em className="pf-metric-kicker">ACCEPTING</em> {t("收量中号台", "Accepting usage")}</span>
-                  <em className="pf-metric-ratio">{collectingRatio}%</em>
-                </div>
-                <strong>{collecting.length} <small>/ {stations.length}</small></strong>
-                <div className="pf-metric-track" aria-hidden="true">
-                  <span style={{ width: `${collectingRatio}%` }} />
-                </div>
-              </div>
-              {totalSeats > 0 ? (
-                <Link href="/claim" className="pf-metric pf-metric-btn" title={t("前往自助领号", "Go to claim a seat")}>
-                  <div className="pf-metric-head">
-                    <span><em className="pf-metric-kicker">SEATS</em> {t("当前可领账号", "Claimable seats")}</span>
-                    <Icon name="arrow" size={13} />
-                  </div>
-                  <strong data-accent="true">{totalSeats.toLocaleString(locale)} <small>{t(`席 · ${available.length} 台开放`, `across ${available.length}`)}</small></strong>
-                </Link>
-              ) : (
-                <div className="pf-metric">
-                  <div className="pf-metric-head">
-                    <span><em className="pf-metric-kicker">SEATS</em> {t("当前可领账号", "Claimable seats")}</span>
-                  </div>
-                  <strong data-accent="false">0 <small>{missingStock ? t("席 · 部分未知", "confirmed") : t("席 · 暂满", "available")}</small></strong>
-                </div>
-              )}
-              <button type="button" className="pf-metric pf-metric-btn" onClick={() => calculate()} title={t("打开收益试算器", "Open earnings calculator")}>
-                <div className="pf-metric-head">
-                  <span><em className="pf-metric-kicker">FX RATE</em> {t("参考结算汇率", "Ref. exchange rate")}</span>
-                  <Icon name="calculator" size={13} />
-                </div>
-                <strong>¥{rate} <small>/ USDT</small></strong>
-              </button>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {platformChoices.length > 0 && (
-        <section className="pf-group-bar" aria-label={t("号台分组", "Platform groups")}>
-          <div className="pf-group-scroll" role="group" aria-label={t("按分组筛选号台", "Filter platforms by group")}>
-            <span className="pf-group-label">
-              <em>SORT :</em> {t("平台分组", "GROUPS")}
+      {/* Open-Canvas Hero Header */}
+      <header className="pf-hero-header" data-tour="hero" aria-label={t("系统行情概览", "Platform status overview")}>
+        <div className="pf-hero-lead">
+          <span className="pf-hero-pill" data-tone={failed ? "warning" : "operational"}>
+            <span className={`pf-dot ${failed ? "pf-stale" : ""}`} aria-hidden="true" />
+            <span>
+              {directory
+                ? t("DIRECTORY · 公开号台全景目录", "PUBLISHED PLATFORM DIRECTORY")
+                : t("LIVE MARKET · 实时行情中枢", "LIVE MARKET TELEMETRY")}
             </span>
-            <button
-              type="button"
-              className="pf-group-pill"
-              data-platform="ALL"
-              aria-pressed={!filters.platform}
-              onClick={() => update({ platform: "" })}
-            >
-              <span>{t("全部", "ALL")}</span>
-              <span className="pf-group-count">{stations.length}</span>
-            </button>
-            {platformChoices.map(({ platform, count }) => (
-              <button
-                key={platform}
-                type="button"
-                className="pf-group-pill"
-                data-platform={platform}
-                aria-pressed={filters.platform === platform}
-                onClick={() => update({ platform: filters.platform === platform ? "" : platform })}
-              >
-                <span className="pf-group-icon" data-platform={platform} aria-hidden="true">
-                  <PlatformIcon platform={platform} size={15} />
-                </span>
-                <span>{platform}</span>
-                <span className="pf-group-count">{count}</span>
-              </button>
-            ))}
-          </div>
-          {filters.platform && (
-            <div className="pf-group-bar-meta">
-              <button type="button" className="pf-textlink" onClick={() => setPosterOpen(true)}>
-                <Icon name="poster" size={14} />
-                {t(`生成 ${filters.platform} 海报`, `${filters.platform} poster`)}
-              </button>
-            </div>
-          )}
-        </section>
-      )}
+          </span>
+          <h1 className="pf-hero-title">{heroTitle}</h1>
+          <p className="pf-hero-sub">
+            <span>{heroSub}</span>
+          </p>
+        </div>
 
-      <SyncWarnings missingStock={missingStock} />
-      <VisitPanel changes={changes} dismiss={dismiss} />
+        <div className="pf-heading-actions">
+          <button
+            type="button"
+            className="pf-btn pf-secondary pf-refresh-btn"
+            disabled={pending}
+            data-spinning={pending ? "true" : "false"}
+            onClick={async () => { if (await refresh()) setToast(t("已获取最新行情", "Rates updated")); }}
+            aria-label={t("刷新行情", "Refresh rates")}
+          >
+            <Icon name="refresh" size={14} />
+            <span>{pending ? t("刷新中", "Refreshing") : t("刷新行情", "Refresh")}</span>
+          </button>
+          <button
+            type="button"
+            className="pf-btn pf-secondary"
+            disabled={!stations.length}
+            onClick={() => setPosterOpen(true)}
+          >
+            <Icon name="poster" size={14} />
+            <span>{t("生成海报", "Poster")}</span>
+          </button>
+          <Link href="/claim" className="pf-btn" data-tour="claim-entry">
+            <Icon name="plus" size={15} />
+            <span>{t("自助领号", "Claim a seat")}</span>
+          </Link>
+        </div>
+      </header>
 
-      {bulletin && (
-        <details className="pf-bulletin">
-          <summary>
-            <SiteIcon iconKey="info" size={15} className="pf-icon">
-              <span className="pf-bulletin-bar" aria-hidden="true" />
-            </SiteIcon>
-            <strong>{t("平台公告", "Site notice")}</strong>
-            <span className="pf-bulletin-preview">{bulletin.split("\n")[0]}</span>
-            <Icon name="chevronDown" size={15} />
-          </summary>
-          <p>{bulletin}</p>
-        </details>
-      )}
-
-      {schedules.length > 0 && (
-        <section className="pf-box pf-schedule-preview">
-          <h2 className="pf-schedule-title"><Icon name="calendar" size={15} />{t("价格预告", "Upcoming rates")}</h2>
-          <SchedulePreview items={schedules} locale={locale} />
-        </section>
-      )}
-
+      {/* Main Asymmetric 2-Column Bento Dashboard */}
       <div className={`pf-dashboard ${directory ? "pf-wide" : ""}`}>
         <div className="pf-column">
+          {/* 3-Card KPI Metric Strip (Top-aligned with Right Sidebar Calculator) */}
+          {!directory && (
+            <section className="pf-kpi-grid" aria-label={t("实时关键指标", "Live platform metrics")}>
+              <div className="pf-kpi-card">
+                <div className="pf-kpi-top">
+                  <span className="pf-kpi-title">
+                    {t(`收量中号台 ${collectingRatio}% (${collecting.length}/${stations.length})`, `Accepting usage ${collectingRatio}% (${collecting.length}/${stations.length})`)}
+                  </span>
+                  <span className="pf-kpi-halo" aria-hidden="true"><span /></span>
+                </div>
+                <div className="pf-kpi-body">
+                  <div>
+                    <div className="pf-kpi-num">
+                      <strong>{collecting.length}</strong>
+                      <span className="pf-kpi-denom">/ {stations.length}</span>
+                    </div>
+                    <p className="pf-kpi-caption">
+                      {stations.length > 0 && collecting.length === stations.length
+                        ? t("所有收量号台正常运行", "All platforms running normally")
+                        : stations.length > 0
+                          ? t(`${collecting.length} 个号台正在正常收量`, `${collecting.length} platforms accepting usage`)
+                          : t("等待管理员发布公开号台", "Awaiting published platforms")}
+                    </p>
+                  </div>
+                  <DonutRing ratio={collectingRatio} />
+                </div>
+              </div>
+
+              <Link href="/claim" className="pf-kpi-card pf-kpi-interactive" title={t("前往自助领号", "Go to claim a seat")}>
+                <div className="pf-kpi-top">
+                  <span className="pf-kpi-title">
+                    {t(`当前可领账号 ${totalSeats} 席`, `Claimable seats: ${totalSeats}`)}
+                  </span>
+                  {totalSeats > 0 ? (
+                    <em className="pf-kpi-badge" data-tone="emerald">
+                      {t(`${available.length} 台开放`, `${available.length} open`)}
+                    </em>
+                  ) : (
+                    <em className="pf-kpi-badge" data-tone="amber">
+                      {t("实时轮候", "Live queue")}
+                    </em>
+                  )}
+                </div>
+                <div className="pf-kpi-body">
+                  <div>
+                    <div className="pf-kpi-num">
+                      <strong>{totalSeats.toLocaleString(locale)}</strong>
+                      <span className="pf-kpi-unit">{t("席", "seats")}</span>
+                    </div>
+                    <p className="pf-kpi-caption">
+                      {totalSeats > 0
+                        ? t("号池余量充足 · 点击立即领号", "Seats open · Click to claim")
+                        : missingStock
+                          ? t("库存同步中 · 实时放号", "Syncing stock · Live release")
+                          : t("排队等待中 · 实时放号", "In queue · Live seat release")}
+                    </p>
+                  </div>
+                </div>
+              </Link>
+
+              <button
+                type="button"
+                className="pf-kpi-card pf-kpi-interactive"
+                onClick={() => calculate()}
+                title={t("打开多档位收益试算器", "Open earnings calculator")}
+              >
+                <div className="pf-kpi-top">
+                  <span className="pf-kpi-title">
+                    {t(`参考结算汇率 ¥${rate} / USDT`, `Ref. rate ¥${rate} / USDT`)}
+                  </span>
+                </div>
+                <div className="pf-kpi-body">
+                  <div>
+                    <div className="pf-kpi-num">
+                      <strong>¥{rate}</strong>
+                      <span className="pf-kpi-unit">/ USDT</span>
+                    </div>
+                    <p className="pf-kpi-caption">
+                      {t("实时浮动汇率 · ", "Live FX rate · ")}
+                      <em className="pf-kpi-positive">{t("点击精准试算", "Tap to estimate")}</em>
+                    </p>
+                  </div>
+                  <FxSparkline />
+                </div>
+              </button>
+            </section>
+          )}
+
+          <SyncWarnings missingStock={missingStock} />
+          <VisitPanel changes={changes} dismiss={dismiss} />
+
+          {bulletin && (
+            <details className="pf-bulletin">
+              <summary>
+                <SiteIcon iconKey="info" size={15} className="pf-icon">
+                  <span className="pf-bulletin-bar" aria-hidden="true" />
+                </SiteIcon>
+                <strong>{t("平台公告", "Site notice")}</strong>
+                <span className="pf-bulletin-preview">{bulletin.split("\n")[0]}</span>
+                <Icon name="chevronDown" size={15} />
+              </summary>
+              <p>{bulletin}</p>
+            </details>
+          )}
+
+          {schedules.length > 0 && (
+            <section className="pf-box pf-schedule-preview">
+              <h2 className="pf-schedule-title"><Icon name="calendar" size={15} />{t("价格预告", "Upcoming rates")}</h2>
+              <SchedulePreview items={schedules} locale={locale} />
+            </section>
+          )}
+
+          {/* Main Rate Book Card */}
           <section className="pf-box pf-book" aria-labelledby="quote-title">
             <div className="pf-book-head">
-              <div>
-                <span className="pf-section-kicker">RATE BOOK</span>
+              <div className="pf-book-titlegroup">
                 <h2 id="quote-title">{t("号台行情与状态", "Platform status & rates")}</h2>
-                <span>{t(`${stations.length} 个号台 · ${tiers.length} 档报价`, `${countLabel(stations.length, "platform")} · ${countLabel(tiers.length, "rate")}`)}</span>
+                <p className="pf-book-sub">{t("实时价格与保量趋势", "Live settlement prices & volume-tier trends")}</p>
               </div>
-              <div className="pf-book-head-actions">
-                {!directory && visible.length > 0 && (
-                  <button type="button" className="pf-textlink pf-expand-all-btn" onClick={toggleExpandAll}>
-                    {allExpanded ? t("全部收起", "Collapse all") : t("全部展开", "Expand all")}
-                  </button>
-                )}
-                {stations.length > 0 && (
-                  <button type="button" className="pf-textlink" onClick={() => setPosterOpen(true)}>
-                    <Icon name="poster" size={15} />
-                    {t("生成海报", "Poster")}
-                  </button>
-                )}
-                <button className="pf-textlink" onClick={() => { setSelected([]); setComparing(!comparing); }} disabled={stations.length < 2}>
-                  <Icon name="compare" size={15} />
-                  {comparing ? t("取消对比", "Cancel") : t("号台对比", "Compare")}
-                </button>
-              </div>
-            </div>
 
-            <div className="pf-toolbar" data-tour="catalog-controls">
-              <div className="pf-tabs" role="group" aria-label={t("显示范围", "Show platforms")}>
-                {tabs.map(([value, text, count, iconKey]) => (
-                  <button key={value} aria-pressed={filters.view === value} onClick={() => update({ view: value })}>
-                    <SiteIcon iconKey={iconKey} size={14} className="pf-tab-icon" />
-                    {text} <span>{count}</span>
+              <div className="pf-book-controls" data-tour="catalog-controls">
+                <div className="pf-pill-tabs" role="group" aria-label={t("快捷筛选", "Quick filters")}>
+                  <button
+                    type="button"
+                    aria-pressed={!filters.platform && !filters.view}
+                    onClick={() => update({ platform: "", view: "" })}
+                  >
+                    {t("全部", "All")}
                   </button>
-                ))}
-              </div>
-              <div className="pf-searchwrap">
-                <label className="pf-search">
-                  <Icon name="search" size={15} />
-                  <input
-                    ref={searchInput}
-                    type="search"
-                    value={filters.q}
-                    onChange={e => update({ q: e.target.value })}
-                    placeholder={searchLabel}
-                    aria-label={searchLabel}
-                  />
-                  {filters.q ? (
+                  {platformChoices.map(({ platform }) => (
+                    <button
+                      key={platform}
+                      type="button"
+                      aria-pressed={filters.platform === platform && !filters.view}
+                      onClick={() => update({ platform: filters.platform === platform ? "" : platform, view: "" })}
+                    >
+                      {platform}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-pressed={filters.view === "open"}
+                    onClick={() => update({ view: filters.view === "open" ? "" : "open" })}
+                  >
+                    {t("有号可领", "Available")}
+                  </button>
+                  {(followed.length > 0 || filters.view === "followed") && (
                     <button
                       type="button"
-                      className="pf-search-clear"
-                      aria-label={t("清空搜索", "Clear search")}
-                      onClick={() => { update({ q: "" }); searchInput.current?.focus(); }}
+                      aria-pressed={filters.view === "followed"}
+                      onClick={() => update({ view: filters.view === "followed" ? "" : "followed" })}
                     >
-                      <Icon name="close" size={13} />
+                      {t("已关注", "Following")}
                     </button>
-                  ) : (
-                    <kbd className="pf-kbd" aria-hidden="true">/</kbd>
                   )}
-                </label>
-                <div className="pf-sort-wrap">
-                  <SelectDropdown
-                    ariaLabel={t("排序方式", "Sort order")}
-                    value={sortBy}
-                    options={sortOptions}
-                    onChange={next => update({}, next as SortKey)}
-                    compact
-                  />
                 </div>
-                <button className="pf-filterbtn" aria-expanded={more} aria-label={t("更多筛选", "More filters")} onClick={() => setMore(!more)}>
-                  <Icon name="filter" size={14} />
-                  {matchCount ? t(`筛选 (${matchCount})`, `Filters (${matchCount})`) : t("筛选", "Filters")}
-                </button>
+
+                {(directory || more || matchCount > 0) && (
+                  <button
+                    type="button"
+                    className="pf-filter-toggle"
+                    aria-expanded={more}
+                    aria-label={t("展开搜索与高级筛选", "Toggle search and advanced filters")}
+                    onClick={() => setMore(v => !v)}
+                  >
+                    <Icon name="filter" size={13} />
+                    <span>{matchCount ? t(`筛选 (${matchCount})`, `Filter (${matchCount})`) : t("筛选", "Filter")}</span>
+                  </button>
+                )}
               </div>
             </div>
 
+            {/* Collapsible Search, Sort & 7-Dimension Filter Drawer */}
             <div className="pf-filters-wrap" data-open={more ? "true" : "false"} aria-hidden={!more} inert={!more}>
               <div className="pf-filters-clip">
-                <div className="pf-filters">
-                  <FilterSelect label={t("套餐", "Plans")} choices={tiers.map(q => q.label || "统一价")} format={label => displayTier(label, locale)} value={filters.tier} onChange={tier => update({ tier })} />
-                  <FilterSelect label={t("档位分类", "Tier groups")} choices={TIER_CATEGORIES} format={value => tierCategoryLabel(value as TierCategory, locale)} value={filters.group} onChange={group => update({ group })} />
-                  <FilterSelect label={t("业务", "Services")} choices={localizedChoices(service, type => serviceLabel(type, locale))} value={filters.type} onChange={type => update({ type })} />
-                  <FilterSelect label={t("收量状态", "Intake statuses")} choices={localizedChoices(status, state => statusLabel(state, locale))} value={filters.status} onChange={state => update({ status: state })} />
-                  <FilterSelect label={t("模型", "Models")} choices={models} value={filters.model} onChange={model => update({ model })} />
-                  <FilterSelect label={t("号型", "Account types")} choices={stations.flatMap(s => s.accountTags)} value={filters.account} onChange={account => update({ account })} />
-                  <FilterSelect label={t("单位", "Units")} choices={tiers.map(q => q.unitText)} format={unit => displayUnit(unit, locale)} value={filters.unit} onChange={unit => update({ unit })} />
-                  <button className="pf-textlink" disabled={!active && sortBy === "default"} onClick={reset}>
-                    {t("清空筛选", "Clear filters")}
-                  </button>
+                <div className="pf-toolbar-drawer">
+                  <div className="pf-searchwrap">
+                    <label className="pf-search">
+                      <Icon name="search" size={15} />
+                      <input
+                        ref={searchInput}
+                        type="search"
+                        value={filters.q}
+                        onChange={e => update({ q: e.target.value })}
+                        placeholder={searchLabel}
+                        aria-label={searchLabel}
+                      />
+                      {filters.q ? (
+                        <button
+                          type="button"
+                          className="pf-search-clear"
+                          aria-label={t("清空搜索", "Clear search")}
+                          onClick={() => { update({ q: "" }); searchInput.current?.focus(); }}
+                        >
+                          <Icon name="close" size={12} />
+                        </button>
+                      ) : (
+                        <kbd className="pf-kbd" aria-hidden="true">/</kbd>
+                      )}
+                    </label>
+                    <div className="pf-sort-wrap">
+                      <SelectDropdown
+                        ariaLabel={t("排序方式", "Sort order")}
+                        value={sortBy}
+                        options={sortOptions}
+                        onChange={next => update({}, next as SortKey)}
+                        compact
+                      />
+                    </div>
+                  </div>
+                  <div className="pf-filters">
+                    <FilterSelect label={t("套餐", "Plans")} choices={tiers.map(q => q.label || "统一价")} format={label => displayTier(label, locale)} value={filters.tier} onChange={tier => update({ tier })} />
+                    <FilterSelect label={t("档位分类", "Tier groups")} choices={TIER_CATEGORIES} format={value => tierCategoryLabel(value as TierCategory, locale)} value={filters.group} onChange={group => update({ group })} />
+                    <FilterSelect label={t("业务", "Services")} choices={localizedChoices(service, type => serviceLabel(type, locale))} value={filters.type} onChange={type => update({ type })} />
+                    <FilterSelect label={t("收量状态", "Intake statuses")} choices={localizedChoices(status, state => statusLabel(state, locale))} value={filters.status} onChange={state => update({ status: state })} />
+                    <FilterSelect label={t("模型", "Models")} choices={models} value={filters.model} onChange={model => update({ model })} />
+                    <FilterSelect label={t("号型", "Account types")} choices={stations.flatMap(s => s.accountTags)} value={filters.account} onChange={account => update({ account })} />
+                    <FilterSelect label={t("单位", "Units")} choices={tiers.map(q => q.unitText)} format={unit => displayUnit(unit, locale)} value={filters.unit} onChange={unit => update({ unit })} />
+                    <button type="button" className="pf-textlink" disabled={!active && sortBy === "default"} onClick={reset}>
+                      {t("清空筛选", "Clear filters")}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1180,13 +1345,13 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
             {comparing && (
               <div className="pf-comparebar">
                 <span>{t(`选择 2–3 个号台 · 已选 ${chosen.length}`, `Select 2–3 platforms · ${chosen.length} selected`)}</span>
-                <button className="pf-textlink" disabled={!chosen.length || pending} onClick={() => void copy(chosen)}>{t("复制所选", "Copy selection")}</button>
-                <button className="pf-btn" disabled={chosen.length < 2} onClick={() => dialog.current?.showModal()}>{t("查看对比", "View comparison")}</button>
+                <button type="button" className="pf-textlink" disabled={!chosen.length || pending} onClick={() => void copy(chosen)}>{t("复制所选", "Copy selection")}</button>
+                <button type="button" className="pf-btn" disabled={chosen.length < 2} onClick={() => dialog.current?.showModal()}>{t("查看对比", "View comparison")}</button>
               </div>
             )}
 
             {visible.length > 0 ? (
-              <>
+              <div className="pf-table-frame">
                 <div className="pf-mobile-cards" aria-label={t("号台简介列表", "Platform summary cards")}>
                   {visible.map(s => (
                     <MobileStationCard
@@ -1204,13 +1369,15 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
                     />
                   ))}
                 </div>
+
                 <div className="pf-desktop-rows">
                   <div className="pf-row pf-row-head" aria-hidden="true">
-                    <span>{t("号台与状态", "Platform & status")}</span>
-                    <span>{t("结算单价（元）", "Unit rate (CNY)")}</span>
-                    <span>{t("近 7 日走势", "7-day activity")}</span>
-                    <span>{t("领号状态", "Seats")}</span>
-                    <span>{t("操作", "Actions")}</span>
+                    <span>{t("号台名称", "Platform")}</span>
+                    <span>{t("基础单价", "Base rate")}</span>
+                    <span>{t("保量单价", "Volume rate")}</span>
+                    <span>{t("7天价格走势", "7-day trend")}</span>
+                    <span>{t("支持模型 / 标签", "Models / tags")}</span>
+                    <span>{t("状态", "Status")}</span>
                   </div>
                   {visible.map(s => (
                     <StationRow
@@ -1231,14 +1398,14 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
                     />
                   ))}
                 </div>
-              </>
+              </div>
             ) : (
               <div className="pf-empty">
                 <span><Icon name={filters.view === "followed" ? "star" : active ? "search" : "home"} size={24} /></span>
                 <h3>{!stations.length ? t("号台信息整理中", "Platform listings are coming soon") : filters.view === "followed" && !followed.length ? t("还没有关注的号台", "You’re not following any platforms yet") : t("没有符合条件的号台", "No matching platforms")}</h3>
                 <p>{!stations.length ? t("报价发布后，这里会显示可领数量和七日价格走势。", "Once rates are published, you’ll see available seats and 7-day price trends here.") : filters.view === "followed" && !followed.length ? t("点击号台名称旁的星标，把常看的报价放到这里。", "Click the star next to a platform’s name to see its rates here.") : t("试试其他关键词，或清除筛选条件。", "Try a different search or clear your filters.")}</p>
                 {active ? (
-                  <button className="pf-btn pf-secondary" onClick={reset}>{t("重置全部条件", "Reset all filters")}</button>
+                  <button type="button" className="pf-btn pf-secondary" onClick={reset}>{t("重置全部条件", "Reset all filters")}</button>
                 ) : (
                   <Link className="pf-textlink" href="/partner">{t("了解合作方式", "Learn about partnerships")} <Icon name="arrow" size={15} /></Link>
                 )}
@@ -1247,24 +1414,37 @@ export default function Catalog({ directory = false, claimedStationIds }: { dire
 
             <div className="pf-book-footer">
               <span aria-live="polite">
-                {active ? t(`已匹配 ${visible.length} 个号台`, `${countLabel(visible.length, "platform")} found`) : t("每 30 秒自动刷新", "Auto-refreshes every 30s")} · {t("点击报价试算 · 按 / 快速搜索", "Click rate to estimate · Press / to search")}
+                {active
+                  ? t(`已匹配 ${visible.length} 个号台`, `${countLabel(visible.length, "platform")} found`)
+                  : t(`数据每 30 秒自动刷新 · ${collecting.length} 个号台正在运行`, `Auto-refreshes every 30s · ${collecting.length} platforms running`)}
               </span>
-              {visible.length > 0 && <button className="pf-textlink" onClick={() => void copy(visible)} disabled={pending}>{t("复制列表", "Copy list")}</button>}
-              <Link href={directory ? "/updates?kind=price" : "/platforms"} className="pf-textlink">
-                {directory ? t("调价记录", "Rate history") : t("号台大厅", "All platforms")} <Icon name="arrow" size={14} />
-              </Link>
+              <div className="pf-book-footer-actions">
+                <button type="button" className="pf-textlink" onClick={() => setMore(v => !v)}>
+                  {more ? t("收起筛选", "Hide filters") : t("高级筛选", "Filters")}
+                </button>
+                {visible.length > 0 && (
+                  <button type="button" className="pf-textlink pf-expand-all-btn" onClick={toggleExpandAll}>
+                    {allExpanded ? t("全部收起", "Collapse all") : t("全部展开", "Expand all")}
+                  </button>
+                )}
+                <button type="button" className="pf-textlink" onClick={() => { setSelected([]); setComparing(!comparing); }} disabled={stations.length < 2}>
+                  {comparing ? t("取消对比", "Cancel") : t("号台对比", "Compare")}
+                </button>
+                {visible.length > 0 && (
+                  <button type="button" className="pf-textlink" onClick={() => void copy(visible)} disabled={pending}>
+                    {t("复制列表", "Copy list")}
+                  </button>
+                )}
+                <Link href={directory ? "/updates?kind=price" : "/platforms"} className="pf-textlink">
+                  {directory ? t("调价记录", "Rate history") : t("号台大厅", "All platforms")} <Icon name="arrow" size={13} />
+                </Link>
+              </div>
             </div>
           </section>
 
-          <div className="pf-history-cta">
-            <Link href="/updates" className="pf-btn pf-secondary">
-              <Icon name="calendar" size={15} />
-              {t("查看历史动态与调价记录", "View history")}
-            </Link>
-          </div>
-
-          <Questions />
+          {directory && <Questions />}
         </div>
+
         <CatalogAside />
       </div>
 

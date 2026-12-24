@@ -1,13 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { price } from "@/lib/catalog";
+import { displayContent, displayTier, localizeEvent } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
 import type { CommunityStats as Stats } from "@/lib/partner-stats";
+import { useOptionalMarket } from "./portal-frame";
+import { Icon } from "./portal-icons";
 import styles from "./community-stats.module.css";
 
 export function CommunityStats({ compact = false }: { compact?: boolean }) {
   const { locale, t } = useI18n();
-  const [stats, setStats] = useState<Stats | null>(null);
+  const marketCtx = useOptionalMarket();
+  const [stats, setStats] = useState<Stats | null>(marketCtx?.initialStats ?? null);
 
   useEffect(() => {
     let request: AbortController | undefined;
@@ -24,7 +30,7 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
           setStats(data);
         }
       } catch {
-        // Keep the placeholders or the last successful snapshot until the next refresh.
+        // Keep placeholders or last snapshot until next refresh.
       }
     }
 
@@ -39,35 +45,73 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
   }, []);
 
   const format = (value?: number) => value?.toLocaleString(locale) ?? "—";
-  const metrics = [
-    [t("社区成员", "Community members"), format(stats?.members)],
-    [t("在册账号", "Registered seats"), stats ? `${format(stats.seatsClaimed)} / ${format(stats.seatsTotal)}` : "—", t("已领 / 总数", "Claimed / total")],
-    [t("开放号台", "Open platforms"), stats ? `${format(stats.stationsCollecting)} / ${format(stats.stationsPublished)}` : "—", t("收量中 / 公开数", "Accepting usage / public")],
-    [t("可领账号", "Available seats"), format(stats?.seatsFree)],
+  const visitors = marketCtx?.market.todayVisitorCount;
+  const events = (marketCtx?.market.events ?? []).slice(0, 3).map(e => localizeEvent(e, locale));
+  const announcement = marketCtx?.market.settings.announcement
+    ? displayContent(marketCtx.market.settings.announcement, locale).split("\n")[0]
+    : "";
+  const channelUrl = marketCtx?.market.settings.channelUrl;
+
+  const tiles = [
+    [t("活跃号主", "Members"), format(stats?.members)],
+    [t("在册席位", "Seats"), format(stats?.seatsTotal)],
+    [t("今日访客", "Visitors"), visitors !== undefined ? visitors.toLocaleString(locale) : format(stats?.stationsCollecting)],
   ] as const;
 
   return (
-    <section className={styles["pf-community-card"]} data-compact={compact}>
-      <h2 className={styles["pf-community-title"]}>{t("社区数据", "Community stats")}</h2>
-      <dl className={styles["pf-community-list"]}>
-        {metrics.map(([label, value, detail]) => (
-          <div key={label}>
-            <dt>{label}{detail && <small>{detail}</small>}</dt>
+    <section className={styles.card} data-compact={compact}>
+      <div className={styles.head}>
+        <div className={styles.titleRow}>
+          <Icon name="users" size={17} />
+          <h2 className={styles.title}>{t("社区数据", "Community data")}</h2>
+        </div>
+        <p className={styles.subtitle}>{t("平台活跃度与公告", "Platform activity & notices")}</p>
+      </div>
+
+      <dl className={styles.grid}>
+        {tiles.map(([label, value]) => (
+          <div key={label} className={styles.tile}>
+            <dt>{label}</dt>
             <dd>{value}</dd>
           </div>
         ))}
       </dl>
-      <small className={styles["pf-community-updated"]}>
-        {t("统计更新于 ", "Updated at ")}
-        {stats ? (
-          <time dateTime={stats.updatedAt}>
-            {new Date(stats.updatedAt).toLocaleTimeString(locale, {
-              timeZone: "Asia/Shanghai", hourCycle: "h23", hour: "2-digit", minute: "2-digit",
-            })}
-          </time>
-        ) : "—"}
-        {t("（北京时间）", " (Beijing time)")}
-      </small>
+
+      {(events.length > 0 || announcement) && (
+        <ul className={styles.bullets} aria-label={t("近期公告与动态", "Recent announcements")}>
+          {events.map(e => (
+            <li key={e.id}>
+              <Link href={`/updates/${encodeURIComponent(e.id)}`}>
+                <span className={styles.dot} data-kind={e.kind} aria-hidden="true" />
+                <span className={styles.bulletText}>
+                  {e.kind === "price" && e.before && e.after
+                    ? `${e.stationName} · ${displayTier(e.label || "统一价", locale)} ¥${price(e.before, locale)} → ¥${price(e.after, locale)}`
+                    : e.title}
+                </span>
+              </Link>
+            </li>
+          ))}
+          {!events.length && announcement && (
+            <li>
+              <Link href="/updates">
+                <span className={styles.dot} data-kind="notice" aria-hidden="true" />
+                <span className={styles.bulletText}>{announcement}</span>
+              </Link>
+            </li>
+          )}
+        </ul>
+      )}
+
+      <div className={styles.links}>
+        {channelUrl ? (
+          <a href={channelUrl} target="_blank" rel="noopener noreferrer">
+            {t("加入官方社群", "Join community")}
+          </a>
+        ) : (
+          <Link href="/partner">{t("加入官方社群", "Join community")}</Link>
+        )}
+        <Link href="/partner">{t("号主开发文档", "Developer docs")}</Link>
+      </div>
     </section>
   );
 }

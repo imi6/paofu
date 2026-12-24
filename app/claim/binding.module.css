@@ -68,6 +68,7 @@
 .section .notice {
   padding: 10px 12px;
   margin-top: 12px;
+  border-radius: 9px;
   border-inline-start: 3px solid var(--sp-operational-ink);
   background: var(--sp-operational-soft);
   color: var(--sp-slate-900);
@@ -85,7 +86,7 @@
 .account { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: .9rem; }
 .account bdi, .bindRow bdi { font-family: ui-monospace, Consolas, monospace; }
 .account p { flex-basis: 100%; line-height: 1.6; color: var(--sp-slate-600); font-size: .85rem; }
-.status { border-radius: 0; padding: 4px 9px; font-size: .82rem; font-weight: 600; background: var(--sp-degraded-soft); color: var(--sp-degraded-ink); }
+.status { border-radius: var(--radius-pill); padding: 3px 10px; font-size: .82rem; font-weight: 650; background: var(--sp-degraded-soft); color: var(--sp-degraded-ink); }
 .status[data-status="approved"] { background: var(--sp-operational-soft); color: var(--sp-operational-ink); }
 .status[data-status="rejected"] { background: var(--sp-outage-soft); color: var(--sp-outage-ink); }
 @media (min-width: 640px) {

@@ -2,12 +2,12 @@
   display: grid;
   gap: 18px;
   min-width: 0;
-  margin-top: 22px;
+  margin-top: 20px;
 }
 
 .toolbar {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
@@ -17,32 +17,40 @@
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-surface-subtle);
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line-subtle);
+  background: var(--sp-slate-100);
 }
 
 .tabList button {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 46px;
-  padding: 10px 16px;
+  min-height: 40px;
+  padding: 8px 16px;
   border: 0;
-  border-radius: 0;
+  border-radius: 9px;
   background: transparent;
-  color: var(--sp-slate-700);
+  color: var(--sp-slate-600);
   font: inherit;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13.5px;
+  font-weight: 600;
   line-height: 1.4;
   cursor: pointer;
+  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui);
 }
 
-.tabList button + button { border-left: 1px solid var(--color-line); }
-.tabList button:hover { background: var(--color-surface); color: var(--sp-slate-900); }
-.tabList button[aria-selected="true"] { background: var(--brand-forest); color: #fff; }
+.tabList button:hover { color: var(--sp-slate-900); }
+.tabList button[aria-selected="true"] {
+  background: var(--color-surface);
+  color: var(--sp-slate-900);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 7%);
+}
 .tabList button:focus-visible, .panel:focus-visible {
-  outline: 2px solid var(--sp-operational);
-  outline-offset: 3px;
+  outline: 2px solid var(--brand-forest);
+  outline-offset: 2px;
   position: relative;
   z-index: 1;
 }
@@ -57,7 +65,7 @@
 .panel[hidden] { display: none !important; }
 
 @media (max-width: 620px) {
-  .toolbar { flex-direction: column; }
+  .toolbar { flex-direction: column; align-items: stretch; }
   .tabList { width: 100%; }
   .tabList button { padding-inline: 8px; font-size: 13px; }
   .actions { justify-content: flex-end; }

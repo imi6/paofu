@@ -1,13 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { beijing, price } from "@/lib/catalog";
-import { displayTier, localizeEvent } from "@/lib/i18n";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useI18n } from "@/components/i18n";
 import { CommunityStats } from "./community-stats";
 import { useMarket } from "./portal-frame";
 import { Icon } from "./portal-icons";
-import { StationMark } from "./station-mark";
 
 function useSettlementInfo() {
   const { market: { rate } } = useMarket();
@@ -19,82 +17,104 @@ function useSettlementInfo() {
 }
 
 export function CatalogAside() {
-  const { market: { events }, calculate } = useMarket();
+  const { market: { rate } } = useMarket();
   const { locale, t } = useI18n();
-  const settlement = useSettlementInfo();
-  const notices = events.filter(e => e.kind === "notice").length;
-  const recent = events.slice(0, 5).map(event => localizeEvent(event, locale));
+  const [usdAmount, setUsdAmount] = useState(10000);
+  const [currency, setCurrency] = useState<"USDT" | "RMB">("USDT");
+
+  const parsedRate = useMemo(() => {
+    const n = Number(rate);
+    return Number.isFinite(n) && n > 0 ? n : 6.7;
+  }, [rate]);
+
+  const rmbTotal = usdAmount * parsedRate;
+  const usdtTotal = usdAmount;
+
+  const formatMoney = (val: number) =>
+    val.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const minUsd = 100;
+  const maxUsd = 50000;
+  const sliderPct = Math.max(0, Math.min(100, ((usdAmount - minUsd) / (maxUsd - minUsd)) * 100));
+  const sliderStyle = { "--slider-pct": `${sliderPct.toFixed(2)}%` } as CSSProperties;
+
   return (
-    <aside className="pf-aside" aria-label={t("快捷工具和动态", "Quick tools and updates")}>
-      <section className="pf-box pf-updates">
-        <div className="pf-aside-head">
-          <div className="pf-aside-titlewrap">
-            <span className="pf-section-kicker">NEWS</span>
-            <h2>{t("近期动态", "Recent updates")}</h2>
+    <aside className="pf-aside" aria-label={t("收益试算与社区数据", "Earnings calculator and community stats")}>
+      <section className="pf-box pf-inline-calc" aria-label={t("收益试算", "Earnings calculator")}>
+        <div className="pf-inline-calc-head">
+          <div className="pf-inline-calc-title">
+            <Icon name="calculator" size={16} />
+            <h2>{t("收益试算", "Earnings calculator")}</h2>
           </div>
-          <Link className="pf-textlink pf-view-all" href="/updates">
-            {t("VIEW ALL", "VIEW ALL")} <Icon name="arrow" size={13} />
-          </Link>
+          <p>{t("预计跑量收益与汇率换算", "Estimated volume payout & FX conversion")}</p>
         </div>
-        {recent.length ? (
-          <ul>
-            {recent.map(e => (
-              <li key={e.id}>
-                <Link href={`/updates/${encodeURIComponent(e.id)}`}>
-                  <span className="pf-update-bar" data-kind={e.kind} aria-hidden="true" />
-                  <StationMark stationId={e.stationId} name={e.stationName} size={26} className="pf-update-icon" />
-                  <div className="pf-update-body">
-                    <div className="pf-update-meta">
-                      <span className={e.kind === "notice" ? "pf-tag-notice" : ""}>
-                        {e.kind === "price" ? t("团队调价", "Rate change") : t("号台公告", "Notice")}
-                      </span>
-                      <time dateTime={e.publishedAt}>{beijing(e.publishedAt, locale)}</time>
-                    </div>
-                    <p>
-                      {e.kind === "price" && e.before && e.after
-                        ? <>{e.stationName} · {displayTier(e.label || "统一价", locale)}{t("　", " ")}¥{price(e.before, locale)} → <b>¥{price(e.after, locale)}</b></>
-                        : e.title}
-                    </p>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="pf-muted">{t("暂无调价记录或近期公告。关注号台后，可在「我的关注」集中查看动态。", "No recent rate changes or notices. Follow platforms to track their updates.")}</p>
-        )}
-        <Link className="pf-notices" href="/updates?kind=notice">
-          <Icon name="calendar" size={14} />
-          {t(`近 24 小时 · ${notices} 条公告`, `Last 24 hours · ${notices} ${notices === 1 ? "notice" : "notices"}`)}
-          <Icon name="right" size={13} />
+
+        <div className="pf-inline-calc-sliderwrap">
+          <div className="pf-inline-calc-row">
+            <span>{t("预估跑量额度 (USD)", "Est. volume (USD)")}</span>
+            <strong>${usdAmount.toLocaleString(locale)}</strong>
+          </div>
+          <input
+            type="range"
+            className="pf-range-slider"
+            style={sliderStyle}
+            min={minUsd}
+            max={maxUsd}
+            step={100}
+            value={usdAmount}
+            aria-label={t("预估跑量额度", "Estimated volume")}
+            onChange={e => setUsdAmount(Number(e.target.value))}
+          />
+        </div>
+
+        <div className="pf-inline-calc-seg" role="group" aria-label={t("结算币种展示", "Settlement currency")}>
+          <button
+            type="button"
+            aria-pressed={currency === "USDT"}
+            onClick={() => setCurrency("USDT")}
+          >
+            {t("USDT 结算", "USDT settle")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={currency === "RMB"}
+            onClick={() => setCurrency("RMB")}
+          >
+            {t("RMB 结算", "RMB settle")}
+          </button>
+        </div>
+
+        <div className="pf-inline-calc-result" role="status" aria-atomic="true">
+          {currency === "USDT" ? (
+            <>
+              <strong className="pf-inline-calc-main">¥{formatMoney(rmbTotal)} RMB</strong>
+              <span className="pf-inline-calc-sub">{formatMoney(usdtTotal)} USDT</span>
+            </>
+          ) : (
+            <>
+              <strong className="pf-inline-calc-main">¥{formatMoney(rmbTotal)} RMB</strong>
+              <span className="pf-inline-calc-sub">{t(`人民币直结 · 约 ${formatMoney(usdtTotal)} USDT`, `Direct CNY · ~${formatMoney(usdtTotal)} USDT`)}</span>
+            </>
+          )}
+          <small className="pf-inline-calc-formula">
+            {t(
+              `换算公式: $${usdAmount.toLocaleString(locale)} × ¥${rate}`,
+              `Formula: $${usdAmount.toLocaleString(locale)} × ¥${rate}`,
+            )}
+          </small>
+          <small className="pf-inline-calc-note">
+            {currency === "USDT"
+              ? t("24H 实时保量结算", "24H live volume settlement")
+              : t("支持收款码人民币实时结算", "Direct CNY QR payout supported")}
+          </small>
+        </div>
+
+        <Link href="/claim" className="pf-btn pf-inline-calc-cta">
+          <span>{t("立即领号开始跑量", "Claim a seat & start running")}</span>
         </Link>
       </section>
 
       <CommunityStats compact />
-
-      <div className="pf-estimator">
-        <div className="pf-estimator-head">
-          <span className="pf-section-kicker">CALCULATOR</span>
-          <h2>{t("收益试算", "Earnings calculator")}</h2>
-        </div>
-        <p>{t("按当前公开单价、套餐与参考汇率预估人民币与 USDT 应结金额。", "Estimate CNY and USDT payouts using live rates and reference exchange rate.")}</p>
-        <button className="pf-kougei-cta" type="button" onClick={() => calculate()}>
-          <span>{t("打开试算器", "Open calculator")}</span>
-          <Icon name="arrow" size={15} />
-        </button>
-      </div>
-
-      <nav className="pf-box pf-tools" aria-label={t("常用入口", "Quick links")}>
-        <Link href="/bills"><Icon name="bill" size={15} />{t("我的账单", "My Bills")}<Icon name="right" size={14} /></Link>
-        <Link href="/updates?followed=1"><Icon name="star" size={15} />{t("关注动态", "Following updates")}<Icon name="right" size={14} /></Link>
-        <Link href="/partner"><Icon name="grid" size={15} />{t("号台合作", "Partnerships")}<Icon name="upRight" size={14} /></Link>
-        <details className="pf-settlement">
-          <summary><Icon name="bill" size={15} />{t("结算与账单说明", "Settlement and billing")}<Icon name="chevronDown" size={14} /></summary>
-          <p>{settlement.calculation}</p>
-          <p>{settlement.status}</p>
-          <Link href="/bills">{t("核对账单", "Check your bills")}<Icon name="arrow" size={14} /></Link>
-        </details>
-      </nav>
     </aside>
   );
 }

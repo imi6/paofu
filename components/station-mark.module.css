@@ -3,7 +3,8 @@
   place-items: center;
   flex: none;
   overflow: hidden;
-  border-radius: 0;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-subtle);
   background: var(--color-surface-subtle);
   color: var(--sp-slate-900);
   font-weight: 700;
@@ -23,7 +24,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border-radius: 0;
+  border-radius: 8px;
 }
 
 .mark svg {
@@ -34,64 +35,60 @@
 .mark[data-platform="Claude"] {
   color: var(--major-design);
   background: var(--sp-partial-soft);
-  border-color: color-mix(in srgb, var(--major-design) 45%, var(--color-line));
+  border-color: color-mix(in srgb, var(--major-design) 25%, var(--color-line));
 }
 
 .mark[data-platform="Gemini"] {
   color: var(--major-movie);
   background: var(--sp-maintenance-soft);
-  border-color: color-mix(in srgb, var(--major-movie) 45%, var(--color-line));
+  border-color: color-mix(in srgb, var(--major-movie) 25%, var(--color-line));
 }
 
 .mark[data-platform="ChatGPT"] {
   color: var(--major-photo);
   background: var(--sp-operational-soft);
-  border-color: color-mix(in srgb, var(--major-photo) 45%, var(--color-line));
+  border-color: color-mix(in srgb, var(--major-photo) 25%, var(--color-line));
 }
 
 .mark[data-platform="OpenAI"] {
   color: var(--major-media);
   background: var(--color-surface-subtle);
-  border-color: color-mix(in srgb, var(--major-media) 45%, var(--color-line));
+  border-color: color-mix(in srgb, var(--major-media) 25%, var(--color-line));
 }
 
 .mark[data-platform="GCP300"] {
   color: var(--sp-degraded-ink);
   background: var(--sp-degraded-soft);
-  border-color: color-mix(in srgb, var(--major-game) 55%, var(--color-line));
+  border-color: color-mix(in srgb, var(--major-game) 35%, var(--color-line));
 }
 
 :global(html[data-theme="dark"]) .mark[data-has-image="true"] {
-  background: #222222;
+  background: var(--color-surface-subtle);
   border-color: var(--color-line-strong);
 }
 
 :global(html[data-theme="dark"]) .mark[data-platform="Claude"] {
   color: var(--sp-partial-ink);
   background: var(--sp-partial-soft);
-  border-color: color-mix(in srgb, var(--sp-partial-ink) 40%, var(--color-line));
 }
 
 :global(html[data-theme="dark"]) .mark[data-platform="Gemini"] {
   color: var(--sp-maintenance-ink);
   background: var(--sp-maintenance-soft);
-  border-color: color-mix(in srgb, var(--sp-maintenance-ink) 40%, var(--color-line));
 }
 
 :global(html[data-theme="dark"]) .mark[data-platform="GCP300"] {
   color: var(--sp-degraded-ink);
   background: var(--sp-degraded-soft);
-  border-color: color-mix(in srgb, var(--sp-degraded-ink) 40%, var(--color-line));
 }
 
 :global(html[data-theme="dark"]) .mark[data-platform="ChatGPT"] {
   color: var(--sp-operational-ink);
   background: var(--sp-operational-soft);
-  border-color: color-mix(in srgb, var(--sp-operational-ink) 40%, var(--color-line));
 }
 
 :global(html[data-theme="dark"]) .mark[data-platform="OpenAI"] {
-  color: #f2f2f2;
-  background: #262626;
-  border-color: #484848;
+  color: #f4f7fb;
+  background: var(--color-surface-subtle);
+  border-color: var(--color-line-strong);
 }

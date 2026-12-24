@@ -17,13 +17,13 @@ type CalculatorProps = {
   quoteId?: string;
 };
 
-const usagePresets = ["50", "100", "200", "500", "1000"] as const;
+const usagePresets = ["100", "500", "1000", "5000", "10000"] as const;
 
 export function Calculator({ stations, rate, stationId, quoteId }: CalculatorProps) {
   const { locale, t } = useI18n();
   const title = t("收益试算", "Earnings calculator");
   const [choice, setChoice] = useState({ stationId, quoteId });
-  const [usage, setUsage] = useState("100");
+  const [usage, setUsage] = useState("1000");
   const [customRate, setCustomRate] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => setChoice({ stationId, quoteId }), [stationId, quoteId]);
@@ -144,20 +144,6 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
 type TrendProps = { points: PricePoint[]; unit: string; compact?: boolean };
 const englishDate = new Intl.DateTimeFormat("en", { timeZone: "Asia/Shanghai", month: "short", day: "numeric", year: "numeric" });
 
-function barTone(days: PricePoint[], index: number): "empty" | "up" | "down" | "flat" {
-  const current = days[index]?.amount;
-  if (current === null || !Number.isFinite(current)) return "empty";
-  for (let i = index - 1; i >= 0; i -= 1) {
-    const prev = days[i]?.amount;
-    if (prev !== null && Number.isFinite(prev)) {
-      if (current > prev) return "up";
-      if (current < prev) return "down";
-      return "flat";
-    }
-  }
-  return "flat";
-}
-
 // Anchor the week to the last Beijing calendar date, not the browser's clock.
 // A missing day gets a slot but never inherits a neighbouring price.
 function chartWeek(points: PricePoint[]): PricePoint[] {
@@ -190,6 +176,22 @@ function pricePlot(days: PricePoint[], low: number, high: number) {
     runs[runs.length - 1].push({ index, amount, x, y });
   });
   return { ticks, runs };
+}
+
+function smoothSvgPath(coords: { x: number; y: number }[]): string {
+  if (!coords.length) return "";
+  if (coords.length === 1) {
+    const p = coords[0];
+    return `M 4 ${p.y.toFixed(2)} L 128 ${p.y.toFixed(2)}`;
+  }
+  let d = `M ${coords[0].x.toFixed(2)} ${coords[0].y.toFixed(2)}`;
+  for (let i = 1; i < coords.length; i += 1) {
+    const prev = coords[i - 1];
+    const curr = coords[i];
+    const cx = ((prev.x + curr.x) / 2).toFixed(2);
+    d += ` C ${cx} ${prev.y.toFixed(2)}, ${cx} ${curr.y.toFixed(2)}, ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
+  }
+  return d;
 }
 
 export function TrendChart({ points, unit, compact = false }: TrendProps) {
@@ -228,19 +230,37 @@ export function TrendChart({ points, unit, compact = false }: TrendProps) {
       : low === high
         ? t("报价持平", "Stable")
         : `${delta > 0 ? "+" : "-"}${price(Math.abs(delta))}`;
-    const stateTone = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
-    const barRatio = (amount: number | null) => {
-      if (amount === null || !Number.isFinite(amount)) return 0.3;
-      if (low === high) return 0.78;
-      return 0.42 + ((amount - low) / (high - low)) * 0.58;
-    };
+    const stateTone = delta < 0 ? "down" : "up";
     const summary = [title, state, ...known.map(p => `${displayDate(p.date)} ${describe(p)}`)].filter(Boolean).join(t("，", "; "));
     const hoveredDay = hoveredIdx !== null ? days[hoveredIdx] : null;
+
+    const W = 132;
+    const H = 38;
+    const padX = 5;
+    const topY = 7;
+    const botY = H - 8;
+    const span = Math.max(days.length - 1, 1);
+    const coords: { idx: number; x: number; y: number }[] = [];
+    days.forEach((p, idx) => {
+      if (p.amount === null || !Number.isFinite(p.amount)) return;
+      const x = days.length === 1 ? W / 2 : padX + (idx / span) * (W - padX * 2);
+      const norm = low === high ? 0.54 : (p.amount - low) / (high - low);
+      const y = botY - norm * (botY - topY);
+      coords.push({ idx, x, y });
+    });
+
+    const linePath = smoothSvgPath(coords);
+    const firstX = coords.length === 1 ? 4 : coords[0].x;
+    const lastX = coords.length === 1 ? 128 : coords[coords.length - 1].x;
+    const areaPath = linePath ? `${linePath} L ${lastX.toFixed(2)} ${H} L ${firstX.toFixed(2)} ${H} Z` : "";
+    const activeCoord = hoveredIdx !== null ? coords.find(c => c.idx === hoveredIdx) : undefined;
+
     return (
       <span
         role="img"
         aria-label={summary}
         className={styles.mini}
+        data-tone={stateTone}
         onMouseLeave={() => setHoveredIdx(null)}
       >
         {hoveredDay && (
@@ -249,27 +269,45 @@ export function TrendChart({ points, unit, compact = false }: TrendProps) {
             <strong>{describe(hoveredDay)}</strong>
           </span>
         )}
-        <span className={styles.miniBars} aria-hidden="true">
-          {days.map((p, i) => {
-            const tone = barTone(days, i);
-            const height = `${Math.round(barRatio(p.amount) * 100)}%`;
-            return (
-              <span
-                key={p.date}
-                className={styles.pillHit}
-                onMouseEnter={() => setHoveredIdx(i)}
-              >
-                <span
-                  className={styles.pill}
-                  data-tone={tone}
-                  data-hovered={hoveredIdx === i ? "true" : "false"}
-                  style={{ height }}
-                />
-              </span>
-            );
-          })}
+        <svg className={styles.miniSvg} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {areaPath && <path d={areaPath} fill={`url(#${gradientId})`} />}
+          {linePath && (
+            <path
+              d={linePath}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {activeCoord && (
+            <circle
+              cx={activeCoord.x}
+              cy={activeCoord.y}
+              r="3.2"
+              fill="var(--color-surface)"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+          )}
+        </svg>
+        <span className={styles.miniHitRow} aria-hidden="true">
+          {days.map((p, i) => (
+            <span
+              key={p.date}
+              className={styles.miniHitCell}
+              onMouseEnter={() => setHoveredIdx(i)}
+            />
+          ))}
         </span>
-        <span className={styles.miniCaption} data-tone={stateTone}>{state}</span>
       </span>
     );
   }
@@ -338,29 +376,29 @@ export function TrendChart({ points, unit, compact = false }: TrendProps) {
           <div className={styles.graph} aria-hidden="true">
             <svg width="100%" height="100%">
               {ticks.map((_, i) => (
-                <line key={i} x1="0" x2="100%" y1={`${i * 50}%`} y2={`${i * 50}%`} stroke="var(--color-line-strong)" strokeDasharray="4 4" />
+                <line key={i} x1="0" x2="100%" y1={`${i * 50}%`} y2={`${i * 50}%`} stroke="var(--color-line)" strokeDasharray="4 4" />
               ))}
               {/* Scale only paths. Circles keep their pixel radius at every aspect ratio. */}
               <svg viewBox="0 0 100 100" preserveAspectRatio="none">
                 <defs>
                   <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-                    <stop stopColor="currentColor" stopOpacity="0.18" />
+                    <stop stopColor="currentColor" stopOpacity="0.22" />
                     <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
                   </linearGradient>
                 </defs>
                 {runs.map(run => {
                   if (run.length < 2) return null;
-                  const path = run.map(({ x, y }, i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
+                  const path = smoothSvgPath(run);
                   return (
                     <g key={run[0].index}>
                       <path d={`${path} V100 H${run[0].x} Z`} fill={`url(#${gradientId})`} />
-                      <path d={path} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                      <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                     </g>
                   );
                 })}
               </svg>
               {dots.map(({ index, x, y }) => (
-                <circle key={index} cx={`${x}%`} cy={`${y}%`} r={active === days[index] ? 4.5 : 3.4} fill="white" stroke="currentColor" strokeWidth="1.8" />
+                <circle key={index} cx={`${x}%`} cy={`${y}%`} r={active === days[index] ? 4.5 : 3.4} fill="var(--color-surface)" stroke="currentColor" strokeWidth="1.9" />
               ))}
             </svg>
             {ends.map(({ index, amount, x, y }, i) => {

@@ -1,10 +1,10 @@
 .todos {
   min-width: 0;
-  padding: 4px 16px;
-  border: 1px solid var(--color-line-strong);
-  border-left: 3px solid var(--sp-slate-900);
-  border-radius: 0;
+  padding: 6px 18px;
+  border: 1px solid color-mix(in srgb, var(--sp-operational) 30%, var(--color-line));
+  border-radius: var(--radius-card);
   background: var(--color-surface);
+  box-shadow: var(--shadow-card);
   color: var(--sp-slate-900);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -18,11 +18,15 @@
   gap: 0 16px;
 }
 
-.row + .row { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
-.row strong { color: var(--sp-slate-600); font-size: 13px; }
+.row + .row { border-top: 1px solid var(--color-line-subtle); }
+.row strong { color: var(--sp-operational-ink); font-size: 13px; }
 .row a {
   padding-block: 10px;
-  color: inherit;
+  color: var(--sp-slate-800);
+  font-weight: 550;
+}
+.row a:hover {
+  color: var(--brand-forest);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

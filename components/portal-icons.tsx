@@ -6,6 +6,7 @@ const paths = {
   pulse: "M2 12h5l3-8 4 16 3-8h5",
   ticket: "M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM14 5v2m0 4v2m0 4v2",
   user: "M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2",
+  users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   bill: "M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h4",
   refresh: "M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5",
   search: "M3 10.5a7.5 7.5 0 1 0 15 0 7.5 7.5 0 0 0-15 0M16 16l5 5",
@@ -28,7 +29,7 @@ const paths = {
   announce: "M4 9h4l11-5v16L8 15H4zM8 9v6l2 5H7l-2-5m17-5v4",
   bell: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0",
   history: "M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2",
-  poster: "M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 15l4.5-4.5a1.5 1.5 0 0 1 2.1 0L16 16m-2-2 1.8-1.8a1.5 1.5 0 0 1 2.1 0L20 14M9 8.5h.01",
+  poster: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z",
   upload: "M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4",
   download: "M12 4v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
   zoomIn: "M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM15.8 15.8 20.5 20.5M10.5 7.5v6M7.5 10.5h6",
@@ -95,14 +96,14 @@ const statusGlyphs = {
     mark: <path d="M6.4 5.4v5.2M9.6 5.4v5.2" stroke="#fff" strokeWidth="1.65" strokeLinecap="round" />,
   },
   unknown: {
-    fill: "var(--sp-slate-200)",
+    fill: "var(--sp-slate-300)",
     mark: <circle cx="8" cy="8" r="2" fill="#fff" />,
   },
 };
 
 export type StatusTone = keyof typeof statusGlyphs;
 
-/** Filled circular status icon matching status.openai.com's 16x16 indicators. */
+/** Filled circular status icon. */
 export function StatusGlyph({ tone, size = 16 }: { tone: StatusTone; size?: number }) {
   const { fill, mark } = statusGlyphs[tone] ?? statusGlyphs.unknown;
   return (
@@ -115,20 +116,18 @@ export function StatusGlyph({ tone, size = 16 }: { tone: StatusTone; size?: numb
   );
 }
 
-export function BrandMark({ size = 30 }: { size?: number }) {
+export function BrandMark({ size = 34 }: { size?: number }) {
   return (
     <SiteIcon iconKey="brand" size={size}>
-      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="pf-brand-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#232b3d" />
-            <stop offset="1" stopColor="#0f131c" />
-          </linearGradient>
-        </defs>
-        <rect width="32" height="32" rx="10" fill="url(#pf-brand-bg)" />
-        <rect x="0.5" y="0.5" width="31" height="31" rx="9.5" stroke="#fff" strokeOpacity="0.16" />
-        <path d="M7.5 19.5 14.5 9h5l-7 10.5z" fill="#34d399" />
-        <path d="M12.5 23 20.5 11h4.8L17.3 23z" fill="#FFFFFF" />
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect width="36" height="36" rx="11" fill="#e6f8f0" />
+        <path
+          d="M24.2 10.4c1.9 0 3.4 1.5 3.4 3.4 0 1.2-.6 2.3-1.6 2.9.8 1.3 1.2 2.8 1.2 4.4 0 4.3-3.5 7.4-8.1 7.4H13c-3.1 0-5.4-2.1-5.4-4.9 0-2.4 1.7-4.3 4.1-4.8-.4-.8-.6-1.7-.6-2.6 0-3.3 2.7-5.8 6.2-5.8 1.4 0 2.7.4 3.7 1.2.9-.8 2-1.2 3.2-1.2Z"
+          fill="#16a36e"
+        />
+        <circle cx="15.8" cy="15.4" r="1.35" fill="#ffffff" />
+        <path d="M10.4 23.6c1.5 1.1 3.5 1.5 5.6 1.1" stroke="#a7f3d0" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M25.6 21.8c1.9-.3 3.3-1.7 3.3-3.5 0-1.4-.8-2.5-2-2.9" stroke="#16a36e" strokeWidth="2.1" strokeLinecap="round" />
       </svg>
     </SiteIcon>
   );

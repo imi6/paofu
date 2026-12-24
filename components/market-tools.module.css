@@ -15,7 +15,7 @@
   margin: 0;
   font-family: var(--font-display);
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1.4;
 }
@@ -35,7 +35,7 @@
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
-  font-weight: 500;
+  font-weight: 550;
   color: var(--sp-slate-700);
 }
 
@@ -43,30 +43,30 @@
 .fields select {
   min-width: 0;
   width: 100%;
-  height: 38px;
+  height: 40px;
   border: 1px solid var(--color-line-strong);
-  border-radius: 0;
-  padding: 0 11px;
+  border-radius: var(--radius-control);
+  padding: 0 12px;
   background: var(--color-surface);
   color: var(--sp-slate-900);
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 450;
   text-overflow: ellipsis;
-  transition: border-color 140ms var(--ease-ui);
+  transition: border-color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui);
 }
 
 .fields input:focus,
 .fields select:focus {
-  border-color: var(--sp-slate-900);
+  border-color: var(--brand-forest);
+  box-shadow: 0 0 0 3px rgb(22 163 110 / 12%);
   outline: none;
 }
 
 .panel :is(input, select, button):focus-visible {
-  outline: 2px solid var(--sp-slate-900);
+  outline: 2px solid var(--brand-forest);
   outline-offset: 2px;
 }
 
-/* Humane usage quick presets */
 .presets {
   display: flex;
   flex-wrap: wrap;
@@ -81,17 +81,17 @@
 }
 .presetBtn {
   height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--color-line-strong);
-  border-radius: 0;
-  background: var(--color-surface);
+  padding: 0 11px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface-subtle);
   color: var(--sp-slate-600);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 550;
   transition: background-color 130ms var(--ease-ui), border-color 130ms var(--ease-ui), color 130ms var(--ease-ui);
 }
 .presetBtn:hover {
-  background: var(--sp-slate-50);
+  background: var(--sp-slate-100);
   border-color: var(--sp-slate-300);
   color: var(--sp-slate-900);
 }
@@ -106,7 +106,7 @@
 .empty {
   margin: 10px 0 0;
   font-size: 12px;
-  color: var(--sp-slate-600);
+  color: var(--sp-slate-500);
   line-height: 1.6;
 }
 
@@ -127,35 +127,32 @@
   border: 0;
   padding: 0;
   background: transparent;
-  color: var(--sp-slate-900);
+  color: var(--brand-forest);
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
+  min-height: 28px;
+}
+.rateNote button:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-  min-height: 28px;
 }
 
 .result {
   padding: 15px 16px;
   color: var(--sp-slate-600);
-  background: var(--sp-slate-50);
+  background: var(--color-surface-subtle);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-panel);
 }
 
 .result strong {
   display: block;
-  color: var(--sp-slate-900);
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.028em;
-  line-height: 1.3;
-}
-
-.result strong {
   margin-top: 4px;
   color: var(--sp-operational-ink);
   font-size: clamp(19px, 5cqw, 24px);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
 }
 
 .resultFoot {
@@ -178,11 +175,11 @@
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--color-line-strong);
-  border-radius: 0;
+  border-radius: 8px;
   background: var(--color-surface);
-  color: var(--sp-slate-900);
+  color: var(--sp-slate-800);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
 }
 .copyResult:hover { background: var(--sp-slate-100); }
@@ -195,19 +192,39 @@
 .result:lang(en) > div:not(.resultFoot) { display: flex; flex-direction: column; justify-content: space-between; }
 .error { grid-column: 1 / -1; margin: 0; color: var(--sp-outage-ink); }
 
-/* Compact 7-day vertical pill bars with instant status.openai.com hover tooltip */
+/* Smooth 7-day Emerald Bezier Area Sparkline */
 .mini {
   position: relative;
-  display: inline-grid;
-  justify-items: center;
-  gap: 4px;
-  width: 98px;
+  display: inline-block;
+  width: 132px;
   max-width: 100%;
+  height: 38px;
+  color: var(--sp-operational);
+}
+.mini[data-tone="down"] {
+  color: var(--sp-degraded);
 }
 
 .miniEmpty {
   font-size: 12px;
   color: var(--sp-slate-400);
+}
+
+.miniSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.miniHitRow {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.miniHitCell {
+  flex: 1 1 0;
+  height: 100%;
 }
 
 .miniTooltip {
@@ -220,12 +237,12 @@
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  padding: 5px 9px;
-  border-radius: 0;
+  padding: 5px 10px;
+  border-radius: 8px;
   background: var(--sp-slate-900);
   color: #fff;
   white-space: nowrap;
-  box-shadow: 0 8px 20px rgb(10 10 14 / 22%);
+  box-shadow: 0 8px 20px rgb(15 23 42 / 22%);
 }
 .miniTooltip::after {
   content: "";
@@ -239,57 +256,13 @@
 .miniTooltip small { font-size: 11px; color: var(--sp-slate-300); }
 .miniTooltip strong { font-size: 12px; font-weight: 600; color: #fff; }
 
-.miniBars {
-  display: inline-flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 2px;
-  height: 24px;
-  width: 100%;
-}
-
-.pillHit {
-  flex: 1 1 0;
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-inline: 1px;
-}
-
-.pill {
-  width: 100%;
-  max-width: 8px;
-  min-height: 6px;
-  border-radius: 0;
-  background: var(--sp-operational);
-  transition: background-color 150ms var(--ease-ui), transform 150ms var(--ease-ui), opacity 150ms var(--ease-ui);
-}
-
-.pill[data-tone="up"] { background: var(--sp-operational-hover); }
-.pill[data-tone="down"] { background: var(--sp-degraded); }
-.pill[data-tone="empty"] { background: var(--sp-slate-100); }
-.pill[data-hovered="true"] {
-  transform: scaleY(1.12);
-  transform-origin: bottom;
-  filter: brightness(0.92);
-}
-
-.miniCaption {
-  font-size: 11px;
-  line-height: 1;
-  color: var(--sp-slate-500);
-  white-space: nowrap;
-}
-.miniCaption[data-tone="up"] { color: var(--sp-operational-ink); font-weight: 500; }
-.miniCaption[data-tone="down"] { color: var(--sp-degraded-ink); font-weight: 500; }
-
-/* Seven-day detail. The grid and SVG share the same seven column centres. */
+/* Seven-day detail chart */
 .trend {
-  --trend-blue: var(--major-movie);
-  padding: clamp(12px, 2vw, 20px);
+  --trend-blue: var(--sp-operational);
+  padding: clamp(14px, 2.2vw, 20px);
   font-size: 12px;
-  color: var(--sp-slate-600);
+  color: var(--sp-slate-500);
+  border-radius: var(--radius-panel);
 }
 
 .chartHead .heading { color: var(--color-ink); }
@@ -301,7 +274,7 @@
 }
 .change strong {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--sp-slate-700);
 }
 .change strong[data-tone="up"] { color: var(--sp-operational-ink); }
@@ -311,8 +284,8 @@
   margin-top: 4px;
   line-height: 20px;
 }
-.readout { color: var(--trend-blue); }
-.readout strong { margin-inline-start: 4px; font-weight: 600; }
+.readout { color: var(--sp-operational-ink); }
+.readout strong { margin-inline-start: 4px; font-weight: 650; }
 
 .chartFrame {
   --plot-height: 148px;
@@ -345,22 +318,22 @@
 .day {
   min-width: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 8px;
   background-color: transparent;
   padding: calc(var(--plot-top) + var(--plot-height) + 28px) 0 4px;
   font-size: clamp(9px, 4.4cqw, 12px);
   white-space: nowrap;
   line-height: 16px;
-  color: var(--sp-slate-600);
+  color: var(--sp-slate-500);
 }
 .day[data-active="true"] {
-  background-color: var(--sp-maintenance-soft);
-  color: var(--sp-maintenance-ink);
-  font-weight: 600;
+  background-color: var(--sp-operational-soft);
+  color: var(--sp-operational-ink);
+  font-weight: 650;
 }
-.day:active { background-color: var(--sp-maintenance-soft); }
+.day:active { background-color: var(--sp-operational-soft); }
 .panel .day:focus-visible {
-  outline-color: var(--trend-blue);
+  outline-color: var(--brand-forest);
   outline-offset: -2px;
 }
 
@@ -379,9 +352,9 @@
   max-width: 46%;
   transform: translateY(calc(-100% - 8px));
   font-size: clamp(11px, 4.6cqw, 13px);
-  font-weight: 600;
+  font-weight: 650;
   line-height: 16px;
-  text-shadow: 0 0 4px white, 0 0 2px white;
+  text-shadow: 0 0 4px var(--color-surface), 0 0 2px var(--color-surface);
 }
 .endpoint[data-below="true"] { transform: translateY(8px); }
 
@@ -393,7 +366,7 @@
 .extremes strong {
   margin-inline-start: 4px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--color-ink);
 }
 

@@ -34,7 +34,7 @@ export function PartnerTemplate({ contactUrl }: { contactUrl: string }) {
   return (
     <div className="pf-partner-info" style={{ gridColumn: "1 / -1", minWidth: 0 }}>
       <h2>{t("合作信息发送模板", "Partnership message template")}</h2>
-      <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0, padding: 18, borderRadius: 0, border: "1px solid var(--color-line)", background: "var(--color-surface-subtle)", font: "inherit", lineHeight: 1.9 }}>{template}</pre>
+      <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0, padding: 18, borderRadius: "var(--radius-panel)", border: "1px solid var(--color-line)", background: "var(--color-surface-subtle)", font: "inherit", lineHeight: 1.9 }}>{template}</pre>
       <div className="pf-partner-links">
         <button type="button" className="pf-btn" onClick={copyTemplate}>
           <Icon name={result === "copied" ? "check" : "copy"} size={14} />{t("复制合作模板", "Copy partnership template")}

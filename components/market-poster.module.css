@@ -1,15 +1,14 @@
 .dialog {
   width: min(560px, calc(100vw - 24px));
   max-height: 90dvh;
-  border-radius: 0;
+  border-radius: var(--radius-card);
   overflow: hidden;
 }
 
 .dialog::backdrop {
-  background: rgb(16 16 16 / 58%);
+  background: rgb(15 23 42 / 54%);
 }
 
-/* A filtered dialog is a containing block for its fixed-position lightbox. */
 .dialog[data-lightbox="true"] {
   width: 100vw;
   height: 100dvh;
@@ -43,8 +42,8 @@
   margin: 0;
   font-family: var(--font-display);
   font-size: 18px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--sp-slate-900);
 }
 
@@ -66,8 +65,8 @@
   padding: 10px 14px;
   color: var(--color-warning);
   background: var(--color-warning-soft);
-  border-left: 3px solid var(--major-game);
-  border-radius: 0;
+  border: 1px solid color-mix(in srgb, var(--sp-degraded) 30%, transparent);
+  border-radius: var(--radius-control);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -90,8 +89,8 @@
 .groupRow button {
   flex: none;
   min-height: 32px;
-  padding: 0 12px;
-  border-radius: 0;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-line-strong);
   background: var(--color-surface);
   color: var(--sp-slate-600);
@@ -102,7 +101,7 @@
 .groupRow button:hover {
   background: var(--color-surface-subtle);
   color: var(--sp-slate-900);
-  border-color: var(--sp-slate-900);
+  border-color: var(--sp-slate-300);
 }
 .groupRow button[aria-pressed="true"] {
   background: var(--brand-forest);
@@ -123,54 +122,51 @@
 
 .segmented {
   display: inline-flex;
-  padding: 0;
-  gap: 0;
-  border-radius: 0;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-surface-subtle);
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--sp-slate-100);
 }
 
 .segmented button {
-  min-height: 32px;
+  min-height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--sp-slate-600);
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 550;
   white-space: nowrap;
-  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
-}
-.segmented button + button {
-  border-left: 1px solid var(--color-line);
+  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui);
 }
 .segmented button:hover {
   color: var(--sp-slate-900);
 }
 .segmented button[aria-pressed="true"] {
-  background: var(--brand-forest);
-  color: #ffffff;
-  font-weight: 600;
+  background: var(--color-surface);
+  color: var(--sp-slate-900);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 7%);
 }
 
 .stage {
   position: relative;
-  border-radius: 0;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-paper);
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-subtle);
   padding: 8px;
   overflow: hidden;
   transition: background-color 180ms var(--ease-ui), border-color 180ms var(--ease-ui);
 }
 .stage[data-theme="dark"] {
-  background: #121212;
-  border-color: #333333;
+  background: #0b1117;
+  border-color: #212e3d;
 }
 
 .previewWrap {
   position: relative;
-  border-radius: 0;
+  border-radius: 10px;
   overflow: hidden;
 }
 
@@ -187,7 +183,7 @@
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 0;
+  border-radius: 10px;
   transition: opacity 180ms var(--ease-ui);
 }
 .stage[data-updating="true"] .previewImg {
@@ -203,16 +199,17 @@
   gap: 5px;
   min-height: 32px;
   padding: 0 12px;
-  border: 1px solid rgb(255 255 255 / 24%);
-  border-radius: 0;
-  background: #1a1a1a;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: var(--radius-pill);
+  background: rgb(15 23 42 / 80%);
+  backdrop-filter: blur(8px);
   color: #ffffff;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 550;
   transition: background-color 140ms var(--ease-ui);
 }
 .zoomBadge:hover {
-  background: #333333;
+  background: rgb(15 23 42 / 94%);
 }
 
 .loading {
@@ -232,7 +229,7 @@
 .downloadBtn,
 .copyBtn {
   width: 100%;
-  min-height: 44px;
+  min-height: 42px;
   font-size: 13.5px;
   font-weight: 600;
 }
@@ -255,7 +252,7 @@
   position: fixed;
   inset: 0;
   z-index: 210;
-  background: rgb(14 14 14 / 92%);
+  background: rgb(11 17 23 / 92%);
   display: flex;
   flex-direction: column;
 }
@@ -277,12 +274,12 @@
   gap: 6px;
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 0;
-  border: 1px solid rgb(255 255 255 / 26%);
-  background: #1a1a1a;
+  border-radius: var(--radius-control);
+  border: 1px solid rgb(255 255 255 / 22%);
+  background: rgb(255 255 255 / 10%);
   color: #ffffff;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 550;
   transition: background-color 140ms var(--ease-ui);
 }
 .lightboxClose {
@@ -291,7 +288,7 @@
 }
 .lightboxBtn:hover,
 .lightboxClose:hover {
-  background: #333333;
+  background: rgb(255 255 255 / 20%);
 }
 
 .lightboxScroll {
@@ -309,7 +306,7 @@
   width: auto;
   height: auto;
   object-fit: contain;
-  border-radius: 0;
+  border-radius: 12px;
   cursor: zoom-in;
   box-shadow: 0 24px 64px rgb(0 0 0 / 50%);
 }
@@ -319,7 +316,7 @@
   width: min(920px, 160vw);
   max-width: none;
   height: auto;
-  border-radius: 0;
+  border-radius: 12px;
   cursor: zoom-out;
   box-shadow: 0 24px 64px rgb(0 0 0 / 50%);
 }

@@ -87,7 +87,7 @@ export default async function PartnerPage() {
           <h2>{t("3 步接入与核对要求", "Three steps to onboarding and reconciliation")}</h2>
           <ol style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 12, listStyle: "none", margin: 0, padding: 0 }}>
             {steps.map(([title, description]) => (
-              <li key={title} style={{ padding: 18, borderRadius: 0, border: "1px solid var(--color-line)", borderTop: "2px solid var(--sp-slate-900)", background: "var(--color-surface-subtle)" }}>
+              <li key={title} style={{ padding: 18, borderRadius: "var(--radius-panel)", border: "1px solid var(--color-line)", borderTop: "3px solid var(--brand-forest)", background: "var(--color-surface-subtle)" }}>
                 <h3 style={{ fontSize: 15, margin: 0 }}>{title}</h3>
                 <p style={{ margin: "8px 0 0" }}>{description}</p>
               </li>

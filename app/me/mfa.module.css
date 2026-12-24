@@ -13,8 +13,8 @@
   height: auto;
   margin: 12px auto;
   padding: 10px;
-  border: 1px solid var(--color-line-strong);
-  border-radius: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
   background: #fff;
 }
 .key, .codes, .field { font-size: 13.5px; color: var(--sp-slate-900); }
@@ -46,7 +46,7 @@
   height: 30px;
   padding: 0 10px;
   border: 1px solid var(--color-line-strong);
-  border-radius: 0;
+  border-radius: 8px;
   background: var(--color-surface);
   color: var(--sp-slate-900);
   font-size: 12px;

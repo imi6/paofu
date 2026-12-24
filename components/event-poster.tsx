@@ -99,7 +99,7 @@ function renderEventPoster(
   ctx.shadowColor = p.frameShadow;
   ctx.shadowBlur = 32;
   ctx.shadowOffsetY = 12;
-  roundRectPath(ctx, 40, 122, 840, 324, 0);
+  roundRectPath(ctx, 40, 122, 840, 324, 20);
   ctx.fillStyle = p.frameFill;
   ctx.fill();
   ctx.restore();

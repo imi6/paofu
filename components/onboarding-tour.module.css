@@ -1,4 +1,4 @@
-/* First-Visit Spotlight Mask Onboarding Tour — KOUGEI Sharp Frame */
+/* First-Visit Spotlight Mask Onboarding Tour */
 .overlay {
   position: fixed;
   inset: 0;
@@ -15,37 +15,35 @@
 .veilFull {
   position: fixed;
   inset: 0;
-  background: rgb(16 16 16 / 62%);
+  background: rgb(15 23 42 / 54%);
 }
 
-/* Cutout spotlight aperture using massive outer shadow + sharp frame */
 .spotlight {
   position: fixed;
   pointer-events: none;
-  border-radius: 0 !important;
   box-shadow:
     0 0 0 2px #ffffff,
     0 0 0 5px var(--sp-operational),
-    0 0 0 9999px rgb(16 16 16 / 62%);
+    0 0 0 9999px rgb(15 23 42 / 54%);
   transition:
     top 260ms var(--ease-ui),
     left 260ms var(--ease-ui),
     width 260ms var(--ease-ui),
-    height 260ms var(--ease-ui);
+    height 260ms var(--ease-ui),
+    border-radius 260ms var(--ease-ui);
 }
 
 .card {
   position: fixed;
   z-index: 185;
-  border-radius: 0;
-  border: 1px solid var(--sp-slate-900);
-  border-top: 3px solid var(--sp-operational);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-line-strong);
   background: var(--color-surface);
   padding: 18px 20px;
   display: grid;
   gap: 13px;
   color: var(--sp-slate-900);
-  box-shadow: 0 20px 44px -20px rgb(0 0 0 / 35%);
+  box-shadow: var(--shadow-popover);
   transition:
     top 240ms var(--ease-ui),
     left 240ms var(--ease-ui);
@@ -67,14 +65,12 @@
 .stepPill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 0;
-  background: var(--sp-slate-900);
-  color: var(--color-surface);
-  font-family: var(--font-en);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--sp-operational-soft);
+  color: var(--sp-operational-ink);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
 }
 
 .dots {
@@ -84,36 +80,36 @@
 }
 
 .dot {
-  width: 8px;
-  height: 4px;
-  border-radius: 0;
-  background: var(--color-line);
+  width: 7px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-line-strong);
   transition: width 200ms var(--ease-ui), background-color 200ms var(--ease-ui);
 }
 
 .dot[data-state="active"] {
   width: 20px;
-  background: var(--sp-slate-900);
+  background: var(--brand-forest);
 }
 
 .dot[data-state="done"] {
-  background: var(--sp-operational);
+  background: color-mix(in srgb, var(--sp-operational) 48%, transparent);
 }
 
 .skipBtn {
   border: 0;
   background: transparent;
-  padding: 4px 6px;
-  border-radius: 0;
+  padding: 4px 8px;
+  border-radius: 7px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 550;
   color: var(--sp-slate-500);
   transition: color 140ms var(--ease-ui), background-color 140ms var(--ease-ui);
 }
 
 .skipBtn:hover {
   color: var(--sp-slate-900);
-  background: var(--color-surface-subtle);
+  background: var(--sp-slate-100);
 }
 
 .cardBody {
@@ -126,10 +122,9 @@
   flex: none;
   width: 38px;
   height: 38px;
-  border-radius: 0;
-  background: var(--color-surface-subtle);
-  border: 1px solid var(--color-line-strong);
-  color: var(--sp-slate-900);
+  border-radius: 10px;
+  background: var(--sp-operational-soft);
+  color: var(--sp-operational-ink);
   display: grid;
   place-items: center;
 }
@@ -144,8 +139,8 @@
   margin: 0;
   font-family: var(--font-display);
   font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   line-height: 1.3;
   color: var(--sp-slate-900);
 }

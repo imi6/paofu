@@ -13,9 +13,9 @@
   width: 100%;
   min-width: 0;
   height: 40px;
-  padding: 0 12px 0 14px;
+  padding: 0 12px 0 13px;
   border: 1px solid var(--color-line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--sp-slate-900);
   font: inherit;
@@ -24,27 +24,28 @@
   line-height: 1;
   text-align: left;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .compact .trigger {
   height: 36px;
-  padding: 0 11px 0 12px;
-  border-radius: 0;
+  padding: 0 10px 0 12px;
+  border-radius: 9px;
 }
 
 .trigger:hover:not(:disabled) {
   background: var(--color-surface-subtle);
-  border-color: var(--sp-slate-700);
+  border-color: var(--sp-slate-300);
 }
 
 .trigger[aria-expanded="true"] {
   background: var(--color-surface);
-  border-color: var(--sp-slate-900);
+  border-color: var(--brand-forest);
+  box-shadow: 0 0 0 3px rgb(22 163 110 / 12%);
 }
 
 .trigger:focus-visible {
-  outline: 2px solid var(--sp-slate-900);
+  outline: 2px solid var(--brand-forest);
   outline-offset: 2px;
 }
 
@@ -68,13 +69,13 @@
 
 .chevron {
   flex: none;
-  color: var(--sp-slate-500);
+  color: var(--sp-slate-400);
   transition: transform 170ms ease, color 150ms ease;
 }
 
 .trigger:hover:not(:disabled) .chevron,
 .trigger[aria-expanded="true"] .chevron {
-  color: var(--sp-slate-900);
+  color: var(--brand-forest);
 }
 
 .trigger[aria-expanded="true"] .chevron {
@@ -97,17 +98,17 @@
   position: fixed;
   z-index: 160;
   box-sizing: border-box;
-  padding: 4px;
+  padding: 5px;
   background: var(--color-surface);
-  border: 1px solid var(--sp-slate-900);
-  border-radius: 0;
-  box-shadow: 0 14px 32px -18px rgb(0 0 0 / 26%);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-popover);
   contain: layout style;
   max-height: min(272px, 46vh);
   overflow-y: auto;
   overscroll-behavior: contain;
   display: grid;
-  gap: 1px;
+  gap: 2px;
 }
 
 .option {
@@ -116,15 +117,15 @@
   justify-content: space-between;
   gap: 10px;
   width: 100%;
-  min-height: 36px;
-  padding: 7px 11px;
+  min-height: 35px;
+  padding: 6px 10px;
   border: 0;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
-  color: var(--sp-slate-900);
+  color: var(--sp-slate-800);
   font: inherit;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 450;
   line-height: 1.35;
   text-align: left;
   cursor: pointer;
@@ -133,13 +134,14 @@
 
 .option[data-active="true"]:not(:disabled),
 .option:hover:not(:disabled) {
-  background: var(--color-surface-subtle);
+  background: var(--sp-slate-100);
+  color: var(--sp-slate-900);
 }
 
 .option[aria-selected="true"] {
-  font-weight: 600;
-  color: var(--sp-slate-900);
-  background: var(--sp-slate-100);
+  font-weight: 650;
+  color: var(--sp-operational-ink);
+  background: var(--sp-operational-soft);
 }
 
 .option:disabled {

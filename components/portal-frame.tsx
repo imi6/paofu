@@ -12,11 +12,13 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FormEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import type { Market } from "@/lib/portal-types";
+import type { CommunityStats as CommunityStatsData } from "@/lib/partner-stats";
 import type { QuoteSchedule } from "@/lib/quote-schedule";
 import { FollowMenu } from "./follows";
 import { Calculator } from "./market-tools";
@@ -28,15 +30,36 @@ import { LanguageSwitch, useI18n } from "./i18n";
 import { ThemeToggle } from "./theme-toggle";
 import { displayContent } from "@/lib/i18n";
 
-const pages = [
+export const GLOBAL_SEARCH_EVENT = "pf:global-search";
+
+const mobilePages = [
   ["/", "行情首页", "首页", "home", "Status", "Home"],
   ["/platforms", "号台大厅", "号台", "grid", "Platforms", "Platforms"],
-  ["/updates", "价格记录", "价格记录", "pulse", "Price history", "Price history"],
+  ["/updates", "价格记录", "价格记录", "pulse", "Price history", "History"],
   ["/claim", "自助领号", "领号", "ticket", "Claim a seat", "Claim"],
   ["/me", "我的账号", "账号", "user", "Account", "Account"],
   ["/bills", "我的账单", "账单", "bill", "Bills", "Bills"],
   ["/tools", "工具箱", "工具箱", "calculator", "Toolbox", "Toolbox"],
 ] as const;
+
+const desktopPages = [
+  ["/", "行情首页", "Status"],
+  ["/platforms", "号台大厅", "Platforms"],
+  ["/updates", "价格记录", "Price history"],
+  ["/claim", "自助领号", "Claim a seat"],
+  ["/bills", "我的账单", "My bills"],
+  ["/tools", "工具箱", "Toolbox"],
+] as const;
+
+function extractBrandDomain(siteUrl: string): string {
+  const trimmed = siteUrl?.trim();
+  if (!trimmed) return "paofu.one";
+  try {
+    return new URL(trimmed).host || "paofu.one";
+  } catch {
+    return trimmed.replace(/^https?:\/\//i, "").replace(/\/.*$/, "") || "paofu.one";
+  }
+}
 
 interface PortalMarket extends Market {
   schedules?: Pick<QuoteSchedule, "stationId" | "stationName" | "label" | "unitText" | "amount" | "effectiveDate" | "note">[];
@@ -44,6 +67,7 @@ interface PortalMarket extends Market {
 
 interface MarketContext {
   market: PortalMarket;
+  initialStats?: CommunityStatsData | null;
   refresh: () => Promise<PortalMarket | null>;
   pending: boolean;
   failed: boolean;
@@ -146,9 +170,10 @@ function matchesPath(currentPath: string, tabPath: string): boolean {
   );
 }
 
-export function PortalFrame({ children, initial, memberName, showRegister }: {
+export function PortalFrame({ children, initial, initialStats = null, memberName, showRegister }: {
   children: ReactNode;
   initial: PortalMarket;
+  initialStats?: CommunityStatsData | null;
   memberName: string | null;
   showRegister: boolean;
 }) {
@@ -161,8 +186,10 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
   const [pendingPath, setPendingPath] = useState<string | null>(null);
   const [progressState, setProgressState] = useState<"idle" | "loading" | "done">("idle");
   const [calcOpen, setCalcOpen] = useState(false);
+  const [headerQuery, setHeaderQuery] = useState("");
   const request = useRef<AbortController | null>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const headerSearchRef = useRef<HTMLInputElement>(null);
   const desktopNavRef = useRef<HTMLElement>(null);
   const mobileDockRef = useRef<HTMLElement>(null);
   const calculator = useRef<HTMLDialogElement>(null);
@@ -182,7 +209,24 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
     return () => request.current?.abort();
   }, [initial]);
 
-  // Update scrolled border directly on the header DOM node with hysteresis so scrolling never jitters.
+  // Global Cmd+K / Ctrl+K shortcut to jump straight into the header search bar.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (document.querySelector("dialog[open]")) return;
+        const input = headerSearchRef.current;
+        if (input && input.offsetWidth > 0) {
+          event.preventDefault();
+          input.focus();
+          input.select();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Update scrolled shadow directly on the header DOM node with hysteresis so scrolling never jitters.
   useEffect(() => {
     let lastScrolled = false;
     const syncScroll = () => {
@@ -246,6 +290,24 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
     setPendingPath(targetPath);
     setProgressState("loading");
   }, [pathname]);
+
+  const onHeaderSearchChange = useCallback((value: string) => {
+    setHeaderQuery(value);
+    if (pathname === "/" || pathname === "/platforms") {
+      window.dispatchEvent(new CustomEvent(GLOBAL_SEARCH_EVENT, { detail: value }));
+    }
+  }, [pathname]);
+
+  const onHeaderSearchSubmit = useCallback((event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const q = headerQuery.trim();
+    if (pathname === "/" || pathname === "/platforms") {
+      window.dispatchEvent(new CustomEvent(GLOBAL_SEARCH_EVENT, { detail: q }));
+      return;
+    }
+    startNavFeedback("/platforms");
+    router.push(q ? `/platforms?q=${encodeURIComponent(q)}` : "/platforms");
+  }, [headerQuery, pathname, router, startNavFeedback]);
 
   const onAppClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.button !== 0) return;
@@ -315,7 +377,7 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
     const navigateHash = () => {
       const fragment = window.location.hash.slice(1);
       if (fragment === "/home") router.replace("/");
-      else if (pages.some(([path]) => path === fragment)) router.replace(fragment);
+      else if (mobilePages.some(([path]) => path === fragment)) router.replace(fragment);
       else if (/^\/(platform|event)\/[\w-]+$/.test(fragment)) {
         router.replace(fragment.replace("/platform/", "/stations/").replace("/event/", "/updates/"));
       }
@@ -329,9 +391,16 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
   const desktopPill = useSlidingPill(desktopNavRef, effectivePath, locale);
   const mobilePill = useSlidingPill(mobileDockRef, effectivePath, locale);
 
+  const collectingCount = useMemo(
+    () => (stations ?? []).filter(s => s.collectionStatus === "collecting").length,
+    [stations],
+  );
+  const systemHealthy = !failed && (stations.length === 0 || collectingCount > 0);
+  const brandDomain = useMemo(() => extractBrandDomain(settings.siteUrl), [settings.siteUrl]);
+
   const contextValue = useMemo<MarketContext>(
-    () => ({ market, pending, failed, refresh, calculate }),
-    [market, pending, failed, refresh, calculate],
+    () => ({ market, initialStats, pending, failed, refresh, calculate }),
+    [market, initialStats, pending, failed, refresh, calculate],
   );
 
   const desktopPillStyle: CSSProperties = {
@@ -352,67 +421,81 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
         <a href="#pf-main" className="pf-skip">{t("跳至内容", "Skip to content")}</a>
         <header ref={headerRef} className="pf-top" data-scrolled="false">
           <div className="pf-width pf-navwrap">
-            <Link
-              href="/"
-              className="pf-brand"
-              onPointerEnter={() => prefetchRoute("/")}
-              onFocus={() => prefetchRoute("/")}
-            >
-              <BrandMark />
-              <span>{displayContent(settings.siteName, locale)}</span>
-            </Link>
-            <nav
-              ref={desktopNavRef}
-              aria-label={t("主菜单", "Main menu")}
-              className="pf-nav-desktop"
-              data-pill-ready={desktopPill.visible ? "true" : "false"}
-            >
-              <span
-                className="pf-nav-indicator"
-                data-animate={desktopPill.animate ? "true" : "false"}
-                style={desktopPillStyle}
-                aria-hidden="true"
-              />
-              {pages.map(([path, title, , icon, enTitle]) => {
-                const label = t(title, enTitle);
-                const active = matchesPath(effectivePath, path);
-                return (
-                  <Link
-                    key={path}
-                    href={navHref(path)}
-                    aria-current={active ? "page" : undefined}
-                    onPointerEnter={() => prefetchRoute(navHref(path))}
-                    onFocus={() => prefetchRoute(navHref(path))}
-                  >
-                    <SiteIcon iconKey={icon} size={15} className="pf-icon" />
-                    <span>{label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-            <div className="pf-navtools">
+            <div className="pf-nav-left">
               <Link
-                href="/partner"
-                className="pf-partner-nav"
-                aria-current={effectivePath === "/partner" ? "page" : undefined}
-                onPointerEnter={() => prefetchRoute("/partner")}
-                onFocus={() => prefetchRoute("/partner")}
+                href="/"
+                className="pf-brand"
+                onPointerEnter={() => prefetchRoute("/")}
+                onFocus={() => prefetchRoute("/")}
               >
-                {t("号台合作", "Partner")}
-                <Icon name="upRight" size={13} />
+                <BrandMark size={34} />
+                <span className="pf-brand-text">
+                  <span className="pf-brand-title">{displayContent(settings.siteName, locale)}</span>
+                  <small className="pf-brand-domain">{brandDomain}</small>
+                </span>
               </Link>
+              <nav
+                ref={desktopNavRef}
+                aria-label={t("主菜单", "Main menu")}
+                className="pf-nav-desktop"
+                data-pill-ready={desktopPill.visible ? "true" : "false"}
+              >
+                <span
+                  className="pf-nav-indicator"
+                  data-animate={desktopPill.animate ? "true" : "false"}
+                  style={desktopPillStyle}
+                  aria-hidden="true"
+                />
+                {desktopPages.map(([path, title, enTitle]) => {
+                  const label = t(title, enTitle);
+                  const active = matchesPath(effectivePath, path);
+                  return (
+                    <Link
+                      key={path}
+                      href={navHref(path)}
+                      aria-current={active ? "page" : undefined}
+                      onPointerEnter={() => prefetchRoute(navHref(path))}
+                      onFocus={() => prefetchRoute(navHref(path))}
+                    >
+                      <span>{label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="pf-navtools">
+              <form className="pf-header-search" role="search" onSubmit={onHeaderSearchSubmit}>
+                <Icon name="search" size={14} />
+                <input
+                  ref={headerSearchRef}
+                  type="search"
+                  value={headerQuery}
+                  onChange={e => onHeaderSearchChange(e.target.value)}
+                  placeholder={t("搜索号台、模型、功能...", "Search platforms, models...")}
+                  aria-label={t("搜索号台、模型、功能", "Search platforms and models")}
+                />
+                <kbd className="pf-header-kbd" aria-hidden="true">⌘K</kbd>
+              </form>
+
+              <Link
+                href="/"
+                className="pf-header-status"
+                data-tone={systemHealthy ? "operational" : "warning"}
+                title={t("查看实时系统与收量状态", "View real-time platform status")}
+              >
+                <span className="pf-header-status-dot" aria-hidden="true" />
+                <span>{systemHealthy ? t("系统正常", "Operational") : t("状态波动", "Degraded")}</span>
+              </Link>
+
               <span className="pf-nav-divider" aria-hidden="true" />
-              <NotificationCenter settings={settings} events={events} />
-              <FollowMenu stations={stations} events={events} compact />
-              <ThemeToggle />
-              <LanguageSwitch />
+
               <Link
                 href="/me?tab=seats"
                 className="pf-btn pf-signin"
                 onPointerEnter={() => prefetchRoute("/me?tab=seats")}
                 onFocus={() => prefetchRoute("/me?tab=seats")}
               >
-                <Icon name="user" size={15} />
                 <span>{memberName || t("登录", "Sign in")}</span>
               </Link>
               {showRegister && (
@@ -420,6 +503,24 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
                   {t("注册", "Register")}
                 </Link>
               )}
+
+              <NotificationCenter settings={settings} events={events} />
+              <span className="pf-mobile-only-tools">
+                <FollowMenu stations={stations} events={events} compact />
+                <ThemeToggle />
+                <LanguageSwitch />
+              </span>
+              <Link
+                href="/me?tab=seats"
+                className="pf-user-iconlink"
+                aria-label={t("我的账号", "My account")}
+                title={t("我的账号", "My account")}
+                aria-current={matchesPath(effectivePath, "/me") ? "page" : undefined}
+                onPointerEnter={() => prefetchRoute("/me?tab=seats")}
+                onFocus={() => prefetchRoute("/me?tab=seats")}
+              >
+                <Icon name="user" size={17} />
+              </Link>
             </div>
           </div>
         </header>
@@ -430,7 +531,6 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
         </main>
         <div className="pf-foot-stage">
           <div className="pf-width">
-            <div className="pf-foot-ledge" aria-hidden="true" />
             <footer className="pf-foot">
               <div className="pf-foot-grid">
                 <div className="pf-foot-col">
@@ -440,6 +540,7 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
                     <Link href="/platforms">{t("号台大厅", "Platforms")}</Link>
                     <Link href="/updates">{t("价格记录", "Price history")}</Link>
                     <Link href="/claim">{t("自助领号", "Claim a seat")}</Link>
+                    <Link href="/me?tab=seats">{t("我的账号", "My account")}</Link>
                     <Link href="/tools">{t("工具箱", "Toolbox")}</Link>
                   </div>
                 </div>
@@ -449,7 +550,7 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
                     <Link href="/partner">{t("号台合作", "Partner with us")}</Link>
                     {settings.channelUrl && (
                       <a href={settings.channelUrl} target="_blank" rel="noopener noreferrer">
-                        {t("关注频道", "Follow channel")} <Icon name="upRight" size={13} />
+                        {t("官方社群", "Official community")} <Icon name="upRight" size={13} />
                       </a>
                     )}
                     {settings.contactUrl && (
@@ -474,10 +575,15 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
                     </button>
                   </div>
                 </div>
-                <div className="pf-foot-col">
+                <div className="pf-foot-col pf-foot-col-end">
+                  <div className="pf-foot-utils">
+                    <FollowMenu stations={stations} events={events} compact />
+                    <ThemeToggle />
+                    <LanguageSwitch />
+                  </div>
                   <button type="button" className="pf-btn pf-foot-cta" onClick={() => calculate()}>
+                    <Icon name="calculator" size={14} />
                     <span>{t("收益试算器", "Earnings calculator")}</span>
-                    <Icon name="arrow" size={14} />
                   </button>
                 </div>
               </div>
@@ -489,7 +595,7 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
                   </span>
                 </span>
                 <span className="pf-foot-stamp">
-                  {displayContent(settings.siteName, locale)} · LIVE TELEMETRY ARCHIVE
+                  {displayContent(settings.siteName, locale)} · LIVE MARKET TELEMETRY
                 </span>
               </div>
             </footer>
@@ -508,7 +614,7 @@ export function PortalFrame({ children, initial, memberName, showRegister }: {
             style={mobilePillStyle}
             aria-hidden="true"
           />
-          {pages.map(([path, , compact, icon, , enCompact]) => {
+          {mobilePages.map(([path, , compact, icon, , enCompact]) => {
             const short = t(compact, enCompact);
             const active = matchesPath(effectivePath, path);
             return (
