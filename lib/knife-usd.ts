@@ -47,6 +47,28 @@ export function remainingKnifeUsd(totalUsd: string, settledUsd: string | null | 
   return `${units / 10_000n}.${String(units % 10_000n).padStart(4, "0")}`;
 }
 
+/**
+ * Whole-dollar withdrawable amount: drops the decimal (sub-dollar) part so it
+ * stays in the balance and can be settled together with later usage.
+ */
+export function wholeKnifeUsd(value: string): string | null {
+  const units = fourDecimalUnits(value);
+  if (units === null) return null;
+  const whole = (units < 0n ? -units : units) / 10_000n;
+  return `${units < 0n && whole !== 0n ? "-" : ""}${whole}.0000`;
+}
+
+/** Adds two four-decimal knife USD amounts exactly. */
+export function addKnifeUsd(leftUsd: string, rightUsd: string): string | null {
+  const left = fourDecimalUnits(leftUsd);
+  const right = fourDecimalUnits(rightUsd);
+  if (left === null || right === null) return null;
+  const total = left + right;
+  const negative = total < 0n;
+  const abs = negative ? -total : total;
+  return `${negative ? "-" : ""}${abs / 10_000n}.${String(abs % 10_000n).padStart(4, "0")}`;
+}
+
 /** Rounds an arbitrary decimal amount string to the 4-decimal knife format. */
 export function roundUsdToFour(value: string): string | null {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);

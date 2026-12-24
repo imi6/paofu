@@ -1,7 +1,7 @@
 require("./register.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { linkedAccountSummary } = require("../app/bills/statement.ts");
+const { linkedAccountSummary, billStationOptions, selectBillStation } = require("../app/bills/statement.ts");
 
 const summary = {
   provider: "apihub", masked: "xa***26", totalUsd: "30.5000", settledUsd: "5.1234",
@@ -50,3 +50,35 @@ test("119 平台绑定摘要附带 provider 供账单页使用不同文案", () 
     masked: "on***19", summary: null, provider: "119",
   });
 });
+
+test("账单页按各号台生成可切换的额度选项与默认选中号台", () => {
+  const options = billStationOptions({
+    assignments: [
+      { stationId: "desk", stationName: "Gemini-Never" },
+      { stationId: "empty", stationName: "Empty Platform" },
+    ],
+    bindings: [
+      ...bindings,
+      { id: "b-extra", stationId: "extra", stationName: "Extra Platform", status: "approved", masked: "ex***ra" },
+      { id: "b-unapproved", stationId: "missing", stationName: "Missing", status: "pending", masked: "no***pe" },
+    ],
+    snapshots,
+    settlements: new Map([["desk", { settledUsd: "5.1234" }]]),
+  });
+  assert.deepEqual(options.map(option => option.id), ["desk", "empty", "other", "extra"]);
+  assert.equal(options[0].availableUsd, "25.3766");
+  assert.equal(options[0].withdrawableUsd, "25.0000");
+  assert.equal(options[1].masked, null);
+  assert.equal(options[1].availableUsd, null);
+  assert.equal(options[2].masked, "ab***yz");
+  assert.equal(options[2].availableUsd, "30.5000");
+  assert.equal(options[2].withdrawableUsd, "30.0000");
+  assert.equal(options[3].masked, "ex***ra");
+  assert.equal(options[3].summary, null);
+
+  assert.equal(selectBillStation(options, "other"), "other");
+  assert.equal(selectBillStation(options, "unknown"), "desk");
+  assert.equal(selectBillStation(options, ""), "desk");
+  assert.equal(selectBillStation([], "desk"), "");
+});
+

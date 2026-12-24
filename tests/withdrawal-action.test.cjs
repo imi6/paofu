@@ -10,7 +10,7 @@ function fixture(t, overrides = {}) {
   const imageCalls = [];
   const create = t.mock.fn(overrides.create ?? (async (memberId, stationId, input) => ({
     id: "w-1", memberId, memberName: "Alice", stationId, stationName: input.stationName,
-    accountMasked: input.accountMasked, amountUsd: "7.5000", totalUsd: "10.0000", settledUsd: "2.5000",
+    accountMasked: input.accountMasked, amountUsd: "7.0000", totalUsd: "10.0000", settledUsd: "2.5000",
     status: "pending", createdAt: "2026-12-22T06:00:00.000Z", reviewedAt: null, reviewedBy: null, payout: input.payout,
   })));
   const revalidate = t.mock.fn();
@@ -58,11 +58,11 @@ function fixture(t, overrides = {}) {
   return { submit: mod.exports.requestWithdrawalAction, create, revalidate, imageCalls };
 }
 
-test("会员按可申请结算刀数提交提现申请并刷新相关页面", async (t) => {
+test("会员按整数可申请结算刀数提交提现申请并刷新相关页面", async (t) => {
   const { submit, create, revalidate } = fixture(t, { settlement: { settledUsd: "2.5000", updatedAt: "2026-12-01T00:00:00.000Z" } });
   const result = await submit("m-1", "desk", "binance");
   assert.equal(result.ok, true);
-  assert.match(result.message, /7\.5000/);
+  assert.match(result.message, /7\.0000/);
   assert.equal(create.mock.callCount(), 1);
   assert.deepEqual(create.mock.calls[0].arguments, ["m-1", "desk", {
     stationName: "Gemini-Never", accountMasked: "xx***26", accountId: "alice", totalUsd: "10.0000", settledUsd: "2.5000",
@@ -97,6 +97,10 @@ test("登录变化、缺少收款方式、已有待处理申请或无可用金�
   const zero = fixture(t, { settlement: { settledUsd: "10.0000", updatedAt: "2026-12-01T00:00:00.000Z" }, requests: [{ id: "old", stationId: "desk", status: "rejected" }] });
   assert.match((await zero.submit("m-1", "desk", "binance")).error, /暂无可申请/);
   assert.equal(zero.create.mock.callCount(), 0);
+
+  const subDollar = fixture(t, { settlement: { settledUsd: "9.5000", updatedAt: "2026-12-01T00:00:00.000Z" }, requests: [{ id: "old", stationId: "desk", status: "rejected" }] });
+  assert.match((await subDollar.submit("m-1", "desk", "binance")).error, /整数/);
+  assert.equal(subDollar.create.mock.callCount(), 0);
 
   const missingSummary = fixture(t, { linked: null });
   assert.match((await missingSummary.submit("m-1", "desk", "binance")).error, /摘要/);

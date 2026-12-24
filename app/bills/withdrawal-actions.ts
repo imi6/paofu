@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { DataValidationError } from "@/lib/db";
 import { getBindingSnapshots } from "@/lib/external-snapshots";
 import { getI18n } from "@/lib/i18n-server";
-import { remainingKnifeUsd } from "@/lib/knife-usd";
+import { remainingKnifeUsd, wholeKnifeUsd } from "@/lib/knife-usd";
 import { currentMember } from "@/lib/members";
 import { boundPayoutDestinations } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -65,8 +65,9 @@ export async function requestWithdrawalAction(expectedMemberId: string, stationI
     }
     const settledUsd = settlement?.settledUsd ?? "0.0000";
     const available = remainingKnifeUsd(linked.summary.totalUsd, settledUsd);
-    if (!available || available === "0.0000") {
-      return { ok: false, error: t("当前暂无可申请结算刀数。", "There is no amount available to settle right now.") };
+    const withdrawable = available ? wholeKnifeUsd(available) : null;
+    if (!withdrawable || withdrawable === "0.0000") {
+      return { ok: false, error: t("当前暂无可申请结算的整数刀数，不足 $1.00 的小数部分保留在余额。", "No whole-dollar amount is available to settle right now. Amounts under $1.00 stay in the balance.") };
     }
 
     const created = await createWithdrawalRequest(member.id, stationId, {

@@ -166,9 +166,35 @@
   .lookup { width: 100%; max-width: none; }
 }
 
+.stationTabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+}
+.stationTab {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+  background: var(--sp-slate-50);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 150ms var(--ease-ui), background-color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
+}
+.stationTab:hover { border-color: var(--sp-slate-300); background: var(--color-surface-subtle); }
+.stationTabActive { border-color: var(--brand-forest); background: var(--color-surface); box-shadow: var(--shadow-emerald); }
+.stationTabHead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stationTabHead strong { overflow: hidden; color: var(--sp-slate-900); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.stationTab small { color: var(--sp-slate-500); font-size: 12px; }
+.stationTab .stationTabAmount { color: var(--sp-operational-ink); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stationTab .stationTabLabel { color: var(--sp-slate-500); font-size: 12px; }
+
 .linkedAmounts {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
 .linkedAmounts > div {
@@ -231,9 +257,10 @@
 }
 .withdrawDetailList li > div { display: grid; gap: 3px; min-width: 0; }
 .withdrawDetailList strong { color: var(--sp-slate-900); font-weight: 600; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px) {
-  .withdrawDetailList li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 920px) {
+  .linkedAmounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
+  .withdrawDetailList li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .linkedAmounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

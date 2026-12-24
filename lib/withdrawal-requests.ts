@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { DataValidationError } from "./db";
 import { open, seal } from "./field-vault.cjs";
-import { canonicalKnifeUsd, remainingKnifeUsd } from "./knife-usd";
+import { addKnifeUsd, canonicalKnifeUsd, remainingKnifeUsd, wholeKnifeUsd } from "./knife-usd";
 import { getDatabase } from "./mysql";
 import { isPayoutDestination, type PayoutDestination } from "./payout-method";
 import {
@@ -210,8 +210,11 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
   } catch {
     throw new DataValidationError(invalid);
   }
-  const amountUsd = remainingKnifeUsd(totalUsd, settledUsd);
+  const availableUsd = remainingKnifeUsd(totalUsd, settledUsd);
+  const amountUsd = availableUsd ? wholeKnifeUsd(availableUsd) : null;
   if (!amountUsd || amountUsd === "0.0000") throw new DataValidationError(invalid);
+  const quoteTotalUsd = addKnifeUsd(settledUsd, amountUsd);
+  if (!quoteTotalUsd) throw new DataValidationError(invalid);
 
   const db = getDatabase();
   return db.transaction(async () => {
@@ -239,7 +242,7 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
       .all<{ fromUsd: string; priceCny: string }>(memberId, stationId);
     const payable: SettlementQuote | null = priceSettlementInterval({
       settledUsd,
-      totalUsd,
+      totalUsd: quoteTotalUsd,
       tiers: tierRows.map(row => ({ fromUsd: row.fromUsd, priceCny: row.priceCny })),
       fallbackPrice,
     });

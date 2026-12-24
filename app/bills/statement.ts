@@ -1,6 +1,7 @@
 import type { Bill } from "@/lib/billing";
 import type { ExternalSummary } from "@/lib/external-summary";
 import { translate, type Locale } from "@/lib/i18n";
+import { remainingKnifeUsd, wholeKnifeUsd } from "@/lib/knife-usd";
 import type { MeterView } from "@/lib/usage-types";
 
 export function meterDays(meter: MeterView) {
@@ -48,4 +49,63 @@ export function linkedAccountSummary(
   return binding.provider
     ? { masked: binding.masked, summary: snapshot?.summary ?? null, provider: binding.provider }
     : { masked: binding.masked, summary: snapshot?.summary ?? null };
+}
+
+export type BillStationOption = {
+  id: string;
+  name: string;
+  masked: string | null;
+  provider?: "apihub" | "119" | "g1" | "kangaroo";
+  summary: ExternalSummary | null;
+  settledUsd: string;
+  availableUsd: string | null;
+  withdrawableUsd: string | null;
+};
+
+type BillStationInput = {
+  assignments: ReadonlyArray<{ stationId: string; stationName: string }>;
+  bindings: ReadonlyArray<{
+    id: string;
+    stationId: string;
+    stationName?: string;
+    status: string;
+    masked: string;
+    provider?: "apihub" | "119" | "g1" | "kangaroo";
+  }>;
+  snapshots: readonly LinkedBindingSnapshot[];
+  settlements: ReadonlyMap<string, { settledUsd: string }>;
+};
+
+/** Per-platform balances shown as switchable tabs on My Bills. */
+export function billStationOptions(input: BillStationInput): BillStationOption[] {
+  const stations = new Map<string, { id: string; name: string }>();
+  for (const assignment of input.assignments) {
+    if (assignment.stationId && !stations.has(assignment.stationId)) {
+      stations.set(assignment.stationId, { id: assignment.stationId, name: assignment.stationName });
+    }
+  }
+  for (const binding of input.bindings) {
+    if (binding.status !== "approved" || !binding.stationId || stations.has(binding.stationId)) continue;
+    stations.set(binding.stationId, { id: binding.stationId, name: binding.stationName ?? binding.stationId });
+  }
+  return [...stations.values()].map((station) => {
+    const linked = linkedAccountSummary(station.id, input.bindings, input.snapshots);
+    const settledUsd = input.settlements.get(station.id)?.settledUsd ?? "0.0000";
+    const availableUsd = linked?.summary ? remainingKnifeUsd(linked.summary.totalUsd, settledUsd) : null;
+    const withdrawableUsd = availableUsd ? wholeKnifeUsd(availableUsd) : null;
+    return {
+      ...station,
+      masked: linked?.masked ?? null,
+      ...(linked?.provider ? { provider: linked.provider } : {}),
+      summary: linked?.summary ?? null,
+      settledUsd,
+      availableUsd,
+      withdrawableUsd,
+    };
+  });
+}
+
+/** Uses the requested station when it belongs to the member, otherwise the first one. */
+export function selectBillStation(options: ReadonlyArray<{ id: string }>, requested: string): string {
+  return options.find(option => option.id === requested)?.id ?? options[0]?.id ?? "";
 }

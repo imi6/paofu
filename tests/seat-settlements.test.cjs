@@ -2,7 +2,7 @@
 require("./register.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { canonicalKnifeUsd, remainingKnifeUsd, formatKnifeUsd } = require("../lib/knife-usd.ts");
+const { canonicalKnifeUsd, remainingKnifeUsd, formatKnifeUsd, wholeKnifeUsd, addKnifeUsd } = require("../lib/knife-usd.ts");
 
 test("管理员输入的已结算刀数规范化为四位小数", () => {
   for (const [input, expected] of [
@@ -25,3 +25,18 @@ test("可申请结算刀数 = 总供应刀数 − 已结算刀数，最低为零
   assert.equal(remainingKnifeUsd("10.0000", "1.2"), null);
   assert.equal(formatKnifeUsd(remainingKnifeUsd("30.5000", "5.1234")), "$25.3766");
 });
+
+test("提现只结算整数 USD，小数部分保留在余额", () => {
+  assert.equal(wholeKnifeUsd("731.2515"), "731.0000");
+  assert.equal(wholeKnifeUsd("731.9999"), "731.0000");
+  assert.equal(wholeKnifeUsd("1.0000"), "1.0000");
+  assert.equal(wholeKnifeUsd("0.9999"), "0.0000");
+  assert.equal(wholeKnifeUsd("0.0000"), "0.0000");
+  assert.equal(wholeKnifeUsd("999999999999.9999"), "999999999999.0000");
+  assert.equal(wholeKnifeUsd("not-money"), null);
+  assert.equal(wholeKnifeUsd("10.000"), null);
+  assert.equal(addKnifeUsd("2.5000", "7.0000"), "9.5000");
+  assert.equal(addKnifeUsd("0.0001", "0.0002"), "0.0003");
+  assert.equal(addKnifeUsd("not-money", "1.0000"), null);
+});
+

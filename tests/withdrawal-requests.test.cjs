@@ -110,7 +110,7 @@ test("会员按总额减已结算提交提现申请，待处理期间不能重�
   assert.equal(created.stationName, "Gemini-Never");
   assert.equal(created.accountMasked, "xx***26");
   assert.equal(created.accountId, "neverxx-full-account-26");
-  assert.equal(created.amountUsd, "7.5000");
+  assert.equal(created.amountUsd, "7.0000");
   assert.equal(created.totalUsd, "10.0000");
   assert.equal(created.settledUsd, "2.5000");
   assert.equal(created.status, "pending");
@@ -149,6 +149,8 @@ test("没有可申请金额、未领取账号或非法数据时不创建提现�
   for (const input of [
     { ...base, settledUsd: "10" },
     { ...base, settledUsd: "12" },
+    { ...base, settledUsd: "9.5" },
+    { ...base, settledUsd: "9.9999" },
     { ...base, totalUsd: "" },
     { ...base, settledUsd: "-1" },
     { ...base, totalUsd: "1.23456" },
@@ -185,7 +187,7 @@ test("管理员批准提现后登记已结算刀数，且不会超过已登记�
   assert.equal(approved.status, "approved");
   assert.equal(approved.reviewedBy, "admin");
   assert.ok(Number.isFinite(Date.parse(approved.reviewedAt)));
-  assert.equal(await db.prepare("SELECT settled_usd FROM member_seat_settlements WHERE member_id='a' AND station_id='desk'").get().settled_usd, "10.0000");
+  assert.equal(await db.prepare("SELECT settled_usd FROM member_seat_settlements WHERE member_id='a' AND station_id='desk'").get().settled_usd, "9.5000");
 
   await assert.rejects(reviewWithdrawalRequest(created.id, "approve", "admin"), DataValidationError);
   await assert.rejects(reviewWithdrawalRequest(created.id, "reject", "admin"), DataValidationError);
@@ -219,6 +221,32 @@ test("管理员拒绝提现不修改已结算刀数，会员可以重新申请",
   assert.equal((await listWithdrawalRequests("unknown", 1)).records.length, 2);
 });
 
+test("提现只结算整数 USD，小数部分保留在余额且后续无法单独结算", async (t) => {
+  const db = fixture(t);
+  db.prepare("INSERT INTO station_settlement_prices VALUES ('desk', '7.2000', '2026-12-01T00:00:00.000Z', 'admin')").run();
+  const created = await createWithdrawalRequest("a", "desk", {
+    ...base, totalUsd: "731.2515", settledUsd: "0",
+  });
+  assert.equal(created.amountUsd, "731.0000");
+  assert.equal(created.payableCny, "5263.20");
+  assert.equal(created.payableSegments.length, 1);
+  assert.equal(created.payableSegments[0].toUsd, "731.0000");
+
+  const approved = await reviewWithdrawalRequest(created.id, "approve", "admin");
+  assert.equal(approved.status, "approved");
+  assert.equal(db.prepare("SELECT settled_usd FROM member_seat_settlements WHERE member_id='a' AND station_id='desk'").get().settled_usd, "731.0000");
+  // 小数点后的 0.2515 仍在余额里，但不足 $1.00，不能单独申请结算。
+  await assert.rejects(createWithdrawalRequest("a", "desk", {
+    ...base, totalUsd: "731.2515", settledUsd: "731.0000",
+  }), DataValidationError);
+
+  const single = await createWithdrawalRequest("b", "desk", {
+    ...base, totalUsd: "1.9999", settledUsd: "0", accountMasked: "bb***01", accountId: "b-full-account",
+  });
+  assert.equal(single.amountUsd, "1.0000");
+  assert.equal(single.payableCny, "7.20");
+});
+
 test("提现申请快照按结算单价与调价分界计算的人民币金额，之后调价不影响已提交申请", async (t) => {
   const db = fixture(t);
   // 没有结算单价时不产生人民币快照。
@@ -233,23 +261,24 @@ test("提现申请快照按结算单价与调价分界计算的人民币金额�
     VALUES ('a', 'desk', '0.0000', '7.2000', '2026-12-01T00:00:00.000Z'),
            ('a', 'desk', '5.0000', '6.0000', '2026-12-02T00:00:00.000Z')`).run();
   const created = await createWithdrawalRequest("a", "desk", base);
-  // [2.5, 5) × 7.2 = 18.00，[5, 10) × 6 = 30.00。
-  assert.equal(created.payableCny, "48.00");
+  // 可申请 7.5 只结算整数 7，[2.5, 5) × 7.2 = 18.00，[5, 9.5) × 6 = 27.00。
+  assert.equal(created.amountUsd, "7.0000");
+  assert.equal(created.payableCny, "45.00");
   assert.deepEqual(created.payableSegments.map(segment => [segment.fromUsd, segment.toUsd, segment.usd, segment.priceCny, segment.cny]), [
     ["2.5000", "5.0000", "2.5000", "7.2000", "18.00"],
-    ["5.0000", "10.0000", "5.0000", "6.0000", "30.00"],
+    ["5.0000", "9.5000", "4.5000", "6.0000", "27.00"],
   ]);
   const stored = db.prepare("SELECT amount_cny, breakdown_json FROM member_withdrawal_payables WHERE request_id=?").get(created.id);
-  assert.equal(stored.amount_cny, "48.00");
+  assert.equal(stored.amount_cny, "45.00");
   assert.equal(JSON.parse(stored.breakdown_json).length, 2);
   const mine = await getMemberWithdrawalRequests("a");
-  assert.equal(mine.find(item => item.id === created.id).payableCny, "48.00");
-  assert.equal((await listWithdrawalRequests("all", 1)).records.find(item => item.id === created.id).payableCny, "48.00");
+  assert.equal(mine.find(item => item.id === created.id).payableCny, "45.00");
+  assert.equal((await listWithdrawalRequests("all", 1)).records.find(item => item.id === created.id).payableCny, "45.00");
 
   // 提交后调价不改变已提交申请的快照。
   await db.prepare("UPDATE station_settlement_prices SET price_cny='8.0000' WHERE station_id='desk'").run();
   const approved = await reviewWithdrawalRequest(created.id, "approve", "admin");
-  assert.equal(approved.payableCny, "48.00");
+  assert.equal(approved.payableCny, "45.00");
   assert.equal(approved.payableSegments.length, 2);
 });
 
@@ -258,14 +287,14 @@ test("提现应结单价优先取号台管理报价，缺少美元报价时回�
   db.prepare("INSERT INTO station_quotes (id, station_id, label, amount, unit_text, sort_order) VALUES ('q1', 'desk', '', '1.8', '刀', 0)").run();
   db.prepare("INSERT INTO station_settlement_prices VALUES ('desk', '7.2000', '2026-12-01T00:00:00.000Z', 'admin')").run();
   const created = await createWithdrawalRequest("a", "desk", base);
-  // [2.5, 10) × 1.8 = 13.50，以号台报价为准而非旧的同步记录。
-  assert.equal(created.payableCny, "13.50");
+  // 可申请 7.5 只结算整数 7，[2.5, 9.5) × 1.8 = 12.60，以号台报价为准而非旧的同步记录。
+  assert.equal(created.payableCny, "12.60");
   assert.equal(created.payableSegments[0].priceCny, "1.8000");
   await db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE id=?").run(created.id);
 
   db.prepare("UPDATE station_quotes SET amount='100', unit_text='积分' WHERE id='q1'").run();
   const fallback = await createWithdrawalRequest("a", "desk", base);
-  assert.equal(fallback.payableCny, "54.00");
+  assert.equal(fallback.payableCny, "50.40");
   assert.equal(fallback.payableSegments[0].priceCny, "7.2000");
 });
 
