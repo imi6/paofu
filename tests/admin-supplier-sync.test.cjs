@@ -12,7 +12,7 @@ const {
 } = require("../lib/admin-supplier-credentials.ts");
 const { saveAdminSupplierSnapshot, getAdminSupplierSnapshot } = require("../lib/admin-supplier-snapshots.ts");
 const {
-  syncSupplierSnapshots, planOne19BindingSnapshots, SUPPLIER_SYNC_INTERVAL_MS,
+  syncSupplierSnapshots, planOne19BindingSnapshots, planG1BindingSnapshots, SUPPLIER_SYNC_INTERVAL_MS,
 } = require("../lib/supplier-sync-worker.ts");
 const { getBykeyPersonUsage } = require("../lib/bykey-usage.ts");
 const bykey = require("../lib/bykey.ts");
@@ -127,6 +127,20 @@ test("119 sub-accounts refresh matching approved binding snapshots and newest me
   assert.deepEqual(planned.bindingSnapshots.map(item => [item.bindingId, item.memberId, item.summary.masked, item.summary.unsettledUsd]),
     [["new", "alice", "Al***st", "9.5000"], ["old", "alice", "Al***st", "9.5000"]]);
   assert.deepEqual(planned.memberSnapshots.map(item => [item.memberId, item.summary.unsettledUsd]), [["alice", "9.5000"]]);
+});
+
+test("G1 sub-accounts refresh matching approved binding snapshots and newest member snapshot", () => {
+  const hash = require("../lib/apihub-account.ts").g1AccountHash("xgzzs013");
+  const bindings = [
+    { id: "old", memberId: "alice", stationId: "s1", accountHash: hash, reviewedAt: "2026-12-01T00:00:00.000Z", createdAt: "2026-12-01T00:00:00.000Z" },
+    { id: "new", memberId: "alice", stationId: "s2", accountHash: hash, reviewedAt: "2026-12-10T00:00:00.000Z", createdAt: "2026-12-10T00:00:00.000Z" },
+    { id: "other", memberId: "bob", stationId: "s1", accountHash: "x".repeat(64), reviewedAt: "2026-12-11T00:00:00.000Z", createdAt: "2026-12-11T00:00:00.000Z" },
+  ];
+  const planned = planG1BindingSnapshots([{ username: "XGZZS013", totalUsd: "12.3456" }], bindings, at);
+  assert.deepEqual(planned.bindingSnapshots.map(item => [item.bindingId, item.memberId, item.summary.masked, item.summary.totalUsd, item.summary.fetchedAt]),
+    [["new", "alice", "XG***13", "12.3456", at], ["old", "alice", "XG***13", "12.3456", at]]);
+  assert.deepEqual(planned.memberSnapshots.map(item => [item.memberId, item.summary.totalUsd, item.summary.fetchedAt]),
+    [["alice", "12.3456", at]]);
 });
 
 test("scheduled sync queries saved accounts, stores encrypted results, refreshes 119 bindings and respects interval", async t => {

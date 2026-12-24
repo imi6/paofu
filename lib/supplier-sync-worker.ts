@@ -2,11 +2,11 @@ import "server-only";
 import { getSavedSupplierCredentials, type SupplierCredentialProvider } from "./admin-supplier-credentials";
 import { saveAdminSupplierSnapshot } from "./admin-supplier-snapshots";
 import { readBykeyBills, readBykeyUsage } from "./bykey";
-import { readG1Summary, type G1Summary } from "./g1";
+import { readG1Summary, type G1Summary, type G1User } from "./g1";
 import { saveBykeyUsage } from "./bykey-usage";
 import { readOne19Finance, type One19ChildAccount, type One19KnifeSummary } from "./one19";
 import { memberBykeyStationId } from "./binding-types";
-import { one19AccountHash } from "./apihub-account";
+import { g1AccountHash, one19AccountHash } from "./apihub-account";
 import { displaySummary, type ExternalSummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { YesCaptchaConfigError } from "./yescaptcha-config";
@@ -138,8 +138,76 @@ export async function persistBykeyAdminResult(result: Awaited<ReturnType<typeof 
   await saveAdminSupplierSnapshot("bykey", result);
 }
 
+export function planG1BindingSnapshots(
+  users: readonly G1User[],
+  bindings: readonly One19BindingRow[],
+  fetchedAt: string,
+): { bindingSnapshots: PlannedBindingSnapshot[]; memberSnapshots: PlannedMemberSnapshot[] } {
+  const byHash = new Map<string, One19BindingRow[]>();
+  for (const binding of bindings) {
+    if (typeof binding.id !== "string" || typeof binding.memberId !== "string" ||
+        typeof binding.stationId !== "string" || typeof binding.accountHash !== "string") continue;
+    const list = byHash.get(binding.accountHash) ?? [];
+    list.push(binding);
+    byHash.set(binding.accountHash, list);
+  }
+  const bindingSnapshots = new Map<string, PlannedBindingSnapshot>();
+  const newestByMember = new Map<string, { binding: One19BindingRow; summary: ExternalSummary }>();
+  for (const user of users) {
+    if (!user || typeof user.username !== "string") continue;
+    const matches = byHash.get(g1AccountHash(user.username));
+    if (!matches?.length) continue;
+    let summary: ExternalSummary;
+    try {
+      summary = displaySummary("g1", {
+        username: user.username,
+        totalUsd: user.totalUsd,
+        settledUsd: "0.0000",
+        unsettledUsd: user.totalUsd,
+        entryCount: 0,
+        fetchedAt,
+      });
+    } catch {
+      // Fail closed per user: never store a summary that cannot be validated and masked.
+      continue;
+    }
+    for (const binding of matches) {
+      if (!bindingSnapshots.has(binding.id)) {
+        bindingSnapshots.set(binding.id, {
+          bindingId: binding.id,
+          memberId: binding.memberId,
+          stationId: binding.stationId,
+          summary,
+        });
+      }
+      const current = newestByMember.get(binding.memberId);
+      if (!current || isNewerBinding(binding, current.binding)) {
+        newestByMember.set(binding.memberId, { binding, summary });
+      }
+    }
+  }
+  return {
+    bindingSnapshots: [...bindingSnapshots.values()].sort((left, right) =>
+      left.bindingId < right.bindingId ? -1 : left.bindingId > right.bindingId ? 1 : 0),
+    memberSnapshots: [...newestByMember.entries()]
+      .map(([memberId, value]) => ({ memberId, summary: value.summary }))
+      .sort((left, right) => left.memberId < right.memberId ? -1 : left.memberId > right.memberId ? 1 : 0),
+  };
+}
+
+/** Saves the G1 admin result and refreshes every matching member/binding snapshot. */
 export async function persistG1AdminResult(result: G1Summary): Promise<void> {
   await saveAdminSupplierSnapshot("g1", result);
+  const db = getDatabase();
+  const bindings = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+    account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
+    FROM station_bindings WHERE status='approved'`).all<One19BindingRow>();
+  const planned = planG1BindingSnapshots(result.users, bindings, result.fetchedAt);
+  const saved = await Promise.allSettled([
+    ...planned.bindingSnapshots.map(plan => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => saveSnapshot(plan.memberId, plan.summary)),
+  ]);
+  if (saved.some(item => item.status === "rejected")) throw new Error("G1 snapshot save failed");
 }
 
 async function refreshProvider(provider: SupplierCredentialProvider): Promise<"synced" | "unconfigured"> {
