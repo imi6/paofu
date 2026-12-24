@@ -10,7 +10,8 @@ import { PaybackButton } from "@/components/payback-button";
 import { useMarket, useMarketSchedules } from "@/components/portal-frame";
 import { SchedulePreview } from "@/components/schedule-preview";
 import CopyInquiry from "@/components/copy-inquiry";
-import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "@/components/portal-icons";
+import { showFeedback } from "@/components/feedback-popup";
+import { Icon, StatusGlyph, type StatusTone } from "@/components/portal-icons";
 import { StationMark } from "@/components/station-mark";
 import { bindingProviderLabel } from "@/lib/binding-types";
 import { formatStationPackage } from "@/lib/station-package";
@@ -91,13 +92,15 @@ export function StationDetail({ id }: { id: string }) {
   const s = stations.find(item => item.id === id);
   if (!s) return <Link className="pf-textlink" href="/platforms">{t("号台已下线，返回大厅", "This platform is no longer available. Back to platforms")}</Link>;
   const provider = stationBindingProvider(s);
-  const providerLabel = bindingProviderLabel(provider, locale === "en");
-  const bindingHref = `/unsettled?station=${encodeURIComponent(s.id)}#${provider}`;
+  const providerLabel = provider ? bindingProviderLabel(provider, locale === "en") : null;
+  const bindingHref = provider ? `/unsettled?station=${encodeURIComponent(s.id)}&tab=${provider}#${provider}` : null;
   const bindingActionLabel = provider === "bykey"
     ? t("量序云查询", "Check Liangxu")
     : provider === "apihub"
       ? t("APIHub 绑定与查询", "Link or check APIHub")
-      : t(`${providerLabel}绑定与查询`, `Link or check ${providerLabel}`);
+      : providerLabel
+        ? t(`${providerLabel}绑定与查询`, `Link or check ${providerLabel}`)
+        : null;
   const quote = s.quotes.find(item => item.id === quoteId) ?? s.quotes[0];
   // The server supplies Beijing calendar days, including days without a public quote.
   const points = quote ? (s.trends[quote.id] ?? []).slice(-7) : [];
@@ -164,7 +167,14 @@ export function StationDetail({ id }: { id: string }) {
               className="pf-btn pf-secondary"
               onClick={async () => {
                 const url = pageUrl || window.location.href;
-                try { await navigator.clipboard.writeText(url); setCopied(true); } catch { setCopied(url); }
+                try {
+                  await navigator.clipboard.writeText(url);
+                  setCopied(true);
+                  showFeedback({ tone: "success", message: t("号台链接已复制到剪贴板。", "Platform link copied to clipboard.") });
+                } catch {
+                  setCopied(url);
+                  showFeedback({ tone: "warning", message: t("无法自动复制，请手动复制下方链接。", "Could not copy automatically. Copy the link below manually.") });
+                }
               }}
             >
               <Icon name="copy" size={14} />
@@ -319,16 +329,16 @@ export function StationDetail({ id }: { id: string }) {
               </Link>
             )}
             {settings.announcement && <p>{t("平台公告：", "Site notice: ")}{displayContent(settings.announcement, locale)}</p>}
-            <div className="sd-controls">
+            <div className="sd-controls sd-rule-actions">
               <CopyInquiry key={locale} station={s} pageUrl={pageUrl} />
               {s.websiteUrl && (
-                <a className="pf-textlink" href={s.websiteUrl} target="_blank" rel="noopener noreferrer">
-                  {t("访问网址", "Visit website")} <Icon name="upRight" size={14} />
+                <a className="pf-btn pf-secondary" href={s.websiteUrl} target="_blank" rel="noopener noreferrer">
+                  <Icon name="upRight" size={14} />{t("访问网址", "Visit website")}
                 </a>
               )}
               {settings.contactUrl && (
-                <a className="pf-textlink" href={settings.contactUrl} target="_blank" rel="noopener noreferrer">
-                  {t("联系咨询", "Contact us")}
+                <a className="pf-btn pf-secondary" href={settings.contactUrl} target="_blank" rel="noopener noreferrer">
+                  <Icon name="users" size={14} />{t("联系咨询", "Contact us")}
                 </a>
               )}
             </div>
@@ -338,9 +348,13 @@ export function StationDetail({ id }: { id: string }) {
             <strong className="sd-available" data-open={claimable}>{stock}</strong>
             {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
             {s.stock.updatedAt && <p>{t("库存更新于", "Stock updated")} {beijing(s.stock.updatedAt, locale)} · {t("北京时间", "Beijing time")}</p>}
-            <div className="sd-controls">
-              <Link className="pf-btn pf-secondary" href={bindingHref}>{bindingActionLabel}</Link>
-              <Link className="pf-textlink" href="/me?tab=seats">{t("我的账号", "My account")} <InlineIcon name="arrow" /></Link>
+            <div className="sd-controls sd-seat-actions">
+              {bindingHref && bindingActionLabel && (
+                <Link className="pf-btn pf-secondary" href={bindingHref}>{bindingActionLabel}</Link>
+              )}
+              <Link className="pf-btn pf-secondary" href="/me?tab=seats">
+                <Icon name="user" size={14} />{t("我的账号", "My account")}
+              </Link>
             </div>
           </section>
         </aside>

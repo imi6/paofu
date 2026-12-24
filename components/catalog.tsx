@@ -15,6 +15,7 @@ import type { PlatformGroup } from "@/lib/types";
 import { formatStationPackage, getStationPackageInfo } from "@/lib/station-package";
 import { GLOBAL_SEARCH_EVENT, useMarket, useMarketSchedules } from "./portal-frame";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "./portal-icons";
+import { PlatformIcon } from "./platform-icon";
 import { StationMark } from "./station-mark";
 import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
@@ -1222,7 +1223,10 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
                     aria-pressed={!filters.platform && !filters.view}
                     onClick={() => update({ platform: "", view: "" })}
                   >
-                    {t("全部", "All")}
+                    <SiteIcon iconKey="tab-all" size={13} className="pf-icon">
+                      <Icon name="grid" size={13} />
+                    </SiteIcon>
+                    <span>{t("全部", "All")}</span>
                   </button>
                   {platformChoices.map(({ platform }) => (
                     <button
@@ -1231,7 +1235,10 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
                       aria-pressed={filters.platform === platform && !filters.view}
                       onClick={() => update({ platform: filters.platform === platform ? "" : platform, view: "" })}
                     >
-                      {platform}
+                      <span className="pf-pill-platform-icon" data-platform={platform} aria-hidden="true">
+                        <PlatformIcon platform={platform} size={13} />
+                      </span>
+                      <span>{platform}</span>
                     </button>
                   ))}
                   <button
@@ -1239,7 +1246,10 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
                     aria-pressed={filters.view === "open"}
                     onClick={() => update({ view: filters.view === "open" ? "" : "open" })}
                   >
-                    {t("有号可领", "Available")}
+                    <SiteIcon iconKey="tab-open" size={13} className="pf-icon">
+                      <Icon name="ticket" size={13} />
+                    </SiteIcon>
+                    <span>{t("有号可领", "Available")}</span>
                   </button>
                   {(followed.length > 0 || filters.view === "followed") && (
                     <button
@@ -1247,7 +1257,10 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
                       aria-pressed={filters.view === "followed"}
                       onClick={() => update({ view: filters.view === "followed" ? "" : "followed" })}
                     >
-                      {t("已关注", "Following")}
+                      <SiteIcon iconKey="tab-followed" size={13} className="pf-icon">
+                        <Icon name="star" size={13} />
+                      </SiteIcon>
+                      <span>{t("已关注", "Following")}</span>
                     </button>
                   )}
                 </div>

@@ -15,8 +15,11 @@ test("号台绑定入口按名称、别名和网址识别上游平台", () => {
   assert.equal(stationBindingProvider({ name: "Gemini-袋鼠" }), "kangaroo");
   assert.equal(stationBindingProvider({ name: "Gemini", aliases: ["Kangaroo"] }), "kangaroo");
   assert.equal(stationBindingProvider({ name: "Gemini-APIHub" }), "apihub");
-  assert.equal(stationBindingProvider({ name: "Gemini 台子" }), "apihub");
+  assert.equal(stationBindingProvider({ name: "Gemini 台子", websiteUrl: "https://apihub.nicoai.store" }), "apihub");
+  // 未归属已知上游平台的号台不默认回退为 APIHub，避免其他平台误展示 APIHub 绑定入口。
+  assert.equal(stationBindingProvider({ name: "Claude-独立台子" }), null);
+  assert.equal(stationBindingProvider({ name: "Gemini 台子" }), null);
   // 数字或字母串中偶然出现的 119/G1 不误判。
-  assert.equal(stationBindingProvider({ name: "Gemini-9119" }), "apihub");
-  assert.equal(stationBindingProvider({ name: "Gemini-BG1X" }), "apihub");
+  assert.equal(stationBindingProvider({ name: "Gemini-9119" }), null);
+  assert.equal(stationBindingProvider({ name: "Gemini-BG1X" }), null);
 });

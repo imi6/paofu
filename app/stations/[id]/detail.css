@@ -246,6 +246,27 @@
 }
 
 .sd-panel .sd-controls { margin-top: 14px; }
+.sd-rule-actions,
+.sd-seat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sd-rule-actions .detail-copy-area {
+  display: contents;
+}
+.sd-rule-actions .pf-btn,
+.sd-seat-actions .pf-btn {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 0 13px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sd-rule-actions .detail-copy-fallback {
+  flex: 1 0 100%;
+}
 
 .sd-copy-url,
 .detail-copy-fallback {

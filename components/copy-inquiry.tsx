@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/i18n";
+import { showFeedback } from "@/components/feedback-popup";
+import { Icon } from "@/components/portal-icons";
 import { serviceLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import type { PublicStation } from "@/lib/types";
@@ -57,15 +59,18 @@ export default function CopyInquiry({ station, pageUrl }: CopyInquiryProps) {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setFallbackText("");
+      showFeedback({ tone: "success", message: t("已复制咨询信息。", "Inquiry copied.") });
     } catch {
       setCopied(false);
       setFallbackText(text);
+      showFeedback({ tone: "warning", message: t("无法自动复制，请手动复制下方咨询内容。", "Could not copy automatically. Copy the text below manually.") });
     }
   };
 
   return (
     <div className="detail-copy-area">
-      <button className="detail-primary-button" type="button" onClick={copyInquiry}>
+      <button className="pf-btn detail-primary-button" type="button" onClick={copyInquiry}>
+        <Icon name={copied ? "check" : "copy"} size={14} />
         {copied ? t("已复制咨询信息", "Inquiry copied") : t("复制咨询信息", "Copy inquiry")}
       </button>
       {fallbackText ? (

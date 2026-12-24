@@ -43,12 +43,12 @@ const mobilePages = [
 ] as const;
 
 const desktopPages = [
-  ["/", "行情首页", "Status"],
-  ["/platforms", "号台大厅", "Platforms"],
-  ["/updates", "价格记录", "Price history"],
-  ["/claim", "自助领号", "Claim a seat"],
-  ["/bills", "我的账单", "My bills"],
-  ["/tools", "工具箱", "Toolbox"],
+  ["/", "行情首页", "home", "Status"],
+  ["/platforms", "号台大厅", "grid", "Platforms"],
+  ["/updates", "价格记录", "pulse", "Price history"],
+  ["/claim", "自助领号", "ticket", "Claim a seat"],
+  ["/bills", "我的账单", "bill", "My bills"],
+  ["/tools", "工具箱", "calculator", "Toolbox"],
 ] as const;
 
 function extractBrandDomain(siteUrl: string): string {
@@ -446,7 +446,7 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
                   style={desktopPillStyle}
                   aria-hidden="true"
                 />
-                {desktopPages.map(([path, title, enTitle]) => {
+                {desktopPages.map(([path, title, icon, enTitle]) => {
                   const label = t(title, enTitle);
                   const active = matchesPath(effectivePath, path);
                   return (
@@ -457,6 +457,7 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
                       onPointerEnter={() => prefetchRoute(navHref(path))}
                       onFocus={() => prefetchRoute(navHref(path))}
                     >
+                      <Icon name={icon} size={15} />
                       <span>{label}</span>
                     </Link>
                   );

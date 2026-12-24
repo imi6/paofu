@@ -276,8 +276,11 @@
 }
 
 .pf-pill-tabs button {
-  min-height: 28px;
-  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 11px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
@@ -297,6 +300,23 @@
   font-weight: 650;
   box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
 }
+.pf-pill-platform-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: currentColor;
+}
+.pf-pill-platform-icon svg {
+  fill: currentColor;
+  display: block;
+}
+.pf-pill-platform-icon[data-platform="Gemini"] { color: var(--major-movie); }
+.pf-pill-platform-icon[data-platform="Claude"] { color: var(--major-design); }
+.pf-pill-platform-icon[data-platform="ChatGPT"] { color: var(--major-photo); }
+.pf-pill-platform-icon[data-platform="OpenAI"] { color: var(--major-media); }
+.pf-pill-platform-icon[data-platform="GCP300"] { color: var(--sp-degraded-ink); }
+.pf-pill-tabs button[aria-pressed="true"] .pf-pill-platform-icon { color: currentColor; }
 
 .pf-filter-toggle {
   display: inline-flex;
