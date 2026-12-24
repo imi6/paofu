@@ -1,7 +1,7 @@
 import "server-only";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
-import type { ApiHubCookieJar } from "./apihub-knife";
+import type { ApiHubCookieJar } from "./apihub-guard-lock";
 
 const cookieContext = "apihub-guard-cookie:cookie";
 export const apiHubGuardCookieMaxLength = 512;

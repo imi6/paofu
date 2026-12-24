@@ -1,8 +1,14 @@
 import "server-only";
 
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { getSavedSupplierCredentials } from "./admin-supplier-credentials";
 import { apiHubAccountHash, g1AccountHash } from "./apihub-account";
+import {
+  formatAutoProvisionUsername,
+  generateAutoProvisionPassword,
+  maxAutoProvisionSequence as maxSequence,
+  nextAutoProvisionUsername,
+} from "./auto-provision-names";
 import { open, seal } from "./field-vault.cjs";
 import { G1Error, openG1ProvisionClient, type G1ProvisionClient, type G1Scope } from "./g1";
 import { saveAutoProvisionedSeat } from "./inventory";
@@ -15,8 +21,6 @@ const RETRY_INTERVAL_MS = 60_000;
 const MAX_CREATE_PER_RUN = 5;
 const MAX_TARGET_STOCK = 500;
 const MAX_PENDING_PER_RUN = 10;
-const passwordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-const maxSequence = 999_999;
 
 export type AutoProvisionOutcome =
   | "idle" | "provisioned" | "completed" | "paused" | "above_target" | "quota" | "unconfigured" | "error";
@@ -63,35 +67,17 @@ const jobContext = (id: string, stationId: string) => JSON.stringify(["inventory
 
 /** Generates a random 12-character password for a G1 child account. */
 export function generateG1ChildPassword(): string {
-  let password = "";
-  for (let index = 0; index < 12; index++) password += passwordAlphabet[randomInt(passwordAlphabet.length)];
-  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
-    return generateG1ChildPassword();
-  }
-  return password;
+  return generateAutoProvisionPassword();
 }
 
 /** Formats the sequential child username: fixed prefix followed by 001, 002, ... */
 export function formatG1ChildUsername(prefix: string, sequence: number): string {
-  if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) throw new RangeError("Invalid G1 username prefix");
-  if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > maxSequence) throw new RangeError("Invalid G1 username sequence");
-  return `${prefix}${String(sequence).padStart(3, "0")}`;
+  return formatAutoProvisionUsername(prefix, sequence);
 }
 
 /** Finds the highest existing suffix for the prefix and returns the next username. */
 export function nextG1ChildUsername(prefix: string, usernames: Iterable<string>): string | null {
-  if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) throw new RangeError("Invalid G1 username prefix");
-  const escaped = prefix.replace(/[-\\^$.*+?()[\]{}|]/g, "\\$&");
-  const pattern = new RegExp(`^${escaped}(\\d+)$`, "i");
-  let highest = 0;
-  for (const name of usernames) {
-    const match = pattern.exec(name);
-    if (!match) continue;
-    const sequence = Number(match[1]);
-    if (Number.isSafeInteger(sequence) && sequence > highest) highest = sequence;
-  }
-  if (highest >= maxSequence) return null;
-  return formatG1ChildUsername(prefix, highest + 1);
+  return nextAutoProvisionUsername(prefix, usernames);
 }
 
 function readRawConfig(row: RawConfigRow | undefined): AutoProvisionConfigRow | null {

@@ -8,7 +8,10 @@ import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import type { Assignment, AvailableSeat, Stock } from "./portal-types";
 
+export type AutoProvisionProvider = "g1" | "apihub";
+
 export interface InventoryAutoProvision {
+  provider: AutoProvisionProvider;
   enabled: boolean;
   targetStock: number;
   usernamePrefix: string;
@@ -32,7 +35,7 @@ export interface InventoryInput {
   mode: string;
   message: string;
   codes: string;
-  autoProvision?: { enabled: boolean; targetStock: number; usernamePrefix?: string };
+  autoProvision?: { provider?: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix?: string };
 }
 
 export interface SeatAccount {
@@ -65,6 +68,7 @@ const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, one19AccountHash
 
 interface AllocationRecord extends Assignment {
   memberId: string;
+  accountName?: string;
 }
 
 const stockFields = `
@@ -96,34 +100,63 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
   const rows = await getDatabase().prepare(`
     SELECT s.id, s.name, s.publication_status AS publicationStatus,
       COALESCE(i.revision, 0) AS revision, ${stockFields},
-      COALESCE(a.enabled, 0) AS autoEnabled, COALESCE(a.target_stock, 0) AS autoTargetStock,
-      COALESCE(a.username_prefix, 'xgzzs') AS autoUsernamePrefix,
-      COALESCE(a.last_status, '') AS autoStatus, COALESCE(a.last_error, '') AS autoError,
-      a.last_run_at AS autoLastRunAt, a.last_created_at AS autoLastCreatedAt
+      a.station_id AS g1ConfigStationId, COALESCE(a.enabled, 0) AS g1Enabled,
+      COALESCE(a.target_stock, 0) AS g1TargetStock,
+      COALESCE(a.username_prefix, 'xgzzs') AS g1UsernamePrefix,
+      COALESCE(a.last_status, '') AS g1Status, COALESCE(a.last_error, '') AS g1Error,
+      a.last_run_at AS g1LastRunAt, a.last_created_at AS g1LastCreatedAt, a.updated_at AS g1UpdatedAt,
+      b.station_id AS apiConfigStationId, COALESCE(b.enabled, 0) AS apiEnabled,
+      COALESCE(b.target_stock, 0) AS apiTargetStock,
+      COALESCE(b.username_prefix, 'apihub') AS apiUsernamePrefix,
+      COALESCE(b.last_status, '') AS apiStatus, COALESCE(b.last_error, '') AS apiError,
+      b.last_run_at AS apiLastRunAt, b.last_created_at AS apiLastCreatedAt, b.updated_at AS apiUpdatedAt
     FROM stations s LEFT JOIN station_inventory i ON i.station_id = s.id
     LEFT JOIN station_auto_provision a ON a.station_id = s.id
+    LEFT JOIN station_apihub_auto_provision b ON b.station_id = s.id
     ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id
   `).all<InventoryStation & {
-    autoEnabled: number | boolean;
-    autoTargetStock: number;
-    autoUsernamePrefix: string;
-    autoStatus: string;
-    autoError: string;
-    autoLastRunAt: string | null;
-    autoLastCreatedAt: string | null;
+    g1ConfigStationId: string | null;
+    g1Enabled: number | boolean;
+    g1TargetStock: number;
+    g1UsernamePrefix: string;
+    g1Status: string;
+    g1Error: string;
+    g1LastRunAt: string | null;
+    g1LastCreatedAt: string | null;
+    g1UpdatedAt: string | null;
+    apiConfigStationId: string | null;
+    apiEnabled: number | boolean;
+    apiTargetStock: number;
+    apiUsernamePrefix: string;
+    apiStatus: string;
+    apiError: string;
+    apiLastRunAt: string | null;
+    apiLastCreatedAt: string | null;
+    apiUpdatedAt: string | null;
   }>();
-  return rows.map(({ autoEnabled, autoTargetStock, autoUsernamePrefix, autoStatus, autoError, autoLastRunAt, autoLastCreatedAt, ...station }) => ({
-    ...station,
-    autoProvision: {
-      enabled: Boolean(autoEnabled),
-      targetStock: Number(autoTargetStock),
-      usernamePrefix: autoUsernamePrefix,
-      status: autoStatus,
-      error: autoError,
-      lastRunAt: autoLastRunAt,
-      lastCreatedAt: autoLastCreatedAt,
-    },
-  }));
+  return rows.map(({
+    g1ConfigStationId, g1Enabled, g1TargetStock, g1UsernamePrefix, g1Status, g1Error,
+    g1LastRunAt, g1LastCreatedAt, g1UpdatedAt,
+    apiConfigStationId, apiEnabled, apiTargetStock, apiUsernamePrefix, apiStatus, apiError,
+    apiLastRunAt, apiLastCreatedAt, apiUpdatedAt,
+    ...station
+  }) => {
+    const useApi = apiConfigStationId !== null &&
+      (g1ConfigStationId === null || String(apiUpdatedAt ?? "") > String(g1UpdatedAt ?? ""));
+    return {
+      ...station,
+      autoProvision: {
+        provider: useApi ? "apihub" as const : "g1" as const,
+        enabled: Boolean(useApi ? apiEnabled : g1Enabled),
+        targetStock: Number(useApi ? apiTargetStock : g1TargetStock),
+        usernamePrefix: useApi ? apiUsernamePrefix : g1UsernamePrefix,
+        status: useApi ? apiStatus : g1Status,
+        error: useApi ? apiError : g1Error,
+        lastRunAt: useApi ? apiLastRunAt : g1LastRunAt,
+        lastCreatedAt: useApi ? apiLastCreatedAt : g1LastCreatedAt,
+      },
+    };
+  });
 }
 
 function validateId(value: string, label: string): void {
@@ -263,7 +296,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
   const message = input.message.trim();
   if (credentialPattern.test(message)) throw new DataValidationError("公开说明中请勿填写外站账号、密码或密钥。");
   const credentials = parseCredentials(input.codes);
-  let autoProvision: { enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
+  let autoProvision: { provider: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
   if (input.autoProvision !== undefined) {
     const candidate = input.autoProvision;
     if (!candidate || typeof candidate.enabled !== "boolean" ||
@@ -273,12 +306,16 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     if (candidate.enabled && candidate.targetStock < 1) {
       throw new DataValidationError("开启自动开号时，目标库存必须为 1–500。");
     }
-    const prefix = candidate.usernamePrefix === undefined ? "xgzzs"
+    const provider = candidate.provider === undefined ? "g1" : candidate.provider;
+    if (provider !== "g1" && provider !== "apihub") {
+      throw new DataValidationError("请选择有效的自动开号平台。");
+    }
+    const prefix = candidate.usernamePrefix === undefined ? (provider === "apihub" ? "apihub" : "xgzzs")
       : typeof candidate.usernamePrefix === "string" ? candidate.usernamePrefix.trim() : "";
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) {
       throw new DataValidationError("子账号前缀必须为 1–16 位英文字母、数字、连字符或下划线，且以字母开头。");
     }
-    autoProvision = { enabled: candidate.enabled, targetStock: candidate.targetStock, usernamePrefix: prefix };
+    autoProvision = { provider, enabled: candidate.enabled, targetStock: candidate.targetStock, usernamePrefix: prefix };
   }
   const db = getDatabase();
   const save = async () => {
@@ -295,16 +332,39 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     `).run(stationId, mode, message, now);
     await insertBatch(stationId, credentials, now);
     if (autoProvision) {
-      await db.prepare(`
-        INSERT INTO station_auto_provision
-          (station_id, provider, enabled, target_stock, username_prefix, next_run_ms, leased_until,
-            lease_token, last_status, last_error, created_at, updated_at)
-        VALUES (?, 'g1', ?, ?, ?, 0, 0, '', '', '', ?, ?)
-        ON DUPLICATE KEY UPDATE provider = 'g1', enabled = VALUES(enabled),
-          target_stock = VALUES(target_stock), username_prefix = VALUES(username_prefix),
-          next_run_ms = 0, last_status = '', last_error = '', updated_at = VALUES(updated_at)
-      `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
-        autoProvision.usernamePrefix, now, now);
+      if (autoProvision.provider === "g1") {
+        if (await db.prepare(`SELECT 1 AS found FROM inventory_apihub_auto_provision_jobs
+          WHERE station_id = ? AND status = 'pending' LIMIT 1`).get(stationId)) {
+          throw new DataValidationError("该号台仍有未完成的 APIHub 自动开号任务，请稍后再切换开号平台。");
+        }
+        await db.prepare(`
+          INSERT INTO station_auto_provision
+            (station_id, provider, enabled, target_stock, username_prefix, next_run_ms, leased_until,
+              lease_token, last_status, last_error, created_at, updated_at)
+          VALUES (?, 'g1', ?, ?, ?, 0, 0, '', '', '', ?, ?)
+          ON DUPLICATE KEY UPDATE provider = 'g1', enabled = VALUES(enabled),
+            target_stock = VALUES(target_stock), username_prefix = VALUES(username_prefix),
+            next_run_ms = 0, last_status = '', last_error = '', updated_at = VALUES(updated_at)
+        `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
+          autoProvision.usernamePrefix, now, now);
+        await db.prepare("DELETE FROM station_apihub_auto_provision WHERE station_id = ?").run(stationId);
+      } else {
+        if (await db.prepare(`SELECT 1 AS found FROM inventory_auto_provision_jobs
+          WHERE station_id = ? AND provider = 'g1' AND status = 'pending' LIMIT 1`).get(stationId)) {
+          throw new DataValidationError("该号台仍有未完成的 G1 自动开号任务，请稍后再切换开号平台。");
+        }
+        await db.prepare(`
+          INSERT INTO station_apihub_auto_provision
+            (station_id, enabled, target_stock, username_prefix, next_run_ms, leased_until,
+              lease_token, last_status, last_error, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 0, 0, '', '', '', ?, ?)
+          ON DUPLICATE KEY UPDATE enabled = VALUES(enabled),
+            target_stock = VALUES(target_stock), username_prefix = VALUES(username_prefix),
+            next_run_ms = 0, last_status = '', last_error = '', updated_at = VALUES(updated_at)
+        `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
+          autoProvision.usernamePrefix, now, now);
+        await db.prepare("DELETE FROM station_auto_provision WHERE station_id = ?").run(stationId);
+      }
     }
     return credentials.length;
   };
@@ -580,10 +640,37 @@ export async function getAllocationHistory(page: number): Promise<{ records: All
     throw new DataValidationError("页码无效。");
   }
   const rows = await getDatabase().prepare(`
-    SELECT ${assignmentFields}, member_id AS memberId FROM inventory_seats
-    WHERE claimed_at IS NOT NULL ORDER BY claimed_at DESC, inventory_seats.id DESC LIMIT ? OFFSET ?
-  `).all<AllocationRecord>(String(size + 1), String(offset));
-  return { records: rows.slice(0, size), hasMore: rows.length > size };
+    SELECT CAST(seat.id AS CHAR) AS id, CAST(seat.id AS CHAR) AS seatId,
+      seat.claimed_station_id AS stationId, seat.claimed_station_name AS stationName,
+      seat.code, seat.claimed_at AS claimedAt, seat.member_id AS memberId,
+      secret.credential_box AS credentialsBox, secret.station_id AS credentialStationId,
+      secret.account_hash AS accountHash,
+      binding.id AS bindingId, binding.account_box AS bindingAccountBox
+    FROM inventory_seats seat
+    LEFT JOIN inventory_seat_credentials secret ON secret.seat_id = seat.id
+    LEFT JOIN station_bindings binding ON binding.member_id = seat.member_id
+      AND binding.station_id = seat.claimed_station_id AND binding.status = 'approved'
+    WHERE seat.claimed_at IS NOT NULL ORDER BY seat.claimed_at DESC, seat.id DESC LIMIT ? OFFSET ?
+  `).all<{
+    id: string; seatId: string; stationId: string; stationName: string; code: string; claimedAt: string;
+    memberId: string; credentialsBox: Buffer | null; credentialStationId: string | null;
+    accountHash: string | null; bindingId: string | null; bindingAccountBox: Buffer | null;
+  }>(String(size + 1), String(offset));
+  const records = rows.slice(0, size).map(({ seatId, credentialsBox, credentialStationId, accountHash: hash,
+    bindingId, bindingAccountBox, ...record }) => {
+    let accountName: string | undefined;
+    try {
+      if (credentialsBox && credentialStationId === record.stationId) {
+        accountName = readCredentials(credentialsBox, seatId, record.stationId, hash).username;
+      } else if (bindingId && bindingAccountBox) {
+        accountName = readBindingLogin(bindingAccountBox, null, bindingId, record.memberId, record.stationId)?.username;
+      }
+    } catch {
+      // Missing or unreadable credentials fall back to showing no account name.
+    }
+    return accountName ? { ...record, accountName } : record;
+  });
+  return { records, hasMore: rows.length > size };
 }
 
 export async function listClaimedSeats(stationId?: string, limit = 200): Promise<ClaimedSeat[]> {
@@ -795,17 +882,18 @@ async function allocateSeat(memberId: string, stationId: string, allowRetry: boo
   });
 }
 
-/** Inserts one G1 subaccount created by the auto-provision worker into available stock. */
+/** Inserts one auto-created subaccount into available stock, hashed for its provider. */
 export async function saveAutoProvisionedSeat(
   stationId: string,
   username: string,
   password: string,
   addedAt: string,
+  provider: AutoProvisionProvider = "g1",
 ): Promise<"created" | "exists"> {
   validateId(stationId, "号台");
   validateSeatUsername(username);
   validateSeatPassword(password);
-  const hash = g1AccountHash(username);
+  const hash = provider === "apihub" ? apiHubAccountHash(username) : g1AccountHash(username);
   const db = getDatabase();
   return await db.transaction(async () => {
     const station = await db.prepare("SELECT id FROM stations WHERE id = ? FOR UPDATE").get<{ id: string }>(stationId);

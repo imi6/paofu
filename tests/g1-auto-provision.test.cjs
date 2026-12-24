@@ -85,7 +85,7 @@ test("auto-provision settings share inventory revision validation and persistenc
   await station("g1", { enabled: true, targetStock: 2 });
   let row = (await getAdminInventory()).find(item => item.id === "g1");
   assert.deepEqual(row.autoProvision, {
-    enabled: true, targetStock: 2, usernamePrefix: "xgzzs", status: "", error: "", lastRunAt: null, lastCreatedAt: null,
+    provider: "g1", enabled: true, targetStock: 2, usernamePrefix: "xgzzs", status: "", error: "", lastRunAt: null, lastCreatedAt: null,
   });
   assert.equal(row.revision, 1);
 

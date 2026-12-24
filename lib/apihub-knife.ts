@@ -1,5 +1,8 @@
 import "server-only";
+import { responseGuardCookie, withApiHubGuardCookieLock, type ApiHubCookieJar } from "./apihub-guard-lock";
 import { knifeUnitsToFour } from "./knife-usd";
+
+export type { ApiHubCookieJar } from "./apihub-guard-lock";
 
 const loginUrl = "https://apihub.nicoai.store/api/v1/auth/login";
 const statementsUrl = "https://apihub.nicoai.store/api/v1/statements?settlement=downstream";
@@ -25,37 +28,6 @@ export class ApiHubKnifeError extends Error {
     super("APIHub query failed");
     this.name = "ApiHubKnifeError";
   }
-}
-
-/** Encrypted rotating `_ok3_` cookie store used to pass APIHub's browser verification. */
-export interface ApiHubCookieJar {
-  read(): Promise<string | null>;
-  write(cookie: string): Promise<void>;
-}
-
-const guardCookiePattern = /^[A-Za-z0-9._~+/=-]{1,512}$/;
-let guardCookieQueue: Promise<void> = Promise.resolve();
-
-async function withGuardCookieLock<T>(cookies: ApiHubCookieJar | undefined, task: () => Promise<T>): Promise<T> {
-  if (!cookies) return task();
-  const previous = guardCookieQueue;
-  let release!: () => void;
-  guardCookieQueue = new Promise<void>(resolve => { release = resolve; });
-  await previous;
-  try { return await task(); }
-  finally { release(); }
-}
-
-function responseGuardCookie(response: Response): string | null {
-  const headers = response.headers as Headers & { getSetCookie?: () => string[] };
-  const lines = typeof headers.getSetCookie === "function"
-    ? headers.getSetCookie()
-    : [headers.get("set-cookie") ?? ""];
-  for (const line of lines) {
-    const match = /(?:^|[,;]\s*)_ok3_=([^;,]*)/.exec(line);
-    if (match && guardCookiePattern.test(match[1])) return match[1];
-  }
-  return null;
 }
 
 async function syncGuardCookie(response: Response, cookies: ApiHubCookieJar | undefined): Promise<string | null> {
@@ -312,7 +284,7 @@ export async function readApiHubKnife(
   cookies?: ApiHubCookieJar,
 ): Promise<ApiHubKnifeSummary> {
   const credentials = readCredentials(username, password);
-  return withGuardCookieLock(cookies, async () => {
+  return withApiHubGuardCookieLock(cookies, async () => {
     try {
       const summary = summarizeStatements(await fetchStatementsPayload(credentials, fetcher, cookies));
       return { username: credentials.username, ...summary, fetchedAt: now().toISOString() };
@@ -388,7 +360,7 @@ export async function readApiHubDownstream(
   cookies?: ApiHubCookieJar,
 ): Promise<ApiHubDownstreamResult> {
   const credentials = readCredentials(username, password);
-  return withGuardCookieLock(cookies, async () => {
+  return withApiHubGuardCookieLock(cookies, async () => {
     try {
       const payload = await fetchStatementsPayload(credentials, fetcher, cookies);
       const summary = summarizeStatements(payload);

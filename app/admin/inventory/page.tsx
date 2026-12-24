@@ -91,11 +91,24 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
           <label className={local.autoToggle} htmlFor="inventory-auto-enabled">
             <input id="inventory-auto-enabled" type="checkbox" name="autoEnabled" value="1"
               defaultChecked={station.autoProvision.enabled} />
-            <span>{t("G1 自动开号（单批）", "Automatic G1 provisioning (single batch)")}</span>
+            <span>{t("自动开号（单批）", "Automatic provisioning (single batch)")}</span>
           </label>
-          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。使用「供应商」页保存的 G1 平台账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1 platform credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
+          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1 或 APIHub 平台账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1 or APIHub platform credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
         </div>
         <div className={styles.grid}>
+          <div className={styles.field}>
+            <label htmlFor="inventory-auto-provider">{t("自动开号平台", "Provisioning platform")}</label>
+            <SelectDropdown
+              id="inventory-auto-provider"
+              name="autoProvider"
+              ariaLabel={t("自动开号平台", "Provisioning platform")}
+              defaultValue={station.autoProvision.provider}
+              options={[
+                { value: "g1", label: t("G1 平台", "G1 platform") },
+                { value: "apihub", label: "APIHub" },
+              ]}
+            />
+          </div>
           <div className={styles.field}>
             <label htmlFor="inventory-auto-target">{t("本批目标可领取账号数", "Target claimable accounts for this batch")}</label>
             <input id="inventory-auto-target" className={styles.input} type="number" name="autoTarget"
@@ -106,7 +119,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
             <label htmlFor="inventory-auto-prefix">{t("子账号前缀", "Subaccount prefix")}</label>
             <input id="inventory-auto-prefix" className={styles.input} type="text" name="autoPrefix"
               maxLength={16} pattern="[A-Za-z][A-Za-z0-9_-]{0,15}" required
-              defaultValue={station.autoProvision.usernamePrefix || "xgzzs"}
+              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : "xgzzs")}
               aria-describedby="inventory-auto-prefix-hint" />
           </div>
         </div>
@@ -133,7 +146,18 @@ function autoStatusText(
   t: Awaited<ReturnType<typeof getI18n>>["t"],
   formatDate: Intl.DateTimeFormat,
 ): string {
-  const errorText: Record<string, [string, string]> = {
+  const apiHub = auto.provider === "apihub";
+  const errorText: Record<string, [string, string]> = apiHub ? {
+    auth: ["APIHub 平台账号或密码不正确，请到「供应商」页更新。", "The APIHub platform account or password is incorrect. Update it on the Suppliers page."],
+    credentials: ["APIHub 平台账号配置无效，请到「供应商」页更新。", "The saved APIHub credentials are invalid. Update them on the Suppliers page."],
+    invalidUsername: ["APIHub 平台账号配置无效，请到「供应商」页更新。", "The saved APIHub credentials are invalid. Update them on the Suppliers page."],
+    invalidPassword: ["APIHub 平台账号配置无效，请到「供应商」页更新。", "The saved APIHub credentials are invalid. Update them on the Suppliers page."],
+    forbidden: ["当前 APIHub 账号没有创建子账号的权限（需要组织管理员）。", "This APIHub account is not allowed to create subaccounts (an organization administrator is required)."],
+    organization: ["无法确定 APIHub 可用的组织，请检查组织状态。", "No active APIHub organization could be selected. Check the organization status."],
+    verification: ["APIHub 要求完成人机验证，请先在「供应商」页配置有效的验证 Cookie。", "APIHub requires verification. Configure a valid verification cookie on the Suppliers page first."],
+    rateLimited: ["APIHub 平台请求过于频繁，稍后会自动重试。", "APIHub is rate-limiting requests. It will retry automatically."],
+    rejected: ["APIHub 拒绝了本次创建子账号请求。", "APIHub rejected the subaccount creation request."],
+  } : {
     auth: ["G1 平台账号或密码不正确，请到「供应商」页更新。", "The G1 platform account or password is incorrect. Update it on the Suppliers page."],
     credentials: ["G1 平台账号配置无效，请到「供应商」页更新。", "The saved G1 credentials are invalid. Update them on the Suppliers page."],
     invalidUsername: ["G1 平台账号配置无效，请到「供应商」页更新。", "The saved G1 credentials are invalid. Update them on the Suppliers page."],
@@ -141,6 +165,9 @@ function autoStatusText(
     blocked: ["当前 G1 账号被限制创建子账号。", "This G1 account is currently blocked from creating subaccounts."],
     rateLimited: ["G1 平台请求过于频繁，稍后会自动重试。", "G1 is rate-limiting requests. It will retry automatically."],
   };
+  const keptNote = apiHub
+    ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 APIHub 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and APIHub subaccounts are kept.")
+    : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
   if (!auto.enabled) {
     if (auto.status === "completed") {
       if (auto.lastRunAt) {
@@ -158,7 +185,7 @@ function autoStatusText(
   }
   let text: string;
   if (mode !== "open" && auto.status !== "running") {
-    text = t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
+    text = keptNote;
     if (auto.lastRunAt) {
       text += ` ${t("最近运行", "Last run")} ${formatDate.format(new Date(auto.lastRunAt))}`;
     }
@@ -166,7 +193,9 @@ function autoStatusText(
   }
   switch (auto.status) {
     case "unconfigured":
-      text = t("请先在「供应商」页保存 G1 平台账号。", "Save the G1 platform credentials on the Suppliers page first.");
+      text = apiHub
+        ? t("请先在「供应商」页保存 APIHub 平台账号。", "Save the APIHub platform credentials on the Suppliers page first.")
+        : t("请先在「供应商」页保存 G1 平台账号。", "Save the G1 platform credentials on the Suppliers page first.");
       break;
     case "quota":
       text = t("G1 子账号配额已满或当前不可创建，库存未补足。", "The G1 child-account quota is full or creation is currently unavailable.");
@@ -180,7 +209,7 @@ function autoStatusText(
     case "paused":
       text = mode === "open"
         ? t("领取模式已开放，等待后台任务检查并补充库存。", "Claims are open; waiting for the background worker to check stock.")
-        : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
+        : keptNote;
       break;
     case "idle":
       text = t("库存已达标，无需补充。", "Stock meets the target; nothing to add.");
@@ -384,7 +413,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               <table className={`${styles.table} ${local.history}`} aria-label={t("账号分配记录", "Seat allocation history")}>
                 <thead>
                   <tr>
-                    <th>{t("领取时间", "Claimed at")}</th><th>{t("号台", "Platform")}</th><th>{t("账号编号", "Seat code")}</th>
+                    <th>{t("领取时间", "Claimed at")}</th><th>{t("号台", "Platform")}</th><th>{t("账号", "Account")}</th>
                     <th>{t("会员名称", "Member name")}</th><th>{t("会员 ID", "Member ID")}</th>
                   </tr>
                 </thead>
@@ -393,7 +422,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
                     <tr key={record.id}>
                       <td><time dateTime={record.claimedAt}>{dateFormat.format(new Date(record.claimedAt))}</time></td>
                       <td>{record.stationName}</td>
-                      <td><code>{record.code}</code></td>
+                      <td>{record.accountName ? <code>{record.accountName}</code> : "—"}</td>
                       <td>{members.get(record.memberId) ?? "—"}</td>
                       <td>{record.memberId}</td>
                     </tr>

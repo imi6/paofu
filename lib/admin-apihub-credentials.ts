@@ -62,6 +62,9 @@ export async function saveApiHubCredentials(username: unknown, password: unknown
     VALUES (1, ?, ?, ?) ON DUPLICATE KEY UPDATE username_box=VALUES(username_box),
       password_box=VALUES(password_box), updated_at=VALUES(updated_at)`)
     .run(seal(credentials.username, usernameContext), seal(credentials.password, passwordContext), now);
+  await db.prepare(
+    "UPDATE station_apihub_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
+  ).run().catch(() => undefined);
   return { configured: true, usernameMasked: maskUsername(credentials.username) };
 }
 
