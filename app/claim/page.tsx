@@ -128,9 +128,10 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
           {s.instantSettlement && <span className={css.tagEmerald}>{t("随时结算", "Instant")}</span>}
         </div>
 
-        {(reqText || s.stock.message) && (
+        {(reqText || s.publicNote || s.stock.message) && (
           <div className={css.cardBody}>
             {reqText && <p>{reqText}</p>}
+            {s.publicNote && <p>{t("备注：", "Note: ")}{displayContent(s.publicNote, locale)}</p>}
             {s.stock.message && <p>{displayContent(s.stock.message, locale)}</p>}
           </div>
         )}

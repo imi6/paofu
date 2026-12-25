@@ -111,7 +111,6 @@ export function StationDetail({ id }: { id: string }) {
     : date.slice(5).replace("-", "/");
   const point = basis && basis.quoteId === quote?.id ? points.find(p => p.date === basis.date) : undefined;
   const changes = events.filter(e => e.stationId === s.id);
-  const notice = changes.find(e => e.kind === "notice");
   const pageUrl = settings.siteUrl ? `${settings.siteUrl.replace(/\/$/, "")}/stations/${encodeURIComponent(id)}` : "";
   const updatedAt = s.publicUpdatedAt && beijing(s.publicUpdatedAt, locale);
   const tone = stationTone(s.collectionStatus);
@@ -319,16 +318,9 @@ export function StationDetail({ id }: { id: string }) {
         <aside className="sd-column">
           <Calculator stations={stations} rate={rate} stationId={s.id} quoteId={quote?.id} />
           <section className="pf-box sd-panel">
-            <h2>{t("规则及公告", "Rules and notices")}</h2>
-            <p>{formatStationPackage(s, locale)}</p>
-            {s.modelDescription && <p>{displayContent(s.modelDescription, locale)}</p>}
-            {s.publicNote && <p>{displayContent(s.publicNote, locale)}</p>}
-            {notice && (
-              <Link className="sd-notice" href={`/updates/${encodeURIComponent(notice.id)}?station=${encodeURIComponent(s.id)}`}>
-                <Icon name="announce" size={16} />{displayContent(notice.title, locale)}
-              </Link>
-            )}
-            {settings.announcement && <p>{t("平台公告：", "Site notice: ")}{displayContent(settings.announcement, locale)}</p>}
+            <h2>{t("规则与结算说明", "Rules and settlement")}</h2>
+            <p>{t("套餐：", "Plan: ")}{formatStationPackage(s, locale)}</p>
+            {s.publicNote && <p>{t("备注：", "Note: ")}{displayContent(s.publicNote, locale)}</p>}
             <div className="sd-controls sd-rule-actions">
               <CopyInquiry key={locale} station={s} pageUrl={pageUrl} />
               {s.websiteUrl && (
