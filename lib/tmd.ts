@@ -8,7 +8,8 @@ const timeoutMs = 20_000;
 const maxResponseBytes = 8 * 1024 * 1024;
 const maxItems = 10_000;
 const maxPages = 50;
-const pageSize = 200;
+// Upstream validates page_size (large values return 422); fall back to smaller pages if rejected.
+const pageSizes = [100, 50, 20] as const;
 const cookieName = "vp_vendor_sid";
 
 export type TmdErrorCode = "invalidUsername" | "invalidPassword" | "auth" | "unavailable"
@@ -317,25 +318,54 @@ async function fetchStats(
   return await requestJson(fetcher, session, statsPath(range.from, range.to), { method: "GET" }, deadline);
 }
 
+async function fetchChildrenPage(
+  fetcher: typeof fetch,
+  session: Session,
+  page: number,
+  pageSize: number,
+  deadline: number,
+): Promise<{ items: TmdChild[]; total: number | null }> {
+  const query = new URLSearchParams({ all: "1", page_size: String(pageSize) });
+  if (page > 1) query.set("page", String(page));
+  const payload = objectValue(await requestJson(fetcher, session, `${subsUrl}?${query.toString()}`, { method: "GET" }, deadline));
+  const items = parseChildren(payload);
+  const totalValue = payload.total;
+  const total = typeof totalValue === "number" && Number.isSafeInteger(totalValue) && totalValue >= 0
+    ? totalValue : null;
+  return { items, total };
+}
+
+async function fetchAllChildrenWithSize(
+  fetcher: typeof fetch,
+  session: Session,
+  pageSize: number,
+  deadline: number,
+): Promise<TmdChild[]> {
+  const children: TmdChild[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const { items, total } = await fetchChildrenPage(fetcher, session, page, pageSize, deadline);
+    children.push(...items);
+    if (!items.length || items.length < pageSize || (total !== null && children.length >= total)) break;
+  }
+  if (children.length > maxItems) invalidResponse();
+  return children;
+}
+
 async function fetchAllChildren(
   fetcher: typeof fetch,
   session: Session,
   deadline: number,
 ): Promise<TmdChild[]> {
-  const children: TmdChild[] = [];
-  let page = 1;
-  for (; page <= maxPages; page++) {
-    const query = new URLSearchParams({ all: "1", page_size: String(pageSize), page: String(page) });
-    const payload = objectValue(await requestJson(fetcher, session, `${subsUrl}?${query.toString()}`, { method: "GET" }, deadline));
-    const items = parseChildren(payload);
-    children.push(...items);
-    const totalValue = payload.total;
-    const total = typeof totalValue === "number" && Number.isSafeInteger(totalValue) && totalValue >= 0
-      ? totalValue : null;
-    if (!items.length || items.length < pageSize || (total !== null && children.length >= total)) break;
+  let rejected: TmdError | null = null;
+  for (const pageSize of pageSizes) {
+    try {
+      return await fetchAllChildrenWithSize(fetcher, session, pageSize, deadline);
+    } catch (error) {
+      if (!(error instanceof TmdError) || error.code !== "rejected") throw error;
+      rejected = error;
+    }
   }
-  if (children.length > maxItems) invalidResponse();
-  return children;
+  throw rejected ?? new TmdError("rejected");
 }
 
 export async function readTmdSummary(

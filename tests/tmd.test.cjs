@@ -159,6 +159,21 @@ test("reads TMD summary with cookie auth, stats range and child mapping", async 
   assert.equal(serialized.includes(csrf), false);
 });
 
+test("falls back to a smaller TMD page_size when the child list is rejected", async t => {
+  const fetch = t.mock.fn(async (url, init) => {
+    if (url === loginUrl) return loginResponse();
+    if (url.startsWith(statsPrefix)) return Response.json(statsPayload());
+    if (url.startsWith(subsPrefix) && init.method === "GET") {
+      if (url.includes("page_size=100")) return new Response("invalid page_size", { status: 422 });
+      return Response.json(childrenPayload());
+    }
+    assert.fail(`Unexpected URL ${url}`);
+  });
+  const result = await readTmdSummary(username, password, fetch, () => new Date(fetchedAt));
+  assert.equal(result.users[0].username, "tmdlogin001");
+  assert.equal(fetch.mock.calls.some(call => String(call.arguments[0]).includes("page_size=50")), true);
+});
+
 test("reads TMD member account without fetching child list", async t => {
   const fetch = t.mock.fn(async (url, init) => {
     if (url === loginUrl) return loginResponse();

@@ -77,6 +77,7 @@ export async function queryTmdAction(formData: FormData): Promise<TmdAdminQueryR
         case "rateLimited": return { ok: false, message: t("TMD 总供应商请求过于频繁，请稍后重试。", "The TMD supplier is rate-limiting requests. Try again later.") };
         case "conflict":
         case "rejected": return { ok: false, message: t("TMD 总供应商未接受该操作，请稍后重试。", "The TMD supplier did not accept this request. Try again later.") };
+        case "forbidden": return { ok: false, message: t("当前 TMD 总供应商账号没有访问该数据的权限。", "This TMD supplier account does not have permission to access this data.") };
       }
     }
     return { ok: false, message: t("TMD 总供应商查询失败，请稍后重试。", "The TMD supplier query failed. Try again later.") };
