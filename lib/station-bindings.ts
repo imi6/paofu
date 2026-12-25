@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { AdminBinding, AdminPlatformRecord, BindingProvider, BindingStatus, BindingView } from "./binding-types";
 import { memberBykeyStationId, rejectionReasons } from "./binding-types";
 import { DataValidationError, getDatabase } from "./db";
-import { apiHubAccountHash, bindingAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash } from "./apihub-account";
+import { apiHubAccountHash, bindingAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 
@@ -15,8 +15,8 @@ const accountIndex = apiHubAccountHash;
 const context = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const passwordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 
-function checkProvider(provider: unknown): asserts provider is "apihub" | "119" | "g1" | "kangaroo" | "supper" {
-  if (provider !== "apihub" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper") {
+function checkProvider(provider: unknown): asserts provider is "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" {
+  if (provider !== "apihub" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper" && provider !== "tmd") {
     throw new DataValidationError(invalid);
   }
 }
@@ -26,7 +26,8 @@ function checkPassword(password: string, provider: BindingProvider = "apihub") {
     throw new DataValidationError(provider === "119" ? "请填写有效的 119 平台密码。"
       : provider === "g1" ? "请填写有效的 G1 平台密码。"
         : provider === "kangaroo" ? "请填写有效的袋鼠总供货商密码。"
-          : provider === "supper" ? "请填写有效的 Supper 总供应商密码。" : "请填写有效的 APIHub 密码。");
+          : provider === "supper" ? "请填写有效的 Supper 总供应商密码。"
+            : provider === "tmd" ? "请填写有效的 TMD 总供应商密码。" : "请填写有效的 APIHub 密码。");
   }
 }
 
@@ -37,7 +38,8 @@ function checkAccountId(accountId: string, provider: BindingProvider = "apihub")
     throw new DataValidationError(provider === "119" ? "请填写有效的 119 平台账号。"
       : provider === "g1" ? "请填写有效的 G1 平台账号。"
         : provider === "kangaroo" ? "请填写有效的袋鼠总供货商账号。"
-          : provider === "supper" ? "请填写有效的 Supper 总供应商账号。" : "请填写有效的 APIHub 账号。");
+          : provider === "supper" ? "请填写有效的 Supper 总供应商账号。"
+            : provider === "tmd" ? "请填写有效的 TMD 总供应商账号。" : "请填写有效的 APIHub 账号。");
   }
 }
 
@@ -143,7 +145,8 @@ export async function bindVerifiedAccount(
       const existingProvider = existingAccount && memberBinding.accountHash === one19AccountHash(existingAccount)
         ? "119" : existingAccount && memberBinding.accountHash === g1AccountHash(existingAccount) ? "g1"
           : existingAccount && memberBinding.accountHash === kangarooAccountHash(existingAccount) ? "kangaroo"
-            : existingAccount && memberBinding.accountHash === supperAccountHash(existingAccount) ? "supper" : "apihub";
+            : existingAccount && memberBinding.accountHash === supperAccountHash(existingAccount) ? "supper"
+              : existingAccount && memberBinding.accountHash === tmdAccountHash(existingAccount) ? "tmd" : "apihub";
       if (existingProvider !== provider) throw new DataValidationError(duplicate);
     }
 
@@ -175,7 +178,8 @@ export async function bindVerifiedAccount(
       VALUES (?,?,?,?,?,?)`).run(stationId, station.name,
       provider === "119" ? "会员 119 平台账号自动绑定" : provider === "g1" ? "会员 G1 平台账号自动绑定"
         : provider === "kangaroo" ? "会员袋鼠总供货商账号自动绑定"
-          : provider === "supper" ? "会员 Supper 总供应商账号自动绑定" : "会员 APIHub 账号自动绑定", "会员自动验证",
+          : provider === "supper" ? "会员 Supper 总供应商账号自动绑定"
+            : provider === "tmd" ? "会员 TMD 总供应商账号自动绑定" : "会员 APIHub 账号自动绑定", "会员自动验证",
       JSON.stringify({ binding: { oldValue: memberBinding ? "pending" : null, newValue: "approved" } }), now);
     return id;
   });
@@ -258,6 +262,7 @@ function memberView(row: Row, account: string): BindingView {
   else if (accountHash === g1AccountHash(account)) view.provider = "g1";
   else if (accountHash === kangarooAccountHash(account)) view.provider = "kangaroo";
   else if (accountHash === supperAccountHash(account)) view.provider = "supper";
+  else if (accountHash === tmdAccountHash(account)) view.provider = "tmd";
   return view;
 }
 
@@ -463,8 +468,8 @@ export async function adminDeleteBykeySnapshot(id: string, actor: string) {
 export async function lookupBindingLogin(accountId: string): Promise<string | null> {
   if (typeof accountId !== "string" || !accountId || accountId.length > 128 || /[\s\p{Cc}\p{Cf}]/u.test(accountId)) return null;
   const row = await getDatabase().prepare(`SELECT m.local_login FROM station_bindings b JOIN members m ON m.id=b.member_id
-    WHERE b.account_hash IN (?, ?, ?, ?, ?) AND b.approved=1 AND b.station_id<>? AND m.local_login IS NOT NULL`)
+    WHERE b.account_hash IN (?, ?, ?, ?, ?, ?) AND b.approved=1 AND b.station_id<>? AND m.local_login IS NOT NULL`)
     .get<{ local_login: string }>(accountIndex(accountId), one19AccountHash(accountId), g1AccountHash(accountId),
-      kangarooAccountHash(accountId), supperAccountHash(accountId), memberBykeyStationId);
+      kangarooAccountHash(accountId), supperAccountHash(accountId), tmdAccountHash(accountId), memberBykeyStationId);
   return row?.local_login ?? null;
 }

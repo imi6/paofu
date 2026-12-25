@@ -26,7 +26,7 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
     if (/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) params.set("station", stationId);
     const revision = field(data, "revision");
     if (!/^\d+$/.test(revision)) throw new DataValidationError("请刷新页面后重新提交。");
-    let autoProvision: { provider: "g1" | "apihub" | "kangaroo" | "supper"; enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
+    let autoProvision: { provider: "g1" | "apihub" | "kangaroo" | "supper" | "tmd"; enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
     const autoEnabled = data.get("autoEnabled");
     const autoTarget = data.get("autoTarget");
     const autoPrefix = data.get("autoPrefix");
@@ -41,7 +41,7 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
         throw new DataValidationError("子账号前缀必须为 1–16 位英文字母、数字、连字符或下划线，且以字母开头。");
       }
       const providerText = typeof autoProvider === "string" ? autoProvider.trim() : "g1";
-      if (providerText !== "g1" && providerText !== "apihub" && providerText !== "kangaroo" && providerText !== "supper") {
+      if (providerText !== "g1" && providerText !== "apihub" && providerText !== "kangaroo" && providerText !== "supper" && providerText !== "tmd") {
         throw new DataValidationError("请选择有效的自动开号平台。");
       }
       autoProvision = {

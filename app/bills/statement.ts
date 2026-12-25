@@ -39,7 +39,7 @@ export type LinkedBindingSnapshot = { bindingId: string; stationId: string; summ
 // background-synced summary stored for that station's approved binding.
 export function linkedAccountSummary(
   stationId: string,
-  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string; provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" }>,
+  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string; provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" }>,
   snapshots: readonly LinkedBindingSnapshot[],
 ) {
   if (!stationId) return null;
@@ -56,7 +56,7 @@ export type BillStationOption = {
   id: string;
   name: string;
   masked: string | null;
-  provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper";
+  provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd";
   summary: ExternalSummary | null;
   settledUsd: string;
   availableUsd: string | null;
@@ -71,7 +71,7 @@ type BillStationInput = {
     stationName?: string;
     status: string;
     masked: string;
-    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper";
+    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd";
   }>;
   snapshots: readonly LinkedBindingSnapshot[];
   settlements: ReadonlyMap<string, { settledUsd: string }>;

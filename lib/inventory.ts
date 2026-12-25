@@ -2,13 +2,13 @@ import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { DataValidationError, type AdminStation } from "./db";
-import { apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash } from "./apihub-account";
+import { apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { memberBykeyStationId } from "./binding-types";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import type { Assignment, AvailableSeat, Stock } from "./portal-types";
 
-export type AutoProvisionProvider = "g1" | "apihub" | "kangaroo" | "supper";
+export type AutoProvisionProvider = "g1" | "apihub" | "kangaroo" | "supper" | "tmd";
 
 export interface InventoryAutoProvision {
   provider: AutoProvisionProvider;
@@ -64,7 +64,7 @@ const credentialContext = (seatId: string, stationId: string) => JSON.stringify(
 const bindingContext = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const bindingPasswordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 const accountHash = apiHubAccountHash;
-const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash];
+const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash];
 
 interface AllocationRecord extends Assignment {
   memberId: string;
@@ -119,12 +119,18 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
       COALESCE(d.target_stock, 0) AS supperTargetStock,
       COALESCE(d.username_prefix, 'supper') AS supperUsernamePrefix,
       COALESCE(d.last_status, '') AS supperStatus, COALESCE(d.last_error, '') AS supperError,
-      d.last_run_at AS supperLastRunAt, d.last_created_at AS supperLastCreatedAt, d.updated_at AS supperUpdatedAt
+      d.last_run_at AS supperLastRunAt, d.last_created_at AS supperLastCreatedAt, d.updated_at AS supperUpdatedAt,
+      e.station_id AS tmdConfigStationId, COALESCE(e.enabled, 0) AS tmdEnabled,
+      COALESCE(e.target_stock, 0) AS tmdTargetStock,
+      COALESCE(e.username_prefix, 'tmd') AS tmdUsernamePrefix,
+      COALESCE(e.last_status, '') AS tmdStatus, COALESCE(e.last_error, '') AS tmdError,
+      e.last_run_at AS tmdLastRunAt, e.last_created_at AS tmdLastCreatedAt, e.updated_at AS tmdUpdatedAt
     FROM stations s LEFT JOIN station_inventory i ON i.station_id = s.id
     LEFT JOIN station_auto_provision a ON a.station_id = s.id
     LEFT JOIN station_apihub_auto_provision b ON b.station_id = s.id
     LEFT JOIN station_kangaroo_auto_provision c ON c.station_id = s.id
     LEFT JOIN station_supper_auto_provision d ON d.station_id = s.id
+    LEFT JOIN station_tmd_auto_provision e ON e.station_id = s.id
     ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id
   `).all<InventoryStation & {
     g1ConfigStationId: string | null;
@@ -163,6 +169,15 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     supperLastRunAt: string | null;
     supperLastCreatedAt: string | null;
     supperUpdatedAt: string | null;
+    tmdConfigStationId: string | null;
+    tmdEnabled: number | boolean;
+    tmdTargetStock: number;
+    tmdUsernamePrefix: string;
+    tmdStatus: string;
+    tmdError: string;
+    tmdLastRunAt: string | null;
+    tmdLastCreatedAt: string | null;
+    tmdUpdatedAt: string | null;
   }>();
   return rows.map(({
     g1ConfigStationId, g1Enabled, g1TargetStock, g1UsernamePrefix, g1Status, g1Error,
@@ -173,6 +188,8 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     kangarooStatus, kangarooError, kangarooLastRunAt, kangarooLastCreatedAt, kangarooUpdatedAt,
     supperConfigStationId, supperEnabled, supperTargetStock, supperUsernamePrefix,
     supperStatus, supperError, supperLastRunAt, supperLastCreatedAt, supperUpdatedAt,
+    tmdConfigStationId, tmdEnabled, tmdTargetStock, tmdUsernamePrefix,
+    tmdStatus, tmdError, tmdLastRunAt, tmdLastCreatedAt, tmdUpdatedAt,
     ...station
   }) => {
     type ProvisionChoice = {
@@ -213,6 +230,14 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
         provider: "supper" as const, enabled: Boolean(supperEnabled), targetStock: Number(supperTargetStock),
         usernamePrefix: supperUsernamePrefix, status: supperStatus, error: supperError,
         lastRunAt: supperLastRunAt, lastCreatedAt: supperLastCreatedAt, updatedAt: String(supperUpdatedAt ?? ""),
+      };
+    }
+    if (tmdConfigStationId !== null &&
+        (!chosen || String(tmdUpdatedAt ?? "") > chosen.updatedAt)) {
+      chosen = {
+        provider: "tmd" as const, enabled: Boolean(tmdEnabled), targetStock: Number(tmdTargetStock),
+        usernamePrefix: tmdUsernamePrefix, status: tmdStatus, error: tmdError,
+        lastRunAt: tmdLastRunAt, lastCreatedAt: tmdLastCreatedAt, updatedAt: String(tmdUpdatedAt ?? ""),
       };
     }
     if (!chosen) {
@@ -386,11 +411,11 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
       throw new DataValidationError("开启自动开号时，目标库存必须为 1–500。");
     }
     const provider = candidate.provider === undefined ? "g1" : candidate.provider;
-    if (provider !== "g1" && provider !== "apihub" && provider !== "kangaroo" && provider !== "supper") {
+    if (provider !== "g1" && provider !== "apihub" && provider !== "kangaroo" && provider !== "supper" && provider !== "tmd") {
       throw new DataValidationError("请选择有效的自动开号平台。");
     }
     const defaultPrefix = provider === "apihub" ? "apihub" : provider === "kangaroo" ? "dsmt"
-      : provider === "supper" ? "supper" : "xgzzs";
+      : provider === "supper" ? "supper" : provider === "tmd" ? "tmd" : "xgzzs";
     const prefix = candidate.usernamePrefix === undefined ? defaultPrefix
       : typeof candidate.usernamePrefix === "string" ? candidate.usernamePrefix.trim() : "";
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) {
@@ -418,6 +443,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         ["apihub", "inventory_apihub_auto_provision_jobs", "APIHub"],
         ["kangaroo", "inventory_kangaroo_auto_provision_jobs", "袋鼠总供货商"],
         ["supper", "inventory_supper_auto_provision_jobs", "Supper 总供应商"],
+        ["tmd", "inventory_tmd_auto_provision_jobs", "TMD 总供应商"],
       ];
       const otherJobs = allOtherJobs
         .filter(([provider]) => provider !== autoProvision.provider)
@@ -446,6 +472,22 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_apihub_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_supper_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
+      } else if (autoProvision.provider === "tmd") {
+        await db.prepare(`
+          INSERT INTO station_tmd_auto_provision
+            (station_id, enabled, target_stock, username_prefix, next_run_ms, leased_until,
+              lease_token, last_status, last_error, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 0, 0, '', '', '', ?, ?)
+          ON DUPLICATE KEY UPDATE enabled = VALUES(enabled),
+            target_stock = VALUES(target_stock), username_prefix = VALUES(username_prefix),
+            next_run_ms = 0, last_status = '', last_error = '', updated_at = VALUES(updated_at)
+        `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
+          autoProvision.usernamePrefix, now, now);
+        await db.prepare("DELETE FROM station_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_apihub_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_kangaroo_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_supper_auto_provision WHERE station_id = ?").run(stationId);
       } else if (autoProvision.provider === "supper") {
         await db.prepare(`
           INSERT INTO station_supper_auto_provision
@@ -460,6 +502,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_apihub_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_kangaroo_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
       } else if (autoProvision.provider === "g1") {
         await db.prepare(`
           INSERT INTO station_auto_provision
@@ -474,6 +517,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_apihub_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_kangaroo_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_supper_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
       } else {
         await db.prepare(`
           INSERT INTO station_apihub_auto_provision
@@ -488,6 +532,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_kangaroo_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_supper_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
       }
     }
     return credentials.length;
@@ -653,7 +698,7 @@ export async function updateAvailableSeat(stationId: string, seatCode: string, c
       let hashOf = accountHash;
       if (seat.credentialsBox) {
         const previous = readCredentials(seat.credentialsBox, seat.seatId, stationId, seat.accountHash);
-        hashOf = [g1AccountHash, kangarooAccountHash, one19AccountHash, apiHubAccountHash, supperAccountHash]
+        hashOf = [g1AccountHash, kangarooAccountHash, one19AccountHash, apiHubAccountHash, supperAccountHash, tmdAccountHash]
           .find(hash => hash(previous.username) === seat.accountHash) ?? accountHash;
       }
       const hash = hashOf(username);
@@ -1020,7 +1065,8 @@ export async function saveAutoProvisionedSeat(
   validateSeatPassword(password);
   const hash = provider === "apihub" ? apiHubAccountHash(username)
     : provider === "kangaroo" ? kangarooAccountHash(username)
-      : provider === "supper" ? supperAccountHash(username) : g1AccountHash(username);
+      : provider === "supper" ? supperAccountHash(username)
+        : provider === "tmd" ? tmdAccountHash(username) : g1AccountHash(username);
   const db = getDatabase();
   return await db.transaction(async () => {
     const station = await db.prepare("SELECT id FROM stations WHERE id = ? FOR UPDATE").get<{ id: string }>(stationId);

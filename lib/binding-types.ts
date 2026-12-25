@@ -1,5 +1,5 @@
 export type BindingStatus = "pending" | "approved" | "rejected";
-export type BindingProvider = "apihub" | "119" | "g1" | "kangaroo" | "supper";
+export type BindingProvider = "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd";
 export type PlatformProvider = BindingProvider | "bykey";
 export type BindingView = {
   id: string;
@@ -48,6 +48,7 @@ export function bindingProviderOf(value: { provider?: PlatformProvider } | null 
     : value?.provider === "g1" ? "g1"
       : value?.provider === "kangaroo" ? "kangaroo"
         : value?.provider === "supper" ? "supper"
+          : value?.provider === "tmd" ? "tmd"
       : value?.provider === "bykey" ? "bykey" : "apihub";
 }
 
@@ -56,6 +57,7 @@ export function bindingProviderLabel(provider: PlatformProvider, english: boolea
   if (provider === "g1") return english ? "G1 platform" : "G1 平台";
   if (provider === "kangaroo") return english ? "Kangaroo supplier" : "袋鼠总供货商";
   if (provider === "supper") return english ? "Supper supplier" : "Supper 总供应商";
+  if (provider === "tmd") return english ? "TMD supplier" : "TMD 总供应商";
   if (provider === "bykey") return english ? "Liangxu" : "量序云";
   return "APIHub";
 }

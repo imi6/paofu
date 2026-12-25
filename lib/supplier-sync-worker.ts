@@ -5,10 +5,11 @@ import { readBykeyBills, readBykeyUsage } from "./bykey";
 import { readG1Summary, type G1Summary, type G1User } from "./g1";
 import { readKangarooSummary, type KangarooSummary, type KangarooUser } from "./kangaroo";
 import { readSupperSummary, type SupperSummary, type SupperUser } from "./supper";
+import { readTmdSummary, type TmdSummary, type TmdUser } from "./tmd";
 import { saveBykeyUsage } from "./bykey-usage";
 import { readOne19Finance, type One19ChildAccount, type One19KnifeSummary } from "./one19";
 import { memberBykeyStationId } from "./binding-types";
-import { g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash } from "./apihub-account";
+import { g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { displaySummary, type ExternalSummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { YesCaptchaConfigError } from "./yescaptcha-config";
@@ -22,7 +23,7 @@ export const SUPPLIER_SYNC_INTERVAL_MS = 300_000;
 const RETRY_INTERVAL_MS = 60_000;
 const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;
-const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper"];
+const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd"];
 
 export type SupplierSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
 
@@ -373,6 +374,78 @@ export async function persistSupperAdminResult(result: SupperSummary): Promise<v
   if (failed) throw new Error("Supper snapshot save failed");
 }
 
+export function planTmdBindingSnapshots(
+  users: readonly TmdUser[],
+  bindings: readonly One19BindingRow[],
+  fetchedAt: string,
+): { bindingSnapshots: PlannedBindingSnapshot[]; memberSnapshots: PlannedMemberSnapshot[] } {
+  const byHash = new Map<string, One19BindingRow[]>();
+  for (const binding of bindings) {
+    if (typeof binding.id !== "string" || typeof binding.memberId !== "string" ||
+        typeof binding.stationId !== "string" || typeof binding.accountHash !== "string") continue;
+    const list = byHash.get(binding.accountHash) ?? [];
+    list.push(binding);
+    byHash.set(binding.accountHash, list);
+  }
+  const bindingSnapshots = new Map<string, PlannedBindingSnapshot>();
+  const newestByMember = new Map<string, { binding: One19BindingRow; summary: ExternalSummary }>();
+  for (const user of users) {
+    if (!user || typeof user.username !== "string") continue;
+    const matches = byHash.get(tmdAccountHash(user.username));
+    if (!matches?.length) continue;
+    let summary: ExternalSummary;
+    try {
+      summary = displaySummary("tmd", {
+        username: user.username,
+        totalUsd: user.totalUsd,
+        settledUsd: "0.0000",
+        unsettledUsd: user.totalUsd,
+        entryCount: 0,
+        fetchedAt,
+      });
+    } catch {
+      // Fail closed per user: never store a summary that cannot be validated and masked.
+      continue;
+    }
+    for (const binding of matches) {
+      if (!bindingSnapshots.has(binding.id)) {
+        bindingSnapshots.set(binding.id, {
+          bindingId: binding.id,
+          memberId: binding.memberId,
+          stationId: binding.stationId,
+          summary,
+        });
+      }
+      const current = newestByMember.get(binding.memberId);
+      if (!current || isNewerBinding(binding, current.binding)) {
+        newestByMember.set(binding.memberId, { binding, summary });
+      }
+    }
+  }
+  return {
+    bindingSnapshots: [...bindingSnapshots.values()].sort((left, right) =>
+      left.bindingId < right.bindingId ? -1 : left.bindingId > right.bindingId ? 1 : 0),
+    memberSnapshots: [...newestByMember.entries()]
+      .map(([memberId, value]) => ({ memberId, summary: value.summary }))
+      .sort((left, right) => left.memberId < right.memberId ? -1 : left.memberId > right.memberId ? 1 : 0),
+  };
+}
+
+/** Saves the TMD admin result and refreshes every matching member/binding snapshot. */
+export async function persistTmdAdminResult(result: TmdSummary): Promise<void> {
+  await saveAdminSupplierSnapshot("tmd", result);
+  const db = getDatabase();
+  const bindings = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+    account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
+    FROM station_bindings WHERE status='approved'`).all<One19BindingRow>();
+  const planned = planTmdBindingSnapshots(result.users, bindings, result.fetchedAt);
+  const failed = await saveSnapshotWrites([
+    ...planned.bindingSnapshots.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
+  ]);
+  if (failed) throw new Error("TMD snapshot save failed");
+}
+
 async function refreshProvider(provider: SupplierCredentialProvider): Promise<"synced" | "unconfigured"> {
   const credentials = await getSavedSupplierCredentials(provider);
   if (!credentials) return "unconfigured";
@@ -409,6 +482,11 @@ async function refreshProvider(provider: SupplierCredentialProvider): Promise<"s
   if (provider === "supper") {
     const result = await readSupperSummary(credentials.username, credentials.password);
     await persistSupperAdminResult(result);
+    return "synced";
+  }
+  if (provider === "tmd") {
+    const result = await readTmdSummary(credentials.username, credentials.password);
+    await persistTmdAdminResult(result);
     return "synced";
   }
   const result = await readOne19Finance(credentials.username, credentials.password);
