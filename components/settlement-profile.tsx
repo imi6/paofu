@@ -25,10 +25,10 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
   const { payoutMethod, bscAddress, tronAddress } = profile;
   const hasQr = (payoutMethods.alipayEnabled && profile.alipay) || (payoutMethods.wechatEnabled && profile.wechat);
   const summary = [
-    payoutMethod === "wallet" && t("冷钱包", "Cold wallet"),
+    payoutMethod === "wallet" && t("链上钱包", "On-chain wallet"),
     payoutMethod === "wallet" && [bscAddress && "BSC", tronAddress && "Tron"].filter(Boolean).join(" / "),
-    payoutMethod === "binance" && `${t("币安 ID", "Binance ID")} ${maskedId(profile.binanceUid)} · ${t("用户名", "Username")} ${profile.binanceUsername}`,
-    payoutMethod === "okx" && `${t("欧易 ID", "OKX ID")} ${maskedId(profile.okxId)}`,
+    payoutMethod === "binance" && `${t("币安 UID", "Binance UID")} ${maskedId(profile.binanceUid)}${profile.binanceUsername ? ` · ${profile.binanceUsername}` : ""}`,
+    payoutMethod === "okx" && `${t("欧易 UID", "OKX UID")} ${maskedId(profile.okxId)}`,
     !payoutMethod && (bscAddress || tronAddress
       ? t("原收款地址待确认", "Confirm your saved wallet address")
       : t("待绑定", "Not linked yet")),
@@ -36,52 +36,43 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
   ].filter(Boolean).join(" · ");
 
   return (
-    <section id="settlement-profile" className={onboarding ? `${styles.card} ${styles.onboarding}` : styles.card} aria-labelledby="settlement-heading">
+    <section
+      id="settlement-profile"
+      className={onboarding ? `${styles.section} ${styles.onboardingSection}` : styles.section}
+      aria-labelledby="settlement-heading"
+    >
       {onboarding && (
-        <ol className={styles.stepper} aria-label={t("开通步骤", "Onboarding steps")}>
-          <li data-state="done">
-            <span className={styles.stepMarker} role="img" aria-label={t("已完成", "Completed")}><Icon name="check" size={16} /></span>
-            {t("登录账号", "Sign in")}
-          </li>
-          <li data-state="active" aria-current="step">
-            <span className={styles.stepMarker}>2</span>{t("收款信息", "Payout details")}
-          </li>
-          <li data-state="pending">
-            <span className={styles.stepMarker}>3</span>{t("领号与对账", "Claim & bills")}
-          </li>
-        </ol>
+        <div className={styles.stepperCard}>
+          <ol className={styles.stepper} aria-label={t("开通步骤", "Onboarding steps")}>
+            <li data-state="done">
+              <span className={styles.stepMarker} role="img" aria-label={t("已完成", "Completed")}>
+                <Icon name="check" size={14} />
+              </span>
+              <span>{t("登录账号", "Sign in")}</span>
+            </li>
+            <li data-state="active" aria-current="step">
+              <span className={styles.stepMarker}>2</span>
+              <span>{t("绑定收款方式", "Payout method")}</span>
+            </li>
+            <li data-state="pending">
+              <span className={styles.stepMarker}>3</span>
+              <span>{t("领号与对账", "Claim & bills")}</span>
+            </li>
+          </ol>
+        </div>
       )}
-      {onboarding ? (
-        <h1 id="settlement-heading">{t("绑定收款方式", "Link a payout method")}</h1>
-      ) : (
-        <h2 id="settlement-heading">{t("收款设置", "Payout settings")}</h2>
-      )}
-      <p className={styles.summary} role="status">{summary}</p>
-      {!onboarding && <p id="payout-replacement">{t(
-        "切换并保存后，新收款方式将替换原方式。",
-        "Saving a different payout method replaces the current one.",
-      )}</p>}
+
       <ProfileForm
         key={`${memberId}:${onboarding}:${payoutMethods.alipayEnabled}:${payoutMethods.wechatEnabled}`}
         onboarding={onboarding}
         profile={profile}
+        summary={summary}
+        bound={Boolean(payoutMethod)}
         maxBytes={maxQrBytes}
         allowAlipay={payoutMethods.alipayEnabled}
         allowWechat={payoutMethods.wechatEnabled}
         saveAction={saveAction}
       />
-      <p className={styles.notice}>
-        <Icon name="shield" size={16} />
-        <span>
-          {onboarding ? t(
-            "只填写本人的公开收款信息，切勿提交私钥或助记词。",
-            "Use only your own public payout details. Never enter a private key or recovery phrase.",
-          ) : t(
-            "本站只保存资料，不会发起付款。只填写本人的公开收款信息，切勿提交私钥、助记词、密码、验证码或登录二维码。",
-            "This site only stores your details and does not send payments. Use only your own public payout details. Never submit private keys, recovery phrases, passwords, verification codes, or sign-in QR codes.",
-          )}
-        </span>
-      </p>
     </section>
   );
 }
