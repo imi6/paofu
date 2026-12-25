@@ -206,7 +206,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                 <thead>
                   <tr>
                     <th className={styles.selectionColumn}><SelectAllMembers className={styles.selectAllStations} /></th>
-                    <th>{t("会员名称 / 编号", "Member name / ID")}</th><th>Telegram</th>
+                    <th>{t("会员名称", "Member name")}</th><th>Telegram</th>
                     <th>{labels.payout}</th><th>{labels.lastActive}</th>
                     <th>{claimedLabel}</th><th>{t("领取账号", "Claimed seats")}</th>
                   </tr>
@@ -232,7 +232,6 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                         </td>
                         <td>
                           <strong>{member.name}</strong>
-                          <p className={styles.muted}>{member.id}</p>
                           <p className={styles.muted}>{t("邮箱：", "Email: ")}{renderEmail(member.id)}</p>
                           {banUntil && (
                             <p className={styles.muted}>

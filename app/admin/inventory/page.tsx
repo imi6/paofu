@@ -418,7 +418,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
                     <tr key={seat.code}>
                       <td>{seat.stationName}</td>
                       <td><code>{accountLabel}</code></td>
-                      <td>{seat.memberName && <div>{seat.memberName}</div>}<code>{seat.memberId}</code></td>
+                      <td>{seat.memberName || "—"}</td>
                       <td><time dateTime={seat.claimedAt}>{dateFormat.format(new Date(seat.claimedAt))}</time></td>
                       <td>
                         <AdminActionForm action={releaseSeatAction} scrollOnRedirect>
@@ -455,8 +455,8 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               <table className={`${styles.table} ${local.history}`} aria-label={t("账号分配记录", "Seat allocation history")}>
                 <thead>
                   <tr>
-                    <th>{t("领取时间", "Claimed at")}</th><th>{t("号台", "Platform")}</th><th>{t("账号", "Account")}</th>
-                    <th>{t("会员名称", "Member name")}</th><th>{t("会员 ID", "Member ID")}</th>
+                    <th>{t("领取时间", "Claimed at")}</th><th>{t("号台", "Platform")}</th><th>{t("号台账号", "Platform account")}</th>
+                    <th>{t("会员名称", "Member name")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -466,7 +466,6 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
                       <td>{record.stationName}</td>
                       <td>{record.accountName ? <code>{record.accountName}</code> : "—"}</td>
                       <td>{members.get(record.memberId) ?? "—"}</td>
-                      <td>{record.memberId}</td>
                     </tr>
                   ))}
                 </tbody>

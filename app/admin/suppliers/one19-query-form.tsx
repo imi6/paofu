@@ -8,6 +8,7 @@ import { formatKnifeUsd } from "@/lib/knife-usd";
 import type { One19KnifeSummary } from "@/lib/one19";
 import { useAdminActionRedirect } from "../admin-action-form";
 import { queryOne19Action, type One19AdminQueryResult } from "./one19-actions";
+import { supplierUserPage } from "./pagination";
 import styles from "../admin.module.css";
 import local from "../apihub/apihub.module.css";
 
@@ -21,6 +22,7 @@ export function One19Query({ initialCredentials, initialResult }: {
   const [state, setState] = useState<One19AdminQueryResult | null>(null);
   const [saved, setSaved] = useState<SavedCredentials>(initialCredentials ?? { configured: false, usernameMasked: "" });
   const [latest, setLatest] = useState<One19KnifeSummary | null>(initialResult ?? null);
+  const [childPage, setChildPage] = useState(1);
   const [feedback, setFeedback] = useState("");
   const [pending, startTransition] = useTransition();
   const usernameRef = useRef<HTMLInputElement>(null);
@@ -29,6 +31,7 @@ export function One19Query({ initialCredentials, initialResult }: {
   const busy = pending || navPending;
   const error = state && !state.ok ? state.message : "";
   const summary = state?.ok ? (state.result ?? latest) : latest;
+  const childList = supplierUserPage(summary?.children ?? [], childPage);
 
   function run(data: FormData, after: (result: One19AdminQueryResult) => void) {
     setState(null);
@@ -65,7 +68,10 @@ export function One19Query({ initialCredentials, initialResult }: {
     }
     run(data, result => {
       if (passwordRef.current) passwordRef.current.value = "";
-      if (result.ok && result.result) setLatest(result.result);
+      if (result.ok && result.result) {
+        setLatest(result.result);
+        setChildPage(1);
+      }
       if (!result.ok && usernameRef.current) usernameRef.current.value = "";
     });
   }
@@ -254,7 +260,7 @@ export function One19Query({ initialCredentials, initialResult }: {
                   </tr>
                 </thead>
                 <tbody>
-                  {summary.children.map(child => (
+                  {childList.items.map(child => (
                     <tr key={child.username.toLowerCase()}>
                       <td><bdi>{child.username}</bdi></td>
                       <td className={local.numberCell}>{formatKnifeUsd(child.modelBillUsd)}</td>
@@ -271,6 +277,21 @@ export function One19Query({ initialCredentials, initialResult }: {
             </div>
           ) : (
             <p className={local.emptyNote}>{t("119 平台未返回子账号。", "The 119 platform returned no sub-accounts.")}</p>
+          )}
+          {childList.pageCount > 1 && (
+            <nav className={local.pagination} aria-label={t("119 子账号列表分页", "119 sub-accounts pagination")}>
+              {childList.page > 1 && (
+                <button type="button" className={styles.smallButton} onClick={() => setChildPage(childList.page - 1)}>
+                  {t("上一页", "Previous")}
+                </button>
+              )}
+              <span>{t(`第 ${childList.page} / ${childList.pageCount} 页`, `Page ${childList.page} / ${childList.pageCount}`)}</span>
+              {childList.page < childList.pageCount && (
+                <button type="button" className={styles.smallButton} onClick={() => setChildPage(childList.page + 1)}>
+                  {t("下一页", "Next")}
+                </button>
+              )}
+            </nav>
           )}
         </section>
       )}

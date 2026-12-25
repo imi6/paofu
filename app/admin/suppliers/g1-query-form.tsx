@@ -7,6 +7,7 @@ import { localizeMessage } from "@/lib/i18n";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { useAdminActionRedirect } from "../admin-action-form";
 import { queryG1Action, type G1AdminQueryResult } from "./g1-actions";
+import { supplierUserPage } from "./pagination";
 import styles from "../admin.module.css";
 import local from "../apihub/apihub.module.css";
 
@@ -22,6 +23,7 @@ export function G1Query({ initialCredentials, initialResult }: {
   const [state, setState] = useState<G1AdminQueryResult | null>(null);
   const [saved, setSaved] = useState<SavedCredentials>(initialCredentials ?? { configured: false, usernameMasked: "" });
   const [latest, setLatest] = useState<G1Summary | null>(initialResult ?? null);
+  const [userPage, setUserPage] = useState(1);
   const [feedback, setFeedback] = useState("");
   const [pending, startTransition] = useTransition();
   const usernameRef = useRef<HTMLInputElement>(null);
@@ -30,6 +32,7 @@ export function G1Query({ initialCredentials, initialResult }: {
   const busy = pending || navPending;
   const error = state && !state.ok ? state.message : "";
   const summary = state?.ok ? (state.result ?? latest) : latest;
+  const userList = supplierUserPage(summary?.users ?? [], userPage);
 
   function run(data: FormData, after: (result: G1AdminQueryResult) => void) {
     setState(null);
@@ -66,7 +69,10 @@ export function G1Query({ initialCredentials, initialResult }: {
     }
     run(data, result => {
       if (passwordRef.current) passwordRef.current.value = "";
-      if (result.ok && result.result) setLatest(result.result);
+      if (result.ok && result.result) {
+        setLatest(result.result);
+        setUserPage(1);
+      }
       if (!result.ok && usernameRef.current) usernameRef.current.value = "";
     });
   }
@@ -231,8 +237,8 @@ export function G1Query({ initialCredentials, initialResult }: {
                   </tr>
                 </thead>
                 <tbody>
-                  {summary.users.map((user, index) => (
-                    <tr key={`${user.username}-${index}`}>
+                  {userList.items.map((user, index) => (
+                    <tr key={`${user.username}-${userList.page}-${index}`}>
                       <td><bdi>{user.username}</bdi></td>
                       <td className={local.numberCell}>{formatKnifeUsd(user.totalUsd)}</td>
                     </tr>
@@ -242,6 +248,21 @@ export function G1Query({ initialCredentials, initialResult }: {
             </div>
           ) : (
             <p className={local.emptyNote}>{t("G1 平台未返回子供应商。", "The G1 platform returned no sub-suppliers.")}</p>
+          )}
+          {userList.pageCount > 1 && (
+            <nav className={local.pagination} aria-label={t("G1 用户列表分页", "G1 users pagination")}>
+              {userList.page > 1 && (
+                <button type="button" className={styles.smallButton} onClick={() => setUserPage(userList.page - 1)}>
+                  {t("上一页", "Previous")}
+                </button>
+              )}
+              <span>{t(`第 ${userList.page} / ${userList.pageCount} 页`, `Page ${userList.page} / ${userList.pageCount}`)}</span>
+              {userList.page < userList.pageCount && (
+                <button type="button" className={styles.smallButton} onClick={() => setUserPage(userList.page + 1)}>
+                  {t("下一页", "Next")}
+                </button>
+              )}
+            </nav>
           )}
         </section>
       )}
