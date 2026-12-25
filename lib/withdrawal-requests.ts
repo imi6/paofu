@@ -1,10 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import QRCode from "qrcode";
 import { DataValidationError } from "./db";
 import { open, seal } from "./field-vault.cjs";
 import { addKnifeUsd, canonicalKnifeUsd, remainingKnifeUsd, wholeKnifeUsd } from "./knife-usd";
 import { getDatabase } from "./mysql";
-import { isPayoutDestination, type PayoutDestination } from "./payout-method";
+import { isPayoutDestination, payoutPatterns, type PayoutDestination } from "./payout-method";
 import {
   canonicalSettlementPrice,
   isValidCnyAmount,
@@ -464,6 +465,28 @@ export async function reviewWithdrawalRequest(id: string, decision: "approve" | 
       .run(status, reviewedAt, reviewer, id);
     return { ...record, status, reviewedAt, reviewedBy: reviewer };
   });
+}
+
+export type WalletQrChain = "bsc" | "tron";
+
+/** Generates a QR image for a cold-wallet address so admins can scan it in a wallet app. */
+export async function walletQrImage(chain: WalletQrChain, address: unknown): Promise<{ bytes: Buffer; type: string } | null> {
+  if (typeof address !== "string" || !address) return null;
+  const valid = chain === "tron" ? payoutPatterns.tronAddress.test(address) : payoutPatterns.bscAddress.test(address);
+  if (!valid) return null;
+  const bytes = await QRCode.toBuffer(address, { type: "png", width: 360, margin: 4, errorCorrectionLevel: "M" });
+  return { bytes, type: "image/png" };
+}
+
+/** Generates a QR image for the wallet address snapshotted on a withdrawal request. */
+export async function getWithdrawalWalletQr(requestId: string, chain: WalletQrChain): Promise<{ bytes: Buffer; type: string } | null> {
+  if (!checkId(requestId) || (chain !== "bsc" && chain !== "tron")) return null;
+  const row = await getDatabase().prepare(`SELECT details_box AS detailsBox
+    FROM member_withdrawal_payouts WHERE request_id=? AND method='wallet'`).get<{ detailsBox: Buffer | null }>(requestId);
+  if (!row || row.detailsBox === null) return null;
+  const payout = readPayout(requestId, row.detailsBox);
+  if (!payout || payout.method !== "wallet") return null;
+  return await walletQrImage(chain, chain === "tron" ? payout.tronAddress : payout.bscAddress);
 }
 
 /** Decrypts the QR image snapshot attached to an Alipay or WeChat withdrawal request. */

@@ -12,9 +12,14 @@ import {
 import adminStyles from "../admin.module.css";
 import styles from "./withdrawal-detail.module.css";
 
+export type PayoutQrLink = {
+  label: string;
+  href: string;
+};
+
 export type FallbackPayout = {
   text: string;
-  qrHref: string | null;
+  qrLinks: PayoutQrLink[];
 };
 
 export type WithdrawalDetail = {
@@ -24,7 +29,7 @@ export type WithdrawalDetail = {
   stationName: string;
   accountId: string;
   payoutText: string | null;
-  qrHref: string | null;
+  qrLinks: PayoutQrLink[];
   fallbackPayouts: FallbackPayout[];
   amountUsd: string;
   payableCny: string | null;
@@ -66,11 +71,11 @@ function PayoutFallbackList({ payouts }: { payouts: FallbackPayout[] }) {
           {payouts.map((item, index) => (
             <li key={index}>
               <bdi>{item.text}</bdi>
-              {item.qrHref && (
-                <a className={styles.qrLink} href={item.qrHref} target="_blank" rel="noopener noreferrer">
-                  {t("查看收款码", "View QR code")}
+              {item.qrLinks.map(link => (
+                <a key={link.href} className={styles.qrLink} href={link.href} target="_blank" rel="noopener noreferrer">
+                  {link.label}
                 </a>
-              )}
+              ))}
             </li>
           ))}
         </ul>
@@ -116,11 +121,11 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
               <dd>
                 {detail.payoutText ? <>
                   <bdi>{detail.payoutText}</bdi>
-                  {detail.qrHref && (
-                    <a className={styles.qrLink} href={detail.qrHref} target="_blank" rel="noopener noreferrer">
-                      {t("查看收款码", "View QR code")}
+                  {detail.qrLinks.map(link => (
+                    <a key={link.href} className={styles.qrLink} href={link.href} target="_blank" rel="noopener noreferrer">
+                      {link.label}
                     </a>
-                  )}
+                  ))}
                 </> : <>
                   <span className={styles.muted}>{t("未记录（旧申请）", "Not recorded (older request)")}</span>
                   <PayoutFallbackList payouts={detail.fallbackPayouts} />

@@ -112,11 +112,25 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
     missingPayoutMembers.forEach((memberId, index) => {
       const profile = profiles[index];
       if (!profile) return;
-      fallbackPayouts.set(memberId, boundPayoutDestinations(profile).map(destination => ({
-        text: payoutDestinationText(destination, locale === "en", false),
-        qrHref: destination.method === "alipay" || destination.method === "wechat"
-          ? `${path}/qr?member=${encodeURIComponent(memberId)}&channel=${destination.method}` : null,
-      })));
+      fallbackPayouts.set(memberId, boundPayoutDestinations(profile).map(destination => {
+        const text = payoutDestinationText(destination, locale === "en", false);
+        const qrLinks = destination.method === "alipay" || destination.method === "wechat"
+          ? [{
+              label: t("查看收款码", "View QR code"),
+              href: `${path}/qr?member=${encodeURIComponent(memberId)}&channel=${destination.method}`,
+            }]
+          : destination.method === "wallet" ? [
+              ...(destination.tronAddress ? [{
+                label: t("查看 Tron 收款码", "View Tron QR code"),
+                href: `${path}/qr?member=${encodeURIComponent(memberId)}&channel=wallet&chain=tron`,
+              }] : []),
+              ...(destination.bscAddress ? [{
+                label: t("查看 BSC 收款码", "View BSC QR code"),
+                href: `${path}/qr?member=${encodeURIComponent(memberId)}&channel=wallet&chain=bsc`,
+              }] : []),
+            ] : [];
+        return { text, qrLinks };
+      }));
     });
   }
 
@@ -210,6 +224,21 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     ) ?? record.totalUsd;
                     const previous = previousByRecord.get(record.id);
                     const remainingAfter = remainingAfterWithdrawal(record);
+                    const qrLinks = record.payout?.method === "alipay" || record.payout?.method === "wechat"
+                      ? [{
+                          label: t("查看收款码", "View QR code"),
+                          href: `${path}/qr?id=${encodeURIComponent(record.id)}`,
+                        }]
+                      : record.payout?.method === "wallet" ? [
+                          ...(record.payout.tronAddress ? [{
+                            label: t("查看 Tron 收款码", "View Tron QR code"),
+                            href: `${path}/qr?id=${encodeURIComponent(record.id)}&chain=tron`,
+                          }] : []),
+                          ...(record.payout.bscAddress ? [{
+                            label: t("查看 BSC 收款码", "View BSC QR code"),
+                            href: `${path}/qr?id=${encodeURIComponent(record.id)}&chain=bsc`,
+                          }] : []),
+                        ] : [];
                     return <tr key={record.id}>
                     <td data-label={t("会员", "Member")}><bdi>{record.memberName}</bdi></td>
                     <td data-label={t("号台", "Platform")}><bdi>{record.stationName}</bdi></td>
@@ -220,11 +249,11 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <td data-label={t("收款信息", "Payout details")}>
                       {record.payout ? <>
                         <bdi>{payoutDestinationText(record.payout, locale === "en", false)}</bdi>
-                        {(record.payout.method === "alipay" || record.payout.method === "wechat") && (
-                          <a className={styles.payoutLink} href={`${path}/qr?id=${encodeURIComponent(record.id)}`} target="_blank" rel="noopener noreferrer">
-                            {t("查看收款码", "View QR code")}
+                        {qrLinks.map(link => (
+                          <a key={link.href} className={styles.payoutLink} href={link.href} target="_blank" rel="noopener noreferrer">
+                            {link.label}
                           </a>
-                        )}
+                        ))}
                       </> : <PayoutFallbackDialog payouts={fallbackPayouts.get(record.memberId) ?? []} />}
                     </td>
                     <td data-label={t("申请金额（USD）", "Requested (USD)")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
@@ -278,8 +307,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           stationName: record.stationName,
                           accountId: record.accountId ?? record.accountMasked,
                           payoutText: record.payout ? payoutDestinationText(record.payout, locale === "en", false) : null,
-                          qrHref: record.payout && (record.payout.method === "alipay" || record.payout.method === "wechat")
-                            ? `${path}/qr?id=${encodeURIComponent(record.id)}` : null,
+                          qrLinks,
                           fallbackPayouts: fallbackPayouts.get(record.memberId) ?? [],
                           amountUsd: formatKnifeUsd(record.amountUsd),
                           payableCny: record.payableCny,
