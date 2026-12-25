@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   summarizeWithdrawals, remainingAfterWithdrawal, seatTotalsKey,
-  previousWithdrawals, selectWithdrawalStation, stationSuppliedUsd, totalSuppliedUsd,
+  previousWithdrawals, stationSuppliedUsd, totalSuppliedUsd,
 } = require("../lib/withdrawal-summary.ts");
 
 test("按会员与会员+号台汇总已批准、待审核和已拒绝的提现额度", () => {
@@ -67,10 +67,22 @@ test("上一次提现按同一会员+号台的时间顺序查找，并计算上�
     { ...base, id: "c", amountUsd: "5.0000", settledUsd: "50.0000", status: "pending", createdAt: "2026-12-22T10:00:00.000Z" },
     { ...base, id: "d", amountUsd: "3.0000", settledUsd: "57.0000", status: "pending", createdAt: "2026-12-23T10:00:00.000Z" },
   ]);
-  assert.equal(rejected.get("b").settledAfterUsd, "50.0000");
-  assert.equal(rejected.get("b").approvedBeforeUsd, "0.0000");
+  assert.equal(rejected.has("b"), false);
+  assert.equal(rejected.get("c").id, "b");
   assert.equal(rejected.get("c").approvedBeforeUsd, "7.0000");
+  assert.equal(rejected.get("d").id, "c");
   assert.equal(rejected.get("d").approvedBeforeUsd, "7.0000");
+  // A rejected request must not become the "previous withdrawal" for later rows.
+  const skipped = previousWithdrawals([
+    { ...base, id: "p1", amountUsd: "338.0000", settledUsd: "338.0000", status: "approved", createdAt: "2026-12-25T05:51:16.000Z" },
+    { ...base, id: "p2", amountUsd: "8.0000", settledUsd: "338.0000", status: "rejected", createdAt: "2026-12-25T08:30:56.000Z" },
+    { ...base, id: "p3", amountUsd: "47.0000", settledUsd: "338.0000", status: "pending", createdAt: "2026-12-25T11:10:00.000Z" },
+  ]);
+  assert.equal(skipped.get("p2").id, "p1");
+  assert.equal(skipped.get("p3").id, "p1");
+  assert.equal(skipped.get("p3").amountUsd, "338.0000");
+  assert.equal(skipped.get("p3").approvedBeforeUsd, "338.0000");
+  assert.equal(skipped.get("p3").settledAfterUsd, "676.0000");
 });
 
 test("会员账号总金额按号台去重后累加已提现与未提现的全部金额", () => {
@@ -93,12 +105,4 @@ test("当前号台总金额只取该号台的绑定快照，没有快照时返�
   assert.equal(stationSuppliedUsd(snapshots, "g1"), "56.4102");
   assert.equal(stationSuppliedUsd(snapshots, "missing"), null);
   assert.equal(stationSuppliedUsd([], "desk"), null);
-});
-
-test("后台提现列表默认选中当前号台而不是全部号台", () => {
-  const stations = [{ id: "desk" }, { id: "g1" }];
-  assert.equal(selectWithdrawalStation(stations, "g1"), "g1");
-  assert.equal(selectWithdrawalStation(stations, "unknown"), "desk");
-  assert.equal(selectWithdrawalStation(stations, null), "desk");
-  assert.equal(selectWithdrawalStation([], "desk"), null);
 });

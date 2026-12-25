@@ -170,6 +170,15 @@
 .accentBar[data-kind="notice"] { background: var(--major-game); }
 
 .bodyCol { min-width: 0; display: grid; gap: 4px; }
+.bodyMain { min-width: 0; display: grid; gap: 4px; }
+.rowPrice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.rowPrice > button { flex: none; white-space: nowrap; }
 
 .meta {
   display: flex;
@@ -197,25 +206,20 @@
 .station { display: inline-flex; align-items: center; gap: 4px; }
 .station a { color: var(--sp-slate-600); font-size: 13px; font-weight: 550; }
 .station a:hover { color: var(--brand-forest); }
-.metaPrice {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-}
-.metaPrice .quote {
+.rowPrice .quote {
   margin-top: 0;
   flex-wrap: nowrap;
-  gap: 5px;
-  font-size: 13px;
-  line-height: 1.2;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.3;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
-.metaPrice .quote strong { font-weight: 650; }
-.metaPrice .quote small { font-size: 11.5px; font-weight: 450; }
-.metaPrice .quote svg { width: 14px; height: 14px; flex: none; color: var(--sp-slate-400); }
+.rowPrice .quote strong { font-weight: 700; }
+.rowPrice .quote small { font-size: inherit; font-weight: 450; }
+.rowPrice .quote svg { width: 15px; height: 15px; flex: none; color: var(--sp-slate-400); }
 
 .articleLink {
   display: grid;
@@ -308,6 +312,12 @@
     gap: 2px;
     padding-top: 0;
   }
+  .bodyCol {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+  }
+  .rowPrice { justify-content: flex-end; }
 }
 
 @media (min-width: 960px) {

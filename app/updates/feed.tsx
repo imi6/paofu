@@ -33,6 +33,8 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
   const { monthDay, weekday, clock } = formats[locale];
   const published = new Date(event.publishedAt);
   const body = Array.from(event.body.trim());
+  const showPrice = event.kind === "price" && !!event.before && !!event.after;
+  const showPoster = event.kind === "price" && !!event.after;
   return (
     <li className={styles.row}>
       <time dateTime={event.publishedAt} className={styles.timestamp}>
@@ -41,31 +43,33 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
       </time>
       <span className={styles.accentBar} data-kind={event.kind} aria-hidden="true" />
       <div className={styles.bodyCol}>
-        <div className={styles.meta}>
-          <KindBadge kind={event.kind} locale={locale} />
-          <div className={styles.station}>
-            <Link href={`/stations/${encodeURIComponent(event.stationId)}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <StationMark stationId={event.stationId} name={event.stationName} size={20} />
-              <span>{event.stationName}</span>
-            </Link>
-            <FollowButton stationId={event.stationId} name={event.stationName} compact />
-          </div>
-          {event.kind === "price" && <EventPosterButton event={event} station={{ id: event.stationId, name: event.stationName }} compact />}
-          {event.kind === "price" && event.before && event.after && (
-            <div className={styles.metaPrice}>
-              <PriceChange event={event} locale={locale} />
+        <div className={styles.bodyMain}>
+          <div className={styles.meta}>
+            <KindBadge kind={event.kind} locale={locale} />
+            <div className={styles.station}>
+              <Link href={`/stations/${encodeURIComponent(event.stationId)}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <StationMark stationId={event.stationId} name={event.stationName} size={20} />
+                <span>{event.stationName}</span>
+              </Link>
+              <FollowButton stationId={event.stationId} name={event.stationName} compact />
             </div>
-          )}
-        </div>
-        <Link className={styles.articleLink} href={`/updates/${encodeURIComponent(event.id)}${suffix}`}>
-          <div>
-            <h2>{event.title}</h2>
-            {!(event.kind === "price" && event.before && event.after) && (
-              <p>{body.length > 112 ? `${body.slice(0, 112).join("")}…` : event.body}</p>
-            )}
           </div>
-          <Icon name="right" size={15} />
-        </Link>
+          <Link className={styles.articleLink} href={`/updates/${encodeURIComponent(event.id)}${suffix}`}>
+            <div>
+              <h2>{event.title}</h2>
+              {!showPrice && (
+                <p>{body.length > 112 ? `${body.slice(0, 112).join("")}…` : event.body}</p>
+              )}
+            </div>
+            <Icon name="right" size={15} />
+          </Link>
+        </div>
+        {(showPrice || showPoster) && (
+          <div className={styles.rowPrice}>
+            {showPoster && <EventPosterButton event={event} station={{ id: event.stationId, name: event.stationName }} compact />}
+            {showPrice && <PriceChange event={event} locale={locale} />}
+          </div>
+        )}
       </div>
     </li>
   );

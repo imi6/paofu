@@ -23,7 +23,6 @@ import {
   previousWithdrawals,
   remainingAfterWithdrawal,
   seatTotalsKey,
-  selectWithdrawalStation,
   stationSuppliedUsd,
   type WithdrawalTotals,
 } from "@/lib/withdrawal-summary";
@@ -59,8 +58,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
   const page = typeof rawPage === "string" && /^[1-9]\d{0,7}$/.test(rawPage) ? Number(rawPage) : 1;
   const rawStation = Array.isArray(params.station) ? params.station[0] : params.station;
-  const showAllStations = rawStation === "all";
-  const requestedStation = normalizeWithdrawalStation(rawStation);
+  const requestedStation = rawStation === "all" ? null : normalizeWithdrawalStation(rawStation);
   const rawMember = Array.isArray(params.member) ? params.member[0] : params.member;
   const member = normalizeWithdrawalMember(rawMember);
   const path = adminPath + "/withdrawals";
@@ -69,15 +67,15 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
     readRate().catch(() => "6.7"),
     member ? memberById(member).catch(() => null) : Promise.resolve(null),
   ]);
-  // Default to one platform; "all" explicitly mixes every platform's records.
-  const station = showAllStations ? null : selectWithdrawalStation(stationOptions, requestedStation);
-  const stationFilter = showAllStations ? "all" : station;
-  const { records, hasMore, total, totalPages } = showAllStations || station
-    ? await listWithdrawalRequests(status, page, station, member)
-    : { records: [], hasMore: false, total: 0, totalPages: 1 };
-  const stationName = showAllStations
-    ? t("全部号台", "All platforms")
-    : station ? stationOptions.find(option => option.id === station)?.name ?? station : null;
+  // Default to every platform; a specific platform is only used when requested.
+  const station = requestedStation && stationOptions.some(option => option.id === requestedStation)
+    ? requestedStation
+    : null;
+  const stationFilter = station ?? "all";
+  const { records, hasMore, total, totalPages } = await listWithdrawalRequests(status, page, station, member);
+  const stationName = station
+    ? stationOptions.find(option => option.id === station)?.name ?? station
+    : t("全部号台", "All platforms");
   const memberName = member ? memberProfile?.name ?? member : null;
   const memberIds = [...new Set(records.map(record => record.memberId))];
   const [totals, history, snapshotsByMember] = await Promise.all([
@@ -194,7 +192,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
           </div>
           {records.length === 0 ? <p className={styles.muted}>{memberName
             ? t(`会员「${memberName}」暂无符合条件的提现申请。`, `No matching withdrawal requests for ${memberName}.`)
-            : stationName
+            : station
               ? t(`号台「${stationName}」暂无符合条件的提现申请。`, `No matching withdrawal requests for ${stationName}.`)
               : t("暂无提现申请。", "No withdrawal requests.")}</p> : (
             <div className={styles.tableWrap}>

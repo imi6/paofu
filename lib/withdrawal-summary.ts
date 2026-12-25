@@ -34,14 +34,6 @@ export type PreviousWithdrawalInfo = {
   createdAt: string;
 };
 
-/** Picks the requested platform, falling back to the first available one. */
-export function selectWithdrawalStation(
-  stations: ReadonlyArray<{ id: string }>,
-  requested: string | null | undefined,
-): string | null {
-  return stations.find(station => station.id === requested)?.id ?? stations[0]?.id ?? null;
-}
-
 /** Maps each request to the previous request for the same member and platform. */
 export function previousWithdrawals(
   records: ReadonlyArray<WithdrawalHistoryLike>,
@@ -60,27 +52,29 @@ export function previousWithdrawals(
         ? left.id.localeCompare(right.id)
         : left.createdAt.localeCompare(right.createdAt));
     let approvedBeforeUsd = "0.0000";
-    for (let index = 0; index < ordered.length; index += 1) {
-      const record = ordered[index];
-      if (index > 0) {
-        const previous = ordered[index - 1];
-        const settledAfterUsd = previous.status === "approved"
-          ? addKnifeUsd(previous.settledUsd, previous.amountUsd)
-          : previous.settledUsd;
+    let lastActive: WithdrawalHistoryLike | null = null;
+    for (const record of ordered) {
+      if (lastActive) {
+        const settledAfterUsd = lastActive.status === "approved"
+          ? addKnifeUsd(lastActive.settledUsd, lastActive.amountUsd)
+          : lastActive.settledUsd;
         if (settledAfterUsd !== null) {
           result.set(record.id, {
-            id: previous.id,
-            amountUsd: previous.amountUsd,
+            id: lastActive.id,
+            amountUsd: lastActive.amountUsd,
             settledAfterUsd,
             approvedBeforeUsd,
-            status: previous.status,
-            createdAt: previous.createdAt,
+            status: lastActive.status,
+            createdAt: lastActive.createdAt,
           });
         }
       }
       if (record.status === "approved") {
         const next = addKnifeUsd(approvedBeforeUsd, record.amountUsd);
         if (next !== null) approvedBeforeUsd = next;
+      }
+      if (record.status !== "rejected") {
+        lastActive = record;
       }
     }
   }
