@@ -24,9 +24,12 @@ export async function reviewWithdrawalAction(form: FormData): Promise<AdminActio
   const filter = filters.find(item => item === filterValue) ?? "pending";
   const stationValue = single("station");
   const station = typeof stationValue === "string" && /^[^\s\0]{1,128}$/.test(stationValue) ? stationValue : null;
+  const memberValue = single("member");
+  const member = typeof memberValue === "string" && /^[^\s\0]{1,128}$/.test(memberValue) ? memberValue : null;
   const query = (key: "result", value: string) => {
     const params = new URLSearchParams({ status: filter });
     if (station) params.set("station", station);
+    if (member) params.set("member", member);
     params.set(key, value);
     return `${path}?${params}`;
   };

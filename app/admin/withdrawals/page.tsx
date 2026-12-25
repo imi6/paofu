@@ -10,13 +10,20 @@ import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSettlementProfile } from "@/lib/settlement-profile";
 import { memberById } from "@/lib/members";
 import {
+  getWithdrawalHistoryForRecords,
   getWithdrawalTotalsForMembers,
   listWithdrawalRequests,
   listWithdrawalStations,
   normalizeWithdrawalMember,
   normalizeWithdrawalStation,
 } from "@/lib/withdrawal-requests";
-import { remainingAfterWithdrawal, seatTotalsKey, type WithdrawalTotals } from "@/lib/withdrawal-summary";
+import {
+  previousWithdrawals,
+  remainingAfterWithdrawal,
+  seatTotalsKey,
+  selectWithdrawalStation,
+  type WithdrawalTotals,
+} from "@/lib/withdrawal-summary";
 import { AdminActionForm } from "../admin-action-form";
 import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
@@ -49,20 +56,28 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
   const page = typeof rawPage === "string" && /^[1-9]\d{0,7}$/.test(rawPage) ? Number(rawPage) : 1;
   const rawStation = Array.isArray(params.station) ? params.station[0] : params.station;
-  const station = normalizeWithdrawalStation(rawStation);
+  const requestedStation = normalizeWithdrawalStation(rawStation);
   const rawMember = Array.isArray(params.member) ? params.member[0] : params.member;
   const member = normalizeWithdrawalMember(rawMember);
   const path = adminPath + "/withdrawals";
-  const [{ records, hasMore }, stationOptions, rate, memberProfile] = await Promise.all([
-    listWithdrawalRequests(status, page, station, member),
+  const [stationOptions, rate, memberProfile] = await Promise.all([
     listWithdrawalStations(),
     readRate().catch(() => "6.7"),
     member ? memberById(member).catch(() => null) : Promise.resolve(null),
   ]);
+  // The list is scoped to one platform at a time; never mix every platform's records.
+  const station = selectWithdrawalStation(stationOptions, requestedStation);
+  const { records, hasMore } = station
+    ? await listWithdrawalRequests(status, page, station, member)
+    : { records: [], hasMore: false };
   const stationName = station ? stationOptions.find(option => option.id === station)?.name ?? station : null;
   const memberName = member ? memberProfile?.name ?? member : null;
-  const totals = await getWithdrawalTotalsForMembers(records.map(record => record.memberId))
-    .catch(() => ({ bySeat: new Map<string, WithdrawalTotals>(), byMember: new Map<string, WithdrawalTotals>() }));
+  const [totals, history] = await Promise.all([
+    getWithdrawalTotalsForMembers(records.map(record => record.memberId))
+      .catch(() => ({ bySeat: new Map<string, WithdrawalTotals>(), byMember: new Map<string, WithdrawalTotals>() })),
+    getWithdrawalHistoryForRecords(records).catch(() => []),
+  ]);
+  const previousByRecord = previousWithdrawals(history);
   const queryHref = (overrides: { status?: string; page?: number; member?: string | null } = {}) => {
     const query = new URLSearchParams();
     query.set("status", overrides.status ?? status);
@@ -114,7 +129,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
         <section className={styles.card}>
           <div className={styles.tableHeading}>
             <h2>{t("提现申请列表", "Withdrawal request list")}</h2>
-            <span className={styles.countPill}>{t(`第 ${page} 页 · 每页 50 条`, `Page ${page} · 50 per page`)}</span>
+            <span className={styles.countPill}>{stationName
+              ? t(`${stationName} · 第 ${page} 页 · 每页 50 条`, `${stationName} · Page ${page} · 50 per page`)
+              : t("暂无号台", "No platforms")}</span>
           </div>
           <div className={pageStyles.filterBar}>
             <form className={pageStyles.stationForm} method="get" action={path}>
@@ -128,10 +145,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                   defaultValue={station ?? ""}
                   compact
                   className={pageStyles.stationSelect}
-                  options={[
-                    { value: "", label: t("全部号台", "All platforms") },
-                    ...stationOptions.map(option => ({ value: option.id, label: option.name || option.id })),
-                  ]}
+                  options={stationOptions.map(option => ({ value: option.id, label: option.name || option.id }))}
                 />
               </label>
               <button className={styles.button} type="submit">{t("筛选", "Filter")}</button>
@@ -167,6 +181,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <th>{t("应结（USD）", "Payable (USD)")}</th>
                     <th>{t("应结 U", "Payable (USDT)")}</th>
                     <th>{t("总额 / 申请前已结算", "Total / settled before")}</th>
+                    <th>{t("上一次提现 / 累计", "Previous withdrawal / cumulative")}</th>
                     <th>{t("申请后剩余（USD）", "Remaining after request (USD)")}</th>
                     <th>{t("提交时间", "Submitted")}</th>
                     <th>{t("状态", "Status")}</th>
@@ -178,6 +193,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     const payableUsd = record.payableCny ? cnyToUsdAmount(record.payableCny, rate) : null;
                     const memberTotals = totals.byMember.get(record.memberId);
                     const seatTotals = totals.bySeat.get(seatTotalsKey(record.memberId, record.stationId));
+                    const previous = previousByRecord.get(record.id);
                     const remainingAfter = remainingAfterWithdrawal(record);
                     return <tr key={record.id}>
                     <td data-label={t("会员", "Member")}><bdi>{record.memberName}</bdi></td>
@@ -216,6 +232,18 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                       {payableUsd ? <strong>{payableUsd} U</strong> : "—"}
                     </td>
                     <td data-label={t("总额 / 申请前已结算", "Total / settled before")}>{formatKnifeUsd(record.totalUsd)} / {formatKnifeUsd(record.settledUsd)}</td>
+                    <td data-label={t("上一次提现 / 累计", "Previous withdrawal / cumulative")}>
+                      {previous ? <>
+                        <strong>{formatKnifeUsd(previous.amountUsd)}</strong>
+                        <small className={pageStyles.rateHint}>
+                          {previous.status === "approved"
+                            ? t(`累计至 ${formatKnifeUsd(previous.settledAfterUsd)}`, `Cumulative ${formatKnifeUsd(previous.settledAfterUsd)}`)
+                            : previous.status === "pending"
+                              ? t("上次申请待审核", "Previous request pending")
+                              : t("上次申请已拒绝", "Previous request rejected")}
+                        </small>
+                      </> : <span className={pageStyles.rateHint}>{t("首次提现", "First withdrawal")}</span>}
+                    </td>
                     <td data-label={t("申请后剩余（USD）", "Remaining after request (USD)")}>
                       <strong>{remainingAfter ? formatKnifeUsd(remainingAfter) : "—"}</strong>
                       {record.status === "rejected" && <small className={pageStyles.rateHint}>{t("已拒绝，额度未扣减", "Rejected, balance unchanged")}</small>}
@@ -233,6 +261,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                             <input type="hidden" name="id" value={record.id} />
                             <input type="hidden" name="filter" value={status} />
                             {station && <input type="hidden" name="station" value={station} />}
+                            {member && <input type="hidden" name="member" value={member} />}
                             <button type="submit" name="decision" value="approve" className={styles.smallButton} disabled={record.status !== "pending"}>
                               {t("批准并登记", "Approve & record")}
                             </button>
@@ -259,6 +288,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           rate,
                           totalUsd: formatKnifeUsd(record.totalUsd),
                           settledUsd: formatKnifeUsd(record.settledUsd),
+                          previousAmountUsd: previous ? formatKnifeUsd(previous.amountUsd) : null,
+                          previousSettledAfterUsd: previous ? formatKnifeUsd(previous.settledAfterUsd) : null,
+                          previousStatus: previous?.status ?? null,
+                          previousSubmittedAt: previous ? memberTime(previous.createdAt, locale) : null,
                           remainingAfterUsd: remainingAfter ? formatKnifeUsd(remainingAfter) : "—",
                           memberApprovedUsd: formatKnifeUsd(memberTotals?.approvedUsd ?? "0.0000"),
                           memberPendingUsd: formatKnifeUsd(memberTotals?.pendingUsd ?? "0.0000"),

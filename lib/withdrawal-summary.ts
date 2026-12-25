@@ -18,6 +18,63 @@ export type WithdrawalRecordLike = {
   status: WithdrawalStatusLike;
 };
 
+export type WithdrawalHistoryLike = WithdrawalRecordLike & {
+  id: string;
+  settledUsd: string;
+  createdAt: string;
+};
+
+export type PreviousWithdrawalInfo = {
+  id: string;
+  amountUsd: string;
+  settledAfterUsd: string;
+  status: WithdrawalStatusLike;
+  createdAt: string;
+};
+
+/** Picks the requested platform, falling back to the first available one. */
+export function selectWithdrawalStation(
+  stations: ReadonlyArray<{ id: string }>,
+  requested: string | null | undefined,
+): string | null {
+  return stations.find(station => station.id === requested)?.id ?? stations[0]?.id ?? null;
+}
+
+/** Maps each request to the previous request for the same member and platform. */
+export function previousWithdrawals(
+  records: ReadonlyArray<WithdrawalHistoryLike>,
+): Map<string, PreviousWithdrawalInfo> {
+  const groups = new Map<string, WithdrawalHistoryLike[]>();
+  for (const record of records) {
+    const key = seatTotalsKey(record.memberId, record.stationId);
+    const list = groups.get(key);
+    if (list) list.push(record);
+    else groups.set(key, [record]);
+  }
+  const result = new Map<string, PreviousWithdrawalInfo>();
+  for (const list of groups.values()) {
+    const ordered = [...list].sort((left, right) =>
+      left.createdAt === right.createdAt
+        ? left.id.localeCompare(right.id)
+        : left.createdAt.localeCompare(right.createdAt));
+    for (let index = 1; index < ordered.length; index += 1) {
+      const previous = ordered[index - 1];
+      const settledAfterUsd = previous.status === "approved"
+        ? addKnifeUsd(previous.settledUsd, previous.amountUsd)
+        : previous.settledUsd;
+      if (settledAfterUsd === null) continue;
+      result.set(ordered[index].id, {
+        id: previous.id,
+        amountUsd: previous.amountUsd,
+        settledAfterUsd,
+        status: previous.status,
+        createdAt: previous.createdAt,
+      });
+    }
+  }
+  return result;
+}
+
 export function emptyWithdrawalTotals(): WithdrawalTotals {
   return {
     approvedUsd: "0.0000",

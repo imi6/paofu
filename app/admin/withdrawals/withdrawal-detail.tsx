@@ -35,6 +35,10 @@ export type WithdrawalDetail = {
   rate: string;
   totalUsd: string;
   settledUsd: string;
+  previousAmountUsd: string | null;
+  previousSettledAfterUsd: string | null;
+  previousStatus: "pending" | "approved" | "rejected" | null;
+  previousSubmittedAt: string | null;
   remainingAfterUsd: string;
   memberApprovedUsd: string;
   memberPendingUsd: string;
@@ -163,6 +167,22 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             )}
             <div><dt>{t("总额（USD）", "Total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
             <div><dt>{t("申请前已结算（USD）", "Settled before (USD)")}</dt><dd>{detail.settledUsd}</dd></div>
+            <div>
+              <dt>{t("上一次提现", "Previous withdrawal")}</dt>
+              <dd>
+                {detail.previousAmountUsd ? <>
+                  {detail.previousAmountUsd}
+                  <span className={styles.formula}>
+                    {detail.previousStatus === "approved"
+                      ? t(`累计至 ${detail.previousSettledAfterUsd}`, `Cumulative ${detail.previousSettledAfterUsd}`)
+                      : detail.previousStatus === "pending"
+                        ? t("上次申请待审核", "Previous request pending")
+                        : t("上次申请已拒绝", "Previous request rejected")}
+                    {detail.previousSubmittedAt ? ` · ${detail.previousSubmittedAt}` : ""}
+                  </span>
+                </> : t("首次提现", "First withdrawal")}
+              </dd>
+            </div>
             <div>
               <dt>{t("申请后剩余（USD）", "Remaining after request (USD)")}</dt>
               <dd>

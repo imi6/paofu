@@ -13,7 +13,12 @@ import {
   type SettlementQuote,
   type SettlementSegment,
 } from "./settlement-pricing-math";
-import { summarizeWithdrawals, type WithdrawalRecordLike, type WithdrawalTotals } from "./withdrawal-summary";
+import {
+  summarizeWithdrawals,
+  type WithdrawalHistoryLike,
+  type WithdrawalRecordLike,
+  type WithdrawalTotals,
+} from "./withdrawal-summary";
 
 export type WithdrawalStatus = "pending" | "approved" | "rejected";
 
@@ -358,6 +363,47 @@ export async function listWithdrawalRequests(status: string, page: number, stati
     if (account) record.accountId = account;
   }
   return { records, hasMore: rows.length > 50 };
+}
+
+/** All withdrawal requests for the member+platform pairs on the current page, oldest first. */
+export async function getWithdrawalHistoryForRecords(
+  records: ReadonlyArray<{ memberId: string; stationId: string }>,
+): Promise<WithdrawalHistoryLike[]> {
+  const byStation = new Map<string, Set<string>>();
+  for (const record of records) {
+    if (!checkId(record.memberId) || !checkId(record.stationId)) throw new DataValidationError(invalid);
+    const members = byStation.get(record.stationId);
+    if (members) members.add(record.memberId);
+    else byStation.set(record.stationId, new Set([record.memberId]));
+  }
+  const result: WithdrawalHistoryLike[] = [];
+  for (const [stationId, members] of byStation) {
+    const ids = [...members];
+    const batchSize = 1000;
+    for (let i = 0; i < ids.length; i += batchSize) {
+      const batch = ids.slice(i, i + batchSize);
+      const rows = await getDatabase().prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+        amount_usd AS amountUsd, settled_usd AS settledUsd, status, created_at AS createdAt
+        FROM member_withdrawal_requests
+        WHERE station_id=? AND member_id IN (${batch.map(() => "?").join(", ")})
+        ORDER BY member_id, created_at, id`).all<{
+        id: string; memberId: string; stationId: string; amountUsd: string;
+        settledUsd: string; status: string; createdAt: string;
+      }>(stationId, ...batch);
+      for (const row of rows) {
+        result.push({
+          id: row.id,
+          memberId: row.memberId,
+          stationId: row.stationId,
+          amountUsd: readAmount(row.amountUsd),
+          settledUsd: readAmount(row.settledUsd),
+          status: readStatus(row.status),
+          createdAt: row.createdAt,
+        });
+      }
+    }
+  }
+  return result;
 }
 
 /** Approved/pending/rejected totals grouped by member and by member+platform. */

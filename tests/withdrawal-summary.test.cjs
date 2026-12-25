@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   summarizeWithdrawals, remainingAfterWithdrawal, seatTotalsKey,
+  previousWithdrawals, selectWithdrawalStation,
 } = require("../lib/withdrawal-summary.ts");
 
 test("按会员与会员+号台汇总已批准、待审核和已拒绝的提现额度", () => {
@@ -39,4 +40,38 @@ test("申请后剩余按申请快照计算，拒绝不扣减额度，非法金�
   assert.equal(remainingAfterWithdrawal({ ...base, status: "rejected" }), "731.2515");
   assert.equal(remainingAfterWithdrawal({ totalUsd: "10.0000", settledUsd: "8.0000", amountUsd: "5.0000", status: "pending" }), "0.0000");
   assert.equal(remainingAfterWithdrawal({ totalUsd: "bad", settledUsd: "0.0000", amountUsd: "1.0000", status: "pending" }), null);
+});
+
+test("上一次提现按同一会员+号台的时间顺序查找，并计算上次批准后的累计已结算", () => {
+  const base = { memberId: "m1", stationId: "desk" };
+  const map = previousWithdrawals([
+    { ...base, id: "r2", amountUsd: "297.0000", settledUsd: "2468.0000", status: "pending", createdAt: "2026-12-24T10:00:00.000Z" },
+    { ...base, id: "r1", amountUsd: "100.0000", settledUsd: "2368.0000", status: "approved", createdAt: "2026-12-20T10:00:00.000Z" },
+    { ...base, id: "r3", amountUsd: "20.0000", settledUsd: "2765.0000", status: "rejected", createdAt: "2026-12-25T10:00:00.000Z" },
+    { memberId: "m1", stationId: "g1", id: "other", amountUsd: "5.0000", settledUsd: "0.0000", status: "approved", createdAt: "2026-12-21T10:00:00.000Z" },
+  ]);
+  assert.equal(map.has("r1"), false);
+  assert.equal(map.has("other"), false);
+  assert.deepEqual(map.get("r2"), {
+    id: "r1", amountUsd: "100.0000", settledAfterUsd: "2468.0000", status: "approved",
+    createdAt: "2026-12-20T10:00:00.000Z",
+  });
+  assert.deepEqual(map.get("r3"), {
+    id: "r2", amountUsd: "297.0000", settledAfterUsd: "2468.0000", status: "pending",
+    createdAt: "2026-12-24T10:00:00.000Z",
+  });
+  // Rejected requests do not increase the cumulative settled amount for the next row.
+  const rejected = previousWithdrawals([
+    { ...base, id: "a", amountUsd: "10.0000", settledUsd: "50.0000", status: "rejected", createdAt: "2026-12-20T10:00:00.000Z" },
+    { ...base, id: "b", amountUsd: "7.0000", settledUsd: "50.0000", status: "approved", createdAt: "2026-12-21T10:00:00.000Z" },
+  ]);
+  assert.equal(rejected.get("b").settledAfterUsd, "50.0000");
+});
+
+test("后台提现列表默认选中当前号台而不是全部号台", () => {
+  const stations = [{ id: "desk" }, { id: "g1" }];
+  assert.equal(selectWithdrawalStation(stations, "g1"), "g1");
+  assert.equal(selectWithdrawalStation(stations, "unknown"), "desk");
+  assert.equal(selectWithdrawalStation(stations, null), "desk");
+  assert.equal(selectWithdrawalStation([], "desk"), null);
 });

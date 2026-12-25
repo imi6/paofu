@@ -7,7 +7,7 @@ const mysql = require("../lib/mysql.ts");
 const { DataValidationError } = require("../lib/db.ts");
 const {
   createWithdrawalRequest, reviewWithdrawalRequest, getMemberWithdrawalRequests, listWithdrawalRequests,
-  getWithdrawalPayoutQr, getWithdrawalTotalsForMembers,
+  getWithdrawalPayoutQr, getWithdrawalTotalsForMembers, getWithdrawalHistoryForRecords,
 } = require("../lib/withdrawal-requests.ts");
 const { open, seal } = require("../lib/field-vault.cjs");
 
@@ -422,4 +422,16 @@ test("管理员可按会员筛选提现申请，并读取按会员/号台汇总�
   assert.equal(totals.byMember.get("a").rejectedCount, 1);
   await assert.rejects(getWithdrawalTotalsForMembers(["bad id"]), DataValidationError);
   assert.equal((await getWithdrawalTotalsForMembers([])).byMember.size, 0);
+
+  const history = await getWithdrawalHistoryForRecords([
+    { memberId: "a", stationId: "desk" },
+    { memberId: "a", stationId: "desk" },
+    { memberId: "a", stationId: "other" },
+  ]);
+  assert.deepEqual(history.map(item => item.id).sort(), [aDesk.id, aOther.id].sort());
+  assert.ok(history.every(item => item.memberId === "a"));
+  assert.equal(history.find(item => item.id === aDesk.id).amountUsd, "7.0000");
+  assert.equal(history.find(item => item.id === aOther.id).status, "rejected");
+  assert.deepEqual(await getWithdrawalHistoryForRecords([]), []);
+  await assert.rejects(getWithdrawalHistoryForRecords([{ memberId: "bad id", stationId: "desk" }]), DataValidationError);
 });

@@ -89,6 +89,15 @@ test("审批动作的 redirect 保留号台筛选，非法号台安全忽略", a
     "/ops/withdrawals?status=pending&station=desk-1&result=invalid");
 });
 
+test("审批动作的 redirect 保留会员筛选", async t => {
+  const kept = fixture(t);
+  const result = await kept.submit(form({ station: "desk-1", member: "member-1", filter: "all" }));
+  assert.equal(result.redirectTo, "/ops/withdrawals?status=all&station=desk-1&member=member-1&result=approved");
+  const plain = fixture(t);
+  assert.equal((await plain.submit(form({ member: ["m-1", "m-2"] }))).redirectTo,
+    "/ops/withdrawals?status=pending&result=approved");
+});
+
 test("提现页不再提供手动设置结算单价动作", async t => {
   const { submitPrice } = fixture(t);
   assert.equal(submitPrice, undefined);

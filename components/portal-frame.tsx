@@ -467,7 +467,7 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
 
             <div className="pf-navtools">
               <form className="pf-header-search" role="search" onSubmit={onHeaderSearchSubmit}>
-                <Icon name="search" size={14} />
+                <Icon name="search" size={13} />
                 <input
                   ref={headerSearchRef}
                   type="search"
