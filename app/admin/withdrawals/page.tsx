@@ -186,7 +186,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <th>{t("号台", "Platform")}</th>
                     <th>{t("绑定账号", "Linked account")}</th>
                     <th>{t("总金额", "Total")}</th>
-                    <th>{t("收款方式 / 收款信息", "Payout method / details")}</th>
+                    <th>{t("收款信息", "Payout details")}</th>
                     <th>{t("申请金额（USD）", "Requested (USD)")}</th>
                     <th>{t("单价（CNY/刀）", "Unit price (CNY/USD)")}</th>
                     <th>{t("应结 U", "Payable (USDT)")}</th>
@@ -216,7 +216,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <td data-label={t("总金额", "Total")}>
                       <strong>{formatKnifeUsd(memberTotalUsd)}</strong>
                     </td>
-                    <td data-label={t("收款方式 / 收款信息", "Payout method / details")}>
+                    <td data-label={t("收款信息", "Payout details")}>
                       {record.payout ? <>
                         <bdi>{payoutDestinationText(record.payout, locale === "en", false)}</bdi>
                         {(record.payout.method === "alipay" || record.payout.method === "wechat") && (

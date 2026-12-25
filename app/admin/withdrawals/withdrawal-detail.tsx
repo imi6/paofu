@@ -112,7 +112,7 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             <div><dt>{t("号台", "Platform")}</dt><dd><bdi>{detail.stationName}</bdi></dd></div>
             <div><dt>{t("绑定账号", "Linked account")}</dt><dd><bdi>{detail.accountId}</bdi></dd></div>
             <div>
-              <dt>{t("收款方式 / 收款信息", "Payout method / details")}</dt>
+              <dt>{t("收款信息", "Payout details")}</dt>
               <dd>
                 {detail.payoutText ? <>
                   <bdi>{detail.payoutText}</bdi>
