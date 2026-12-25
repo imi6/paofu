@@ -7,6 +7,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { remainingKnifeUsd, wholeKnifeUsd } from "@/lib/knife-usd";
 import { currentMember } from "@/lib/members";
 import { boundPayoutDestinations } from "@/lib/payout-method";
+import { getPayoutMethodSettings } from "@/lib/payout-method-settings";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSeatSettlement } from "@/lib/seat-settlements";
 import { getSettlementImage, getSettlementProfile } from "@/lib/settlement-profile";
@@ -28,8 +29,11 @@ export async function requestWithdrawalAction(expectedMemberId: string, stationI
     if (typeof stationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) {
       return { ok: false, error: t("号台信息无效，请刷新页面后重试。", "Invalid platform. Refresh and try again.") };
     }
-    const profile = await getSettlementProfile(member.id);
-    const destinations = boundPayoutDestinations(profile);
+    const [profile, payoutMethods] = await Promise.all([
+      getSettlementProfile(member.id),
+      getPayoutMethodSettings(),
+    ]);
+    const destinations = boundPayoutDestinations(profile, payoutMethods);
     if (!destinations.length) {
       return { ok: false, error: t("请先在个人中心绑定收款方式。", "Add a payout method in My Account first.") };
     }

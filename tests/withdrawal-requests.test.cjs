@@ -71,6 +71,11 @@ function fixture(t) {
       member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
       method TEXT NOT NULL, details_box BLOB NOT NULL, qr_box BLOB, qr_type TEXT, created_at TEXT NOT NULL
     );
+    CREATE TABLE member_withdrawal_rejection_reasons (
+      request_id TEXT PRIMARY KEY REFERENCES member_withdrawal_requests(id) ON DELETE CASCADE,
+      member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL, created_at TEXT NOT NULL
+    );
     INSERT INTO members VALUES ('a', 'Alice', 'alice'), ('b', 'Bob', 'bob');
     INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at)
       VALUES ('SEAT-A1', '2026-12-01T00:00:00.000Z', 'a', 'desk', 'Gemini-Never', '2026-12-01T00:00:00.000Z'),
@@ -203,14 +208,23 @@ test("管理员批准提现后登记已结算刀数，且不会超过已登记�
 test("管理员拒绝提现不修改已结算刀数，会员可以重新申请", async (t) => {
   const db = fixture(t);
   const created = await createWithdrawalRequest("a", "desk", base);
-  const rejected = await reviewWithdrawalRequest(created.id, "reject", "admin");
+  for (const reason of [undefined, "", "   ", "x".repeat(501), "bad\nreason"]) {
+    await assert.rejects(reviewWithdrawalRequest(created.id, "reject", "admin", reason), DataValidationError);
+  }
+  const rejected = await reviewWithdrawalRequest(created.id, "reject", "admin", "  资料不符  ");
   assert.equal(rejected.status, "rejected");
   assert.equal(rejected.reviewedBy, "admin");
+  assert.equal(rejected.rejectionReason, "资料不符");
   assert.equal(await Number(db.prepare("SELECT COUNT(*) AS count FROM member_seat_settlements").get().count), 0);
+  const storedReason = db.prepare("SELECT reason FROM member_withdrawal_rejection_reasons WHERE request_id=?").get(created.id);
+  assert.equal(storedReason.reason, "资料不符");
+  assert.equal((await getMemberWithdrawalRequests("a")).find(item => item.id === created.id).rejectionReason, "资料不符");
+  assert.equal((await listWithdrawalRequests("rejected", 1)).records[0].rejectionReason, "资料不符");
 
   const again = await createWithdrawalRequest("a", "desk", base);
   assert.notEqual(again.id, created.id);
   assert.equal(again.status, "pending");
+  assert.equal(again.rejectionReason, null);
   assert.equal((await listWithdrawalRequests("rejected", 1)).records.map(item => item.id).join(), created.id);
   assert.equal((await listWithdrawalRequests("all", 1)).records.length, 2);
   for (const bad of [
@@ -356,7 +370,7 @@ test("管理员可按号台筛选提现申请，并与状态筛选组合", async
   assert.deepEqual(new Set(desk.records.map(item => item.id)), new Set([deskA.id, deskB.id]));
   assert.ok(desk.records.every(item => item.stationId === "desk"));
 
-  await reviewWithdrawalRequest(otherA.id, "reject", "admin");
+  await reviewWithdrawalRequest(otherA.id, "reject", "admin", "测试拒绝");
   assert.deepEqual((await listWithdrawalRequests("rejected", 1, "other")).records.map(item => item.id), [otherA.id]);
   assert.deepEqual((await listWithdrawalRequests("approved", 1, "other")).records, []);
   assert.deepEqual((await listWithdrawalRequests("all", 1, "desk")).records.length, 2);
@@ -382,10 +396,14 @@ test("按号台筛选时保持每页 50 条与 hasMore", async (t) => {
   const first = await listWithdrawalRequests("pending", 1, "other");
   assert.equal(first.records.length, 50);
   assert.equal(first.hasMore, true);
+  assert.equal(first.total, 51);
+  assert.equal(first.totalPages, 2);
   assert.ok(first.records.every(item => item.stationId === "other"));
   const second = await listWithdrawalRequests("pending", 2, "other");
   assert.equal(second.records.length, 1);
   assert.equal(second.hasMore, false);
+  assert.equal(second.total, 51);
+  assert.equal(second.totalPages, 2);
   assert.equal(second.records[0].id, "other-00");
   const desk = await listWithdrawalRequests("pending", 1, "desk");
   assert.deepEqual(desk.records.map(item => item.id), ["desk-01"]);
@@ -410,7 +428,7 @@ test("管理员可按会员筛选提现申请，并读取按会员/号台汇总�
   }
 
   await reviewWithdrawalRequest(aDesk.id, "approve", "admin");
-  await reviewWithdrawalRequest(aOther.id, "reject", "admin");
+  await reviewWithdrawalRequest(aOther.id, "reject", "admin", "测试拒绝");
   const totals = await getWithdrawalTotalsForMembers(["a", "b"]);
   const { seatTotalsKey } = require("../lib/withdrawal-summary.ts");
   assert.equal(totals.bySeat.get(seatTotalsKey("a", "desk")).approvedUsd, "7.0000");

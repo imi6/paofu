@@ -14,6 +14,8 @@ type FormProps = {
   profile: SettlementInfo;
   onboarding: boolean;
   maxBytes: number;
+  allowAlipay: boolean;
+  allowWechat: boolean;
   saveAction: (previous: ProfileResult, form: FormData) => Promise<ProfileResult>;
 };
 
@@ -74,6 +76,8 @@ function PayoutFields({ profile, onboarding, method, setMethod }: Pick<FormProps
     okxId: profile.okxId,
     okxUsername: profile.okxUsername,
   });
+  const [walletChain, setWalletChain] = useState<"bsc" | "tron">(() =>
+    profile.bscAddress ? "bsc" : profile.tronAddress ? "tron" : "bsc");
   function field(name: keyof typeof draft) {
     return {
       name, value: draft[name],
@@ -81,7 +85,7 @@ function PayoutFields({ profile, onboarding, method, setMethod }: Pick<FormProps
     };
   }
 
-  const walletHint = t("至少填写一个有效的 BSC 或 Tron 地址。", "Enter at least one valid BSC or Tron address.");
+  const walletHint = t("请选择 BSC 或 Tron 链，并填写该链的地址。", "Choose BSC or Tron and enter an address for that network.");
   const idFormat = {
     badge: t("1–20 位数字", "1–20 digits"),
     hint: () => t("1–20 位正整数，不能以 0 开头", "1–20 digits, no leading zero"),
@@ -92,7 +96,7 @@ function PayoutFields({ profile, onboarding, method, setMethod }: Pick<FormProps
       <legend>{t("请选择一种收款方式", "Choose a payout method")}</legend>
       <div className={styles.methods}>
         {([
-          ["wallet", t("冷钱包", "Cold wallet"), t("BSC 或 Tron 地址，至少填一个", "At least one BSC or Tron address")],
+          ["wallet", t("冷钱包", "Cold wallet"), t("选择 BSC 或 Tron 链，填写一个地址", "Choose BSC or Tron and enter one address")],
           ["binance", t("币安 ID", "Binance ID"), t("币安 UID + 用户名（均必填）", "Binance UID + username (both required)")],
           ["okx", t("欧易 ID", "OKX ID"), t("欧易 ID（1–20 位数字），用户名选填", "OKX ID (1–20 digits), optional username")],
         ] as const).map(([value, label, details]) => (
@@ -107,19 +111,35 @@ function PayoutFields({ profile, onboarding, method, setMethod }: Pick<FormProps
       {method === "wallet" && <p id="payout-requirement">{walletHint}</p>}
     </fieldset>
     {method === "wallet" && <>
-      <PayoutField {...field("bscAddress")}
-        missingAddress={!draft.bscAddress && !draft.tronAddress ? walletHint : undefined}
+      <fieldset className={styles.chainGroup}>
+        <legend>{t("收款链", "Payout network")}</legend>
+        <div className={styles.chainOptions}>
+          {([
+            ["bsc", "BSC（BEP-20）"],
+            ["tron", "Tron（TRC-20）"],
+          ] as const).map(([value, label]) => (
+            <label key={value}>
+              <input type="radio" value={value} checked={walletChain === value}
+                onChange={() => setWalletChain(value)} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {walletChain === "bsc" && <PayoutField {...field("bscAddress")}
+        missingAddress={!draft.bscAddress ? walletHint : undefined}
         label={t("BSC 地址（BEP-20）", "BSC address (BEP-20)")} badge={t("42 位", "42 characters")}
         placeholder={t("0x 开头的 42 位地址", "42 characters starting with 0x")}
         hint={(value) => value.length === 42
           ? t("请输入 0x 开头的非零十六进制地址", "Enter a nonzero hex address starting with 0x")
-          : t(`0x 开头（${value.length}/42）`, `Starts with 0x (${value.length}/42)`)} />
-      <PayoutField {...field("tronAddress")}
+          : t(`0x 开头（${value.length}/42）`, `Starts with 0x (${value.length}/42)`)} />}
+      {walletChain === "tron" && <PayoutField {...field("tronAddress")}
+        missingAddress={!draft.tronAddress ? walletHint : undefined}
         label={t("Tron 地址（TRC-20）", "Tron address (TRC-20)")} badge={t("34 位", "34 characters")}
         placeholder={t("T 开头的 34 位地址", "34 characters starting with T")}
         hint={(value) => value.length === 34
           ? t("请核对 T 开头的 Tron 地址", "Check the Tron address starting with T")
-          : t(`T 开头（${value.length}/34）`, `Starts with T (${value.length}/34)`)} />
+          : t(`T 开头（${value.length}/34）`, `Starts with T (${value.length}/34)`)} />}
     </>}
     {method === "binance" && <PayoutField {...field("binanceUid")} {...idFormat}
       label={t("币安 UID（必填）", "Binance UID (required)")}
@@ -257,10 +277,12 @@ function QrField({ channel, profile, maxBytes, onEdit }: Pick<FormProps, "profil
   );
 }
 
-export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormProps) {
+export function ProfileForm({ profile, onboarding, maxBytes, allowAlipay, allowWechat, saveAction }: FormProps) {
   const { t } = useI18n();
   async function saveWithQr(previous: ProfileResult, form: FormData): Promise<ProfileResult> {
-    const uploads = (["alipay", "wechat"] as const).flatMap(channel => {
+    const channels = (["alipay", "wechat"] as const).filter(channel =>
+      channel === "alipay" ? allowAlipay : allowWechat);
+    const uploads = channels.flatMap(channel => {
       const file = form.get(channel);
       return file instanceof File && file.size ? [{ channel, file }] : [];
     });
@@ -286,15 +308,16 @@ export function ProfileForm({ profile, onboarding, maxBytes, saveAction }: FormP
   const [result, action, pending] = useActionState(onboarding ? saveAction : saveWithQr, null);
   // Reset the choice, drafts and files together only when the saved revision changes.
   return <ProfileEditor key={profile.revision} profile={profile} onboarding={onboarding} maxBytes={maxBytes}
-    action={action} pending={pending} result={result} />;
+    allowAlipay={allowAlipay} allowWechat={allowWechat} action={action} pending={pending} result={result} />;
 }
 
-function ProfileEditor({ profile, onboarding, maxBytes, action, pending, result }: Omit<FormProps, "saveAction"> & {
+function ProfileEditor({ profile, onboarding, maxBytes, allowAlipay, allowWechat, action, pending, result }: Omit<FormProps, "saveAction"> & {
   action: (form: FormData) => void;
   pending: boolean;
   result: ProfileResult;
 }) {
   const { locale, t } = useI18n();
+  const hasQrFields = allowAlipay || allowWechat;
   const [method, setMethod] = useState<SettlementInfo["payoutMethod"]>(() => {
     if (onboarding) return "";
     if (profile.payoutMethod) return profile.payoutMethod;
@@ -316,15 +339,15 @@ function ProfileEditor({ profile, onboarding, maxBytes, action, pending, result 
       <fieldset className={styles.fields} disabled={pending}>
         <input type="hidden" name="revision" value={profile.revision} />
         <PayoutFields profile={profile} onboarding={onboarding} method={method} setMethod={setMethod} />
-        {!onboarding && method && <>
+        {!onboarding && method && hasQrFields && <>
           <h3 className={styles.optional}>{t("收款码（选填）", "Payout QR codes (optional)")}</h3>
           <p>{t(
             `PNG、JPG、WebP，≤${maxBytes / 1024 / 1024} MB。点击图片可放大，较大的图片会自动压缩。替换或删除将在保存后生效。`,
             `PNG, JPG or WebP, up to ${maxBytes / 1024 / 1024} MB each. Select an image to enlarge it. Large images are compressed automatically. Replacements and removals take effect when you save.`,
           )}</p>
           <div className={styles.uploads}>
-            <QrField channel="alipay" profile={profile} maxBytes={maxBytes} onEdit={editQr} />
-            <QrField channel="wechat" profile={profile} maxBytes={maxBytes} onEdit={editQr} />
+            {allowAlipay && <QrField channel="alipay" profile={profile} maxBytes={maxBytes} onEdit={editQr} />}
+            {allowWechat && <QrField channel="wechat" profile={profile} maxBytes={maxBytes} onEdit={editQr} />}
           </div>
         </>}
       </fieldset>

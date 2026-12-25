@@ -46,9 +46,17 @@ test("管理员批准或拒绝提现申请并返回列表筛选", async t => {
     ["/admin/members", "/admin/withdrawals", "/bills", "/me", "/ops/members", "/ops/withdrawals"]);
 
   const rejected = fixture(t);
-  const second = await rejected.submit(form({ decision: "reject", filter: "all" }));
+  const second = await rejected.submit(form({ decision: "reject", filter: "all", reason: "  信息不符  " }));
   assert.equal(second.redirectTo, "/ops/withdrawals?status=all&result=rejected");
   assert.equal(rejected.reviewed.mock.calls[0].arguments[1], "reject");
+  assert.equal(rejected.reviewed.mock.calls[0].arguments[3], "信息不符");
+
+  for (const reason of [null, "", "   ", "x".repeat(501), "bad\nreason"]) {
+    const missing = fixture(t);
+    assert.equal((await missing.submit(form({ decision: "reject", reason }))).redirectTo,
+      "/ops/withdrawals?status=pending&result=reason");
+    assert.equal(missing.reviewed.mock.callCount(), 0);
+  }
 });
 
 test("非法请求、未登录和数据库异常返回对应结果", async t => {
@@ -72,7 +80,7 @@ test("审批动作的 redirect 保留号台筛选，非法号台安全忽略", a
   assert.equal(result.redirectTo, "/ops/withdrawals?status=approved&station=desk-1&result=approved");
 
   const rejected = fixture(t);
-  const rejectResult = await rejected.submit(form({ station: "desk-1", decision: "reject" }));
+  const rejectResult = await rejected.submit(form({ station: "desk-1", decision: "reject", reason: "资料有误" }));
   assert.equal(rejectResult.redirectTo, "/ops/withdrawals?status=pending&station=desk-1&result=rejected");
 
   const failed = fixture(t, { review: async () => { throw new Error("database secret"); } });

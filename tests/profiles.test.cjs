@@ -273,6 +273,7 @@ test("按当前收款方式放行；币安 UID 和用户名都必填", () => {
 test("新表单拒绝缺项、非法值、非空跨方式字段和重复字段，不创建记录", async () => {
   for (const values of [
     ...invalidMethods, { ...emptyDetails, binanceUid, binanceUsername }, { okxId }, { binanceUid, binanceUsername, okxId }, { ...okx, memberId: "b" },
+    { ...wallet, tronAddress },
     { ...wallet, binanceUid }, { ...wallet, okxId }, { ...wallet, okxUsername },
     { ...binance, bscAddress }, { ...binance, tronAddress }, { ...binance, okxId }, { ...binance, okxUsername },
     { ...okx, binanceUid }, { ...okx, bscAddress }, { ...okx, tronAddress },
@@ -337,8 +338,12 @@ test("编辑切换仅保留当前收款方式，保留收款码；混填不写�
   assert.equal(rejected.ok, false);
   assertNoPayoutSecrets(JSON.stringify(rejected));
   assert.deepEqual(await getSettlementProfile("a"), previous);
+  const bothChains = await edit({ ...wallet, tronAddress });
+  assert.equal(bothChains.ok, false);
+  assert.match(bothChains.message, /只能选择一个链/);
+  assert.deepEqual(await getSettlementProfile("a"), previous);
   for (const values of [
-    { ...okx, okxUsername }, { ...wallet, tronAddress }, { ...emptyDetails, payoutMethod: "binance", binanceUid: "1", binanceUsername },
+    { ...okx, okxUsername }, { ...emptyDetails, payoutMethod: "wallet", tronAddress }, { ...emptyDetails, payoutMethod: "binance", binanceUid: "1", binanceUsername },
     { ...okx, okxId: "1", okxUsername: "x" }, { ...okx, okxUsername: "" },
   ]) {
     const result = await edit(values);

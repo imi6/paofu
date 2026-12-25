@@ -255,6 +255,11 @@
   border-radius: var(--radius-control);
   background: var(--color-surface);
 }
+.withdrawReason {
+  color: var(--sp-outage-ink);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 .withdrawDetailList li > div { display: grid; gap: 3px; min-width: 0; }
 .withdrawDetailList strong { color: var(--sp-slate-900); font-weight: 600; font-variant-numeric: tabular-nums; }
 .withdrawStatus {

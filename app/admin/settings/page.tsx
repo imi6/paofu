@@ -13,7 +13,8 @@ import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
 import { saveAdminSecurityAction } from "./security-actions";
-import { saveRuntimeSettingsAction } from "./runtime-actions";
+import { saveRuntimeSettingsAction, savePayoutMethodSettingsAction } from "./runtime-actions";
+import { getPayoutMethodSettings } from "@/lib/payout-method-settings";
 import { saveYesCaptchaSettingsAction } from "../bykey/settings-actions";
 import { SettingsSubmitButton } from "./submit-button";
 import { IconSettings } from "./icon-settings";
@@ -36,6 +37,8 @@ interface SettingsPageProps {
     securityRequired?: string;
     runtimeError?: string;
     runtimeSaved?: string;
+    payoutError?: string;
+    payoutSaved?: string;
     captchaError?: string;
     captchaSaved?: string;
   }>;
@@ -49,7 +52,7 @@ function resolveSettingsTab(
   const requested = typeof params.tab === "string" ? params.tab : "";
   if (requested && allowed.includes(requested as SettingsTabId)) return requested as SettingsTabId;
   if (params.securityError || params.securitySaved || params.securityRequired) return "security";
-  if (params.runtimeError || params.runtimeSaved) return "runtime";
+  if (params.runtimeError || params.runtimeSaved || params.payoutError || params.payoutSaved) return "runtime";
   if (params.captchaError || params.captchaSaved) return "captcha";
   if (params.error || params.saved) return "basics";
   return setupOnly ? "security" : "basics";
@@ -58,9 +61,9 @@ function resolveSettingsTab(
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
   const { locale, t } = await getI18n();
-  const [settings, security, runtime, registration, captcha, params] = await Promise.all([
+  const [settings, security, runtime, registration, captcha, payoutMethods, params] = await Promise.all([
     getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(),
-    getYesCaptchaSettingsForm(), searchParams,
+    getYesCaptchaSettingsForm(), getPayoutMethodSettings(), searchParams,
   ]);
   const setupOnly = process.env.NODE_ENV === "production" && !security.adminTotpConfigured;
   const allowedTabs: SettingsTabId[] = setupOnly
@@ -208,6 +211,30 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           {t("修改 AgentData 字段、时区或单位后，已有计量表会进入配置核对状态，核对完成后才会继续同步。", "Changing the AgentData field, timezone or unit places existing meters into configuration review before syncing continues.")}
         </p>
         <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存运行配置", "Save runtime settings")}</SettingsSubmitButton>
+      </AdminActionForm>
+
+      <h3>{t("会员收款方式", "Member payout methods")}</h3>
+      <p className={styles.muted}>
+        {t(
+          "控制会员是否可以在收款设置中绑定支付宝、微信收款码。关闭后，会员无法上传或删除对应收款码，也不能在提现时选择该方式；已上传的收款码会保留，重新开启后恢复。",
+          "Control whether members can bind Alipay and WeChat Pay QR codes in Payout settings. When disabled, members cannot upload or remove that QR code or choose it for withdrawals. Existing QR codes are kept and become available again when re-enabled.",
+        )}
+      </p>
+      {params.payoutError && <FeedbackNotice tone="error" message={t("收款方式设置保存失败，请稍后重试。", "Could not save payout method settings. Try again later.")} clearParams={["payoutError"]} triggerKey={flashKey} />}
+      {params.payoutSaved && <FeedbackNotice tone="success" message={t("收款方式设置已保存并立即生效。", "Payout method settings saved and active immediately.")} clearParams={["payoutSaved"]} triggerKey={flashKey} />}
+      <AdminActionForm
+        key={`payout-methods:${payoutMethods.alipayEnabled}:${payoutMethods.wechatEnabled}`}
+        action={savePayoutMethodSettingsAction}
+      >
+        <label className={styles.check}>
+          <input type="checkbox" name="alipayEnabled" defaultChecked={payoutMethods.alipayEnabled} />
+          {t("允许绑定支付宝收款码", "Allow Alipay QR code binding")}
+        </label>
+        <label className={styles.check}>
+          <input type="checkbox" name="wechatEnabled" defaultChecked={payoutMethods.wechatEnabled} />
+          {t("允许绑定微信收款码", "Allow WeChat Pay QR code binding")}
+        </label>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存收款方式设置", "Save payout method settings")}</SettingsSubmitButton>
       </AdminActionForm>
     </section>
   );

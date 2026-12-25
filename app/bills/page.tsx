@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
+import { getPayoutMethodSettings } from "@/lib/payout-method-settings";
 import { Icon } from "@/components/portal-icons";
 import { PortalShell } from "@/components/portal-shell";
 import { StationMark } from "@/components/station-mark";
@@ -107,8 +108,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  const [profile, meters, assignments, snapshots, bindings, withdrawals, settlements] = await Promise.all([
+  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements] = await Promise.all([
     getSettlementProfile(member.id),
+    getPayoutMethodSettings(),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
     getAssignments(member.id).catch(() => []),
     getBindingSnapshots(member.id).catch(() => null),
@@ -156,7 +158,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
   const displayedWithdrawals = withdrawals.filter(item => !station || item.stationId === station);
   const withdrawalStatus = (status: string) => status === "pending" ? t("审核中", "Under review")
     : status === "approved" ? t("已打款", "Paid") : t("已拒绝", "Rejected");
-  const payoutOptions = boundPayoutDestinations(profile).map(destination => ({
+  const payoutOptions = boundPayoutDestinations(profile, payoutMethods).map(destination => ({
     value: destination.method,
     label: payoutDestinationText(destination, locale === "en", true),
   }));
@@ -308,6 +310,11 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   {withdrawalStatus(item.status)}
                 </span>
                 {item.reviewedAt && <small>{billTime(item.reviewedAt, locale)}</small>}
+                {item.status === "rejected" && item.rejectionReason && (
+                  <small className={styles.withdrawReason}>
+                    {t("拒绝原因：", "Reason: ")}<bdi>{item.rejectionReason}</bdi>
+                  </small>
+                )}
               </div>
             </li>)}
           </ul> : <p className={styles.empty}>{t("暂无提现申请。", "No withdrawal requests yet.")}</p>}

@@ -5,6 +5,7 @@ import { DataValidationError } from "./db";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import { isPayoutMethod, payoutPatterns, type PayoutMethod } from "./payout-method";
+import { getPayoutMethodSettings } from "./payout-method-settings";
 
 export const maxQrBytes = 5 * 1024 * 1024;
 // The vault limits each sealed plaintext independently of the upload limit.
@@ -155,6 +156,9 @@ function readDetails(form: FormData): PayoutDetails {
   }
   const error = payoutError(details) ?? (legacy && addressError(details.bscAddress, details.tronAddress));
   if (error) throw new DataValidationError(error);
+  if (payoutMethod === "wallet" && details.bscAddress && details.tronAddress) {
+    throw new DataValidationError("冷钱包只能选择一个链的地址，请保留 BSC 或 Tron 其中一项。");
+  }
   return details;
 }
 
@@ -218,6 +222,15 @@ export async function saveSettlementProfile(memberId: string, form: FormData): P
   }
   const revision = readText(form, "revision");
   const details = readDetails(form);
+  const availability = await getPayoutMethodSettings();
+  for (const channel of ["alipay", "wechat"] as const) {
+    const enabled = channel === "alipay" ? availability.alipayEnabled : availability.wechatEnabled;
+    if (!enabled && (form.has(channel) || form.has(`remove-${channel}`))) {
+      throw new DataValidationError(channel === "alipay"
+        ? "支付宝收款方式已关闭，暂不支持绑定或修改。"
+        : "微信收款方式已关闭，暂不支持绑定或修改。");
+    }
+  }
 
   const alipayBox = await imageBox(memberId, form, "alipay");
   const wechatBox = await imageBox(memberId, form, "wechat");

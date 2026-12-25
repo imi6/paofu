@@ -11,7 +11,7 @@ function fixture(t, overrides = {}) {
   const create = t.mock.fn(overrides.create ?? (async (memberId, stationId, input) => ({
     id: "w-1", memberId, memberName: "Alice", stationId, stationName: input.stationName,
     accountMasked: input.accountMasked, amountUsd: "7.0000", totalUsd: "10.0000", settledUsd: "2.5000",
-    status: "pending", createdAt: "2026-12-22T06:00:00.000Z", reviewedAt: null, reviewedBy: null, payout: input.payout,
+    status: "pending", createdAt: "2026-12-22T06:00:00.000Z", reviewedAt: null, reviewedBy: null, rejectionReason: null, payout: input.payout,
   })));
   const revalidate = t.mock.fn();
   const imports = {
@@ -34,6 +34,9 @@ function fixture(t, overrides = {}) {
       },
     },
     "@/lib/payout-method": require("../lib/payout-method.ts"),
+    "@/lib/payout-method-settings": {
+      getPayoutMethodSettings: async () => overrides.payoutMethods ?? { alipayEnabled: true, wechatEnabled: true },
+    },
     "@/lib/station-bindings": { memberBindings: async () => overrides.bindings ?? [{
       id: "b-1", stationId: "desk", stationName: "Gemini-Never", accountId: "alice", masked: "xx***26", status: "approved",
     }] },

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { RuntimeSettingsValidationError, saveRuntimeSettings } from "@/lib/runtime-settings";
+import { savePayoutMethodSettings } from "@/lib/payout-method-settings";
 import type { AdminActionResult } from "../admin-action-form";
 
 export async function saveRuntimeSettingsAction(formData: FormData): Promise<AdminActionResult> {
@@ -35,4 +36,23 @@ export async function saveRuntimeSettingsAction(formData: FormData): Promise<Adm
   revalidatePath("/admin/telegram");
   revalidatePath("/admin/usage");
   return { redirectTo: adminPath + "/settings?runtimeSaved=1" };
+}
+
+export async function savePayoutMethodSettingsAction(formData: FormData): Promise<AdminActionResult> {
+  const adminPath = await getRequestAdminPath();
+  const target = await adminAccessRedirect();
+  if (target) return { redirectTo: target, scroll: true };
+  try {
+    await savePayoutMethodSettings({
+      alipayEnabled: formData.get("alipayEnabled") === "on",
+      wechatEnabled: formData.get("wechatEnabled") === "on",
+    });
+  } catch {
+    return { error: "收款方式设置保存失败，请稍后重试。", redirectTo: adminPath + "/settings?payoutError=1" };
+  }
+  revalidatePath("/me");
+  revalidatePath("/bills");
+  revalidatePath("/admin/settings");
+  revalidatePath("/admin/withdrawals");
+  return { redirectTo: adminPath + "/settings?payoutSaved=1" };
 }

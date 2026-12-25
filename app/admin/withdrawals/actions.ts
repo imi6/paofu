@@ -38,10 +38,15 @@ export async function reviewWithdrawalAction(form: FormData): Promise<AdminActio
   const id = single("id");
   const decision = single("decision");
   if (!id || !id.trim() || (decision !== "approve" && decision !== "reject")) return invalid;
+  const reasonValue = single("reason");
+  const reason = typeof reasonValue === "string" ? reasonValue.trim() : "";
+  if (decision === "reject" && (!reason || reason.length > 500 || /[\u0000-\u001f\u007f]/.test(reason))) {
+    return { redirectTo: query("result", "reason") };
+  }
 
   const actor = process.env.ADMIN_USERNAME?.trim() || "管理员";
   try {
-    await reviewWithdrawalRequest(id.trim(), decision, actor);
+    await reviewWithdrawalRequest(id.trim(), decision, actor, decision === "reject" ? reason : undefined);
   } catch (error) {
     if (error instanceof DataValidationError) return invalid;
     return { redirectTo: query("result", "failed") };

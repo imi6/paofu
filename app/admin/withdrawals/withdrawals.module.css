@@ -7,6 +7,16 @@
   white-space: nowrap;
 }
 
+.reasonText {
+  display: block;
+  margin-top: 4px;
+  max-width: 220px;
+  color: var(--sp-outage-ink);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .statusBadge {
   display: inline-flex;
   align-items: center;

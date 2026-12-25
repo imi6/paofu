@@ -39,6 +39,7 @@ export type WithdrawalRequest = {
   createdAt: string;
   reviewedAt: string | null;
   reviewedBy: string | null;
+  rejectionReason: string | null;
   payout: PayoutDestination | null;
   /** CNY payable snapshotted when the request was created; null when no settlement price applied. */
   payableCny: string | null;
@@ -70,6 +71,7 @@ type Row = {
   createdAt: string;
   reviewedAt: string | null;
   reviewedBy: string | null;
+  rejectionReason?: string | null;
   payoutBox?: Buffer | null;
   amountCny?: string | null;
   payableBreakdown?: string | null;
@@ -82,12 +84,13 @@ const maxQrBytes = 2 * 1024 * 1024;
 const columnsFrom = `SELECT r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
   r.station_name AS stationName, r.account_masked AS accountMasked, a.account_box AS accountBox,
   r.amount_usd AS amountUsd, r.total_usd AS totalUsd, r.settled_usd AS settledUsd, r.status, r.created_at AS createdAt,
-  r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy, d.details_box AS payoutBox,
+  r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy, rr.reason AS rejectionReason, d.details_box AS payoutBox,
   p.amount_cny AS amountCny, p.breakdown_json AS payableBreakdown
   FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
   LEFT JOIN member_withdrawal_accounts a ON a.request_id=r.id
   LEFT JOIN member_withdrawal_payouts d ON d.request_id=r.id
-  LEFT JOIN member_withdrawal_payables p ON p.request_id=r.id`;
+  LEFT JOIN member_withdrawal_payables p ON p.request_id=r.id
+  LEFT JOIN member_withdrawal_rejection_reasons rr ON rr.request_id=r.id`;
 
 function payoutContext(requestId: string, field: "payout" | "qr") {
   return JSON.stringify(["withdrawal", requestId, field]);
@@ -189,6 +192,7 @@ function toRecord(row: Row): WithdrawalRequest {
     createdAt: row.createdAt,
     reviewedAt: row.reviewedAt ?? null,
     reviewedBy: row.reviewedBy ?? null,
+    rejectionReason: row.rejectionReason ?? null,
     payout: readPayout(row.id, row.payoutBox),
     payableCny: payable.amountCny,
     payableSegments: payable.segments,
@@ -282,7 +286,7 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
     return {
       id, memberId, memberName: member.name, stationId, stationName: input.stationName,
       accountMasked: input.accountMasked, accountId: input.accountId, amountUsd, totalUsd, settledUsd,
-      status: "pending" as const, createdAt, reviewedAt: null, reviewedBy: null, payout: input.payout,
+      status: "pending" as const, createdAt, reviewedAt: null, reviewedBy: null, rejectionReason: null, payout: input.payout,
       payableCny: payable?.amountCny ?? null, payableSegments: payable?.segments ?? [],
     };
   });
@@ -346,10 +350,14 @@ export async function listWithdrawalRequests(status: string, page: number, stati
     conditions.push("r.member_id=?");
     params.push(memberId);
   }
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const rows = await db.prepare(`${columnsFrom}
-    ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
+    ${where}
     ORDER BY r.created_at DESC, r.id DESC LIMIT 51 OFFSET ?`)
-    .all<Row>(...params, String((page - 1) * 50));
+    .all<Row>(...params, (page - 1) * 50);
+  const countRow = await db.prepare(`SELECT COUNT(*) AS count FROM member_withdrawal_requests r
+    ${where}`).get<{ count: number | string }>(...params);
+  const total = Number(countRow?.count ?? 0);
   const records = rows.slice(0, 50).map(toRecord);
   // Older requests have no account snapshot; fall back to the member's saved binding.
   const legacy = new Map<string, string>();
@@ -363,7 +371,7 @@ export async function listWithdrawalRequests(status: string, page: number, stati
     }
     if (account) record.accountId = account;
   }
-  return { records, hasMore: rows.length > 50 };
+  return { records, hasMore: rows.length > 50, total, totalPages: Math.max(1, Math.ceil(total / 50)) };
 }
 
 /** All withdrawal requests for the member+platform pairs on the current page, oldest first. */
@@ -437,10 +445,16 @@ export async function getWithdrawalTotalsForMembers(memberIds: string[]): Promis
   return summarizeWithdrawals(records);
 }
 
-export async function reviewWithdrawalRequest(id: string, decision: "approve" | "reject", actor: string): Promise<WithdrawalRequest> {
+export async function reviewWithdrawalRequest(
+  id: string, decision: "approve" | "reject", actor: string, reason?: string,
+): Promise<WithdrawalRequest> {
   const reviewer = typeof actor === "string" ? actor.trim() : "";
   if (!checkId(id) || (decision !== "approve" && decision !== "reject")) throw new DataValidationError(invalid);
   if (!checkText(reviewer, 128)) throw new DataValidationError(invalid);
+  const rejectionReason = typeof reason === "string" ? reason.trim() : "";
+  if (decision === "reject" && !checkText(rejectionReason, 500)) {
+    throw new DataValidationError("请填写拒绝原因，最多 500 个字符。");
+  }
   const db = getDatabase();
   return db.transaction(async () => {
     const row = await db.prepare(`${columnsFrom}
@@ -463,7 +477,15 @@ export async function reviewWithdrawalRequest(id: string, decision: "approve" | 
     await db.prepare(`UPDATE member_withdrawal_requests
       SET status=?, reviewed_at=?, reviewed_by=? WHERE id=? AND status='pending'`)
       .run(status, reviewedAt, reviewer, id);
-    return { ...record, status, reviewedAt, reviewedBy: reviewer };
+    if (status === "rejected") {
+      await db.prepare(`INSERT INTO member_withdrawal_rejection_reasons
+        (request_id, member_id, reason, created_at) VALUES (?, ?, ?, ?)`)
+        .run(id, record.memberId, rejectionReason, reviewedAt);
+    }
+    return {
+      ...record, status, reviewedAt, reviewedBy: reviewer,
+      rejectionReason: status === "rejected" ? rejectionReason : null,
+    };
   });
 }
 

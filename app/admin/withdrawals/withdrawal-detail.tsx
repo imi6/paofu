@@ -53,6 +53,7 @@ export type WithdrawalDetail = {
   status: "pending" | "approved" | "rejected";
   reviewedAt: string | null;
   reviewedBy: string | null;
+  rejectionReason: string | null;
 };
 
 function PayoutFallbackList({ payouts }: { payouts: FallbackPayout[] }) {
@@ -199,6 +200,12 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             <div><dt>{t("提交时间", "Submitted")}</dt><dd><time dateTime={detail.createdAt}>{detail.submittedAt}</time></dd></div>
             <div><dt>{t("审核时间", "Reviewed at")}</dt><dd>{detail.reviewedAt ?? "—"}</dd></div>
             <div><dt>{t("审核人", "Reviewed by")}</dt><dd><bdi>{detail.reviewedBy ?? "—"}</bdi></dd></div>
+            {detail.status === "rejected" && (
+              <div>
+                <dt>{t("拒绝原因", "Rejection reason")}</dt>
+                <dd>{detail.rejectionReason ? <bdi>{detail.rejectionReason}</bdi> : "—"}</dd>
+              </div>
+            )}
           </dl>
           <div className={styles.actions}>
             <button type="button" className={adminStyles.buttonSecondary} onClick={() => dialog.current?.close()}>

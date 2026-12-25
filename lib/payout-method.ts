@@ -69,8 +69,13 @@ export function isPayoutDestination(value: unknown): value is PayoutDestination 
   }
 }
 
+export type PayoutQrAvailability = {
+  alipayEnabled: boolean;
+  wechatEnabled: boolean;
+};
+
 /** Lists the payout methods the member has actually bound in Payout settings. */
-export function boundPayoutDestinations(profile: PayoutProfile): PayoutDestination[] {
+export function boundPayoutDestinations(profile: PayoutProfile, availability?: PayoutQrAvailability): PayoutDestination[] {
   const destinations: PayoutDestination[] = [];
   if (profile.payoutMethod === "binance" &&
       isPayoutDestination({ method: "binance", binanceUid: profile.binanceUid, binanceUsername: profile.binanceUsername })) {
@@ -82,8 +87,8 @@ export function boundPayoutDestinations(profile: PayoutProfile): PayoutDestinati
       isPayoutDestination({ method: "wallet", bscAddress: profile.bscAddress, tronAddress: profile.tronAddress })) {
     destinations.push({ method: "wallet", bscAddress: profile.bscAddress, tronAddress: profile.tronAddress });
   }
-  if (profile.alipay) destinations.push({ method: "alipay" });
-  if (profile.wechat) destinations.push({ method: "wechat" });
+  if (profile.alipay && (availability?.alipayEnabled ?? true)) destinations.push({ method: "alipay" });
+  if (profile.wechat && (availability?.wechatEnabled ?? true)) destinations.push({ method: "wechat" });
   return destinations;
 }
 

@@ -1,4 +1,5 @@
 import { getI18n } from "@/lib/i18n-server";
+import { getPayoutMethodSettings } from "@/lib/payout-method-settings";
 import { maxQrBytes, type SettlementInfo } from "@/lib/settlement-profile";
 import { bindAddressAction, saveProfileAction } from "@/app/member-profile/actions";
 import { ProfileForm } from "@/app/member-profile/profile-form";
@@ -17,11 +18,12 @@ function maskedId(id: string) {
 }
 
 export async function SettlementProfile({ memberId, profile, onboarding, next }: SettlementProfileProps) {
-  const { t } = await getI18n();
+  const [{ t }, payoutMethods] = await Promise.all([getI18n(), getPayoutMethodSettings()]);
   const saveAction = onboarding
     ? bindAddressAction.bind(null, memberId, next)
     : saveProfileAction.bind(null, memberId);
   const { payoutMethod, bscAddress, tronAddress } = profile;
+  const hasQr = (payoutMethods.alipayEnabled && profile.alipay) || (payoutMethods.wechatEnabled && profile.wechat);
   const summary = [
     payoutMethod === "wallet" && t("冷钱包", "Cold wallet"),
     payoutMethod === "wallet" && [bscAddress && "BSC", tronAddress && "Tron"].filter(Boolean).join(" / "),
@@ -30,7 +32,7 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
     !payoutMethod && (bscAddress || tronAddress
       ? t("原收款地址待确认", "Confirm your saved wallet address")
       : t("待绑定", "Not linked yet")),
-    (profile.alipay || profile.wechat) && t("已上传收款码", "QR code uploaded"),
+    hasQr && t("已上传收款码", "QR code uploaded"),
   ].filter(Boolean).join(" · ");
 
   return (
@@ -60,10 +62,12 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
         "Saving a different payout method replaces the current one.",
       )}</p>}
       <ProfileForm
-        key={`${memberId}:${onboarding}`}
+        key={`${memberId}:${onboarding}:${payoutMethods.alipayEnabled}:${payoutMethods.wechatEnabled}`}
         onboarding={onboarding}
         profile={profile}
         maxBytes={maxQrBytes}
+        allowAlipay={payoutMethods.alipayEnabled}
+        allowWechat={payoutMethods.wechatEnabled}
         saveAction={saveAction}
       />
       <p className={styles.notice}>

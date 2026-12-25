@@ -1,6 +1,7 @@
 import { needsAdminSetup } from "@/lib/admin-access";
 import { hasAdminSession } from "@/lib/auth";
 import { getSettlementImage, getSettlementProfile } from "@/lib/settlement-profile";
+import { getPayoutMethodSettings } from "@/lib/payout-method-settings";
 import { getWithdrawalPayoutQr, getWithdrawalWalletQr, walletQrImage, type WalletQrChain } from "@/lib/withdrawal-requests";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,10 @@ export async function GET(request: Request) {
       return new Response(new Uint8Array(image.bytes), { headers: { ...headers, "Content-Type": image.type } });
     }
     if (channel !== "alipay" && channel !== "wechat") {
+      return new Response(null, { status: 404, headers });
+    }
+    const payoutMethods = await getPayoutMethodSettings();
+    if (channel === "alipay" ? !payoutMethods.alipayEnabled : !payoutMethods.wechatEnabled) {
       return new Response(null, { status: 404, headers });
     }
     const profile = await getSettlementProfile(memberId);

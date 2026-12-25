@@ -29,6 +29,21 @@ test("只列出已在收款设置中绑定的收款方式", () => {
   assert.deepEqual(boundPayoutDestinations({ ...empty, payoutMethod: "wallet", alipay: true }), [{ method: "alipay" }]);
 });
 
+test("后台关闭支付宝或微信后不再提供对应提现方式", () => {
+  const profile = { ...empty, payoutMethod: "wallet", bscAddress: "0x" + "a".repeat(40), alipay: true, wechat: true };
+  assert.deepEqual(boundPayoutDestinations(profile, { alipayEnabled: false, wechatEnabled: true }), [
+    { method: "wallet", bscAddress: "0x" + "a".repeat(40), tronAddress: "" },
+    { method: "wechat" },
+  ]);
+  assert.deepEqual(boundPayoutDestinations(profile, { alipayEnabled: true, wechatEnabled: false }), [
+    { method: "wallet", bscAddress: "0x" + "a".repeat(40), tronAddress: "" },
+    { method: "alipay" },
+  ]);
+  assert.deepEqual(boundPayoutDestinations(profile, { alipayEnabled: false, wechatEnabled: false }), [
+    { method: "wallet", bscAddress: "0x" + "a".repeat(40), tronAddress: "" },
+  ]);
+});
+
 test("收款方式快照校验与展示", () => {
   for (const valid of [
     { method: "binance", binanceUid: "1", binanceUsername: "alice" },

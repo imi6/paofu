@@ -6,6 +6,7 @@ import { readRate } from "@/lib/market-admin";
 import { cnyToUsdAmount, formatSettlementPrice, type SettlementSegment } from "@/lib/settlement-pricing-math";
 import { getI18n } from "@/lib/i18n-server";
 import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
+import { getPayoutMethodSettings } from "@/lib/payout-method-settings";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSettlementProfile } from "@/lib/settlement-profile";
 import { memberById } from "@/lib/members";
@@ -71,9 +72,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   // Default to one platform; "all" explicitly mixes every platform's records.
   const station = showAllStations ? null : selectWithdrawalStation(stationOptions, requestedStation);
   const stationFilter = showAllStations ? "all" : station;
-  const { records, hasMore } = showAllStations || station
+  const { records, hasMore, total, totalPages } = showAllStations || station
     ? await listWithdrawalRequests(status, page, station, member)
-    : { records: [], hasMore: false };
+    : { records: [], hasMore: false, total: 0, totalPages: 1 };
   const stationName = showAllStations
     ? t("全部号台", "All platforms")
     : station ? stationOptions.find(option => option.id === station)?.name ?? station : null;
@@ -108,11 +109,14 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const fallbackPayouts = new Map<string, FallbackPayout[]>();
   const missingPayoutMembers = [...new Set(records.filter(record => !record.payout).map(record => record.memberId))];
   if (missingPayoutMembers.length) {
-    const profiles = await Promise.all(missingPayoutMembers.map(memberId => getSettlementProfile(memberId).catch(() => null)));
+    const [profiles, payoutMethods] = await Promise.all([
+      Promise.all(missingPayoutMembers.map(memberId => getSettlementProfile(memberId).catch(() => null))),
+      getPayoutMethodSettings(),
+    ]);
     missingPayoutMembers.forEach((memberId, index) => {
       const profile = profiles[index];
       if (!profile) return;
-      fallbackPayouts.set(memberId, boundPayoutDestinations(profile).map(destination => {
+      fallbackPayouts.set(memberId, boundPayoutDestinations(profile, payoutMethods).map(destination => {
         const text = payoutDestinationText(destination, locale === "en", false);
         const qrLinks = destination.method === "alipay" || destination.method === "wechat"
           ? [{
@@ -147,12 +151,13 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
         {result === "approved" && <FeedbackNotice tone="success" message={t("已批准提现申请并登记已结算刀数。", "Withdrawal request approved and settled knife USD recorded.")} clearParams={["result"]} triggerKey={Date.now()} />}
         {result === "rejected" && <FeedbackNotice tone="success" message={t("已拒绝提现申请。", "Withdrawal request rejected.")} clearParams={["result"]} triggerKey={Date.now()} />}
         {result === "invalid" && <FeedbackNotice tone="error" message={t("申请无效或已被处理，请刷新后重试。", "The request is invalid or was already reviewed. Refresh and try again.")} clearParams={["result"]} triggerKey={Date.now()} />}
+        {result === "reason" && <FeedbackNotice tone="error" message={t("拒绝提现申请时必须填写拒绝原因（最多 500 个字符）。", "A rejection reason is required when rejecting a withdrawal request (up to 500 characters).")} clearParams={["result"]} triggerKey={Date.now()} />}
         {result === "failed" && <FeedbackNotice tone="error" message={t("处理失败，请稍后重试。", "Could not process the request. Try again later.")} clearParams={["result"]} triggerKey={Date.now()} />}
         <section className={styles.card}>
           <div className={styles.tableHeading}>
             <h2>{t("提现申请列表", "Withdrawal request list")}</h2>
             <span className={styles.countPill}>{stationName
-              ? t(`${stationName} · 第 ${page} 页 · 每页 50 条`, `${stationName} · Page ${page} · 50 per page`)
+              ? t(`${stationName} · 第 ${page} / ${totalPages} 页 · 共 ${total} 条 · 每页 50 条`, `${stationName} · Page ${page} of ${totalPages} · ${total} total · 50 per page`)
               : t("暂无号台", "No platforms")}</span>
           </div>
           <div className={pageStyles.filterBar}>
@@ -278,10 +283,13 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                       <span className={pageStyles.statusBadge} data-status={record.status}>
                         {statusLabel(record.status)}
                       </span>
+                      {record.status === "rejected" && record.rejectionReason && (
+                        <small className={pageStyles.reasonText}>{record.rejectionReason}</small>
+                      )}
                     </td>
                     <td data-label={t("操作", "Actions")}>
                       <div className={styles.rowActions}>
-                        {record.status === "pending" && (
+                        {record.status === "pending" && <>
                           <AdminActionForm action={reviewWithdrawalAction} className={styles.rowActions}>
                             <input type="hidden" name="id" value={record.id} />
                             <input type="hidden" name="filter" value={status} />
@@ -290,11 +298,20 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                             <button type="submit" name="decision" value="approve" className={styles.smallButton} disabled={record.status !== "pending"}>
                               {t("批准并登记", "Approve & record")}
                             </button>
+                          </AdminActionForm>
+                          <AdminActionForm action={reviewWithdrawalAction} className={styles.rejectForm}>
+                            <input type="hidden" name="id" value={record.id} />
+                            <input type="hidden" name="filter" value={status} />
+                            {stationFilter && <input type="hidden" name="station" value={stationFilter} />}
+                            {member && <input type="hidden" name="member" value={member} />}
+                            <input className={styles.reasonInput} name="reason" required maxLength={500}
+                              placeholder={t("拒绝原因（必填）", "Rejection reason (required)")}
+                              aria-label={t("拒绝原因（必填）", "Rejection reason (required)")} />
                             <button type="submit" name="decision" value="reject" className={`${styles.smallButton} ${styles.smallButtonDanger}`}>
                               {t("拒绝", "Reject")}
                             </button>
                           </AdminActionForm>
-                        )}
+                        </>}
                         <WithdrawalDetailDialog detail={{
                           id: record.id,
                           memberName: record.memberName,
@@ -326,6 +343,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           status: record.status,
                           reviewedAt: record.reviewedAt ? memberTime(record.reviewedAt, locale) : null,
                           reviewedBy: record.reviewedBy,
+                          rejectionReason: record.rejectionReason,
                         }} />
                       </div>
                     </td>
@@ -336,8 +354,15 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
             </div>
           )}
           <div className={styles.actions}>
-            {page > 1 && <Link className={styles.buttonSecondary} href={queryHref({ page: page - 1 })}>{t("上一页", "Previous")}</Link>}
-            {hasMore && <Link className={styles.buttonSecondary} href={queryHref({ page: page + 1 })}>{t("下一页", "Next")}</Link>}
+            {page > 1
+              ? <Link className={styles.buttonSecondary} href={queryHref({ page: page - 1 })} rel="prev">{t("上一页", "Previous")}</Link>
+              : <span className={`${styles.buttonSecondary} ${styles.pageDisabled}`} aria-disabled="true">{t("上一页", "Previous")}</span>}
+            <span className={styles.pageStatus} aria-live="polite">
+              {t(`第 ${page} / ${totalPages} 页 · 共 ${total} 条`, `Page ${page} of ${totalPages} · ${total} total`)}
+            </span>
+            {hasMore
+              ? <Link className={styles.buttonSecondary} href={queryHref({ page: page + 1 })} rel="next">{t("下一页", "Next")}</Link>
+              : <span className={`${styles.buttonSecondary} ${styles.pageDisabled}`} aria-disabled="true">{t("下一页", "Next")}</span>}
           </div>
         </section>
       </div>
