@@ -7,7 +7,6 @@ import {
   cnyToUsdAmount,
   formatCnyAmount,
   formatSettlementPrice,
-  formatUsdAmount,
   type SettlementSegment,
 } from "@/lib/settlement-pricing-math";
 import adminStyles from "../admin.module.css";
@@ -36,8 +35,7 @@ export type WithdrawalDetail = {
   totalUsd: string;
   settledUsd: string;
   previousAmountUsd: string | null;
-  previousSettledAfterUsd: string | null;
-  previousStatus: "pending" | "approved" | "rejected" | null;
+  previousApprovedBeforeUsd: string;
   previousSubmittedAt: string | null;
   remainingAfterUsd: string;
   memberApprovedUsd: string;
@@ -133,20 +131,13 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             {detail.payableCny && (
               <>
                 <div><dt>{t("结算单价（CNY/刀）", "Unit price (CNY/USD)")}</dt><dd>{detail.unitPrice}</dd></div>
-                <div><dt>{t("站点汇率", "Site exchange rate")}</dt><dd>¥{detail.rate}/U</dd></div>
-                <div>
-                  <dt>{t("应结（USD）", "Payable (USD)")}</dt>
-                  <dd>
-                    {detail.payableUsd ? formatUsdAmount(detail.payableUsd) : "—"}
-                    <span className={styles.formula}>
-                      {t(`申请金额 ÷ 汇率 ¥${detail.rate} × 单价`, `Requested ÷ rate ¥${detail.rate} × unit price`)}
-                    </span>
-                  </dd>
-                </div>
                 <div>
                   <dt>{t("应结 U（USDT）", "Payable (USDT)")}</dt>
                   <dd>
                     {detail.payableUsd ? <strong>{detail.payableUsd} U</strong> : "—"}
+                    <span className={styles.formula}>
+                      {t(`汇率 ¥${detail.rate}/U · 申请金额 ÷ 汇率 × 单价`, `Rate ¥${detail.rate}/U · Requested ÷ rate × unit price`)}
+                    </span>
                     {detail.payableSegments.length > 1 && (
                       <ul className={styles.segments}>
                         {detail.payableSegments.map((segment, index) => {
@@ -168,19 +159,20 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             <div><dt>{t("总额（USD）", "Total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
             <div><dt>{t("申请前已结算（USD）", "Settled before (USD)")}</dt><dd>{detail.settledUsd}</dd></div>
             <div>
-              <dt>{t("上一次提现", "Previous withdrawal")}</dt>
+              <dt>{t("上一次提现 / 之前已提现总额", "Previous withdrawal / previously withdrawn")}</dt>
               <dd>
                 {detail.previousAmountUsd ? <>
                   {detail.previousAmountUsd}
                   <span className={styles.formula}>
-                    {detail.previousStatus === "approved"
-                      ? t(`累计至 ${detail.previousSettledAfterUsd}`, `Cumulative ${detail.previousSettledAfterUsd}`)
-                      : detail.previousStatus === "pending"
-                        ? t("上次申请待审核", "Previous request pending")
-                        : t("上次申请已拒绝", "Previous request rejected")}
+                    {t(`之前已提现 ${detail.previousApprovedBeforeUsd}`, `Previously withdrawn ${detail.previousApprovedBeforeUsd}`)}
                     {detail.previousSubmittedAt ? ` · ${detail.previousSubmittedAt}` : ""}
                   </span>
-                </> : t("首次提现", "First withdrawal")}
+                </> : <>
+                  {t("首次提现", "First withdrawal")}
+                  <span className={styles.formula}>
+                    {t(`之前已提现 ${detail.previousApprovedBeforeUsd}`, `Previously withdrawn ${detail.previousApprovedBeforeUsd}`)}
+                  </span>
+                </>}
               </dd>
             </div>
             <div>

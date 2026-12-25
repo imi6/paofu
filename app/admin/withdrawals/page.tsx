@@ -3,7 +3,7 @@ import { SelectDropdown } from "@/components/select-dropdown";
 import { requireAdminPage } from "@/lib/admin-access";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { readRate } from "@/lib/market-admin";
-import { cnyToUsdAmount, formatSettlementPrice, formatUsdAmount, type SettlementSegment } from "@/lib/settlement-pricing-math";
+import { cnyToUsdAmount, formatSettlementPrice, type SettlementSegment } from "@/lib/settlement-pricing-math";
 import { getI18n } from "@/lib/i18n-server";
 import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
@@ -17,11 +17,13 @@ import {
   normalizeWithdrawalMember,
   normalizeWithdrawalStation,
 } from "@/lib/withdrawal-requests";
+import { getBindingSnapshotsForMembers, type BindingSnapshot } from "@/lib/external-snapshots";
 import {
   previousWithdrawals,
   remainingAfterWithdrawal,
   seatTotalsKey,
   selectWithdrawalStation,
+  totalSuppliedUsd,
   type WithdrawalTotals,
 } from "@/lib/withdrawal-summary";
 import { AdminActionForm } from "../admin-action-form";
@@ -72,10 +74,12 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
     : { records: [], hasMore: false };
   const stationName = station ? stationOptions.find(option => option.id === station)?.name ?? station : null;
   const memberName = member ? memberProfile?.name ?? member : null;
-  const [totals, history] = await Promise.all([
-    getWithdrawalTotalsForMembers(records.map(record => record.memberId))
+  const memberIds = [...new Set(records.map(record => record.memberId))];
+  const [totals, history, snapshotsByMember] = await Promise.all([
+    getWithdrawalTotalsForMembers(memberIds)
       .catch(() => ({ bySeat: new Map<string, WithdrawalTotals>(), byMember: new Map<string, WithdrawalTotals>() })),
     getWithdrawalHistoryForRecords(records).catch(() => []),
+    getBindingSnapshotsForMembers(memberIds).catch(() => new Map<string, BindingSnapshot[]>()),
   ]);
   const previousByRecord = previousWithdrawals(history);
   const queryHref = (overrides: { status?: string; page?: number; member?: string | null } = {}) => {
@@ -174,14 +178,13 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <th>{t("会员", "Member")}</th>
                     <th>{t("号台", "Platform")}</th>
                     <th>{t("绑定账号", "Linked account")}</th>
-                    <th>{t("会员累计已批准 / 待审核（USD）", "Member approved / pending (USD)")}</th>
+                    <th>{t("会员账号总金额（USD）", "Member account total (USD)")}</th>
                     <th>{t("收款方式 / 收款信息", "Payout method / details")}</th>
                     <th>{t("申请金额（USD）", "Requested (USD)")}</th>
                     <th>{t("单价（CNY/刀）", "Unit price (CNY/USD)")}</th>
-                    <th>{t("应结（USD）", "Payable (USD)")}</th>
                     <th>{t("应结 U", "Payable (USDT)")}</th>
                     <th>{t("总额 / 申请前已结算", "Total / settled before")}</th>
-                    <th>{t("上一次提现 / 累计", "Previous withdrawal / cumulative")}</th>
+                    <th>{t("上一次提现 / 之前已提现总额", "Previous withdrawal / previously withdrawn")}</th>
                     <th>{t("申请后剩余（USD）", "Remaining after request (USD)")}</th>
                     <th>{t("提交时间", "Submitted")}</th>
                     <th>{t("状态", "Status")}</th>
@@ -193,22 +196,19 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     const payableUsd = record.payableCny ? cnyToUsdAmount(record.payableCny, rate) : null;
                     const memberTotals = totals.byMember.get(record.memberId);
                     const seatTotals = totals.bySeat.get(seatTotalsKey(record.memberId, record.stationId));
+                    const snapshots = snapshotsByMember.get(record.memberId) ?? [];
+                    const memberTotalUsd = snapshots.length
+                      ? totalSuppliedUsd(snapshots.map(snapshot => ({ stationId: snapshot.stationId, totalUsd: snapshot.summary.totalUsd }))) ?? record.totalUsd
+                      : record.totalUsd;
                     const previous = previousByRecord.get(record.id);
                     const remainingAfter = remainingAfterWithdrawal(record);
                     return <tr key={record.id}>
                     <td data-label={t("会员", "Member")}><bdi>{record.memberName}</bdi></td>
                     <td data-label={t("号台", "Platform")}><bdi>{record.stationName}</bdi></td>
                     <td data-label={t("绑定账号", "Linked account")}><bdi>{record.accountId ?? record.accountMasked}</bdi></td>
-                    <td data-label={t("会员累计已批准 / 待审核（USD）", "Member approved / pending (USD)")}>
-                      <strong>{formatKnifeUsd(memberTotals?.approvedUsd ?? "0.0000")}</strong>
-                      {memberTotals && memberTotals.pendingCount > 0 && (
-                        <small className={pageStyles.rateHint}>{t(`待审核 ${formatKnifeUsd(memberTotals.pendingUsd)}`, `Pending ${formatKnifeUsd(memberTotals.pendingUsd)}`)}</small>
-                      )}
-                      {seatTotals && seatTotals.approvedCount + seatTotals.pendingCount > 0 && (
-                        <small className={pageStyles.rateHint}>
-                          {t(`本号台已批准 ${formatKnifeUsd(seatTotals.approvedUsd)}`, `This platform approved ${formatKnifeUsd(seatTotals.approvedUsd)}`)}
-                        </small>
-                      )}
+                    <td data-label={t("会员账号总金额（USD）", "Member account total (USD)")}>
+                      <strong>{formatKnifeUsd(memberTotalUsd)}</strong>
+                      <small className={pageStyles.rateHint}>{t("已提现 + 未提现", "Withdrawn + unwithdrawn")}</small>
                     </td>
                     <td data-label={t("收款方式 / 收款信息", "Payout method / details")}>
                       {record.payout ? <>
@@ -222,27 +222,21 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     </td>
                     <td data-label={t("申请金额（USD）", "Requested (USD)")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
                     <td data-label={t("单价（CNY/刀）", "Unit price (CNY/USD)")}>{unitPriceLabel(record.payableSegments, locale === "en")}</td>
-                    <td data-label={t("应结（USD）", "Payable (USD)")}>
+                    <td data-label={t("应结 U", "Payable (USDT)")}>
                       {payableUsd ? <>
-                        <strong>{formatUsdAmount(payableUsd)}</strong>
+                        <strong>{payableUsd} U</strong>
                         <small className={pageStyles.rateHint}>{t(`汇率 ¥${rate}/U`, `Rate ¥${rate}/U`)}</small>
                       </> : "—"}
                     </td>
-                    <td data-label={t("应结 U", "Payable (USDT)")}>
-                      {payableUsd ? <strong>{payableUsd} U</strong> : "—"}
-                    </td>
                     <td data-label={t("总额 / 申请前已结算", "Total / settled before")}>{formatKnifeUsd(record.totalUsd)} / {formatKnifeUsd(record.settledUsd)}</td>
-                    <td data-label={t("上一次提现 / 累计", "Previous withdrawal / cumulative")}>
-                      {previous ? <>
-                        <strong>{formatKnifeUsd(previous.amountUsd)}</strong>
-                        <small className={pageStyles.rateHint}>
-                          {previous.status === "approved"
-                            ? t(`累计至 ${formatKnifeUsd(previous.settledAfterUsd)}`, `Cumulative ${formatKnifeUsd(previous.settledAfterUsd)}`)
-                            : previous.status === "pending"
-                              ? t("上次申请待审核", "Previous request pending")
-                              : t("上次申请已拒绝", "Previous request rejected")}
-                        </small>
-                      </> : <span className={pageStyles.rateHint}>{t("首次提现", "First withdrawal")}</span>}
+                    <td data-label={t("上一次提现 / 之前已提现总额", "Previous withdrawal / previously withdrawn")}>
+                      {previous
+                        ? <strong>{formatKnifeUsd(previous.amountUsd)}</strong>
+                        : <span className={pageStyles.rateHint}>{t("首次提现", "First withdrawal")}</span>}
+                      <small className={pageStyles.rateHint}>
+                        {t(`之前已提现 ${formatKnifeUsd(previous?.approvedBeforeUsd ?? "0.0000")}`,
+                          `Previously withdrawn ${formatKnifeUsd(previous?.approvedBeforeUsd ?? "0.0000")}`)}
+                      </small>
                     </td>
                     <td data-label={t("申请后剩余（USD）", "Remaining after request (USD)")}>
                       <strong>{remainingAfter ? formatKnifeUsd(remainingAfter) : "—"}</strong>
@@ -289,8 +283,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           totalUsd: formatKnifeUsd(record.totalUsd),
                           settledUsd: formatKnifeUsd(record.settledUsd),
                           previousAmountUsd: previous ? formatKnifeUsd(previous.amountUsd) : null,
-                          previousSettledAfterUsd: previous ? formatKnifeUsd(previous.settledAfterUsd) : null,
-                          previousStatus: previous?.status ?? null,
+                          previousApprovedBeforeUsd: formatKnifeUsd(previous?.approvedBeforeUsd ?? "0.0000"),
                           previousSubmittedAt: previous ? memberTime(previous.createdAt, locale) : null,
                           remainingAfterUsd: remainingAfter ? formatKnifeUsd(remainingAfter) : "—",
                           memberApprovedUsd: formatKnifeUsd(memberTotals?.approvedUsd ?? "0.0000"),

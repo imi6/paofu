@@ -28,6 +28,8 @@ export type PreviousWithdrawalInfo = {
   id: string;
   amountUsd: string;
   settledAfterUsd: string;
+  /** Sum of approved withdrawal requests before this record on the same member+platform. */
+  approvedBeforeUsd: string;
   status: WithdrawalStatusLike;
   createdAt: string;
 };
@@ -57,19 +59,29 @@ export function previousWithdrawals(
       left.createdAt === right.createdAt
         ? left.id.localeCompare(right.id)
         : left.createdAt.localeCompare(right.createdAt));
-    for (let index = 1; index < ordered.length; index += 1) {
-      const previous = ordered[index - 1];
-      const settledAfterUsd = previous.status === "approved"
-        ? addKnifeUsd(previous.settledUsd, previous.amountUsd)
-        : previous.settledUsd;
-      if (settledAfterUsd === null) continue;
-      result.set(ordered[index].id, {
-        id: previous.id,
-        amountUsd: previous.amountUsd,
-        settledAfterUsd,
-        status: previous.status,
-        createdAt: previous.createdAt,
-      });
+    let approvedBeforeUsd = "0.0000";
+    for (let index = 0; index < ordered.length; index += 1) {
+      const record = ordered[index];
+      if (index > 0) {
+        const previous = ordered[index - 1];
+        const settledAfterUsd = previous.status === "approved"
+          ? addKnifeUsd(previous.settledUsd, previous.amountUsd)
+          : previous.settledUsd;
+        if (settledAfterUsd !== null) {
+          result.set(record.id, {
+            id: previous.id,
+            amountUsd: previous.amountUsd,
+            settledAfterUsd,
+            approvedBeforeUsd,
+            status: previous.status,
+            createdAt: previous.createdAt,
+          });
+        }
+      }
+      if (record.status === "approved") {
+        const next = addKnifeUsd(approvedBeforeUsd, record.amountUsd);
+        if (next !== null) approvedBeforeUsd = next;
+      }
     }
   }
   return result;
@@ -88,6 +100,26 @@ export function emptyWithdrawalTotals(): WithdrawalTotals {
 
 export function seatTotalsKey(memberId: string, stationId: string): string {
   return `${memberId}\0${stationId}`;
+}
+
+/**
+ * Total supplied USD across a member's platforms (withdrawn + unwithdrawn),
+ * counting each platform once when multiple bindings exist.
+ */
+export function totalSuppliedUsd(
+  snapshots: ReadonlyArray<{ stationId: string; totalUsd: string }>,
+): string | null {
+  const byStation = new Map<string, string>();
+  for (const snapshot of snapshots) {
+    if (!byStation.has(snapshot.stationId)) byStation.set(snapshot.stationId, snapshot.totalUsd);
+  }
+  let total = "0.0000";
+  for (const amount of byStation.values()) {
+    const next = addKnifeUsd(total, amount);
+    if (next === null) return null;
+    total = next;
+  }
+  return total;
 }
 
 function addRecord(current: WithdrawalTotals, record: WithdrawalRecordLike): WithdrawalTotals | null {

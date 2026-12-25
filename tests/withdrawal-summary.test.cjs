@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   summarizeWithdrawals, remainingAfterWithdrawal, seatTotalsKey,
-  previousWithdrawals, selectWithdrawalStation,
+  previousWithdrawals, selectWithdrawalStation, totalSuppliedUsd,
 } = require("../lib/withdrawal-summary.ts");
 
 test("按会员与会员+号台汇总已批准、待审核和已拒绝的提现额度", () => {
@@ -53,19 +53,34 @@ test("上一次提现按同一会员+号台的时间顺序查找，并计算上�
   assert.equal(map.has("r1"), false);
   assert.equal(map.has("other"), false);
   assert.deepEqual(map.get("r2"), {
-    id: "r1", amountUsd: "100.0000", settledAfterUsd: "2468.0000", status: "approved",
-    createdAt: "2026-12-20T10:00:00.000Z",
+    id: "r1", amountUsd: "100.0000", settledAfterUsd: "2468.0000", approvedBeforeUsd: "100.0000",
+    status: "approved", createdAt: "2026-12-20T10:00:00.000Z",
   });
   assert.deepEqual(map.get("r3"), {
-    id: "r2", amountUsd: "297.0000", settledAfterUsd: "2468.0000", status: "pending",
-    createdAt: "2026-12-24T10:00:00.000Z",
+    id: "r2", amountUsd: "297.0000", settledAfterUsd: "2468.0000", approvedBeforeUsd: "100.0000",
+    status: "pending", createdAt: "2026-12-24T10:00:00.000Z",
   });
-  // Rejected requests do not increase the cumulative settled amount for the next row.
+  // Rejected requests do not increase the cumulative withdrawn amount for the next row.
   const rejected = previousWithdrawals([
     { ...base, id: "a", amountUsd: "10.0000", settledUsd: "50.0000", status: "rejected", createdAt: "2026-12-20T10:00:00.000Z" },
     { ...base, id: "b", amountUsd: "7.0000", settledUsd: "50.0000", status: "approved", createdAt: "2026-12-21T10:00:00.000Z" },
+    { ...base, id: "c", amountUsd: "5.0000", settledUsd: "50.0000", status: "pending", createdAt: "2026-12-22T10:00:00.000Z" },
+    { ...base, id: "d", amountUsd: "3.0000", settledUsd: "57.0000", status: "pending", createdAt: "2026-12-23T10:00:00.000Z" },
   ]);
   assert.equal(rejected.get("b").settledAfterUsd, "50.0000");
+  assert.equal(rejected.get("b").approvedBeforeUsd, "0.0000");
+  assert.equal(rejected.get("c").approvedBeforeUsd, "7.0000");
+  assert.equal(rejected.get("d").approvedBeforeUsd, "7.0000");
+});
+
+test("会员账号总金额按号台去重后累加已提现与未提现的全部金额", () => {
+  assert.equal(totalSuppliedUsd([]), "0.0000");
+  assert.equal(totalSuppliedUsd([
+    { stationId: "desk", totalUsd: "731.2515" },
+    { stationId: "desk", totalUsd: "731.2515" },
+    { stationId: "g1", totalUsd: "268.7485" },
+  ]), "1000.0000");
+  assert.equal(totalSuppliedUsd([{ stationId: "desk", totalUsd: "bad" }]), null);
 });
 
 test("后台提现列表默认选中当前号台而不是全部号台", () => {
