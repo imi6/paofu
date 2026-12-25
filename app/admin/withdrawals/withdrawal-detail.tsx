@@ -159,18 +159,18 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             <div><dt>{t("总额（USD）", "Total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
             <div><dt>{t("申请前已结算（USD）", "Settled before (USD)")}</dt><dd>{detail.settledUsd}</dd></div>
             <div>
-              <dt>{t("上一次提现 / 之前已提现总额", "Previous withdrawal / previously withdrawn")}</dt>
+              <dt>{t("总提现", "Total withdrawn")}</dt>
               <dd>
                 {detail.previousAmountUsd ? <>
                   {detail.previousAmountUsd}
                   <span className={styles.formula}>
-                    {t(`之前已提现 ${detail.previousApprovedBeforeUsd}`, `Previously withdrawn ${detail.previousApprovedBeforeUsd}`)}
+                    {t(`已提现 ${detail.previousApprovedBeforeUsd}`, `Withdrawn ${detail.previousApprovedBeforeUsd}`)}
                     {detail.previousSubmittedAt ? ` · ${detail.previousSubmittedAt}` : ""}
                   </span>
                 </> : <>
                   {t("首次提现", "First withdrawal")}
                   <span className={styles.formula}>
-                    {t(`之前已提现 ${detail.previousApprovedBeforeUsd}`, `Previously withdrawn ${detail.previousApprovedBeforeUsd}`)}
+                    {t(`已提现 ${detail.previousApprovedBeforeUsd}`, `Withdrawn ${detail.previousApprovedBeforeUsd}`)}
                   </span>
                 </>}
               </dd>
