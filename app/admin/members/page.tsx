@@ -210,6 +210,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                     <th>{t("会员名称", "Member name")}</th><th>Telegram</th>
                     <th>{labels.payout}</th><th>{labels.lastActive}</th>
                     <th>{claimedLabel}</th><th>{t("领取账号", "Claimed seats")}</th>
+                    <th>{t("操作", "Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -234,11 +235,6 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                         <td>
                           <strong>{member.name}</strong>
                           <p className={styles.muted}>{t("邮箱：", "Email: ")}{renderEmail(member.id)}</p>
-                          {member.hasLocalLogin && (
-                            <div className={local.memberActions}>
-                              <PasswordResetDialog memberId={member.id} memberName={member.name} />
-                            </div>
-                          )}
                           {banUntil && (
                             <p className={styles.muted}>
                               <span className={`${styles.status} ${styles.publicationdraft}`}>{t("已封禁", "Banned")}</span>{" "}
@@ -368,6 +364,11 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                               </div>
                             )}
                           </MemberSeatsDialog>
+                        </td>
+                        <td data-label={t("操作", "Actions")}>
+                          {member.hasLocalLogin
+                            ? <PasswordResetDialog memberId={member.id} memberName={member.name} />
+                            : <span className={styles.muted}>—</span>}
                         </td>
                       </tr>
                     );
