@@ -71,11 +71,7 @@ function PayoutFallbackList({ payouts }: { payouts: FallbackPayout[] }) {
           {payouts.map((item, index) => (
             <li key={index}>
               <bdi>{item.text}</bdi>
-              {item.qrLinks.map(link => (
-                <a key={link.href} className={styles.qrLink} href={link.href} target="_blank" rel="noopener noreferrer">
-                  {link.label}
-                </a>
-              ))}
+              {item.qrLinks.length > 0 && <QrImages links={item.qrLinks} />}
             </li>
           ))}
         </ul>
@@ -121,11 +117,7 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
               <dd>
                 {detail.payoutText ? <>
                   <bdi>{detail.payoutText}</bdi>
-                  {detail.qrLinks.map(link => (
-                    <a key={link.href} className={styles.qrLink} href={link.href} target="_blank" rel="noopener noreferrer">
-                      {link.label}
-                    </a>
-                  ))}
+                  {detail.qrLinks.length > 0 && <QrImages links={detail.qrLinks} />}
                 </> : <>
                   <span className={styles.muted}>{t("未记录（旧申请）", "Not recorded (older request)")}</span>
                   <PayoutFallbackList payouts={detail.fallbackPayouts} />
@@ -208,6 +200,51 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             <div><dt>{t("审核时间", "Reviewed at")}</dt><dd>{detail.reviewedAt ?? "—"}</dd></div>
             <div><dt>{t("审核人", "Reviewed by")}</dt><dd><bdi>{detail.reviewedBy ?? "—"}</bdi></dd></div>
           </dl>
+          <div className={styles.actions}>
+            <button type="button" className={adminStyles.buttonSecondary} onClick={() => dialog.current?.close()}>
+              {t("关闭", "Close")}
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function QrImages({ links }: { links: PayoutQrLink[] }) {
+  return (
+    <div className={styles.qrImages}>
+      {links.map(link => (
+        <figure key={link.href} className={styles.qrFigure}>
+          <img src={link.href} alt={link.label} loading="lazy" />
+          <figcaption>{link.label}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+/** Clickable payout info: opens QR codes for wallets/Alipay/WeChat, or a details popup for Binance/OKX. */
+export function PayoutQrButton({ text, qrLinks }: { text: string; qrLinks: PayoutQrLink[] }) {
+  const { t } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const hasQr = qrLinks.length > 0;
+  return (
+    <>
+      <button type="button" className={styles.payoutTrigger} aria-haspopup="dialog"
+        title={hasQr ? t("点击查看收款码", "Click to view QR code") : t("点击查看收款信息", "Click to view payout details")}
+        onClick={() => dialog.current?.showModal()}>
+        <bdi>{text}</bdi>
+      </button>
+      <dialog ref={dialog} className={`pf-dialog ${styles.dialog}`} aria-labelledby={titleId}
+        onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}>
+        <div className={styles.content}>
+          <div className={styles.header}>
+            <h2 id={titleId}>{hasQr ? t("收款码", "Payout QR code") : t("收款信息", "Payout details")}</h2>
+          </div>
+          <p className={styles.payoutPopupText}><bdi>{text}</bdi></p>
+          {hasQr && <QrImages links={qrLinks} />}
           <div className={styles.actions}>
             <button type="button" className={adminStyles.buttonSecondary} onClick={() => dialog.current?.close()}>
               {t("关闭", "Close")}

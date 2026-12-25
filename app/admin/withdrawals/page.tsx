@@ -33,7 +33,7 @@ import styles from "../admin.module.css";
 import pageStyles from "./withdrawals.module.css";
 import { memberTime } from "../members/member-list";
 import { reviewWithdrawalAction } from "./actions";
-import { PayoutFallbackDialog, WithdrawalDetailDialog, type FallbackPayout } from "./withdrawal-detail";
+import { PayoutFallbackDialog, PayoutQrButton, WithdrawalDetailDialog, type FallbackPayout } from "./withdrawal-detail";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
@@ -247,14 +247,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                       <strong>{formatKnifeUsd(stationTotalUsd)}</strong>
                     </td>
                     <td data-label={t("收款信息", "Payout details")}>
-                      {record.payout ? <>
-                        <bdi>{payoutDestinationText(record.payout, locale === "en", false)}</bdi>
-                        {qrLinks.map(link => (
-                          <a key={link.href} className={styles.payoutLink} href={link.href} target="_blank" rel="noopener noreferrer">
-                            {link.label}
-                          </a>
-                        ))}
-                      </> : <PayoutFallbackDialog payouts={fallbackPayouts.get(record.memberId) ?? []} />}
+                      {record.payout ? (
+                        <PayoutQrButton text={payoutDestinationText(record.payout, locale === "en", false)} qrLinks={qrLinks} />
+                      ) : <PayoutFallbackDialog payouts={fallbackPayouts.get(record.memberId) ?? []} />}
                     </td>
                     <td data-label={t("申请金额（USD）", "Requested (USD)")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
                     <td data-label={t("单价（CNY/刀）", "Unit price (CNY/USD)")}>{unitPriceLabel(record.payableSegments, locale === "en")}</td>

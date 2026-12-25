@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { createHash, scryptSync } = require("node:crypto");
 const nextHeaders = require("next/headers");
 const { fingerprint } = require("../lib/field-vault.cjs");
-const { currentMember, listMembers, localAccess, logoutMember, memberDestination, checkTelegram } = require("../lib/members.ts");
+const { currentMember, listMembers, localAccess, logoutMember, memberDestination, checkTelegram, resetMemberPassword } = require("../lib/members.ts");
 const telegramOps = require("../lib/telegram-ops.ts");
 const { POST: auth } = require("../app/member-auth/route.ts");
 const { POST: webhook } = require("../app/api/telegram/webhook/route.ts");
@@ -101,6 +101,25 @@ test("local scrypt login uses a distinct revocable expiring member session", asy
   assert.notEqual(jar.get(key).value, cookie.value);
   await db.exec("UPDATE member_sessions SET expires_at = 0");
   assert.equal(await currentMember(), null);
+});
+
+test("admin password reset updates the hash, revokes sessions and invalidates the old password", async () => {
+  process.env.MEMBER_REGISTRATION = "true";
+  const fields = { name: "ResetDemo", password: "only-this-site-password" };
+  assert.equal((await call("register", fields)).state, "done");
+  const member = await currentMember();
+  assert.ok(member);
+  const newPassword = "brand-new-site-password-123";
+  await assert.rejects(resetMemberPassword(member.id, "short"), /15–128/);
+  await resetMemberPassword(member.id, newPassword);
+  assert.equal(await currentMember(), null);
+  const row = await db.prepare("SELECT * FROM members WHERE id=?").get(member.id);
+  const derived = scryptSync(newPassword, row.password_salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 ** 2 }).toString("hex");
+  assert.equal(row.password_hash, "p1:" + fingerprint("password", JSON.stringify([member.id, row.password_salt, derived])));
+  assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM member_sessions WHERE member_id=?").get(member.id)).count, 0);
+  assert.equal(await localAccess("login", "ResetDemo", fields.password, "127.0.0.10"), "会员名、邮箱或密码不正确。");
+  assert.deepEqual(await localAccess("login", "ResetDemo", newPassword, "127.0.0.11"), { state: "done" });
+  assert.equal((await currentMember()).id, member.id);
 });
 
 test("registration requires 15–128 characters, migrated shorter passwords work only with p1 protection", async () => {

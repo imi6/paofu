@@ -1,7 +1,7 @@
 import "server-only";
 
 import { translate, type Locale } from "@/lib/i18n";
-import { listMembers } from "@/lib/members";
+import { listMembers, membersWithLocalLogin } from "@/lib/members";
 import { membersWithSettlementProfile } from "@/lib/settlement-profile";
 import type { Member } from "@/lib/portal-types";
 
@@ -39,7 +39,7 @@ function maskedId(id: string) {
   return id.length > 4 ? `••••${id.slice(-4)}` : "••••";
 }
 
-function displayMember(member: Member, filled: boolean) {
+function displayMember(member: Member, filled: boolean, hasLocalLogin: boolean) {
   // Telegram-only accounts have the unmasked numeric ID embedded in their default name.
   const id = member.telegramId;
   return {
@@ -48,17 +48,22 @@ function displayMember(member: Member, filled: boolean) {
     telegram: id ? maskedId(id) : null,
     lastActiveAt: member.lastActiveAt,
     filled,
+    hasLocalLogin,
   };
 }
 
 export async function memberList(filters: ReturnType<typeof memberFilters>) {
-  const [all, profiles] = await Promise.all([listMembers(), membersWithSettlementProfile()]);
+  const [all, profiles, localLogins] = await Promise.all([
+    listMembers(),
+    membersWithSettlementProfile(),
+    membersWithLocalLogin().catch(() => new Set<string>()),
+  ]);
   const term = filters.q.toLowerCase();
   const rows = all.filter((member) => {
     if (filters.binding !== "all" && (filters.binding === "bound") !== !!member.telegramId) return false;
     if (filters.profile !== "all" && (filters.profile === "filled") !== profiles.has(member.id)) return false;
     return !term || [member.name, member.id, member.telegramId].some((value) => value?.toLowerCase().includes(term));
-  }).map((member) => displayMember(member, profiles.has(member.id)));
+  }).map((member) => displayMember(member, profiles.has(member.id), localLogins.has(member.id)));
   return { total: all.length, rows };
 }
 

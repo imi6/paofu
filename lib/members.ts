@@ -49,6 +49,11 @@ export async function listMembers(): Promise<Member[]> {
   return await getDatabase().prepare(`${memberSelect} ORDER BY m.last_active_at DESC, m.id`).all<Member>();
 }
 
+export async function membersWithLocalLogin(): Promise<Set<string>> {
+  const rows = await getDatabase().prepare("SELECT id FROM members WHERE local_login IS NOT NULL").all<{ id: string }>();
+  return new Set(rows.map((row) => row.id));
+}
+
 export async function memberById(id: string): Promise<Member | null> {
   const row = await getDatabase().prepare(`${memberSelect} WHERE m.id = ?`).get<Member>(id);
   return row ?? null;
@@ -270,6 +275,34 @@ function passwordKey(password: string, salt: string): Promise<Buffer> {
       if (err) reject(err);
       else resolve(key);
     });
+  });
+}
+
+/** Admin-only password reset for a local member account. Revokes all existing sessions. */
+export async function resetMemberPassword(memberId: string, password: string): Promise<void> {
+  const id = typeof memberId === "string" ? memberId.trim() : "";
+  if (!id || id.length > 128) throw new DataValidationError("会员不存在。");
+  const length = typeof password === "string" ? Array.from(password).length : 0;
+  if (typeof password !== "string" || length < 15 || length > 128 || !password.trim()) {
+    throw new DataValidationError("请使用 15–128 位本站专用新密码。");
+  }
+  const db = getDatabase();
+  const member = await db.prepare("SELECT id, local_login AS localLogin FROM members WHERE id = ?")
+    .get<{ id: string; localLogin: string | null }>(id);
+  if (!member) throw new DataValidationError("会员不存在。");
+  if (!member.localLogin) throw new DataValidationError("该会员不是本地账号，无法重置密码。");
+  const salt = randomBytes(16).toString("hex");
+  const key = await passwordKey(password, salt);
+  const protectedHash = "p1:" + fingerprint("password", JSON.stringify([member.id, salt, key.toString("hex")]));
+  await db.transaction(async () => {
+    const locked = await db.prepare("SELECT id, local_login AS localLogin FROM members WHERE id = ? FOR UPDATE")
+      .get<{ id: string; localLogin: string | null }>(id);
+    if (!locked || !locked.localLogin) throw new DataValidationError("该会员不是本地账号，无法重置密码。");
+    await db.prepare("UPDATE members SET password_salt = ?, password_hash = ? WHERE id = ?")
+      .run(salt, protectedHash, id);
+    await db.prepare("DELETE FROM member_sessions WHERE member_id = ?").run(id);
+    await db.prepare("DELETE FROM member_mfa_challenges WHERE member_id = ?").run(id);
+    await db.prepare("DELETE FROM member_attempts WHERE bucket = ?").run(hash(`login:name:${locked.localLogin}`));
   });
 }
 

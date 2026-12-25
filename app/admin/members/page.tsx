@@ -22,6 +22,7 @@ import { SelectAllMembers } from "./batch-select";
 import { MemberBatchToolbar } from "./batch-toolbar";
 import { memberFilters, memberLabels, memberList, memberPageHref, memberPaging, memberTime } from "./member-list";
 import { MemberSeatsDialog } from "./member-seats-dialog";
+import { PasswordResetDialog } from "./password-reset-dialog";
 import seatsLocal from "./member-seats-dialog.module.css";
 import local from "./members.module.css";
 import { SeatSettlementDialog } from "./seat-settlement-dialog";
@@ -233,6 +234,11 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                         <td>
                           <strong>{member.name}</strong>
                           <p className={styles.muted}>{t("邮箱：", "Email: ")}{renderEmail(member.id)}</p>
+                          {member.hasLocalLogin && (
+                            <div className={local.memberActions}>
+                              <PasswordResetDialog memberId={member.id} memberName={member.name} />
+                            </div>
+                          )}
                           {banUntil && (
                             <p className={styles.muted}>
                               <span className={`${styles.status} ${styles.publicationdraft}`}>{t("已封禁", "Banned")}</span>{" "}

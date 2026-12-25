@@ -2,6 +2,7 @@
 .filters:lang(en) { grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(138px, 1fr)) auto auto; }
 .table.table { min-width: 0; overflow-wrap: anywhere; }
 .table td > button { white-space: nowrap; }
+.memberActions { margin-top: 6px; }
 .seats { overflow-wrap: anywhere; }
 .seats a, .table a { white-space: nowrap; }
 .dialog { width: min(900px, 94vw); overflow: auto; }
