@@ -104,13 +104,20 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
 
       <div className={styles.links}>
         {channelUrl ? (
-          <a href={channelUrl} target="_blank" rel="noopener noreferrer">
+          <a className={styles.linkCommunity} href={channelUrl} target="_blank" rel="noopener noreferrer">
+            <Icon name="users" size={14} />
             {t("加入官方社群", "Join community")}
           </a>
         ) : (
-          <Link href="/partner">{t("加入官方社群", "Join community")}</Link>
+          <Link className={styles.linkCommunity} href="/partner">
+            <Icon name="users" size={14} />
+            {t("加入官方社群", "Join community")}
+          </Link>
         )}
-        <Link href="/partner">{t("号主开发文档", "Developer docs")}</Link>
+        <Link className={styles.linkDocs} href="/partner">
+          <Icon name="upRight" size={14} />
+          {t("号主开发文档", "Developer docs")}
+        </Link>
       </div>
     </section>
   );
