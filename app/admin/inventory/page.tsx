@@ -95,7 +95,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
               defaultChecked={station.autoProvision.enabled} />
             <span>{t("自动开号（单批）", "Automatic provisioning (single batch)")}</span>
           </label>
-          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub 或袋鼠总供货商平台账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub or Kangaroo supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
+          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub、袋鼠总供货商或 Supper 总供应商平台账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub, Kangaroo or Supper supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
         </div>
         <div className={styles.grid}>
           <div className={styles.field}>
@@ -109,6 +109,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
                 { value: "g1", label: t("G1 平台", "G1 platform") },
                 { value: "apihub", label: "APIHub" },
                 { value: "kangaroo", label: t("袋鼠总供货商", "Kangaroo supplier") },
+                { value: "supper", label: t("Supper 总供应商", "Supper supplier") },
               ]}
             />
           </div>
@@ -122,7 +123,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
             <label htmlFor="inventory-auto-prefix">{t("子账号前缀", "Subaccount prefix")}</label>
             <input id="inventory-auto-prefix" className={styles.input} type="text" name="autoPrefix"
               maxLength={16} pattern="[A-Za-z][A-Za-z0-9_-]{0,15}" required
-              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : "xgzzs")}
+              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : station.autoProvision.provider === "supper" ? "supper" : "xgzzs")}
               aria-describedby="inventory-auto-prefix-hint" />
           </div>
         </div>
@@ -151,6 +152,7 @@ function autoStatusText(
 ): string {
   const apiHub = auto.provider === "apihub";
   const kangaroo = auto.provider === "kangaroo";
+  const supper = auto.provider === "supper";
   const errorText: Record<string, [string, string]> = apiHub ? {
     auth: ["APIHub 平台账号或密码不正确，请到「供应商」页更新。", "The APIHub platform account or password is incorrect. Update it on the Suppliers page."],
     credentials: ["APIHub 平台账号配置无效，请到「供应商」页更新。", "The saved APIHub credentials are invalid. Update them on the Suppliers page."],
@@ -170,6 +172,14 @@ function autoStatusText(
     rejected: ["袋鼠总供货商拒绝了本次创建子账号请求。", "The Kangaroo supplier rejected the subaccount creation request."],
     conflict: ["袋鼠总供货商提示子账号已存在，稍后会自动重试。", "The Kangaroo supplier reported the subaccount already exists; it will retry automatically."],
     username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
+  } : supper ? {
+    auth: ["Supper 总供应商账号或密码不正确，请到「供应商」页更新。", "The Supper supplier account or password is incorrect. Update it on the Suppliers page."],
+    invalidUsername: ["Supper 总供应商账号配置无效，请到「供应商」页更新。", "The saved Supper supplier credentials are invalid. Update them on the Suppliers page."],
+    invalidPassword: ["Supper 总供应商账号配置无效，请到「供应商」页更新。", "The saved Supper supplier credentials are invalid. Update them on the Suppliers page."],
+    rateLimited: ["Supper 总供应商请求过于频繁，稍后会自动重试。", "The Supper supplier is rate-limiting requests. It will retry automatically."],
+    rejected: ["Supper 总供应商拒绝了本次创建子账号请求。", "The Supper supplier rejected the subaccount creation request."],
+    conflict: ["Supper 总供应商提示子账号已存在，稍后会自动重试。", "The Supper supplier reported the subaccount already exists; it will retry automatically."],
+    username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
   } : {
     auth: ["G1 平台账号或密码不正确，请到「供应商」页更新。", "The G1 platform account or password is incorrect. Update it on the Suppliers page."],
     credentials: ["G1 平台账号配置无效，请到「供应商」页更新。", "The saved G1 credentials are invalid. Update them on the Suppliers page."],
@@ -182,7 +192,9 @@ function autoStatusText(
     ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 APIHub 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and APIHub subaccounts are kept.")
     : kangaroo
       ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和袋鼠总供货商子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and Kangaroo supplier subaccounts are kept.")
-      : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
+      : supper
+        ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 Supper 总供应商子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and Supper supplier subaccounts are kept.")
+        : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
   if (!auto.enabled) {
     if (auto.status === "completed") {
       if (auto.lastRunAt) {
@@ -212,7 +224,9 @@ function autoStatusText(
         ? t("请先在「供应商」页保存 APIHub 平台账号。", "Save the APIHub platform credentials on the Suppliers page first.")
         : kangaroo
           ? t("请先在「供应商」页保存袋鼠总供货商账号。", "Save the Kangaroo supplier credentials on the Suppliers page first.")
-          : t("请先在「供应商」页保存 G1 平台账号。", "Save the G1 platform credentials on the Suppliers page first.");
+          : supper
+            ? t("请先在「供应商」页保存 Supper 总供应商账号。", "Save the Supper supplier credentials on the Suppliers page first.")
+            : t("请先在「供应商」页保存 G1 平台账号。", "Save the G1 platform credentials on the Suppliers page first.");
       break;
     case "quota":
       text = t("G1 子账号配额已满或当前不可创建，库存未补足。", "The G1 child-account quota is full or creation is currently unavailable.");

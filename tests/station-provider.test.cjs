@@ -14,6 +14,8 @@ test("号台绑定入口按名称、别名和网址识别上游平台", () => {
   assert.equal(stationBindingProvider({ name: "G1平台" }), "g1");
   assert.equal(stationBindingProvider({ name: "Gemini-袋鼠" }), "kangaroo");
   assert.equal(stationBindingProvider({ name: "Gemini", aliases: ["Kangaroo"] }), "kangaroo");
+  assert.equal(stationBindingProvider({ name: "Gemini-Supper" }), "supper");
+  assert.equal(stationBindingProvider({ name: "Gemini", websiteUrl: "https://supper.ccgateways.com" }), "supper");
   assert.equal(stationBindingProvider({ name: "Gemini-APIHub" }), "apihub");
   assert.equal(stationBindingProvider({ name: "Gemini 台子", websiteUrl: "https://apihub.nicoai.store" }), "apihub");
   // 未归属已知上游平台的号台不默认回退为 APIHub，避免其他平台误展示 APIHub 绑定入口。

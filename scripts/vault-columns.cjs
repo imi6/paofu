@@ -145,6 +145,14 @@ const vaultTables = [
     },
   },
   {
+    table: 'inventory_supper_auto_provision_jobs',
+    pk: 'id',
+    extra: ['station_id'],
+    columns: {
+      credential_box: row => JSON.stringify(['inventory-supper-auto-provision-job', row.id, row.station_id]),
+    },
+  },
+  {
     table: 'inventory_seat_credentials',
     pk: 'seat_id',
     extra: ['station_id'],

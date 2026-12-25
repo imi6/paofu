@@ -15,6 +15,7 @@ import { BykeyQueryForm } from "../claim/bykey-query-form";
 import { One19BindingForm } from "../claim/one19-binding-form";
 import { G1BindingForm } from "../claim/g1-binding-form";
 import { KangarooBindingForm } from "../claim/kangaroo-binding-form";
+import { SupperBindingForm } from "../claim/supper-binding-form";
 import { ProviderTabs, type ProviderTabId } from "./provider-tabs";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
@@ -46,8 +47,9 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const one19Requests = requests?.filter(item => bindingProviderOf(item) === "119") ?? null;
   const g1Requests = requests?.filter(item => bindingProviderOf(item) === "g1") ?? null;
   const kangarooRequests = requests?.filter(item => bindingProviderOf(item) === "kangaroo") ?? null;
+  const supperRequests = requests?.filter(item => bindingProviderOf(item) === "supper") ?? null;
   const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ||
-    query.tab === "g1" || query.tab === "kangaroo" ? query.tab : "apihub";
+    query.tab === "g1" || query.tab === "kangaroo" || query.tab === "supper" ? query.tab : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
       <div>
@@ -91,6 +93,12 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
           <h2 id="kangaroo-title">{t("袋鼠总供货商", "Kangaroo supplier")}</h2>
           <KangarooBindingForm key={`kangaroo:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
             requests={kangarooRequests} initial={history?.find(row => row.provider === "kangaroo") ?? null} />
+        </section> },
+      { id: "supper", label: t("Supper 总供应商", "Supper supplier"), content:
+        <section id="supper" className={`${seats.panel} ${styles.section}`} aria-labelledby="supper-title" tabIndex={-1}>
+          <h2 id="supper-title">{t("Supper 总供应商", "Supper supplier")}</h2>
+          <SupperBindingForm key={`supper:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={supperRequests} initial={history?.find(row => row.provider === "supper") ?? null} />
         </section> },
     ]} />
   </PortalShell>;

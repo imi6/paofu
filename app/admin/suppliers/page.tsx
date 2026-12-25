@@ -15,6 +15,7 @@ import { BykeyQuery } from "../bykey/query-form";
 import { One19Query } from "./one19-query-form";
 import { G1Query } from "./g1-query-form";
 import { KangarooQuery } from "./kangaroo-query-form";
+import { SupperQuery } from "./supper-query-form";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
@@ -32,8 +33,8 @@ export default async function SuppliersPage({ searchParams }: {
 }) {
   await requireAdminPage();
   const [{ locale, t }, params, adminPath, credentials, captcha, guardCookie,
-    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult] = await Promise.all([
+    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials,
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult] = await Promise.all([
     getI18n(),
     searchParams,
     getRequestAdminPath(),
@@ -44,11 +45,13 @@ export default async function SuppliersPage({ searchParams }: {
     getSupplierCredentialsSummary("119").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("g1").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("kangaroo").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getSupplierCredentialsSummary("supper").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getAdminSupplierSnapshot("apihub").catch(() => null),
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
     getAdminSupplierSnapshot("g1").catch(() => null),
     getAdminSupplierSnapshot("kangaroo").catch(() => null),
+    getAdminSupplierSnapshot("supper").catch(() => null),
   ]);
   const suppliersPage = await getApiHubSuppliersPage(parseApiHubSuppliersPage(params.page)).catch(() => ({
     suppliers: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null,
@@ -200,6 +203,20 @@ export default async function SuppliersPage({ searchParams }: {
                   </section>
                   <p className={base.muted}>
                     {t("口径：袋鼠总供货商「子供应商用量汇总」最近 30 天全部子供应商的原价金额合计及每个子供应商的原价金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: Kangaroo supplier last-30-day original amount total across all sub-suppliers and each sub-supplier’s original amount from the usage summary (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
+                  </p>
+                </>
+              ),
+            },
+            {
+              id: "supper",
+              label: t("Supper 总供应商", "Supper supplier"),
+              content: (
+                <>
+                  <section className={base.card}>
+                    <SupperQuery initialCredentials={supperCredentials} initialResult={supperResult} />
+                  </section>
+                  <p className={base.muted}>
+                    {t("口径：Supper 总供应商「供应商列表」最近 30 天全部子供应商的使用金额合计及每个子供应商的使用金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: Supper supplier last-30-day usage total across all sub-vendors and each sub-vendor’s usage from the vendor list (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
                   </p>
                 </>
               ),

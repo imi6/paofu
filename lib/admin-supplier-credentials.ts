@@ -2,7 +2,7 @@ import "server-only";
 import { getDatabase } from "./mysql";
 import { open, seal } from "./field-vault.cjs";
 
-export type SupplierCredentialProvider = "bykey" | "119" | "g1" | "kangaroo";
+export type SupplierCredentialProvider = "bykey" | "119" | "g1" | "kangaroo" | "supper";
 
 export type SupplierCredentials = { username: string; password: string };
 export type SupplierCredentialsSummary = {
@@ -19,7 +19,7 @@ const passwordContext = (provider: SupplierCredentialProvider) =>
   JSON.stringify(["admin-supplier-credentials", provider, "password"]);
 
 function checkProvider(provider: unknown): asserts provider is SupplierCredentialProvider {
-  if (provider !== "bykey" && provider !== "119" && provider !== "g1" && provider !== "kangaroo") {
+  if (provider !== "bykey" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper") {
     throw new TypeError("Invalid supplier provider");
   }
 }
@@ -37,7 +37,8 @@ export function normalizeSupplierCredentials(
 ): SupplierCredentials {
   checkProvider(provider);
   const platformLabel = provider === "119" ? "119 平台"
-    : provider === "g1" ? "G1 平台" : provider === "kangaroo" ? "袋鼠总供货商" : "量序";
+    : provider === "g1" ? "G1 平台" : provider === "kangaroo" ? "袋鼠总供货商"
+      : provider === "supper" ? "Supper 总供应商" : "量序";
   const accountLabel = `${platformLabel}账号`;
   const passwordLabel = `${platformLabel}密码`;
   if (typeof username !== "string") throw new Error(`请填写有效的${accountLabel}。`);
@@ -101,6 +102,11 @@ export async function saveSupplierCredentials(
   if (provider === "kangaroo") {
     await getDatabase().prepare(
       "UPDATE station_kangaroo_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
+    ).run();
+  }
+  if (provider === "supper") {
+    await getDatabase().prepare(
+      "UPDATE station_supper_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
     ).run();
   }
   return { configured: true, usernameMasked: maskUsername(credentials.username), updatedAt: now };

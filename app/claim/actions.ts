@@ -5,6 +5,7 @@ import { currentMember } from "@/lib/members";
 import { claimSeat } from "@/lib/inventory";
 import { completeG1ClaimSnapshot } from "@/lib/g1-claim-snapshot";
 import { completeKangarooClaimSnapshot } from "@/lib/kangaroo-claim-snapshot";
+import { completeSupperClaimSnapshot } from "@/lib/supper-claim-snapshot";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { DataValidationError } from "@/lib/db";
 
@@ -22,6 +23,7 @@ export async function claimAction(station: string, expectedMember: string): Prom
     if (seat.credentials) {
       snapshot = await completeG1ClaimSnapshot(member.id, station, seat.credentials);
       if (!snapshot) snapshot = await completeKangarooClaimSnapshot(member.id, station, seat.credentials);
+      if (!snapshot) snapshot = await completeSupperClaimSnapshot(member.id, station, seat.credentials);
     }
     revalidatePath("/claim");
     revalidatePath("/me");

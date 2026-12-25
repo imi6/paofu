@@ -4,6 +4,7 @@ export const SUPPLIER_PROVIDERS = [
   { id: "119", zh: "119平台", en: "119 platform" },
   { id: "g1", zh: "G1平台", en: "G1 platform" },
   { id: "kangaroo", zh: "袋鼠总供货商", en: "Kangaroo supplier" },
+  { id: "supper", zh: "Supper 总供应商", en: "Supper supplier" },
 ] as const;
 
 export type SupplierProviderId = (typeof SUPPLIER_PROVIDERS)[number]["id"];

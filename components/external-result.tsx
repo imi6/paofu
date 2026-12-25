@@ -22,7 +22,8 @@ export function ExternalResult({ provider, summary, english, pending, error, war
   const platform = provider === "apihub" ? "APIHub"
     : provider === "bykey" ? t("量序云", "Liangxu")
       : provider === "g1" ? t("G1平台", "G1 platform")
-        : provider === "kangaroo" ? t("袋鼠总供货商", "Kangaroo supplier") : t("119平台", "119 platform");
+        : provider === "kangaroo" ? t("袋鼠总供货商", "Kangaroo supplier")
+          : provider === "supper" ? t("Supper 总供应商", "Supper supplier") : t("119平台", "119 platform");
   const scope = provider === "apihub"
     ? t("全部号台合计，不重复计算展开明细", "All platforms combined, excluding expanded detail rows")
     : provider === "bykey"
@@ -31,7 +32,9 @@ export function ExternalResult({ provider, summary, english, pending, error, war
         ? t("G1 供应商账号消耗汇总", "G1 supplier account usage summary")
         : provider === "kangaroo"
           ? t("袋鼠总供货商账号结算汇总", "Kangaroo supplier account settlement summary")
-          : t("119 供应商子账号账单汇总", "119 supplier sub-account bills");
+          : provider === "supper"
+            ? t("Supper 总供应商账号用量汇总", "Supper supplier account usage summary")
+            : t("119 供应商子账号账单汇总", "119 supplier sub-account bills");
   const stale = data && (previous || pending || !!error);
 
   return (
@@ -55,7 +58,9 @@ export function ExternalResult({ provider, summary, english, pending, error, war
             ? t("G1 账号累计消耗与已结算", "G1 account cumulative usage and settled")
             : provider === "kangaroo"
               ? t("袋鼠总供货商账号结算与未结算", "Kangaroo supplier account settled and unsettled")
-              : data.entryCount === 0 ? t("查询范围内无账目", "No entries in this scope")
+              : provider === "supper"
+                ? t("Supper 总供应商账号最近 30 天用量", "Supper supplier account last-30-day usage")
+                : data.entryCount === 0 ? t("查询范围内无账目", "No entries in this scope")
               : t(`${data.entryCount} 条账目`, `${data.entryCount} ${data.entryCount === 1 ? "entry" : "entries"}`)}</div>
           <div>{t("更新时间（北京时间）", "Updated (Beijing time)")} <time dateTime={data.fetchedAt}>{beijing.format(new Date(data.fetchedAt))}</time></div>
         </div>}
