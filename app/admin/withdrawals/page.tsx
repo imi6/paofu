@@ -18,12 +18,11 @@ import {
   normalizeWithdrawalMember,
   normalizeWithdrawalStation,
 } from "@/lib/withdrawal-requests";
-import { getBindingSnapshotsForMembers, type BindingSnapshot } from "@/lib/external-snapshots";
 import {
   previousWithdrawals,
   remainingAfterWithdrawal,
   seatTotalsKey,
-  stationSuppliedUsd,
+  withdrawalTotalUsd,
   type WithdrawalTotals,
 } from "@/lib/withdrawal-summary";
 import { AdminActionForm } from "../admin-action-form";
@@ -78,11 +77,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
     : t("全部号台", "All platforms");
   const memberName = member ? memberProfile?.name ?? member : null;
   const memberIds = [...new Set(records.map(record => record.memberId))];
-  const [totals, history, snapshotsByMember] = await Promise.all([
+  const [totals, history] = await Promise.all([
     getWithdrawalTotalsForMembers(memberIds)
       .catch(() => ({ bySeat: new Map<string, WithdrawalTotals>(), byMember: new Map<string, WithdrawalTotals>() })),
     getWithdrawalHistoryForRecords(records).catch(() => []),
-    getBindingSnapshotsForMembers(memberIds).catch(() => new Map<string, BindingSnapshot[]>()),
   ]);
   const previousByRecord = previousWithdrawals(history);
   const queryHref = (overrides: { status?: string; page?: number; member?: string | null } = {}) => {
@@ -207,7 +205,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <th>{t("申请金额（USD）", "Requested (USD)")}</th>
                     <th>{t("单价（CNY/刀）", "Unit price (CNY/USD)")}</th>
                     <th>{t("应结 U", "Payable (USDT)")}</th>
-                    <th>{t("总额 / 申请前已结算", "Total / settled before")}</th>
+                    <th>{t("已结算总额（USD）", "Settled total (USD)")}</th>
                     <th>{t("总提现", "Total withdrawn")}</th>
                     <th>{t("申请后剩余（USD）", "Remaining after request (USD)")}</th>
                     <th>{t("提交时间", "Submitted")}</th>
@@ -220,12 +218,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     const payableUsd = record.payableCny ? cnyToUsdAmount(record.payableCny, rate) : null;
                     const memberTotals = totals.byMember.get(record.memberId);
                     const seatTotals = totals.bySeat.get(seatTotalsKey(record.memberId, record.stationId));
-                    const snapshots = snapshotsByMember.get(record.memberId) ?? [];
-                    const stationTotalUsd = stationSuppliedUsd(
-                      snapshots.map(snapshot => ({ stationId: snapshot.stationId, totalUsd: snapshot.summary.totalUsd })),
-                      record.stationId,
-                    ) ?? record.totalUsd;
                     const previous = previousByRecord.get(record.id);
+                    const approvedBeforeUsd = previous?.approvedBeforeUsd ?? "0.0000";
+                    const totalWithdrawnUsd = withdrawalTotalUsd(approvedBeforeUsd, record.amountUsd);
                     const remainingAfter = remainingAfterWithdrawal(record);
                     const qrLinks = record.payout?.method === "alipay" || record.payout?.method === "wechat"
                       ? [{
@@ -247,7 +242,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <td data-label={t("号台", "Platform")}><bdi>{record.stationName}</bdi></td>
                     <td data-label={t("绑定账号", "Linked account")}><bdi>{record.accountId ?? record.accountMasked}</bdi></td>
                     <td data-label={t("总金额", "Total")}>
-                      <strong>{formatKnifeUsd(stationTotalUsd)}</strong>
+                      <strong>{totalWithdrawnUsd ? formatKnifeUsd(totalWithdrawnUsd) : "—"}</strong>
                     </td>
                     <td data-label={t("收款信息", "Payout details")}>
                       {record.payout ? (
@@ -262,7 +257,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                         <small className={pageStyles.rateHint}>{t(`汇率 ¥${rate}/U`, `Rate ¥${rate}/U`)}</small>
                       </> : "—"}
                     </td>
-                    <td data-label={t("总额 / 申请前已结算", "Total / settled before")}>{formatKnifeUsd(record.totalUsd)} / {formatKnifeUsd(record.settledUsd)}</td>
+                    <td data-label={t("已结算总额（USD）", "Settled total (USD)")}>{formatKnifeUsd(record.settledUsd)}</td>
                     <td data-label={t("总提现", "Total withdrawn")}>
                       {previous
                         ? <strong>{formatKnifeUsd(previous.amountUsd)}</strong>
@@ -315,7 +310,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           payableSegments: record.payableSegments,
                           unitPrice: unitPriceLabel(record.payableSegments, locale === "en"),
                           rate,
-                          totalUsd: formatKnifeUsd(record.totalUsd),
+                          totalUsd: totalWithdrawnUsd ? formatKnifeUsd(totalWithdrawnUsd) : "—",
                           settledUsd: formatKnifeUsd(record.settledUsd),
                           previousAmountUsd: previous ? formatKnifeUsd(previous.amountUsd) : null,
                           previousApprovedBeforeUsd: formatKnifeUsd(previous?.approvedBeforeUsd ?? "0.0000"),

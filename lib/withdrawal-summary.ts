@@ -34,6 +34,11 @@ export type PreviousWithdrawalInfo = {
   createdAt: string;
 };
 
+/** Cumulative withdrawal total: approved withdrawals before this request plus this request. */
+export function withdrawalTotalUsd(approvedBeforeUsd: string, amountUsd: string): string | null {
+  return addKnifeUsd(approvedBeforeUsd, amountUsd);
+}
+
 /** Maps each request to the previous request for the same member and platform. */
 export function previousWithdrawals(
   records: ReadonlyArray<WithdrawalHistoryLike>,

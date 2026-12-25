@@ -4,8 +4,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   summarizeWithdrawals, remainingAfterWithdrawal, seatTotalsKey,
-  previousWithdrawals, stationSuppliedUsd, totalSuppliedUsd,
+  previousWithdrawals, stationSuppliedUsd, totalSuppliedUsd, withdrawalTotalUsd,
 } = require("../lib/withdrawal-summary.ts");
+
+test("累计提现总额为已提现金额加本次申请金额", () => {
+  assert.equal(withdrawalTotalUsd("338.0000", "47.0000"), "385.0000");
+  assert.equal(withdrawalTotalUsd("0.0000", "17.0000"), "17.0000");
+  assert.equal(withdrawalTotalUsd("bad", "47.0000"), null);
+});
 
 test("按会员与会员+号台汇总已批准、待审核和已拒绝的提现额度", () => {
   const { bySeat, byMember } = summarizeWithdrawals([

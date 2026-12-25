@@ -156,8 +156,8 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
                 <div><dt>{t("应结金额（CNY）", "Payable (CNY)")}</dt><dd>{formatCnyAmount(detail.payableCny)}</dd></div>
               </>
             )}
-            <div><dt>{t("总额（USD）", "Total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
-            <div><dt>{t("申请前已结算（USD）", "Settled before (USD)")}</dt><dd>{detail.settledUsd}</dd></div>
+            <div><dt>{t("累计提现总额（USD）", "Cumulative withdrawal total (USD)")}</dt><dd>{detail.totalUsd}</dd></div>
+            <div><dt>{t("已结算总额（USD）", "Settled total (USD)")}</dt><dd>{detail.settledUsd}</dd></div>
             <div>
               <dt>{t("总提现", "Total withdrawn")}</dt>
               <dd>
