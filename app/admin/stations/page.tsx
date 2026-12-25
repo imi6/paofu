@@ -5,6 +5,7 @@ import { displayTier, displayUnit, localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminStations, getStationPublishIssues } from "../../../lib/db";
 import { getPriceMeters } from "@/lib/usage-meters";
+import { getPlatformGroups } from "@/lib/platform-groups";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
 import { SelectDropdown } from "@/components/select-dropdown";
@@ -59,7 +60,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
   }
 
   const params = await searchParams;
-  const stations = await getAdminStations();
+  const [stations, platformGroups] = await Promise.all([getAdminStations(), getPlatformGroups()]);
   const searchQuery = (params.q ?? "").trim().slice(0, 80);
   const publicationFilter = ["draft", "published", "archived"].includes(params.publication ?? "")
     ? params.publication as PublicationStatus
@@ -166,7 +167,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
           />
         )}
 
-        {(showNew || editing) && <StationForm key={editing?.id ?? "new"} station={editing} meters={meters} error={message} adminPath={adminPath} />}
+        {(showNew || editing) && <StationForm key={editing?.id ?? "new"} station={editing} meters={meters} platformGroupPresets={platformGroups} error={message} adminPath={adminPath} />}
 
         <section className={styles.card + " " + styles.stationCard}>
           <div className={styles.tableHeading}>

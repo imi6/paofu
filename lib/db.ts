@@ -5,6 +5,8 @@ import { getDatabase, type Database } from "./mysql";
 import { recordPriceHistory } from "./price-history";
 import { applyStationManagedSettlementPrice } from "./settlement-pricing";
 import { copyStationIcon, stationIconUrl, type StationIconSource } from "./station-icons";
+import { DEFAULT_PLATFORM_GROUPS } from "./platform-groups-core";
+import { getPlatformGroups } from "./platform-groups";
 import { applyPriceBoundary, assertNoLiveMeters, preparePriceBoundary, type PriceBoundary } from "./usage-meters";
 import type {
   CollectionStatus,
@@ -488,7 +490,14 @@ export function getStationPublishIssues(station: StationInput): string[] {
   return issues;
 }
 
-function normalizeStation(input: StationInput) {
+const defaultPlatformGroupNames = DEFAULT_PLATFORM_GROUPS.map(group => group.name);
+
+async function loadAllowedPlatformGroups(extra: readonly string[] = []): Promise<string[]> {
+  const configured = (await getPlatformGroups()).map(group => group.name);
+  return [...new Set([...configured, ...extra])];
+}
+
+function normalizeStation(input: StationInput, allowedPlatformGroups: readonly string[] = defaultPlatformGroupNames) {
   const serviceTypes = cleanStringArray(input.serviceTypes, "业务类型", 2) as ServiceType[];
   if (serviceTypes.some((item) => item !== "coding" && item !== "distillation")) {
     throw new DataValidationError("业务类型无效。");
@@ -536,7 +545,7 @@ function normalizeStation(input: StationInput) {
     ...input,
     name: cleanString(input.name, "名称", 40),
     websiteUrl: normalizeUrl(input.websiteUrl ?? "", "访问网址"),
-    platformTags: normalizePlatformTags(input.platformTags ?? []),
+    platformTags: normalizePlatformTags(input.platformTags ?? [], allowedPlatformGroups),
     serviceTypes,
     modelTags: cleanStringArray(input.modelTags, "模型标签"),
     modelDescription: cleanString(input.modelDescription, "模型说明", 300),
@@ -552,13 +561,13 @@ function normalizeStation(input: StationInput) {
   };
 }
 
-function normalizePlatformTags(value: string[]): PlatformGroup[] {
-  const allowedGroups: PlatformGroup[] = ["Claude", "Gemini", "OpenAI", "ChatGPT", "GCP300"];
-  const platformTags = cleanStringArray(value, "平台分组", allowedGroups.length);
-  if (platformTags.some((tag) => !allowedGroups.includes(tag as PlatformGroup))) {
-    throw new DataValidationError("平台分组无效，请选择 Claude、Gemini、OpenAI、ChatGPT 或 GCP300。");
+function normalizePlatformTags(value: string[], allowedGroups: readonly string[]): PlatformGroup[] {
+  const platformTags = cleanStringArray(value, "平台分组", Math.max(20, allowedGroups.length));
+  const allowed = new Set(allowedGroups);
+  if (platformTags.some((tag) => !allowed.has(tag))) {
+    throw new DataValidationError("平台分组无效，请选择已配置的平台分组。");
   }
-  return platformTags as PlatformGroup[];
+  return platformTags;
 }
 
 function toComparable(station: StationInput): Record<string, unknown> {
@@ -719,7 +728,9 @@ export async function saveStation(
   manualRevisions?: ReadonlyMap<string, number>,
   saveAliases?: (stationId: string) => Promise<AdminStation>,
 ): Promise<Station> {
-  const normalized = normalizeStation(input);
+  const existing = input.id ? await getStation(input.id) : null;
+  const allowedPlatformGroups = await loadAllowedPlatformGroups(existing?.platformTags ?? []);
+  const normalized = normalizeStation(input, allowedPlatformGroups);
   const db = getDatabase();
   // No network calls while holding the station / inventory locks. Recheck all versions on commit.
   const boundary = normalized.id && normalized.publicationStatus === "published"
@@ -764,6 +775,7 @@ export async function saveStationAliases(stationId: string, aliases: string[], r
 }
 
 export async function duplicateStation(id: string, actor: string): Promise<Station> {
+  const configuredPlatformGroups = await loadAllowedPlatformGroups();
   const db = getDatabase();
   return db.transaction(async () => {
     const original = await lockStation(id);
@@ -776,7 +788,7 @@ export async function duplicateStation(id: string, actor: string): Promise<Stati
       publicationStatus: "draft",
       sortOrder: 0,
       quotes: original.quotes.map((quote) => ({ ...quote, id: randomUUID() })),
-    });
+    }, [...configuredPlatformGroups, ...original.platformTags]);
     const created = await saveLockedStation(db, copy, null, actor);
     await copyStationIcon(original.id, created.id);
     return created;
@@ -846,6 +858,7 @@ export async function updatePublicationStatus(
     throw new DataValidationError("发布状态无效。");
   }
 
+  const configuredPlatformGroups = await loadAllowedPlatformGroups();
   const db = getDatabase();
   await db.transaction(async () => {
     const missing = "已归档号台无法上线或下线，请先恢复为草稿。";
@@ -867,7 +880,10 @@ export async function updatePublicationStatus(
       if (publicationStatus === "draft") await assertNoLiveMeters(id);
       if (publicationStatus === "published") {
         try {
-          normalizeStation({ ...station, publicationStatus: "published" });
+          normalizeStation(
+            { ...station, publicationStatus: "published" },
+            [...configuredPlatformGroups, ...station.platformTags],
+          );
         } catch (error) {
           if (error instanceof DataValidationError) {
             throw new DataValidationError(station.name + "：" + error.message);
@@ -908,10 +924,14 @@ export async function updatePublicationStatus(
 }
 
 export async function archiveStation(id: string, expectedVersion: number, actor: string): Promise<Station> {
+  const configuredPlatformGroups = await loadAllowedPlatformGroups();
   const db = getDatabase();
   return db.transaction(async () => {
     const station = await lockStation(id);
-    const archived = normalizeStation({ ...station, version: expectedVersion, publicationStatus: "archived" });
+    const archived = normalizeStation(
+      { ...station, version: expectedVersion, publicationStatus: "archived" },
+      [...configuredPlatformGroups, ...station.platformTags],
+    );
     return saveLockedStation(db, archived, station, actor);
   });
 }

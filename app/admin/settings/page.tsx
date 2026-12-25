@@ -14,6 +14,8 @@ import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
 import { saveAdminSecurityAction } from "./security-actions";
 import { saveRuntimeSettingsAction, savePayoutMethodSettingsAction } from "./runtime-actions";
+import { savePlatformGroupsAction } from "./platform-group-actions";
+import { formatPlatformGroupPresetsText, getPlatformGroups } from "@/lib/platform-groups";
 import { getPayoutMethodSettings } from "@/lib/payout-method-settings";
 import { saveYesCaptchaSettingsAction } from "../bykey/settings-actions";
 import { SettingsSubmitButton } from "./submit-button";
@@ -25,7 +27,7 @@ import { registrationMailReady } from "@/lib/registration-mail";
 
 export const metadata = { robots: { index: false, follow: false } };
 
-type SettingsTabId = "basics" | "registration" | "icons" | "runtime" | "captcha" | "security";
+type SettingsTabId = "basics" | "registration" | "icons" | "platformGroups" | "runtime" | "captcha" | "security";
 
 interface SettingsPageProps {
   searchParams: Promise<{
@@ -39,6 +41,8 @@ interface SettingsPageProps {
     runtimeSaved?: string;
     payoutError?: string;
     payoutSaved?: string;
+    platformGroupsError?: string;
+    platformGroupsSaved?: string;
     captchaError?: string;
     captchaSaved?: string;
   }>;
@@ -52,6 +56,7 @@ function resolveSettingsTab(
   const requested = typeof params.tab === "string" ? params.tab : "";
   if (requested && allowed.includes(requested as SettingsTabId)) return requested as SettingsTabId;
   if (params.securityError || params.securitySaved || params.securityRequired) return "security";
+  if (params.platformGroupsError || params.platformGroupsSaved) return "platformGroups";
   if (params.runtimeError || params.runtimeSaved || params.payoutError || params.payoutSaved) return "runtime";
   if (params.captchaError || params.captchaSaved) return "captcha";
   if (params.error || params.saved) return "basics";
@@ -61,14 +66,14 @@ function resolveSettingsTab(
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
   const { locale, t } = await getI18n();
-  const [settings, security, runtime, registration, captcha, payoutMethods, params] = await Promise.all([
+  const [settings, security, runtime, registration, captcha, payoutMethods, platformGroups, params] = await Promise.all([
     getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(),
-    getYesCaptchaSettingsForm(), getPayoutMethodSettings(), searchParams,
+    getYesCaptchaSettingsForm(), getPayoutMethodSettings(), getPlatformGroups(), searchParams,
   ]);
   const setupOnly = process.env.NODE_ENV === "production" && !security.adminTotpConfigured;
   const allowedTabs: SettingsTabId[] = setupOnly
     ? ["security"]
-    : ["basics", "registration", "icons", "runtime", "captcha", "security"];
+    : ["basics", "registration", "icons", "platformGroups", "runtime", "captcha", "security"];
   const captchaReady = captcha.configured && captcha.proxyConfigured;
   const activeTab = resolveSettingsTab(params, allowedTabs, setupOnly);
   const flashKey = Date.now();
@@ -113,6 +118,48 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const registrationTab = <RegistrationSettings policy={registration} mailReady={registrationMailReady()} />;
 
   const iconsTab = <IconSettings />;
+
+  const platformGroupsTab = (
+    <section className={styles.card}>
+      <div className={styles.tableHeading}>
+        <div>
+          <h2>{t("号台平台分组与套餐预设", "Platform groups & plan presets")}</h2>
+          <p className={styles.muted}>
+            {t(
+              "这里预设的平台分组会出现在号台管理的平台分组选项中，并决定前台筛选和海报分组的显示顺序。每行一个分组，格式为：分组名称: 套餐1, 套餐2。",
+              "Groups preset here appear as options in platform management and set the display order of public filters and poster groups. Use one group per line: Group name: plan1, plan2.",
+            )}
+          </p>
+        </div>
+      </div>
+      {params.platformGroupsError && <FeedbackNotice tone="error" message={localizeMessage(params.platformGroupsError, locale)} clearParams={["platformGroupsError"]} triggerKey={flashKey} />}
+      {params.platformGroupsSaved && <FeedbackNotice tone="success" message={t("平台分组已保存并立即生效。", "Platform groups saved and active immediately.")} clearParams={["platformGroupsSaved"]} triggerKey={flashKey} />}
+      <AdminActionForm
+        key={`platform-groups:${platformGroups.map(group => `${group.name}:${group.tags.join(",")}`).join("|")}`}
+        action={savePlatformGroupsAction}
+      >
+        <div className={styles.field}>
+          <label htmlFor="platform-groups-text">{t("平台分组", "Platform groups")}</label>
+          <textarea
+            className={styles.textarea}
+            id="platform-groups-text"
+            name="platformGroups"
+            rows={8}
+            required
+            spellCheck={false}
+            defaultValue={formatPlatformGroupPresetsText(platformGroups)}
+          />
+          <span className={styles.muted}>
+            {t(
+              "套餐标签用逗号或顿号分隔，也可以留空。删除或重命名分组不会改动已有号台，已有号台会继续保留原分组名称。",
+              "Separate plan tags with commas, or leave them empty. Deleting or renaming a group does not change existing platforms; they keep their original group name.",
+            )}
+          </span>
+        </div>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存平台分组", "Save platform groups")}</SettingsSubmitButton>
+      </AdminActionForm>
+    </section>
+  );
 
   const runtimeTab = (
     <section className={styles.card}>
@@ -376,6 +423,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         { id: "basics", label: t("基础信息", "Basics"), content: basicsTab },
         { id: "registration", label: t("登录与注册", "Sign-in & registration"), content: registrationTab },
         { id: "icons", label: t("站点图标", "Site icons"), content: iconsTab },
+        { id: "platformGroups", label: t("号台分组", "Platform groups"), content: platformGroupsTab },
         { id: "runtime", label: t("运行配置", "Runtime"), content: runtimeTab },
         { id: "captcha", label: t("过盾配置", "Challenge solver"), content: captchaTab },
         { id: "security", label: t("管理员安全", "Admin security"), content: securityTab },

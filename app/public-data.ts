@@ -20,9 +20,10 @@ export function publicStation(station: PublicStation): PublicStation {
   };
 }
 
-export function publicMarket({ stations, settings, events, rate, todayVisitorCount }: Market): Market {
+export function publicMarket({ stations, settings, events, rate, todayVisitorCount, platformGroups }: Market): Market {
   return {
     settings: publicSettings(settings), rate, todayVisitorCount,
+    platformGroups: (platformGroups ?? []).map(({ name, tags }) => ({ name, tags: [...tags] })),
     stations: stations.map(station => {
       const { mode, available, updatedAt, message } = station.stock;
       return {

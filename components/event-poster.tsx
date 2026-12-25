@@ -179,7 +179,7 @@ export function EventPoster({ event, station, onClose }: EventPosterData & { onC
     let cancelled = false;
     let url: string | undefined;
     const iconKey = resolvedIconUrl ? `station:${station.id}` : resolvedPlatform ? `platform-${resolvedPlatform}` : undefined;
-    const iconSrc = resolvedIconUrl || (resolvedPlatform ? siteIcons[`platform-${resolvedPlatform}`]?.trim() : undefined);
+    const iconSrc = resolvedIconUrl || (resolvedPlatform ? (siteIcons as Record<string, string | undefined>)[`platform-${resolvedPlatform}`]?.trim() : undefined);
 
     async function loadIcon(): Promise<Map<string, HTMLImageElement>> {
       const icons = new Map<string, HTMLImageElement>();

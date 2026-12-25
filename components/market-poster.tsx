@@ -8,6 +8,7 @@ import { useSiteIcons } from "@/components/icon-provider";
 import type { IconMap } from "@/lib/icon-catalog";
 import type { Market, MarketStation, PricePoint } from "@/lib/portal-types";
 import type { PlatformGroup } from "@/lib/types";
+import { mergePlatformGroupOrder } from "@/lib/platform-groups-core";
 import { Icon } from "./portal-icons";
 import styles from "./market-poster.module.css";
 
@@ -257,8 +258,8 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
 
 function posterIconUrls(siteIcons: IconMap, stations: MarketStation[]) {
   const urls = new Map<string, string>();
-  const include = (key: keyof IconMap) => {
-    const url = siteIcons[key]?.trim();
+  const include = (key: string) => {
+    const url = (siteIcons as Record<string, string | undefined>)[key]?.trim();
     if (url) urls.set(key, url);
   };
   include("brand");
@@ -397,7 +398,8 @@ function drawPlatformBadge(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("300", x + size / 2, y + size / 2 + 0.5);
-  } else if (platform && typeof Path2D !== "undefined") {
+  } else if ((platform === "Claude" || platform === "Gemini" || platform === "OpenAI" || platform === "ChatGPT")
+    && typeof Path2D !== "undefined") {
     ctx.fillStyle = fg;
     ctx.translate(x + pad, y + pad);
     if (platform === "Claude") {
@@ -412,7 +414,7 @@ function drawPlatformBadge(
       ctx.fill(new Path2D(OPENAI_PATH));
     }
   } else {
-    ctx.font = `700 12px ${FONT_STACK}`;
+    ctx.font = `700 ${Math.max(9, Math.round(size * 0.44))}px ${FONT_STACK}`;
     ctx.fillStyle = fg;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -1167,9 +1169,12 @@ function MarketPoster({ onClose, market: liveMarket, initialGroup = "" }: Omit<M
   const [rendering, setRendering] = useState(true);
 
   const platformGroups = useMemo(() => {
-    const order: PlatformGroup[] = ["Gemini", "Claude", "ChatGPT", "OpenAI", "GCP300"];
+    const order = mergePlatformGroupOrder(
+      market.platformGroups,
+      market.stations.flatMap(station => station.platformTags),
+    );
     return order.filter(pg => market.stations.some(s => s.platformTags.includes(pg)));
-  }, [market.stations]);
+  }, [market.platformGroups, market.stations]);
 
   const targetStations = useMemo(() => groupStations(market, group), [market, group]);
   const fingerprint = useMemo(() => posterFingerprint(market, targetStations), [market, targetStations]);

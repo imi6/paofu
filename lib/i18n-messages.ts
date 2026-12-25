@@ -13,7 +13,18 @@ const publishIssues = new Map([
   ["发布状态无效。", "Invalid publication status."],
   ["报价数量无效。", "Invalid number of quotes."],
   ["排序值必须为0至100000之间的整数。", "The sort order must be an integer from 0 to 100000."],
-  ["平台分组无效，请选择 Claude、Gemini、OpenAI、ChatGPT 或 GCP300。", "Invalid platform group. Select Claude, Gemini, OpenAI, ChatGPT, or GCP300."],
+  ["平台分组无效，请选择已配置的平台分组。", "Invalid platform group. Select a configured platform group."],
+  ["平台分组格式无效。", "Invalid platform group format."],
+  ["至少保留一个平台分组。", "Keep at least one platform group."],
+  ["平台分组最多30个。", "Up to 30 platform groups are allowed."],
+  ["平台分组名称不能为空。", "Platform group names cannot be empty."],
+  ["平台分组名称不能包含冒号、逗号或顿号。", "Platform group names cannot contain colons, commas, or Chinese list separators."],
+  ["平台分组名称不能超过20个字符。", "Platform group names can be at most 20 characters."],
+  ["平台分组名称不能重复。", "Platform group names must be unique."],
+  ["每个分组最多预设20个套餐标签。", "Each group can preset up to 20 plan tags."],
+  ["套餐标签不能包含逗号或顿号。", "Plan tags cannot contain commas or Chinese list separators."],
+  ["套餐标签不能超过20个字符。", "Plan tags can be at most 20 characters."],
+  ["平台分组保存失败，请稍后重试。", "Could not save platform groups. Try again later."],
 ]);
 
 const messages = new Map([

@@ -1,9 +1,10 @@
 import type { PlatformGroup } from "../lib/types";
+import type { IconKey } from "../lib/icon-catalog";
 import { SiteIcon } from "./icon-provider";
 
 export function PlatformIcon({ platform, size = 16 }: { platform: PlatformGroup; size?: number }) {
   return (
-    <SiteIcon iconKey={`platform-${platform}`} size={size} className="platform-glyph">
+    <SiteIcon iconKey={`platform-${platform}` as IconKey} size={size} className="platform-glyph">
       <DefaultPlatformIcon platform={platform} size={size} />
     </SiteIcon>
   );
@@ -36,7 +37,25 @@ function DefaultPlatformIcon({ platform, size }: { platform: PlatformGroup; size
   }
 
   if (platform === "OpenAI" || platform === "ChatGPT") return <OpenAIIcon size={size} />;
-  return null;
+  const label = Array.from(platform.trim())[0] ?? "?";
+  return (
+    <span
+      className="platform-glyph"
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: Math.max(9, Math.round(size * 0.68)),
+        fontWeight: 700,
+        lineHeight: 1,
+      }}
+    >
+      {label}
+    </span>
+  );
 }
 
 function OpenAIIcon({ size }: { size: number }) {

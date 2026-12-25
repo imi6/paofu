@@ -11,8 +11,8 @@ import { SiteIcon } from "@/components/icon-provider";
 import { showFeedback } from "@/components/feedback-popup";
 import type { MarketStation } from "@/lib/portal-types";
 import { BOARD_KEY, boardFlashes, boardSnapshot, knownStock, parseBoardSnapshot, validRate, visitChanges, type BoardSnapshot, type RowFlash, type VisitChange } from "@/lib/visit-changes";
-import type { PlatformGroup } from "@/lib/types";
 import { formatStationPackage, getStationPackageInfo } from "@/lib/station-package";
+import { mergePlatformGroupOrder } from "@/lib/platform-groups-core";
 import { GLOBAL_SEARCH_EVENT, useMarket, useMarketSchedules } from "./portal-frame";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "./portal-icons";
 import { PlatformIcon } from "./platform-icon";
@@ -929,7 +929,10 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
   const collecting = stations.filter(s => s.collectionStatus === "collecting");
   const followed = stations.filter(s => ids.includes(s.id));
   const tiers = stations.flatMap(s => s.quotes);
-  const platformOrder: PlatformGroup[] = ["Gemini", "Claude", "ChatGPT", "OpenAI", "GCP300"];
+  const platformOrder = mergePlatformGroupOrder(
+    market.platformGroups,
+    stations.flatMap(station => station.platformTags),
+  );
   const platformChoices = platformOrder
     .filter(platform => stations.some(station => station.platformTags.includes(platform)))
     .map(platform => ({

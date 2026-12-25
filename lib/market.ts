@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { getDatabase, getPublicStations, getSiteSettings, getTodayPublicVisitorCount } from "./db";
+import { getPlatformGroups } from "./platform-groups";
 import { getStocks } from "./inventory";
 import { getNotices, readRate } from "./market-admin";
 import { getPriceHistory } from "./price-history";
@@ -15,9 +16,9 @@ export async function getRate(): Promise<string> {
 export const getMarket = cache(async function getMarket(): Promise<Market> {
   const stations = await getPublicStations();
   scheduleMissingStationIcons(stations);
-  const [history, notices, stocks, settings, todayVisitorCount, rate] = await Promise.all([
+  const [history, notices, stocks, settings, todayVisitorCount, rate, platformGroups] = await Promise.all([
     getPriceHistory(getDatabase(), stations), getNotices(), getStocks(),
-    getSiteSettings(), getTodayPublicVisitorCount(), getRate(),
+    getSiteSettings(), getTodayPublicVisitorCount(), getRate(), getPlatformGroups(),
   ]);
   const publicIds = new Set(stations.map(station => station.id));
   const events = [...history.events, ...notices]
@@ -27,6 +28,7 @@ export const getMarket = cache(async function getMarket(): Promise<Market> {
     settings,
     todayVisitorCount,
     rate,
+    platformGroups,
     events,
     stations: stations.map((station): MarketStation => ({
       ...station,

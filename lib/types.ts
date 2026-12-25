@@ -8,7 +8,12 @@ export type CollectionStatus =
 
 export type PublicationStatus = "draft" | "published" | "archived";
 
-export type PlatformGroup = "Claude" | "Gemini" | "OpenAI" | "ChatGPT" | "GCP300";
+export type PlatformGroup = "Claude" | "Gemini" | "OpenAI" | "ChatGPT" | "GCP300" | (string & {});
+
+export interface PlatformGroupPreset {
+  name: string;
+  tags: string[];
+}
 
 export interface StationQuote {
   id: string;

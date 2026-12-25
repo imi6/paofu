@@ -10,7 +10,7 @@ import { serviceLabel, statusLabel } from "@/lib/catalog";
 import { displayUnit, localizeMessage } from "@/lib/i18n";
 import type { AdminStation } from "../../../lib/db";
 import type { StationIconSource } from "@/lib/station-icons";
-import type { PlatformGroup } from "@/lib/types";
+import type { PlatformGroupPreset } from "@/lib/types";
 import type { PriceMeter } from "@/lib/usage-meters";
 import { stripPackagePlatformName } from "../../../lib/station-package";
 import { useAdminActionRedirect } from "../admin-action-form";
@@ -20,6 +20,7 @@ import styles from "../admin.module.css";
 interface StationFormProps {
   station: AdminStation | null;
   meters: PriceMeter[];
+  platformGroupPresets: PlatformGroupPreset[];
   error?: string;
   adminPath: string;
 }
@@ -29,21 +30,13 @@ function priceKey(value: string) {
   const [whole, decimal = ""] = value.trim().split(".");
   return `${whole.replace(/^0+(?=\d)/, "")}.${decimal.padEnd(4, "0")}`;
 }
-const accountTagOptions: Record<PlatformGroup, string[]> = {
-  Claude: ["pro", "max", "team", "5x", "20x"],
-  Gemini: ["pro", "ultra", "team", "5x", "20x"],
-  OpenAI: ["plus", "pro", "team", "5x", "20x"],
-  ChatGPT: ["plus", "pro", "team", "5x", "20x"],
-  GCP300: ["gcp300", "team", "5x", "20x"],
-};
-const platformGroups = Object.keys(accountTagOptions) as PlatformGroup[];
 
 const parseAccountTags = (value: string) => value
   .split(/[，,\n]+/)
   .map((tag) => tag.trim())
   .filter(Boolean);
 
-export function StationForm({ station, meters, error, adminPath }: StationFormProps) {
+export function StationForm({ station, meters, platformGroupPresets, error, adminPath }: StationFormProps) {
   const { locale, t } = useI18n();
   const [saveState, formAction, isSaving] = useActionState<SaveStationState, FormData>(saveStationAction, { error: "" });
   const navPending = useAdminActionRedirect(saveState);
@@ -244,8 +237,13 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
       ? station.quotes.map(({ id, label, amount, unitText, note }) => ({ id, label, amount, unitText, note }))
       : [emptyQuote()],
   );
+  const presetTagsByName = new Map(platformGroupPresets.map(group => [group.name, group.tags]));
+  const platformOptions = Array.from(new Set([
+    ...platformGroupPresets.map(group => group.name),
+    ...(station?.platformTags ?? []),
+  ]));
   const availableAccountTags = Array.from(new Set(
-    platformTags.flatMap((platform) => accountTagOptions[platform]),
+    platformTags.flatMap((platform) => presetTagsByName.get(platform) ?? []),
   ));
 
   return (
@@ -275,7 +273,7 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
         <fieldset className={styles.field}>
           <legend className={styles.label}>{t("平台分组", "Platform groups")}</legend>
           <div className={styles.checkGroup}>
-            {platformGroups.map((platform) => (
+            {platformOptions.map((platform) => (
               <label className={styles.check} key={platform}>
                 <input
                   type="radio"
@@ -293,7 +291,10 @@ export function StationForm({ station, meters, error, adminPath }: StationFormPr
               </label>
             ))}
           </div>
-          <span className={styles.muted}>{t("每个号台选择一个分组，访客可按分组筛选。", "Choose one group per platform. Visitors can filter by group.")}</span>
+          <span className={styles.muted}>
+            {t("每个号台选择一个分组，访客可按分组筛选。", "Choose one group per platform. Visitors can filter by group.")}{" "}
+            <Link href={`${adminPath}/settings?tab=platformGroups`}>{t("管理平台分组", "Manage platform groups")}</Link>
+          </span>
         </fieldset>
 
         <div className={styles.grid}>
