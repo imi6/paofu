@@ -50,22 +50,19 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   if (!member) {
     const [siteKey, bindingPolicy] = await Promise.all([turnstileSiteKey(), binding ? getRegistrationPolicy() : null, marketPromise]);
     return <PortalShell member={null}>
-      <div className={css.heading}>
-        <div>
-          <h1>{t("我的账号", "My Account")}</h1>
-          <p>{t("登录后查看已领取的号台、维护收款信息并核对账单。", "Sign in to see your seats, manage payout details and review your bills.")}</p>
-          {!binding && <p>{t("绑定通过后，本站会员可用 #账号标识 和本站密码登录。", "After approval, site members can sign in with #AccountID and their site password.")}</p>}
+      {binding ? (
+        <div className={css.login}>
+          <section id="telegram" className={`${css.panel} ${styles.panel}`}>
+            <h2>{t("绑定 Telegram", "Link Telegram")}</h2>
+            <p>{t("请先用已有的本站会员账号登录，再回到这里绑定 Telegram。请勿向机器人发送密码或登录码。", "Sign in with your existing site account first. You'll return here to link Telegram. Never send passwords or sign-in codes to the bot.")}</p>
+            {!telegram && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
+            {bindingPolicy?.localEnabled ? <LoginForm local compact next={bindDestination} siteKey={siteKey}/> :
+              <p>{t("本站会员登录暂未开放，请联系管理员。", "Local sign-in is unavailable. Please contact the site administrator.")}</p>}
+          </section>
         </div>
-      </div>
-      <div className={css.login}>
-        {binding ? <section id="telegram" className={`${css.panel} ${styles.panel}`}>
-          <h2>{t("绑定 Telegram", "Link Telegram")}</h2>
-          <p>{t("请先用已有的本站会员账号登录，再回到这里绑定 Telegram。请勿向机器人发送密码或登录码。", "Sign in with your existing site account first. You'll return here to link Telegram. Never send passwords or sign-in codes to the bot.")}</p>
-          {!telegram && <p>{t("本站尚未启用 Telegram 绑定。", "Telegram linking is not enabled on this site.")}</p>}
-          {bindingPolicy?.localEnabled ? <LoginForm local next={bindDestination} siteKey={siteKey}/> :
-            <p>{t("本站会员登录暂未开放，请联系管理员。", "Local sign-in is unavailable. Please contact the site administrator.")}</p>}
-        </section> : <MemberLogin next={next} initialRegister={query.register === "1"}/>}
-      </div>
+      ) : (
+        <MemberLogin next={next} initialRegister={query.register === "1"}/>
+      )}
     </PortalShell>;
   }
   const [profile, seats, mfa, telegramStatus, emails, market] = await Promise.all([
@@ -80,11 +77,14 @@ export default async function MemberPage({searchParams}: {searchParams: Promise<
   const emailStatus = email && ` · ${email.masked} (${email.verified ? t("已验证", "Verified") : t("未验证", "Unverified")})`;
   if (profile && !hasPayoutAddress(profile)) {
     return <PortalShell member={member}>
-      <div className={css.heading}>
-        <p>{t("当前会员", "Signed in as")} · {member.name}{emailStatus}</p>
-        <MemberLogout/>
-      </div>
-      <SettlementProfile memberId={member.id} profile={profile} onboarding next={query.bind === "1" ? bindDestination : next}/>
+      <SettlementProfile
+        memberId={member.id}
+        profile={profile}
+        onboarding
+        next={query.bind === "1" ? bindDestination : next}
+        memberLabel={`${member.name}${emailStatus ?? ""}`}
+        headerAction={<MemberLogout/>}
+      />
     </PortalShell>;
   }
   const currentStations = new Set(market.stations.filter(s => s.collectionStatus !== "paused").map(s => s.id));

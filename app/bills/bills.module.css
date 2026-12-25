@@ -78,7 +78,29 @@
 }
 
 .guest, .empty { text-align: center; padding-block: 48px; }
-.guest p { margin: 8px 0 20px; }
+.guest {
+  max-width: 520px;
+  margin: 18px auto;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.guestBadge {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--sp-operational-soft);
+  color: var(--sp-operational-ink);
+  display: grid;
+  place-items: center;
+}
+.guest p { margin: 2px 0 12px; max-width: 32rem; }
+.guestActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
 
 .accent { color: var(--sp-operational-ink) !important; }
 

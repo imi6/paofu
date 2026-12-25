@@ -11,13 +11,22 @@ type SettlementProfileProps = {
   profile: SettlementInfo;
   onboarding: boolean;
   next: string;
+  memberLabel?: string;
+  headerAction?: React.ReactNode;
 };
 
 function maskedId(id: string) {
   return id.length > 4 ? `•••• ${id.slice(-4)}` : "••••";
 }
 
-export async function SettlementProfile({ memberId, profile, onboarding, next }: SettlementProfileProps) {
+export async function SettlementProfile({
+  memberId,
+  profile,
+  onboarding,
+  next,
+  memberLabel,
+  headerAction,
+}: SettlementProfileProps) {
   const [{ t }, payoutMethods] = await Promise.all([getI18n(), getPayoutMethodSettings()]);
   const saveAction = onboarding
     ? bindAddressAction.bind(null, memberId, next)
@@ -43,20 +52,38 @@ export async function SettlementProfile({ memberId, profile, onboarding, next }:
     >
       {onboarding && (
         <div className={styles.stepperCard}>
+          <div className={styles.onboardingHero}>
+            <div className={styles.onboardingLead}>
+              <span className={styles.onboardingEyebrow}>
+                <span className={styles.onboardingDot} aria-hidden="true" />
+                {t("STEP 2 OF 3 · 新用户收款设置引导", "STEP 2 OF 3 · NEW MEMBER ONBOARDING")}
+              </span>
+              <strong className={styles.onboardingTitle}>
+                {t("欢迎加入，请先绑定本人收款方式", "Welcome! Link your payout method to continue")}
+              </strong>
+              <p className={styles.onboardingSub}>
+                {memberLabel
+                  ? t(`当前账号：${memberLabel} · 绑定后即可自助领号、绑定平台账号并申请 T+0 结算提现。`, `Signed in as ${memberLabel} · Complete payout setup to claim seats and request T+0 withdrawals.`)
+                  : t("完成收款绑定后即可解锁自助领号、账号绑定与 T+0 账单提现。", "Complete payout setup to unlock seat claims, account linking and T+0 withdrawals.")}
+              </p>
+            </div>
+            {headerAction && <div className={styles.onboardingAction}>{headerAction}</div>}
+          </div>
+
           <ol className={styles.stepper} aria-label={t("开通步骤", "Onboarding steps")}>
             <li data-state="done">
               <span className={styles.stepMarker} role="img" aria-label={t("已完成", "Completed")}>
                 <Icon name="check" size={14} />
               </span>
-              <span>{t("登录账号", "Sign in")}</span>
+              <span>{t("登录 / 注册账号", "Sign in")}</span>
             </li>
             <li data-state="active" aria-current="step">
               <span className={styles.stepMarker}>2</span>
-              <span>{t("绑定收款方式", "Payout method")}</span>
+              <span>{t("绑定收款方式", "Payout setup")}</span>
             </li>
             <li data-state="pending">
               <span className={styles.stepMarker}>3</span>
-              <span>{t("领号与对账", "Claim & bills")}</span>
+              <span>{t("自助领号与对账", "Claim & bills")}</span>
             </li>
           </ol>
         </div>

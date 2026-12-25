@@ -8,8 +8,8 @@
 }
 
 .onboardingSection {
-  max-width: 1080px;
-  margin: clamp(12px, 3vw, 28px) auto;
+  width: 100%;
+  margin: 0 auto;
 }
 
 .srOnly,
@@ -25,14 +25,74 @@
   border: 0;
 }
 
-/* Onboarding Stepper Header */
+/* Onboarding Welcome & Stepper Header */
 .stepperCard {
-  margin-bottom: 16px;
-  padding: 16px 22px;
+  margin-bottom: 18px;
+  padding: clamp(18px, 2.4vw, 24px) clamp(20px, 2.5vw, 26px);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+  display: grid;
+  gap: 16px;
+}
+
+.onboardingHero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+
+.onboardingLead {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.onboardingEyebrow {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--sp-operational-soft);
+  color: var(--sp-operational-ink);
+  font-family: var(--font-en);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.onboardingDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sp-operational);
+}
+
+.onboardingTitle {
+  font-family: var(--font-display);
+  font-size: clamp(18px, 2.2vw, 22px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--sp-slate-900);
+}
+
+.onboardingSub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--sp-slate-500);
+}
+
+.onboardingAction {
+  flex: none;
 }
 
 .stepper {

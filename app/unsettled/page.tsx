@@ -33,8 +33,7 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const next = memberDestination(station ? `/unsettled?station=${station}` : "/unsettled");
   const title = t("账号绑定", "Account linking");
   if (!member) return <PortalShell member={null}>
-    <div className={seats.heading}><h1>{title}</h1><p>{t("请先登录本站，再查看自己的查询记录。", "Sign in to view your saved balances.")}</p></div>
-    <div className={seats.login}><MemberLogin next={next} /></div>
+    <MemberLogin next={next} />
   </PortalShell>;
   if (!hasPayoutAddress(await getSettlementProfile(member.id))) redirect(`/me?next=${encodeURIComponent(next)}`);
 
