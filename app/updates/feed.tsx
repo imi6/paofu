@@ -51,14 +51,16 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
             <FollowButton stationId={event.stationId} name={event.stationName} compact />
           </div>
           {event.kind === "price" && <EventPosterButton event={event} station={{ id: event.stationId, name: event.stationName }} compact />}
-          <time dateTime={event.publishedAt} className={styles.inlineClock}>{clock.format(published)}</time>
+          {event.kind === "price" && event.before && event.after && (
+            <div className={styles.metaPrice}>
+              <PriceChange event={event} locale={locale} />
+            </div>
+          )}
         </div>
         <Link className={styles.articleLink} href={`/updates/${encodeURIComponent(event.id)}${suffix}`}>
           <div>
             <h2>{event.title}</h2>
-            {event.kind === "price" && event.before && event.after ? (
-              <PriceChange event={event} locale={locale} />
-            ) : (
+            {!(event.kind === "price" && event.before && event.after) && (
               <p>{body.length > 112 ? `${body.slice(0, 112).join("")}…` : event.body}</p>
             )}
           </div>
