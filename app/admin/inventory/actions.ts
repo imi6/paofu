@@ -140,6 +140,7 @@ export async function releaseSeatAction(data: FormData): Promise<AdminActionResu
   const adminPath = await getRequestAdminPath();
   const path = adminPath + "/inventory";
   const params = new URLSearchParams();
+  params.set("tab", "claimed");
   try {
     const stationId = field(data, "stationId");
     if (data.get("filtered") === "1" && /^[A-Za-z0-9_-]{1,128}$/.test(stationId)) params.set("station", stationId);
@@ -153,7 +154,7 @@ export async function releaseSeatAction(data: FormData): Promise<AdminActionResu
   } catch (error) {
     const message = error instanceof DataValidationError ? error.message : "RELEASE_FAILED";
     params.set("releaseError", message);
-    return { error: message, redirectTo: `${path}?${params}#claimed-seats` };
+    return { error: message, redirectTo: `${path}?${params}` };
   }
   revalidatePath("/");
   revalidatePath("/claim");
@@ -162,5 +163,5 @@ export async function releaseSeatAction(data: FormData): Promise<AdminActionResu
   revalidatePath(path);
   revalidatePath("/admin/changes");
   revalidatePath(adminPath + "/changes");
-  return { redirectTo: `${path}?${params}#claimed-seats` };
+  return { redirectTo: `${path}?${params}` };
 }

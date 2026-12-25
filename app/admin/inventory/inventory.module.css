@@ -3,6 +3,46 @@
   overflow-wrap: anywhere;
 }
 
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--sp-slate-700);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  background: var(--sp-slate-50);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--brand-forest);
+  outline-offset: 2px;
+}
+
+.tabActive {
+  border-color: var(--brand-forest);
+  background: var(--brand-forest);
+  color: #fff;
+}
+
+.tabActive:hover {
+  background: var(--brand-forest);
+}
+
 .batch textarea,
 .history code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

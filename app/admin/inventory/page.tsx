@@ -15,6 +15,7 @@ import styles from "../admin.module.css";
 import { releaseSeatAction, saveInventoryAction } from "./actions";
 import { AvailableSeats } from "./available-seats";
 import { InventoryDialog } from "./inventory-dialog";
+import { inventoryTab, inventoryTabHref } from "./tabs";
 import local from "./inventory.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -273,13 +274,16 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
 
   const path = adminPath + "/inventory";
   const params = await searchParams;
+  const tab = inventoryTab(params.tab);
   const page = typeof params.page === "string" && /^[1-9]\d{0,7}$/.test(params.page) ? Number(params.page) : 1;
-  const [stations, { records, hasMore }] = await Promise.all([getAdminInventory(), getAllocationHistory(page)]);
+  const stations = await getAdminInventory();
   const selected = stations.find((station) => station.id === params.station);
   const publicStock = stations.reduce((sum, station) => sum + (station.publicationStatus === "published" ? station.available : 0), 0);
-  const [claimedSeats, historyMembers] = await Promise.all([
-    listClaimedSeats(selected?.id), records.length ? listMembers() : [],
+  const [claimedSeats, { records, hasMore }] = await Promise.all([
+    tab === "claimed" ? listClaimedSeats(selected?.id) : Promise.resolve([]),
+    tab === "allocations" ? getAllocationHistory(page) : Promise.resolve({ records: [], hasMore: false }),
   ]);
+  const historyMembers = tab === "allocations" && records.length ? await listMembers() : [];
   const members = new Map(historyMembers.map((member) => [member.id, member.name] as const));
   const releaseErrors = new Map([
     ["SEAT_NOT_FOUND", t("账号不存在，请刷新列表。", "Seat not found. Refresh the list.")],
@@ -302,15 +306,25 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               "Each member can claim one seat per platform. Only published platforms with open claims and available seats can assign seats, regardless of intake status.",
             )}</p>
           </div>
-          <div className={styles.actions}>
-            <a href="#claimed-seats" className={styles.buttonSecondary}>{t("已领账号 / 换号", "Claimed seats / Reassignments")}</a>
-            <a href="#allocations" className={styles.buttonSecondary}>{t("查看分配记录", "View allocation history")}</a>
-          </div>
+          <nav className={local.tabs} aria-label={t("账号库存分区", "Inventory sections")}>
+            <Link className={`${local.tab} ${tab === "stock" ? local.tabActive : ""}`}
+              href={inventoryTabHref(path, "stock")} aria-current={tab === "stock" ? "page" : undefined}>
+              {t("各台余量", "Stock")}
+            </Link>
+            <Link className={`${local.tab} ${tab === "claimed" ? local.tabActive : ""}`}
+              href={inventoryTabHref(path, "claimed")} aria-current={tab === "claimed" ? "page" : undefined}>
+              {t("已领账号 / 换号", "Claimed seats / Reassignments")}
+            </Link>
+            <Link className={`${local.tab} ${tab === "allocations" ? local.tabActive : ""}`}
+              href={inventoryTabHref(path, "allocations")} aria-current={tab === "allocations" ? "page" : undefined}>
+              {t("分配记录", "Allocation history")}
+            </Link>
+          </nav>
         </div>
 
         {!selected && error && <FeedbackNotice tone="error" message={localizeMessage(error, locale)} clearParams={["error"]} triggerKey={Date.now()} />}
 
-        <section className={styles.card}>
+        {tab === "stock" && (<section className={styles.card}>
           <div className={styles.tableHeading}>
             <div>
               <h2>{t("各台余量", "Available seats by platform")}</h2>
@@ -360,9 +374,9 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               </div>
             );
           })}
-        </section>
+        </section>)}
 
-        <section className={`${styles.card} ${local.anchor}`} id="claimed-seats">
+        {tab === "claimed" && (<section className={`${styles.card} ${local.anchor}`} id="claimed-seats">
           <div className={styles.tableHeading}>
             <div>
               <h2>{t("已领账号 / 换号", "Claimed seats / Reassignments")}{selected && ` · ${selected.name}`}</h2>
@@ -371,7 +385,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
                 "Showing the 200 most recent claims in Beijing time. Released seats return to the original platform. Members can claim again when claims are open.",
               )}</p>
             </div>
-            {selected && <Link className={styles.buttonSecondary} href={`${path}#claimed-seats`}>{t("查看全部号台", "Show all platforms")}</Link>}
+            {selected && <Link className={styles.buttonSecondary} href={inventoryTabHref(path, "claimed")}>{t("查看全部号台", "Show all platforms")}</Link>}
           </div>
           {typeof params.releaseError === "string" ? (
             <FeedbackNotice
@@ -426,9 +440,9 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
               </table>
             </div>
           )}
-        </section>
+        </section>)}
 
-        <section className={`${styles.card} ${local.anchor}`} id="allocations">
+        {tab === "allocations" && (<section className={`${styles.card} ${local.anchor}`} id="allocations">
           <div className={styles.tableHeading}>
             <div>
               <h2>{t("分配记录", "Allocation history")}</h2>
@@ -461,11 +475,11 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           )}
           {(page > 1 || hasMore) && (
             <nav className={styles.actions} aria-label={t("分配记录分页", "Allocation history pagination")}>
-              {page > 1 && <Link className={styles.buttonSecondary} href={`${path}?page=${page - 1}#allocations`}>{t("上一页", "Previous")}</Link>}
-              {hasMore && <Link className={styles.buttonSecondary} href={`${path}?page=${page + 1}#allocations`}>{t("下一页", "Next")}</Link>}
+              {page > 1 && <Link className={styles.buttonSecondary} href={inventoryTabHref(path, "allocations", { page: page - 1 })}>{t("上一页", "Previous")}</Link>}
+              {hasMore && <Link className={styles.buttonSecondary} href={inventoryTabHref(path, "allocations", { page: page + 1 })}>{t("下一页", "Next")}</Link>}
             </nav>
           )}
-        </section>
+        </section>)}
       </div>
     </main>
   );
