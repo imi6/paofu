@@ -97,7 +97,7 @@ function routedFetch(t, options = {}) {
         id: 103,
         code: "TMD-C",
         name: body.name,
-        login: "tmdlogin003",
+        login: "1234-567-89@tmd.example",
         initial_password: "fixture-initial-pass",
       });
     }
@@ -225,7 +225,7 @@ test("lists TMD children and creates a child with generated login and password",
     { id: "102", name: "Beta", login: "tmdlogin002" },
   ]);
   const created = await client.createChild({ name: "tmdprefix003" });
-  assert.deepEqual(created, { username: "tmdlogin003", password: "fixture-initial-pass" });
+  assert.deepEqual(created, { username: "1234-567-89@tmd.example", password: "fixture-initial-pass" });
   const postCall = fetch.mock.calls.find(call => call.arguments[1]?.method === "POST" && call.arguments[0] === subsUrl);
   assert.deepEqual(JSON.parse(postCall.arguments[1].body), { name: "tmdprefix003", can_create_sub: false });
 });

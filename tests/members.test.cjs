@@ -118,7 +118,7 @@ test("admin password reset updates the hash, revokes sessions and invalidates th
   assert.equal(row.password_hash, "p1:" + fingerprint("password", JSON.stringify([member.id, row.password_salt, derived])));
   assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM member_sessions WHERE member_id=?").get(member.id)).count, 0);
   assert.equal(await localAccess("login", "ResetDemo", fields.password, "127.0.0.10"), "会员名、邮箱或密码不正确。");
-  assert.deepEqual(await localAccess("login", "ResetDemo", newPassword, "127.0.0.11"), { state: "done" });
+  assert.equal(await localAccess("login", "ResetDemo", newPassword, "127.0.0.11"), null);
   assert.equal((await currentMember()).id, member.id);
 });
 

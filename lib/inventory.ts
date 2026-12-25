@@ -59,7 +59,8 @@ export interface ClaimedSeat {
 
 type ParsedCredential = { code: string; line: number; credentials?: SeatCredentials; accountHash?: string };
 
-const accountPattern = /^[A-Za-z0-9_-]{1,128}$/;
+// Provider-issued logins may be e-mail shaped (TMD uses e.g. 1234-567-89@host.tld).
+const accountPattern = /^[A-Za-z0-9._%+@-]{1,128}$/;
 const credentialContext = (seatId: string, stationId: string) => JSON.stringify(["inventory-seat-credential", seatId, stationId]);
 const bindingContext = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const bindingPasswordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
@@ -662,7 +663,7 @@ export interface AvailableSeatChanges {
   newCode?: string;
 }
 
-function validateSeatUsername(username: string): void {
+export function validateSeatUsername(username: string): void {
   if (typeof username !== "string" || !accountPattern.test(username) || !/[A-Za-z0-9]/.test(username) ||
       /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16})/i.test(username)) {
     throw new DataValidationError("账号格式无效，请使用 1–128 位英文字母、数字、连字符或下划线。");

@@ -131,7 +131,7 @@ function readJobCredentials(job: PendingJob): JobCredentials | null {
         return tmdAccountHash(row.name) === job.usernameHash ? { name: row.name } : null;
       }
       if (typeof row.username !== "string" || typeof row.password !== "string") return null;
-      if (!/^[A-Za-z0-9_-]{1,128}$/.test(row.username) || !row.password || row.password.length > 256 ||
+      if (!/^[A-Za-z0-9._%+@-]{1,128}$/.test(row.username) || !row.password || row.password.length > 256 ||
           /[\p{Cc}\p{Cf}]/u.test(row.password)) return null;
       if (tmdAccountHash(row.username) !== job.usernameHash) return null;
       return { name: row.name, username: row.username, password: row.password };

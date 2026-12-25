@@ -190,6 +190,8 @@ function autoStatusText(
     rateLimited: ["TMD 总供应商请求过于频繁，稍后会自动重试。", "The TMD supplier is rate-limiting requests. It will retry automatically."],
     rejected: ["TMD 总供应商拒绝了本次创建子账号请求。", "The TMD supplier rejected the subaccount creation request."],
     conflict: ["TMD 总供应商提示子账号已存在，稍后会自动重试。", "The TMD supplier reported the subaccount already exists; it will retry automatically."],
+    unavailable: ["暂时无法连接 TMD 总供应商，稍后会自动重试。", "The TMD supplier could not be reached; it will retry automatically."],
+    invalidResponse: ["TMD 总供应商返回的数据不完整，稍后会自动重试。", "The TMD supplier returned incomplete data; it will retry automatically."],
     username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
   } : {
     auth: ["G1 平台账号或密码不正确，请到「供应商」页更新。", "The G1 platform account or password is incorrect. Update it on the Suppliers page."],
