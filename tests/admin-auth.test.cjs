@@ -80,10 +80,10 @@ test("admin sign-in and logout use the configured path and revoke the database s
     [null, "admin_login", "unknown"], ["test-response", "admin_login", "unknown"],
   ]);
   assert.equal(await hasAdminSession(), true);
-  const cookie = jar.get("ccmax_admin_session");
+  const cookie = jar.get("__Host-ccmax_admin_session");
   assert.equal(cookie.httpOnly, true);
   assert.equal(cookie.secure, process.env.NODE_ENV === "production");
-  assert.equal(cookie.sameSite, "lax");
+  assert.equal(cookie.sameSite, "strict");
   assert.equal(cookie.maxAge, 3600);
   const session = await db.prepare("SELECT session_hash, expires_at FROM admin_sessions").get();
   assert.equal(session.session_hash, createHash("sha256").update(cookie.value).digest("hex"));

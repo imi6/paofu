@@ -1,4 +1,4 @@
-# 启动前请替换下面标注的示例值和空密码，真实密码不要提交到 GitHub。
+# 生产环境必须从未跟踪的 .env 文件或环境变量注入密码与会话密钥。
 services:
   paofu:
     image: ghcr.io/imi6/paofu:latest
@@ -6,12 +6,12 @@ services:
     restart: unless-stopped
     network_mode: host
     environment:
-      PORT: "13333"
-      ADMIN_USERNAME: admin
-      ADMIN_PASSWORD: "请替换成你自己的16位以上强密码"
-      SESSION_SECRET: "请替换成随机生成的32字节以上密钥"
-      ADMIN_PATH: /manage
-      TRUST_PROXY: "false"
+      PORT: "${PORT:-13333}"
+      ADMIN_USERNAME: "${ADMIN_USERNAME:-admin}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in an untracked .env file}"
+      SESSION_SECRET: "${SESSION_SECRET:?Set SESSION_SECRET in an untracked .env file}"
+      ADMIN_PATH: "${ADMIN_PATH:-/manage}"
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
       MEMBER_REGISTRATION: "${MEMBER_REGISTRATION:-false}"
       SMTP_HOST: "${SMTP_HOST:-}"
       SMTP_PORT: "${SMTP_PORT:-587}"
@@ -19,11 +19,11 @@ services:
       SMTP_USER: "${SMTP_USER:-}"
       SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
       SMTP_FROM: "${SMTP_FROM:-}"
-      MYSQL_HOST: "127.0.0.1" # 示例地址，换成容器可访问的宝塔MySQL IP或域名
-      MYSQL_PORT: "3306"
-      MYSQL_DATABASE: paofu
-      MYSQL_USER: paofu_app
-      MYSQL_PASSWORD: "填写应用数据库账号密码"
+      MYSQL_HOST: "${MYSQL_HOST:-127.0.0.1}"
+      MYSQL_PORT: "${MYSQL_PORT:-3306}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-paofu}"
+      MYSQL_USER: "${MYSQL_USER:-paofu_app}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in an untracked .env file}"
       FIELD_ENCRYPTION_KEY_FILE: /run/secrets/field.key
       FIELD_PQ_KEY_FILE: /run/secrets/mlkem-private.pem
       FIELD_PQ_CAPSULE_FILE: /run/secrets/mlkem-capsule.bin

@@ -40,13 +40,68 @@ export function stationIconUrl(stationId: string, version: string): string {
 function isPublicIpv4(ip: string): boolean {
   const parts = ip.split(".").map(Number);
   if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return false;
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return false;
-  if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT
-  if (a === 169 && b === 254) return false; // Link-local / cloud metadata
-  if (a === 172 && b >= 16 && b <= 31) return false;
-  if (a === 192 && b === 168) return false;
-  if (a >= 224) return false; // Multicast & reserved
+  const [a, b, c] = parts;
+  if (
+    a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) || // CGNAT
+    (a === 169 && b === 254) || // Link-local / cloud metadata
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 0 && c === 0) || // IETF protocol assignments
+    (a === 192 && b === 0 && c === 2) || // TEST-NET-1
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 88 && c === 99) || // 6to4 relay anycast
+    (a === 198 && b >= 18 && b <= 19) || // Benchmarking
+    (a === 198 && b === 51 && c === 100) || // TEST-NET-2
+    (a === 203 && b === 0 && c === 113) // TEST-NET-3
+  ) return false;
+  return true;
+}
+
+function parseIpv6(raw: string): Uint8Array | null {
+  const value = raw.toLowerCase();
+  if (value.includes("%")) return null;
+  const halves = value.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const tokens = [...left, ...right];
+  const dotted = tokens.findIndex(token => token.includes("."));
+  if (dotted >= 0 && dotted !== tokens.length - 1) return null;
+
+  const parseGroups = (groups: string[]): number[] | null => {
+    const values: number[] = [];
+    for (const group of groups) {
+      if (group.includes(".")) {
+        const parts = group.split(".").map(Number);
+        if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+        values.push((parts[0] << 8) | parts[1], (parts[2] << 8) | parts[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
+        values.push(parseInt(group, 16));
+      }
+    }
+    return values;
+  };
+
+  const leftValues = parseGroups(left);
+  const rightValues = parseGroups(right);
+  if (!leftValues || !rightValues) return null;
+  const total = leftValues.length + rightValues.length;
+  if (halves.length === 1 && total !== 8) return null;
+  if (halves.length === 2 && total >= 8) return null;
+  const groups = halves.length === 2
+    ? [...leftValues, ...Array(8 - total).fill(0), ...rightValues]
+    : leftValues;
+  const bytes = new Uint8Array(16);
+  groups.forEach((group, index) => {
+    bytes[index * 2] = group >> 8;
+    bytes[index * 2 + 1] = group & 0xff;
+  });
+  return bytes;
+}
+
+function allZero(bytes: Uint8Array, start: number, end: number): boolean {
+  for (let index = start; index < end; index++) if (bytes[index] !== 0) return false;
   return true;
 }
 
@@ -55,22 +110,18 @@ export function isPublicIp(raw: string): boolean {
   const kind = isIP(ip);
   if (kind === 4) return isPublicIpv4(ip);
   if (kind !== 6) return false;
-  if (ip === "::" || ip === "::1") return false;
-  if (ip.startsWith("::ffff:")) {
-    const tail = ip.slice(7);
-    if (isIP(tail) === 4) return isPublicIpv4(tail);
-    const hexMatch = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail);
-    if (hexMatch) {
-      const hi = parseInt(hexMatch[1], 16);
-      const lo = parseInt(hexMatch[2], 16);
-      return isPublicIpv4(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`);
-    }
-    return false;
+  const bytes = parseIpv6(ip);
+  if (!bytes) return false;
+  if (allZero(bytes, 0, 10) && bytes[10] === 0xff && bytes[11] === 0xff) {
+    return isPublicIpv4(`${bytes[12]}.${bytes[13]}.${bytes[14]}.${bytes[15]}`);
   }
-  const firstHextet = parseInt(ip.split(":")[0] || "0", 16);
-  if ((firstHextet & 0xfe00) === 0xfc00) return false; // fc00::/7 ULA
-  if ((firstHextet & 0xffc0) === 0xfe80) return false; // fe80::/10 link-local
-  if ((firstHextet & 0xff00) === 0xff00) return false; // ff00::/8 multicast
+  if (allZero(bytes, 0, 12)) return false; // Unspecified, loopback and deprecated IPv4-compatible space
+  if ((bytes[0] & 0xfe) === 0xfc) return false; // fc00::/7 ULA
+  if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) return false; // fe80::/10 link-local
+  if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0xc0) return false; // fec0::/10 site-local
+  if (bytes[0] === 0xff) return false; // ff00::/8 multicast
+  if (bytes[0] === 0x20 && bytes[1] === 0x01 && bytes[2] === 0x0d && bytes[3] === 0xb8) return false; // 2001:db8::/32
+  if (bytes[0] === 0x00 && bytes[1] === 0x64 && bytes[2] === 0xff && bytes[3] === 0x9b && allZero(bytes, 4, 12)) return false; // 64:ff9b::/96
   return true;
 }
 

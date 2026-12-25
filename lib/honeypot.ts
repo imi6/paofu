@@ -47,8 +47,8 @@ async function cachedBan(cache: BanCache, key: string, sql: string): Promise<boo
     cache.set(key, { checkedAt: now, banned });
     return banned;
   } catch {
-    // Fail open without caching a database outage.
-    return false;
+    // Fail closed for ban checks: an unavailable security store must not grant access.
+    return true;
   }
 }
 
@@ -192,7 +192,7 @@ type MemberBan = { memberId: string; expiresAt: number };
 export async function listHoneypots(limit = 50) {
   const db = getDatabase();
   const now = Date.now();
-  const size = Number.isSafeInteger(limit) && limit >= 0 ? limit : 50;
+  const size = Number.isSafeInteger(limit) ? Math.max(0, Math.min(500, Math.trunc(limit))) : 50;
   const [hits, bans, memberBans] = await Promise.all([
     db.prepare(`SELECT id, ip, ip_network AS network, path, method, user_agent AS userAgent,
       country, member_id AS memberId, slack, created_at AS createdAt FROM honeypot_hits

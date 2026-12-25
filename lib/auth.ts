@@ -11,9 +11,9 @@ import { verifyTurnstile } from "./turnstile";
 import { getAdminSecurityConfig } from "./admin-security-settings";
 
 const scrypt = promisify(callbackScrypt);
-const cookieName = "ccmax_admin_session";
+const cookieName = () => process.env.NODE_ENV === "production" ? "__Host-ccmax_admin_session" : "ccmax_admin_session";
 function cookieOptions(maxAge: number) {
-  return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge } as const;
+  return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge } as const;
 }
 const sessionLifetimeSeconds = 60 * 60;
 const attemptWindowMs = 15 * 60 * 1000;
@@ -109,7 +109,7 @@ function accountHash(token: string, config: AdminConfig): string {
 }
 
 function currentToken(store: Awaited<ReturnType<typeof cookies>>) {
-  const token = store.get(cookieName)?.value;
+  const token = store.get(cookieName())?.value;
   return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
@@ -140,7 +140,7 @@ async function issueSession(config: AdminConfig, bucket: string, totp: string): 
       .run(sessionHash(token), accountHash(token, config), now + sessionLifetimeSeconds * 1000);
     return true;
   });
-  if (issued) store.set(cookieName, token, cookieOptions(sessionLifetimeSeconds));
+  if (issued) store.set(cookieName(), token, cookieOptions(sessionLifetimeSeconds));
   return issued;
 }
 
@@ -148,7 +148,7 @@ export async function clearAdminSession(): Promise<void> {
   const store = await cookies();
   const token = currentToken(store);
   await revokeSession(token);
-  store.set(cookieName, "", cookieOptions(0));
+  store.set(cookieName(), "", cookieOptions(0));
   if (token) await securityEvent("admin.logout", "admin");
 }
 

@@ -133,7 +133,7 @@ test('extractIconCandidates 按清晰度排序并保留兜底路径，isPublicIp
   assert.ok(candidates.includes('https://demo.example.com/img/icon-32.png?a=1&b=2'));
   assert.ok(candidates.includes('https://demo.example.com/favicon.ico'));
 
-  for (const blocked of ['127.0.0.1', '10.0.0.5', '172.16.1.1', '192.168.1.10', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fc00::1', '::ffff:127.0.0.1']) {
+  for (const blocked of ['127.0.0.1', '10.0.0.5', '172.16.1.1', '192.168.1.10', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fc00::1', '::ffff:127.0.0.1', '0:0:0:0:0:ffff:7f00:1', '0:0:0:0:0:ffff:a9fe:a9fe']) {
     assert.equal(isPublicIp(blocked), false, blocked);
   }
   for (const allowed of ['8.8.8.8', '1.1.1.1', '93.184.216.34', '2606:2800:220:1::1']) {
