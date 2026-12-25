@@ -987,25 +987,6 @@
   gap: 4px;
 }
 
-.rejectForm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.reasonInput {
-  width: 150px;
-  min-height: 28px;
-  padding: 4px 8px;
-  border: 1px solid var(--color-line-subtle);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  color: var(--sp-slate-900);
-  font: inherit;
-  font-size: 12px;
-}
-
 .pageStatus {
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
@@ -1041,6 +1022,14 @@
 
 .smallButtonDanger:hover {
   background: var(--sp-outage-soft);
+}
+
+.smallButtonSuccess {
+  color: var(--sp-operational-ink);
+}
+
+.smallButtonSuccess:hover {
+  background: var(--sp-operational-soft);
 }
 
 .button:disabled,

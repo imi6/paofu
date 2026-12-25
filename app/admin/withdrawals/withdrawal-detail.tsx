@@ -9,6 +9,8 @@ import {
   formatSettlementPrice,
   type SettlementSegment,
 } from "@/lib/settlement-pricing-math";
+import { AdminActionForm } from "../admin-action-form";
+import { reviewWithdrawalAction } from "./actions";
 import adminStyles from "../admin.module.css";
 import styles from "./withdrawal-detail.module.css";
 
@@ -232,7 +234,7 @@ function QrImages({ links }: { links: PayoutQrLink[] }) {
 }
 
 /** Clickable payout info: opens QR codes for wallets/Alipay/WeChat, or a details popup for Binance/OKX. */
-export function PayoutQrButton({ text, qrLinks }: { text: string; qrLinks: PayoutQrLink[] }) {
+export function PayoutQrButton({ text, qrLinks, payableUsd }: { text: string; qrLinks: PayoutQrLink[]; payableUsd: string | null }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -251,6 +253,12 @@ export function PayoutQrButton({ text, qrLinks }: { text: string; qrLinks: Payou
             <h2 id={titleId}>{hasQr ? t("收款码", "Payout QR code") : t("收款信息", "Payout details")}</h2>
           </div>
           <p className={styles.payoutPopupText}><bdi>{text}</bdi></p>
+          {payableUsd && (
+            <p className={styles.payoutAmount}>
+              <span>{t("应结 U", "Payable (USDT)")}</span>
+              <strong>{payableUsd} U</strong>
+            </p>
+          )}
           {hasQr && <QrImages links={qrLinks} />}
           <div className={styles.actions}>
             <button type="button" className={adminStyles.buttonSecondary} onClick={() => dialog.current?.close()}>
@@ -258,6 +266,48 @@ export function PayoutQrButton({ text, qrLinks }: { text: string; qrLinks: Payou
             </button>
           </div>
         </div>
+      </dialog>
+    </>
+  );
+}
+
+export function RejectWithdrawalButton({
+  id, filter, station, member,
+}: { id: string; filter: string; station: string | null; member: string | null }) {
+  const { t } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  return (
+    <>
+      <button type="button" className={`${adminStyles.smallButton} ${adminStyles.smallButtonDanger}`}
+        aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        {t("拒绝", "Reject")}
+      </button>
+      <dialog ref={dialog} className={`pf-dialog ${styles.rejectDialog}`} aria-labelledby={titleId}
+        onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}>
+        <AdminActionForm action={reviewWithdrawalAction} className={styles.rejectContent}>
+          <div className={styles.header}>
+            <h2 id={titleId}>{t("拒绝提现申请", "Reject withdrawal request")}</h2>
+          </div>
+          <input type="hidden" name="id" value={id} />
+          <input type="hidden" name="filter" value={filter} />
+          {station && <input type="hidden" name="station" value={station} />}
+          {member && <input type="hidden" name="member" value={member} />}
+          <label className={styles.rejectField}>
+            <span>{t("拒绝原因（必填）", "Rejection reason (required)")}</span>
+            <textarea className={styles.reasonTextarea} name="reason" required maxLength={500} rows={4}
+              placeholder={t("请填写拒绝原因，会员将在账单页看到。", "Enter the reason; the member will see it on the Bills page.")} />
+          </label>
+          <p className={styles.rejectHint}>{t("拒绝不会修改已结算刀数，会员可以重新申请。", "Rejecting leaves settled knife USD unchanged; the member can submit again.")}</p>
+          <div className={styles.actions}>
+            <button type="button" className={adminStyles.buttonSecondary} onClick={() => dialog.current?.close()}>
+              {t("取消", "Cancel")}
+            </button>
+            <button type="submit" name="decision" value="reject" className={adminStyles.buttonDanger}>
+              {t("确认拒绝", "Confirm reject")}
+            </button>
+          </div>
+        </AdminActionForm>
       </dialog>
     </>
   );

@@ -34,7 +34,7 @@ import styles from "../admin.module.css";
 import pageStyles from "./withdrawals.module.css";
 import { memberTime } from "../members/member-list";
 import { reviewWithdrawalAction } from "./actions";
-import { PayoutFallbackDialog, PayoutQrButton, WithdrawalDetailDialog, type FallbackPayout } from "./withdrawal-detail";
+import { PayoutFallbackDialog, PayoutQrButton, RejectWithdrawalButton, WithdrawalDetailDialog, type FallbackPayout } from "./withdrawal-detail";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
@@ -253,7 +253,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     </td>
                     <td data-label={t("收款信息", "Payout details")}>
                       {record.payout ? (
-                        <PayoutQrButton text={payoutDestinationText(record.payout, locale === "en", false)} qrLinks={qrLinks} />
+                        <PayoutQrButton text={payoutDestinationText(record.payout, locale === "en", false)} qrLinks={qrLinks} payableUsd={payableUsd} />
                       ) : <PayoutFallbackDialog payouts={fallbackPayouts.get(record.memberId) ?? []} />}
                     </td>
                     <td data-label={t("申请金额（USD）", "Requested (USD)")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
@@ -295,22 +295,12 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                             <input type="hidden" name="filter" value={status} />
                             {stationFilter && <input type="hidden" name="station" value={stationFilter} />}
                             {member && <input type="hidden" name="member" value={member} />}
-                            <button type="submit" name="decision" value="approve" className={styles.smallButton} disabled={record.status !== "pending"}>
-                              {t("批准并登记", "Approve & record")}
+                            <button type="submit" name="decision" value="approve"
+                              className={`${styles.smallButton} ${styles.smallButtonSuccess}`} disabled={record.status !== "pending"}>
+                              {t("批准", "Approve")}
                             </button>
                           </AdminActionForm>
-                          <AdminActionForm action={reviewWithdrawalAction} className={styles.rejectForm}>
-                            <input type="hidden" name="id" value={record.id} />
-                            <input type="hidden" name="filter" value={status} />
-                            {stationFilter && <input type="hidden" name="station" value={stationFilter} />}
-                            {member && <input type="hidden" name="member" value={member} />}
-                            <input className={styles.reasonInput} name="reason" required maxLength={500}
-                              placeholder={t("拒绝原因（必填）", "Rejection reason (required)")}
-                              aria-label={t("拒绝原因（必填）", "Rejection reason (required)")} />
-                            <button type="submit" name="decision" value="reject" className={`${styles.smallButton} ${styles.smallButtonDanger}`}>
-                              {t("拒绝", "Reject")}
-                            </button>
-                          </AdminActionForm>
+                          <RejectWithdrawalButton id={record.id} filter={status} station={stationFilter} member={member} />
                         </>}
                         <WithdrawalDetailDialog detail={{
                           id: record.id,
