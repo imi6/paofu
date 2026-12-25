@@ -122,6 +122,18 @@ export function totalSuppliedUsd(
   return total;
 }
 
+/**
+ * Total supplied USD on one platform from its binding snapshot.
+ * Returns null when the member has no snapshot for that platform.
+ */
+export function stationSuppliedUsd(
+  snapshots: ReadonlyArray<{ stationId: string; totalUsd: string }>,
+  stationId: string,
+): string | null {
+  const snapshot = snapshots.find(item => item.stationId === stationId);
+  return snapshot ? snapshot.totalUsd : null;
+}
+
 function addRecord(current: WithdrawalTotals, record: WithdrawalRecordLike): WithdrawalTotals | null {
   if (record.status === "approved") {
     const approvedUsd = addKnifeUsd(current.approvedUsd, record.amountUsd);

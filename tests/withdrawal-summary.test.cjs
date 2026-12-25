@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   summarizeWithdrawals, remainingAfterWithdrawal, seatTotalsKey,
-  previousWithdrawals, selectWithdrawalStation, totalSuppliedUsd,
+  previousWithdrawals, selectWithdrawalStation, stationSuppliedUsd, totalSuppliedUsd,
 } = require("../lib/withdrawal-summary.ts");
 
 test("按会员与会员+号台汇总已批准、待审核和已拒绝的提现额度", () => {
@@ -81,6 +81,18 @@ test("会员账号总金额按号台去重后累加已提现与未提现的全�
     { stationId: "g1", totalUsd: "268.7485" },
   ]), "1000.0000");
   assert.equal(totalSuppliedUsd([{ stationId: "desk", totalUsd: "bad" }]), null);
+});
+
+test("当前号台总金额只取该号台的绑定快照，没有快照时返回 null", () => {
+  const snapshots = [
+    { stationId: "desk", totalUsd: "2766.6104" },
+    { stationId: "desk", totalUsd: "2766.6104" },
+    { stationId: "g1", totalUsd: "56.4102" },
+  ];
+  assert.equal(stationSuppliedUsd(snapshots, "desk"), "2766.6104");
+  assert.equal(stationSuppliedUsd(snapshots, "g1"), "56.4102");
+  assert.equal(stationSuppliedUsd(snapshots, "missing"), null);
+  assert.equal(stationSuppliedUsd([], "desk"), null);
 });
 
 test("后台提现列表默认选中当前号台而不是全部号台", () => {

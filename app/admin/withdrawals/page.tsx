@@ -23,7 +23,7 @@ import {
   remainingAfterWithdrawal,
   seatTotalsKey,
   selectWithdrawalStation,
-  totalSuppliedUsd,
+  stationSuppliedUsd,
   type WithdrawalTotals,
 } from "@/lib/withdrawal-summary";
 import { AdminActionForm } from "../admin-action-form";
@@ -204,9 +204,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     const memberTotals = totals.byMember.get(record.memberId);
                     const seatTotals = totals.bySeat.get(seatTotalsKey(record.memberId, record.stationId));
                     const snapshots = snapshotsByMember.get(record.memberId) ?? [];
-                    const memberTotalUsd = snapshots.length
-                      ? totalSuppliedUsd(snapshots.map(snapshot => ({ stationId: snapshot.stationId, totalUsd: snapshot.summary.totalUsd }))) ?? record.totalUsd
-                      : record.totalUsd;
+                    const stationTotalUsd = stationSuppliedUsd(
+                      snapshots.map(snapshot => ({ stationId: snapshot.stationId, totalUsd: snapshot.summary.totalUsd })),
+                      record.stationId,
+                    ) ?? record.totalUsd;
                     const previous = previousByRecord.get(record.id);
                     const remainingAfter = remainingAfterWithdrawal(record);
                     return <tr key={record.id}>
@@ -214,7 +215,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <td data-label={t("号台", "Platform")}><bdi>{record.stationName}</bdi></td>
                     <td data-label={t("绑定账号", "Linked account")}><bdi>{record.accountId ?? record.accountMasked}</bdi></td>
                     <td data-label={t("总金额", "Total")}>
-                      <strong>{formatKnifeUsd(memberTotalUsd)}</strong>
+                      <strong>{formatKnifeUsd(stationTotalUsd)}</strong>
                     </td>
                     <td data-label={t("收款信息", "Payout details")}>
                       {record.payout ? <>
