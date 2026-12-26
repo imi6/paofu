@@ -92,7 +92,7 @@
   border: 1px solid #252f43;
   border-radius: var(--radius-card);
   background:
-    radial-gradient(circle at 94% 3%, rgb(120 196 156 / 23%), transparent 35%),
+    radial-gradient(circle at 94% 3%, rgb(96 168 238 / 24%), transparent 35%),
     linear-gradient(145deg, #141b28 0%, #172132 56%, #111722 100%);
   color: #f7faf9;
   box-shadow: 0 22px 40px -30px rgb(15 20 34 / 60%);
@@ -133,7 +133,7 @@
   border: 1px solid rgb(255 255 255 / 22%);
   border-radius: 14px;
   background: rgb(255 255 255 / 7%);
-  color: #9ce0b8;
+  color: #93c8fa;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 22px;
   font-weight: 500;
@@ -160,8 +160,8 @@
   width: 14px;
   height: 14px;
   margin-bottom: 12px;
-  border: 2px solid rgb(156 224 184 / 32%);
-  border-top-color: #9ce0b8;
+  border: 2px solid rgb(147 200 250 / 32%);
+  border-top-color: #93c8fa;
   border-radius: 50%;
   animation: apihub-spin 900ms linear infinite;
 }
@@ -202,10 +202,10 @@
   min-height: 26px;
   align-items: center;
   padding: 0 10px;
-  border: 1px solid rgb(156 224 184 / 24%);
+  border: 1px solid rgb(147 200 250 / 26%);
   border-radius: 999px;
-  background: rgb(156 224 184 / 10%);
-  color: #a4e4bd;
+  background: rgb(147 200 250 / 12%);
+  color: #a8d5fc;
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;

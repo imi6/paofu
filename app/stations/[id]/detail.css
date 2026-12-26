@@ -111,7 +111,7 @@
 .sd-tier { text-align: left; justify-content: space-between; font-weight: 650; }
 .sd-tier[aria-pressed="true"], .sd-price button:hover { color: var(--sp-operational-ink); }
 .sd-tier::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-panel); }
-.sd-tier:active::after { background: rgb(22 163 110 / 6%); }
+.sd-tier:active::after { background: rgb(45 125 200 / 7%); }
 .sd-tier:focus-visible { outline: none; }
 .sd-tier:focus-visible::after { outline: 2px solid var(--brand-forest); outline-offset: 2px; }
 .sd-price { flex-wrap: wrap; align-items: baseline; gap: 0 6px; }

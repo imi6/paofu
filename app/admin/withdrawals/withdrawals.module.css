@@ -32,9 +32,9 @@
 }
 
 .statusBadge[data-status="approved"] {
-  border-color: color-mix(in srgb, var(--sp-operational) 32%, transparent);
-  background: var(--sp-operational-soft);
-  color: var(--sp-operational-ink);
+  border-color: var(--status-paid-border);
+  background: var(--status-paid-bg);
+  color: var(--status-paid-ink);
 }
 
 .statusBadge[data-status="rejected"] {

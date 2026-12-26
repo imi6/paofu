@@ -84,8 +84,8 @@
   align-items: center;
   padding: 3px 9px;
   border-radius: 999px;
-  background: var(--sp-operational-soft);
-  color: var(--sp-operational-ink);
+  background: var(--status-paid-bg);
+  color: var(--status-paid-ink);
   font-size: 12px;
   font-weight: 600;
 }

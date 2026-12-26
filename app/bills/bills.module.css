@@ -348,9 +348,9 @@
   color: var(--sp-degraded-ink) !important;
 }
 .withdrawStatus[data-status="approved"] {
-  border-color: color-mix(in srgb, var(--sp-operational) 34%, transparent);
-  background: var(--sp-operational-soft);
-  color: var(--sp-operational-ink) !important;
+  border-color: var(--status-paid-border);
+  background: var(--status-paid-bg);
+  color: var(--status-paid-ink) !important;
 }
 .withdrawStatus[data-status="rejected"] {
   border-color: color-mix(in srgb, var(--sp-outage) 34%, transparent);

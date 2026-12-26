@@ -41,13 +41,18 @@
   --major-game: #e59a16;
   --major-game-soft: #fef6e0;
   --major-game-ink: #b47409;
-  --major-animation: #10b981;
+  --major-animation: #2d7dc8;
 
-  /* Semantic Status Palette */
-  --sp-operational: #16a36e;
-  --sp-operational-hover: #128a5d;
-  --sp-operational-soft: #e8f8f1;
-  --sp-operational-ink: #118257;
+  /* Unified Mascot Cerulean-Blue Operational & Accent Palette */
+  --sp-operational: #2d7dc8;
+  --sp-operational-hover: #246bb2;
+  --sp-operational-soft: #eaf3fc;
+  --sp-operational-ink: #1e62a6;
+
+  /* Dedicated Semantic Paid-Status Green (for withdrawal paid badges) */
+  --status-paid-bg: #e8f8f1;
+  --status-paid-ink: #118257;
+  --status-paid-border: rgb(22 163 110 / 32%);
 
   --sp-degraded: #e59a16;
   --sp-degraded-hover: #c9830c;
@@ -883,8 +888,8 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
     animation: pf-pulse 3s ease-in-out infinite;
   }
   @keyframes pf-pulse {
-    0%, 100% { box-shadow: 0 0 0 3px rgb(22 163 110 / 20%); }
-    50% { box-shadow: 0 0 0 6px rgb(22 163 110 / 6%); }
+    0%, 100% { box-shadow: 0 0 0 3px rgb(45 125 200 / 22%); }
+    50% { box-shadow: 0 0 0 6px rgb(45 125 200 / 7%); }
   }
 }
 
@@ -1362,10 +1367,14 @@ html[data-theme="dark"] {
   --major-game-soft: #332711;
   --major-game-ink: #fbbf24;
 
-  --sp-operational: #18b57a;
-  --sp-operational-hover: #149d69;
-  --sp-operational-soft: #102d24;
-  --sp-operational-ink: #4ade9f;
+  --sp-operational: #4796e0;
+  --sp-operational-hover: #3683cc;
+  --sp-operational-soft: #13253a;
+  --sp-operational-ink: #7ec0fa;
+
+  --status-paid-bg: #102d24;
+  --status-paid-ink: #4ade9f;
+  --status-paid-border: rgb(74 222 159 / 32%);
   --sp-degraded-soft: #332711;
   --sp-degraded-ink: #fbbf24;
   --sp-partial-soft: #351621;
