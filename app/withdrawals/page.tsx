@@ -21,7 +21,7 @@ function parsePage(raw: string | string[] | undefined): number {
 export default async function PublicWithdrawalsPage({ searchParams }: {
   searchParams: Promise<{ page?: string | string[] }>;
 }) {
-  const [{ locale, t }, params, rate] = await Promise.all([
+  const [{ t }, params, rate] = await Promise.all([
     getI18n(),
     searchParams,
     readRate().catch(() => "6.7"),
@@ -30,14 +30,6 @@ export default async function PublicWithdrawalsPage({ searchParams }: {
   const result = await listPublicApprovedWithdrawals(page, rate).catch(() => ({
     records: [], total: 0, page: 1, pageCount: 1,
   }));
-  const timeFormat = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "zh-CN", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  });
-  const formatTime = (value: string) => {
-    const date = new Date(value);
-    return Number.isFinite(date.getTime()) ? timeFormat.format(date) : value;
-  };
   const hrefFor = (target: number) => target > 1 ? `/withdrawals?page=${target}` : "/withdrawals";
 
   return (
@@ -45,10 +37,11 @@ export default async function PublicWithdrawalsPage({ searchParams }: {
       <section className={styles.page}>
         <header className={styles.head}>
           <h1>{t("提现记录", "Withdrawal records")}</h1>
-          <p>{t(
-            "仅展示后台提现管理中「已批准」且应结 U 小于 1000 的记录；会员信息已脱敏，不展示收款信息和申请后剩余。",
-            "Only approved records from withdrawal management with 应结 U below 1000 are shown. Member information is masked; payout details and remaining balance are not shown.",
-          )}</p>
+          <p>
+            {t("仅展示后台提现管理中「已批准」且应结 U 小于 ", "Only approved records from withdrawal management with 应结 U below ")}
+            <strong className={styles.limitHighlight}>1000</strong>
+            {t(" 的记录；会员信息已脱敏，不展示收款信息和申请后剩余。", " are shown. Member information is masked; payout details and remaining balance are not shown.")}
+          </p>
         </header>
         <div className={styles.card}>
           {result.records.length === 0 ? (
@@ -63,7 +56,6 @@ export default async function PublicWithdrawalsPage({ searchParams }: {
                     <th>{t("申请金额", "Requested")}</th>
                     <th>{t("应结 U", "Payable (USDT)")}</th>
                     <th>{t("总提现", "Total withdrawn")}</th>
-                    <th>{t("提交时间", "Submitted")}</th>
                     <th>{t("状态", "Status")}</th>
                   </tr>
                 </thead>
@@ -75,7 +67,6 @@ export default async function PublicWithdrawalsPage({ searchParams }: {
                       <td data-label={t("申请金额", "Requested")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
                       <td data-label={t("应结 U", "Payable (USDT)")}><strong>{record.payableUsd} U</strong></td>
                       <td data-label={t("总提现", "Total withdrawn")}>{formatKnifeUsd(record.totalWithdrawnUsd)}</td>
-                      <td data-label={t("提交时间", "Submitted")}><time dateTime={record.createdAt}>{formatTime(record.createdAt)}</time></td>
                       <td data-label={t("状态", "Status")}><span className={styles.status}>{t("已批准", "Approved")}</span></td>
                     </tr>
                   ))}
