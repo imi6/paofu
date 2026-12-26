@@ -12,7 +12,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type FormEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -186,10 +185,8 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
   const [pendingPath, setPendingPath] = useState<string | null>(null);
   const [progressState, setProgressState] = useState<"idle" | "loading" | "done">("idle");
   const [calcOpen, setCalcOpen] = useState(false);
-  const [headerQuery, setHeaderQuery] = useState("");
   const request = useRef<AbortController | null>(null);
   const headerRef = useRef<HTMLElement>(null);
-  const headerSearchRef = useRef<HTMLInputElement>(null);
   const desktopNavRef = useRef<HTMLElement>(null);
   const mobileDockRef = useRef<HTMLElement>(null);
   const calculator = useRef<HTMLDialogElement>(null);
@@ -208,23 +205,6 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
     setMarket(initial);
     return () => request.current?.abort();
   }, [initial]);
-
-  // Global Cmd+K / Ctrl+K shortcut to jump straight into the header search bar.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        if (document.querySelector("dialog[open]")) return;
-        const input = headerSearchRef.current;
-        if (input && input.offsetWidth > 0) {
-          event.preventDefault();
-          input.focus();
-          input.select();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   // Update scrolled shadow directly on the header DOM node with hysteresis so scrolling never jitters.
   useEffect(() => {
@@ -290,24 +270,6 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
     setPendingPath(targetPath);
     setProgressState("loading");
   }, [pathname]);
-
-  const onHeaderSearchChange = useCallback((value: string) => {
-    setHeaderQuery(value);
-    if (pathname === "/" || pathname === "/platforms") {
-      window.dispatchEvent(new CustomEvent(GLOBAL_SEARCH_EVENT, { detail: value }));
-    }
-  }, [pathname]);
-
-  const onHeaderSearchSubmit = useCallback((event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const q = headerQuery.trim();
-    if (pathname === "/" || pathname === "/platforms") {
-      window.dispatchEvent(new CustomEvent(GLOBAL_SEARCH_EVENT, { detail: q }));
-      return;
-    }
-    startNavFeedback("/platforms");
-    router.push(q ? `/platforms?q=${encodeURIComponent(q)}` : "/platforms");
-  }, [headerQuery, pathname, router, startNavFeedback]);
 
   const onAppClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.button !== 0) return;
@@ -466,18 +428,17 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
             </div>
 
             <div className="pf-navtools">
-              <form className="pf-header-search" role="search" onSubmit={onHeaderSearchSubmit}>
-                <Icon name="search" size={13} />
-                <input
-                  ref={headerSearchRef}
-                  type="search"
-                  value={headerQuery}
-                  onChange={e => onHeaderSearchChange(e.target.value)}
-                  placeholder={t("搜索号台、模型、功能...", "Search platforms, models...")}
-                  aria-label={t("搜索号台、模型、功能", "Search platforms and models")}
-                />
-                <kbd className="pf-header-kbd" aria-hidden="true">⌘K</kbd>
-              </form>
+              <Link
+                href="/partner"
+                className="pf-header-partner"
+                aria-label={t("平台合作", "Partner with us")}
+                onPointerEnter={() => prefetchRoute("/partner")}
+                onFocus={() => prefetchRoute("/partner")}
+              >
+                <Icon name="users" size={14} />
+                <span>{t("平台合作", "Partner")}</span>
+                <Icon name="upRight" size={13} />
+              </Link>
 
               <Link
                 href="/"

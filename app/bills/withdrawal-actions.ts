@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { DataValidationError } from "@/lib/db";
 import { getBindingSnapshots } from "@/lib/external-snapshots";
 import { getI18n } from "@/lib/i18n-server";
+import { isStationWithdrawalEnabled } from "@/lib/inventory";
 import { remainingKnifeUsd, wholeKnifeUsd } from "@/lib/knife-usd";
 import { currentMember } from "@/lib/members";
 import { boundPayoutDestinations } from "@/lib/payout-method";
@@ -28,6 +29,9 @@ export async function requestWithdrawalAction(expectedMemberId: string, stationI
     }
     if (typeof stationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) {
       return { ok: false, error: t("号台信息无效，请刷新页面后重试。", "Invalid platform. Refresh and try again.") };
+    }
+    if (!(await isStationWithdrawalEnabled(stationId))) {
+      return { ok: false, error: t("该号台已关闭站内提现，请前往该号台自己的系统申请提现。", "Platform-side withdrawals are disabled for this platform. Withdraw through the supplier’s own system instead.") };
     }
     const [profile, payoutMethods] = await Promise.all([
       getSettlementProfile(member.id),

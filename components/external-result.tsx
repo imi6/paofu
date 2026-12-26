@@ -24,7 +24,8 @@ export function ExternalResult({ provider, summary, english, pending, error, war
       : provider === "g1" ? t("G1平台", "G1 platform")
         : provider === "kangaroo" ? t("袋鼠总供货商", "Kangaroo supplier")
           : provider === "supper" ? t("Supper 总供应商", "Supper supplier")
-            : provider === "tmd" ? t("TMD 总供应商", "TMD supplier") : t("119平台", "119 platform");
+            : provider === "tmd" ? t("TMD 总供应商", "TMD supplier")
+              : provider === "nonoapi" ? t("NonoAPI 总供应商", "NonoAPI supplier") : t("119平台", "119 platform");
   const scope = provider === "apihub"
     ? t("全部号台合计，不重复计算展开明细", "All platforms combined, excluding expanded detail rows")
     : provider === "bykey"
@@ -37,6 +38,8 @@ export function ExternalResult({ provider, summary, english, pending, error, war
             ? t("Supper 总供应商账号用量汇总", "Supper supplier account usage summary")
             : provider === "tmd"
               ? t("TMD 总供应商账号用量汇总", "TMD supplier account usage summary")
+              : provider === "nonoapi"
+                ? t("NonoAPI 总供应商账号消耗汇总", "NonoAPI supplier account usage summary")
               : t("119 供应商子账号账单汇总", "119 supplier sub-account bills");
   const stale = data && (previous || pending || !!error);
 
@@ -65,6 +68,8 @@ export function ExternalResult({ provider, summary, english, pending, error, war
                 ? t("Supper 总供应商账号最近 30 天用量", "Supper supplier account last-30-day usage")
                 : provider === "tmd"
                   ? t("TMD 总供应商账号最近 30 天用量", "TMD supplier account last-30-day usage")
+                  : provider === "nonoapi"
+                    ? t("NonoAPI 总供应商账号累计消耗", "NonoAPI supplier account cumulative usage")
                   : data.entryCount === 0 ? t("查询范围内无账目", "No entries in this scope")
               : t(`${data.entryCount} 条账目`, `${data.entryCount} ${data.entryCount === 1 ? "entry" : "entries"}`)}</div>
           <div>{t("更新时间（北京时间）", "Updated (Beijing time)")} <time dateTime={data.fetchedAt}>{beijing.format(new Date(data.fetchedAt))}</time></div>

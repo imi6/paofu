@@ -235,6 +235,11 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
     const seat = await db.prepare(`SELECT 1 FROM inventory_seats
       WHERE member_id=? AND claimed_station_id=? FOR UPDATE`).get(memberId, stationId);
     if (!seat) throw new DataValidationError(invalid);
+    const withdrawalSetting = await db.prepare(`SELECT enabled FROM station_withdrawal_settings
+      WHERE station_id=? FOR UPDATE`).get<{ enabled: number | boolean }>(stationId);
+    if (withdrawalSetting && !Boolean(withdrawalSetting.enabled)) {
+      throw new DataValidationError("该号台已关闭站内提现。");
+    }
     const pending = await db.prepare(`SELECT id FROM member_withdrawal_requests
       WHERE member_id=? AND station_id=? AND status='pending' LIMIT 1 FOR UPDATE`).get(memberId, stationId);
     if (pending) throw new DataValidationError(invalid);

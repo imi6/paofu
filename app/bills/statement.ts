@@ -39,7 +39,7 @@ export type LinkedBindingSnapshot = { bindingId: string; stationId: string; summ
 // background-synced summary stored for that station's approved binding.
 export function linkedAccountSummary(
   stationId: string,
-  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string; provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" }>,
+  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string; accountId?: string; provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" }>,
   snapshots: readonly LinkedBindingSnapshot[],
 ) {
   if (!stationId) return null;
@@ -47,20 +47,28 @@ export function linkedAccountSummary(
   if (!binding) return null;
   const snapshot = snapshots.find(item =>
     item.bindingId === binding.id && item.stationId === stationId && item.summary.masked === binding.masked);
-  return binding.provider
-    ? { masked: binding.masked, summary: snapshot?.summary ?? null, provider: binding.provider }
-    : { masked: binding.masked, summary: snapshot?.summary ?? null };
+  const result: {
+    masked: string;
+    accountId?: string;
+    summary: ExternalSummary | null;
+    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
+  } = { masked: binding.masked, summary: snapshot?.summary ?? null };
+  if (binding.accountId) result.accountId = binding.accountId;
+  if (binding.provider) result.provider = binding.provider;
+  return result;
 }
 
 export type BillStationOption = {
   id: string;
   name: string;
   masked: string | null;
-  provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd";
+  accountId: string | null;
+  provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
   summary: ExternalSummary | null;
   settledUsd: string;
   availableUsd: string | null;
   withdrawableUsd: string | null;
+  withdrawalEnabled: boolean;
 };
 
 type BillStationInput = {
@@ -71,10 +79,12 @@ type BillStationInput = {
     stationName?: string;
     status: string;
     masked: string;
-    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd";
+    accountId?: string;
+    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
   }>;
   snapshots: readonly LinkedBindingSnapshot[];
   settlements: ReadonlyMap<string, { settledUsd: string }>;
+  withdrawalSettings?: Readonly<Record<string, boolean>>;
 };
 
 /** Per-platform balances shown as switchable tabs on My Bills. */
@@ -97,11 +107,13 @@ export function billStationOptions(input: BillStationInput): BillStationOption[]
     return {
       ...station,
       masked: linked?.masked ?? null,
+      accountId: linked?.accountId ?? null,
       ...(linked?.provider ? { provider: linked.provider } : {}),
       summary: linked?.summary ?? null,
       settledUsd,
       availableUsd,
       withdrawableUsd,
+      withdrawalEnabled: input.withdrawalSettings?.[station.id] ?? true,
     };
   });
 }

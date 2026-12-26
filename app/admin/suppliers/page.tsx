@@ -17,6 +17,7 @@ import { G1Query } from "./g1-query-form";
 import { KangarooQuery } from "./kangaroo-query-form";
 import { SupperQuery } from "./supper-query-form";
 import { TmdQuery } from "./tmd-query-form";
+import { NonoapiQuery } from "./nonoapi-query-form";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
@@ -34,8 +35,8 @@ export default async function SuppliersPage({ searchParams }: {
 }) {
   await requireAdminPage();
   const [{ locale, t }, params, adminPath, credentials, captcha, guardCookie,
-    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult] = await Promise.all([
+    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials,
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult] = await Promise.all([
     getI18n(),
     searchParams,
     getRequestAdminPath(),
@@ -48,6 +49,7 @@ export default async function SuppliersPage({ searchParams }: {
     getSupplierCredentialsSummary("kangaroo").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("supper").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("tmd").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getSupplierCredentialsSummary("nonoapi").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getAdminSupplierSnapshot("apihub").catch(() => null),
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
@@ -55,6 +57,7 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("kangaroo").catch(() => null),
     getAdminSupplierSnapshot("supper").catch(() => null),
     getAdminSupplierSnapshot("tmd").catch(() => null),
+    getAdminSupplierSnapshot("nonoapi").catch(() => null),
   ]);
   const suppliersPage = await getApiHubSuppliersPage(parseApiHubSuppliersPage(params.page)).catch(() => ({
     suppliers: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null,
@@ -234,6 +237,20 @@ export default async function SuppliersPage({ searchParams }: {
                   </section>
                   <p className={base.muted}>
                     {t("口径：TMD 总供应商「子供应商用量」最近 30 天全部子供应商的使用金额合计及每个子供应商的使用金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: TMD supplier last-30-day usage total across all sub-vendors and each sub-vendor’s usage (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
+                  </p>
+                </>
+              ),
+            },
+            {
+              id: "nonoapi",
+              label: t("NonoAPI 总供应商", "NonoAPI supplier"),
+              content: (
+                <>
+                  <section className={base.card}>
+                    <NonoapiQuery initialCredentials={nonoapiCredentials} initialResult={nonoapiResult} />
+                  </section>
+                  <p className={base.muted}>
+                    {t("口径：NonoAPI 总供应商「子站树」中全部下级子账号（层级 ≥ 1）的消耗金额合计及每个子账号的消耗金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: NonoAPI supplier subsite tree usage total across all downstream sub-accounts (tier ≥ 1) and each sub-account’s usage (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
                   </p>
                 </>
               ),

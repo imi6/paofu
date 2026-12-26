@@ -19,6 +19,7 @@ function fixture(t, overrides = {}) {
     "@/lib/db": { DataValidationError },
     "@/lib/external-snapshots": { getBindingSnapshots: async () => overrides.snapshots ?? [] },
     "@/lib/i18n-server": { getI18n: async () => ({ locale: "zh-CN", t: (zh, en) => zh ?? en }) },
+    "@/lib/inventory": { isStationWithdrawalEnabled: async () => overrides.withdrawalEnabled ?? true },
     "@/lib/knife-usd": require("../lib/knife-usd.ts"),
     "@/lib/members": { currentMember: async () => "member" in overrides ? overrides.member : { id: "m-1" } },
     "@/lib/request-admin-path": { getRequestAdminPath: async () => "/ops" },
@@ -148,4 +149,12 @@ test("提现申请参数和数据库异常返回安全错误信息", async (t) =
     assert.equal((await submit("m-1", station, "binance")).ok, false);
     assert.equal(create.mock.callCount(), 0);
   }
+});
+
+test("号台关闭站内提现时拒绝提交申请", async (t) => {
+  const { submit, create } = fixture(t, { withdrawalEnabled: false });
+  const result = await submit("m-1", "desk", "binance");
+  assert.equal(result.ok, false);
+  assert.match(result.error, /站内提现/);
+  assert.equal(create.mock.callCount(), 0);
 });

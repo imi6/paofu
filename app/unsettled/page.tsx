@@ -17,6 +17,7 @@ import { G1BindingForm } from "../claim/g1-binding-form";
 import { KangarooBindingForm } from "../claim/kangaroo-binding-form";
 import { SupperBindingForm } from "../claim/supper-binding-form";
 import { TmdBindingForm } from "../claim/tmd-binding-form";
+import { NonoapiBindingForm } from "../claim/nonoapi-binding-form";
 import { ProviderTabs, type ProviderTabId } from "./provider-tabs";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
@@ -49,8 +50,10 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const kangarooRequests = requests?.filter(item => bindingProviderOf(item) === "kangaroo") ?? null;
   const supperRequests = requests?.filter(item => bindingProviderOf(item) === "supper") ?? null;
   const tmdRequests = requests?.filter(item => bindingProviderOf(item) === "tmd") ?? null;
+  const nonoapiRequests = requests?.filter(item => bindingProviderOf(item) === "nonoapi") ?? null;
   const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ||
-    query.tab === "g1" || query.tab === "kangaroo" || query.tab === "supper" || query.tab === "tmd" ? query.tab : "apihub";
+    query.tab === "g1" || query.tab === "kangaroo" || query.tab === "supper" || query.tab === "tmd" ||
+    query.tab === "nonoapi" ? query.tab : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
       <div>
@@ -106,6 +109,12 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
           <h2 id="tmd-title">{t("TMD 总供应商", "TMD supplier")}</h2>
           <TmdBindingForm key={`tmd:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
             requests={tmdRequests} initial={history?.find(row => row.provider === "tmd") ?? null} />
+        </section> },
+      { id: "nonoapi", label: t("NonoAPI 总供应商", "NonoAPI supplier"), content:
+        <section id="nonoapi" className={`${seats.panel} ${styles.section}`} aria-labelledby="nonoapi-title" tabIndex={-1}>
+          <h2 id="nonoapi-title">{t("NonoAPI 总供应商", "NonoAPI supplier")}</h2>
+          <NonoapiBindingForm key={`nonoapi:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={nonoapiRequests} initial={history?.find(row => row.provider === "nonoapi") ?? null} />
         </section> },
     ]} />
   </PortalShell>;

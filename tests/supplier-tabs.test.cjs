@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const { SUPPLIER_PROVIDERS, resolveSupplierProvider } = require('../app/admin/suppliers/providers.ts');
 
 test('供应商平台标签按登记顺序排列，未知或缺失值默认回到第一个平台', () => {
-  assert.deepEqual(SUPPLIER_PROVIDERS.map(provider => provider.id), ['apihub', 'bykey', '119', 'g1', 'kangaroo', 'supper', 'tmd']);
+  assert.deepEqual(SUPPLIER_PROVIDERS.map(provider => provider.id), ['apihub', 'bykey', '119', 'g1', 'kangaroo', 'supper', 'tmd', 'nonoapi']);
   assert.equal(resolveSupplierProvider('apihub'), 'apihub');
   assert.equal(resolveSupplierProvider('bykey'), 'bykey');
   assert.equal(resolveSupplierProvider('119'), '119');
@@ -13,6 +13,7 @@ test('供应商平台标签按登记顺序排列，未知或缺失值默认回�
   assert.equal(resolveSupplierProvider('kangaroo'), 'kangaroo');
   assert.equal(resolveSupplierProvider('supper'), 'supper');
   assert.equal(resolveSupplierProvider('tmd'), 'tmd');
+  assert.equal(resolveSupplierProvider('nonoapi'), 'nonoapi');
   assert.equal(resolveSupplierProvider(['bykey', 'apihub']), 'bykey');
   assert.equal(resolveSupplierProvider(undefined), 'apihub');
   assert.equal(resolveSupplierProvider(''), 'apihub');

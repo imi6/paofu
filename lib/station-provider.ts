@@ -20,6 +20,7 @@ export function stationBindingProvider(station: StationProviderInput): PlatformP
   if (/袋鼠|kangaroo/.test(text)) return "kangaroo";
   if (/supper|ccgateways/.test(text)) return "supper";
   if (/(^|[^a-z0-9])tmd([^a-z0-9]|$)|tmdapi/.test(text)) return "tmd";
+  if (/nonoapi|nonoapi\.vip/.test(text)) return "nonoapi";
   if (/apihub|nicoai/.test(text)) return "apihub";
   return null;
 }

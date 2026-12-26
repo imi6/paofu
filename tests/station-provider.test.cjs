@@ -18,6 +18,8 @@ test("号台绑定入口按名称、别名和网址识别上游平台", () => {
   assert.equal(stationBindingProvider({ name: "Gemini", websiteUrl: "https://supper.ccgateways.com" }), "supper");
   assert.equal(stationBindingProvider({ name: "Gemini-TMD" }), "tmd");
   assert.equal(stationBindingProvider({ name: "Gemini", websiteUrl: "https://tmdapi.com/vendor-portal/" }), "tmd");
+  assert.equal(stationBindingProvider({ name: "Gemini-NonoAPI" }), "nonoapi");
+  assert.equal(stationBindingProvider({ name: "Gemini", websiteUrl: "https://gcp.nonoapi.vip" }), "nonoapi");
   assert.equal(stationBindingProvider({ name: "Gemini-APIHub" }), "apihub");
   assert.equal(stationBindingProvider({ name: "Gemini 台子", websiteUrl: "https://apihub.nicoai.store" }), "apihub");
   // 未归属已知上游平台的号台不默认回退为 APIHub，避免其他平台误展示 APIHub 绑定入口。

@@ -49,6 +49,9 @@ function fixture(t) {
       id TEXT PRIMARY KEY, member_id TEXT NOT NULL, station_id TEXT NOT NULL, station_name TEXT NOT NULL,
       account_hash TEXT, account_box BLOB, status TEXT NOT NULL, created_at TEXT NOT NULL, reviewed_at TEXT
     );
+    CREATE TABLE station_withdrawal_settings (
+      station_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
+    );
     CREATE TABLE station_settlement_prices (
       station_id TEXT PRIMARY KEY, price_cny TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
     );
@@ -147,6 +150,22 @@ test("会员按总额减已结算提交提现申请，待处理期间不能重�
 
   await assert.rejects(createWithdrawalRequest("a", "desk", base), DataValidationError);
   assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM member_withdrawal_requests").get().count), 1);
+});
+
+test("号台关闭站内提现时事务内拒绝创建申请", async (t) => {
+  const db = fixture(t);
+  db.prepare("INSERT INTO station_withdrawal_settings (station_id, enabled, updated_at) VALUES (?, ?, ?)")
+    .run("desk", 0, "2026-12-01T00:00:00.000Z");
+  await assert.rejects(createWithdrawalRequest("a", "desk", base), error => {
+    assert.equal(error instanceof DataValidationError, true);
+    assert.match(error.message, /站内提现/);
+    return true;
+  });
+  assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM member_withdrawal_requests").get().count), 0);
+
+  db.prepare("UPDATE station_withdrawal_settings SET enabled = 1 WHERE station_id = ?").run("desk");
+  const created = await createWithdrawalRequest("a", "desk", base);
+  assert.equal(created.amountUsd, "7.0000");
 });
 
 test("没有可申请金额、未领取账号或非法数据时不创建提现申请", async (t) => {

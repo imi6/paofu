@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
+import { apiHubAccountHash, g1AccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase, type Database } from "./mysql";
@@ -29,6 +29,7 @@ function bindingProvider(row: Partial<BindingEvidence>, bindingId: string, membe
       if (row.account_hash === kangarooAccountHash(account)) return "kangaroo" as const;
       if (row.account_hash === supperAccountHash(account)) return "supper" as const;
       if (row.account_hash === tmdAccountHash(account)) return "tmd" as const;
+      if (row.account_hash === nonoapiAccountHash(account)) return "nonoapi" as const;
       if (row.account_hash === apiHubAccountHash(account)) return "apihub" as const;
       return null;
     } finally {
@@ -54,7 +55,8 @@ function readBindingSnapshot(
     const summary = parseExternalSummary(JSON.parse(plaintext.toString("utf8")));
     if (summary.fetchedAt !== row.fetched_at) throw new Error("Snapshot metadata mismatch");
     if (summary.provider !== "apihub" && summary.provider !== "119" && summary.provider !== "g1" &&
-        summary.provider !== "kangaroo" && summary.provider !== "supper" && summary.provider !== "tmd") throw new Error("Snapshot provider mismatch");
+        summary.provider !== "kangaroo" && summary.provider !== "supper" && summary.provider !== "tmd" &&
+        summary.provider !== "nonoapi") throw new Error("Snapshot provider mismatch");
     const source = evidence ?? row;
     const actual = bindingProvider(source, bindingId, memberId, stationId);
     if (actual !== null && actual !== summary.provider) throw new Error("Snapshot provider mismatch");
@@ -134,7 +136,8 @@ export async function saveBindingSnapshot(
 ): Promise<void> {
   const stored = parseExternalSummary(summary);
   if (stored.provider !== "apihub" && stored.provider !== "119" && stored.provider !== "g1" &&
-      stored.provider !== "kangaroo" && stored.provider !== "supper" && stored.provider !== "tmd") throw new TypeError("Invalid binding snapshot provider");
+      stored.provider !== "kangaroo" && stored.provider !== "supper" && stored.provider !== "tmd" &&
+      stored.provider !== "nonoapi") throw new TypeError("Invalid binding snapshot provider");
   const db = getDatabase();
   await db.transaction(async () => {
     const binding = await db.prepare(`SELECT id, account_hash, account_box FROM station_bindings

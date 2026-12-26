@@ -28,6 +28,8 @@ export async function register() {
     startSupperAutoProvisionWorker();
     const { startTmdAutoProvisionWorker } = await import("./lib/tmd-auto-provision");
     startTmdAutoProvisionWorker();
+    const { startNonoapiAutoProvisionWorker } = await import("./lib/nonoapi-auto-provision");
+    startNonoapiAutoProvisionWorker();
     {
       const { flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };

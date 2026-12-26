@@ -2,7 +2,7 @@ import "server-only";
 import { getDatabase } from "./mysql";
 import { open, seal } from "./field-vault.cjs";
 
-export type SupplierCredentialProvider = "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd";
+export type SupplierCredentialProvider = "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
 
 export type SupplierCredentials = { username: string; password: string };
 export type SupplierCredentialsSummary = {
@@ -19,7 +19,7 @@ const passwordContext = (provider: SupplierCredentialProvider) =>
   JSON.stringify(["admin-supplier-credentials", provider, "password"]);
 
 function checkProvider(provider: unknown): asserts provider is SupplierCredentialProvider {
-  if (provider !== "bykey" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper" && provider !== "tmd") {
+  if (provider !== "bykey" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper" && provider !== "tmd" && provider !== "nonoapi") {
     throw new TypeError("Invalid supplier provider");
   }
 }
@@ -39,7 +39,8 @@ export function normalizeSupplierCredentials(
   const platformLabel = provider === "119" ? "119 平台"
     : provider === "g1" ? "G1 平台" : provider === "kangaroo" ? "袋鼠总供货商"
       : provider === "supper" ? "Supper 总供应商"
-        : provider === "tmd" ? "TMD 总供应商" : "量序";
+        : provider === "tmd" ? "TMD 总供应商"
+          : provider === "nonoapi" ? "NonoAPI 总供应商" : "量序";
   const accountLabel = `${platformLabel}账号`;
   const passwordLabel = `${platformLabel}密码`;
   if (typeof username !== "string") throw new Error(`请填写有效的${accountLabel}。`);
@@ -113,6 +114,11 @@ export async function saveSupplierCredentials(
   if (provider === "tmd") {
     await getDatabase().prepare(
       "UPDATE station_tmd_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
+    ).run();
+  }
+  if (provider === "nonoapi") {
+    await getDatabase().prepare(
+      "UPDATE station_nonoapi_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
     ).run();
   }
   return { configured: true, usernameMasked: maskUsername(credentials.username), updatedAt: now };

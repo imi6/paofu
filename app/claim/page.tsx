@@ -328,7 +328,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
                 </Link>
                 <Link href="/unsettled" className={css.memberQuickTile}>
                   <strong>{t("外站账号绑定", "External bindings")}</strong>
-                  <span>{t("接入已有 APIHub / G1 / 袋鼠 / Supper / TMD 账号", "Link existing supplier accounts")} <InlineIcon name="arrow" /></span>
+                  <span>{t("接入已有 APIHub / G1 / 袋鼠 / Supper / TMD / NonoAPI 账号", "Link existing supplier accounts")} <InlineIcon name="arrow" /></span>
                 </Link>
                 <Link href="/bills" className={css.memberQuickTile}>
                   <strong>{t("我的结算账单", "Settlement bills")}</strong>
@@ -356,7 +356,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
                 </Link>
                 <Link href={signInHref("/unsettled")} className={css.memberQuickTile}>
                   <strong>{t("外站账号绑定", "External bindings")}</strong>
-                  <span>{t("接入已有 APIHub / G1 / 袋鼠 / Supper / TMD 账号", "Link existing supplier accounts")} <InlineIcon name="arrow" /></span>
+                  <span>{t("接入已有 APIHub / G1 / 袋鼠 / Supper / TMD / NonoAPI 账号", "Link existing supplier accounts")} <InlineIcon name="arrow" /></span>
                 </Link>
                 <Link href={signInHref("/bills")} className={css.memberQuickTile}>
                   <strong>{t("我的结算账单", "Settlement bills")}</strong>

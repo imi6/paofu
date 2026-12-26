@@ -190,15 +190,21 @@
 
 .stationTabs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 12px;
   padding-top: 14px;
 }
+.stationCard {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
 .stationTab {
   display: grid;
+  flex: 1;
   gap: 4px;
   min-width: 0;
-  padding: 14px;
+  padding: 14px 82px 14px 14px;
   border: 1px solid var(--color-line-subtle);
   border-radius: var(--radius-control);
   background: var(--sp-slate-50);
@@ -208,6 +214,48 @@
 }
 .stationTab:hover { border-color: var(--sp-slate-300); background: var(--color-surface-subtle); }
 .stationTabActive { border-color: var(--brand-forest); background: var(--color-surface); box-shadow: var(--shadow-emerald); }
+.stationTabWithdraw {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--brand-forest);
+  border-radius: var(--radius-control);
+  background: var(--brand-forest);
+  color: #ffffff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--shadow-emerald);
+  transform: translateY(-50%);
+  transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
+}
+.stationTabWithdraw:hover {
+  background: var(--brand-forest-hover);
+  border-color: var(--brand-forest-hover);
+}
+.stationTabWithdraw:focus-visible {
+  outline: 2px solid var(--brand-forest);
+  outline-offset: 2px;
+}
+.withdrawDialog {
+  width: min(560px, 94vw);
+}
+.withdrawDialogSheet {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  padding: clamp(20px, 3vw, 26px);
+}
+.withdrawDialogHead { display: grid; gap: 4px; padding-right: 34px; }
+.withdrawDialogHead p { margin: 0; color: var(--sp-slate-500); font-size: 12.5px; }
 .stationTabHead { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .stationTabHead strong { overflow: hidden; color: var(--sp-slate-900); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .stationTab small { color: var(--sp-slate-500); font-size: 12px; }
@@ -239,7 +287,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 18px;
-  margin-top: 14px;
   padding: 14px;
   border: 1px solid var(--color-line-subtle);
   border-radius: var(--radius-control);

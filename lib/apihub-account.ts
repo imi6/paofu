@@ -13,10 +13,12 @@ export const g1AccountHash = (accountId: string) => fingerprint("station-binding
 export const kangarooAccountHash = (accountId: string) => fingerprint("station-binding:kangaroo", accountId.toLowerCase());
 export const supperAccountHash = (accountId: string) => fingerprint("station-binding:supper", accountId.toLowerCase());
 export const tmdAccountHash = (accountId: string) => fingerprint("station-binding:tmd", accountId.toLowerCase());
+export const nonoapiAccountHash = (accountId: string) => fingerprint("station-binding:nonoapi", accountId.toLowerCase());
 
 export const bindingAccountHash = (provider: BindingProvider, accountId: string) =>
   provider === "119" ? one19AccountHash(accountId)
     : provider === "g1" ? g1AccountHash(accountId)
       : provider === "kangaroo" ? kangarooAccountHash(accountId)
         : provider === "supper" ? supperAccountHash(accountId)
-          : provider === "tmd" ? tmdAccountHash(accountId) : apiHubAccountHash(accountId);
+          : provider === "tmd" ? tmdAccountHash(accountId)
+            : provider === "nonoapi" ? nonoapiAccountHash(accountId) : apiHubAccountHash(accountId);
