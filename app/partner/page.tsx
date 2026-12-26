@@ -29,7 +29,6 @@ export default async function PartnerPage() {
   ]);
   const inStock = stations.filter(s => s.collectionStatus === "collecting" && canClaim(s.stock)).length;
   const metrics = [
-    [t("累计核定用量", "Total verified usage"), stats.usage],
     [t("社区成员", "Community members"), members?.total ?? 0],
     [t("在册账号", "Registered seats"), seats],
     [t("公开号台", "Public platforms"), stations.length],
@@ -71,15 +70,14 @@ export default async function PartnerPage() {
         <div className="pf-partner-info">
           <h2>{t("平台概况", "Platform overview")}</h2>
           <dl>
-            {metrics.map(([title, value], index) => (
-              <div key={title} style={index === 0 ? { gridColumn: "1 / -1", overflowWrap: "anywhere" } : undefined}>
+            {metrics.map(([title, value]) => (
+              <div key={title}>
                 <dt>{title}</dt>
                 <dd>{value.toLocaleString(locale, { maximumFractionDigits: 6 })}</dd>
               </div>
             ))}
           </dl>
-          <p>{t("用量为已核算及已付款账单的原始计量值合计，包含不同单位，仅用于说明业务规模，不是结算金额。会员按本站账号去重；在册账号含公开号台中未领取的编号。", "Usage combines the raw quantities from calculated and paid bills across different units. It illustrates the scale of activity, not the settlement amount. Each site account counts as one member. Registered seats include unclaimed seat numbers on public platforms.")}</p>
-          <p>{t("有库存家数仅统计收量中且有可领账号的公开号台。", "Only public platforms accepting usage with seats available to claim count as in stock.")}</p>
+          <p className="pf-partner-hint">{t("有库存家数仅统计收量中且有可领账号的公开号台。", "Only public platforms accepting usage with seats available to claim count as in stock.")}</p>
           <p>{stats.updatedAt ? `${t("最近账单更新：", "Bills last updated: ")}${beijing(stats.updatedAt, locale)}${t("（北京时间）", " (Beijing time)")}` : t("暂无已核算账单", "No bills have been calculated yet")}</p>
           <Link className="pf-textlink" href="/platforms">{t("查看号台大厅", "Browse platforms")} <Icon name="arrow" size={14} /></Link>
         </div>

@@ -926,8 +926,10 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
 .pf-close { position: absolute; top: 12px; right: 12px; z-index: 2; }
 
 /* ── Partnership Page ──────────────────────────────────────────────────── */
-.pf-partnership { display: grid; gap: 20px; }
+.pf-partnership { display: grid; gap: 20px; align-items: stretch; }
 .pf-partnership > div {
+  box-sizing: border-box;
+  height: 100%;
   padding: clamp(26px, 3.6vw, 40px);
   border-radius: var(--radius-card);
 }
@@ -1025,6 +1027,11 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
   letter-spacing: -0.02em;
   color: var(--sp-slate-900);
   margin: 4px 0 0;
+}
+.pf-partner-info .pf-partner-hint {
+  margin: -6px 0 14px;
+  font-size: 12px;
+  color: var(--sp-slate-400);
 }
 
 /* ── Header Utilities (Ghost Icon Controls) ────────────────────────────── */
