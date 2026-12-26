@@ -137,6 +137,14 @@ export async function recordSupplierVolumeSnapshot(
   });
 }
 
+/** Providers that have no lifetime volume row yet (e.g. snapshots saved before this feature). */
+export async function getMissingSupplierVolumeProviders(): Promise<SupplierVolumeProvider[]> {
+  const rows = await getDatabase().prepare("SELECT provider FROM supplier_volume_totals")
+    .all<{ provider: string }>();
+  const present = new Set(rows.map(row => row.provider));
+  return SUPPLIER_VOLUME_PROVIDERS.filter(provider => !present.has(provider));
+}
+
 export async function getSupplierVolumeTotal(): Promise<{ totalUsd: string; updatedAt: string | null }> {
   const row = await getDatabase().prepare(`
     SELECT COALESCE(SUM(accumulated_units), 0) AS totalUnits, MAX(updated_at) AS updatedAt

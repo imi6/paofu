@@ -9,7 +9,7 @@ import type { NonoapiSummary } from "./nonoapi";
 import type { One19ChildAccount, One19KnifeSummary } from "./one19";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
-import { recordSupplierVolumeSnapshot } from "./supplier-volume";
+import { getMissingSupplierVolumeProviders, recordSupplierVolumeSnapshot } from "./supplier-volume";
 import type { SupplierCredentialProvider } from "./admin-supplier-credentials";
 
 export type AdminSupplierSnapshotProvider = SupplierCredentialProvider | "apihub";
@@ -261,5 +261,23 @@ export async function getAdminSupplierSnapshot(
     return null;
   } finally {
     plaintext?.fill(0);
+  }
+}
+
+/** Seeds lifetime supplier volume rows from snapshots saved before volume tracking existed. */
+export async function backfillSupplierVolumeTotals(): Promise<void> {
+  const missing = await getMissingSupplierVolumeProviders();
+  if (!missing.length) return;
+  const readSnapshot = getAdminSupplierSnapshot as (
+    provider: (typeof missing)[number],
+  ) => Promise<{ username: string; totalUsd: string; fetchedAt: string } | null>;
+  for (const provider of missing) {
+    try {
+      const snapshot = await readSnapshot(provider);
+      if (!snapshot) continue;
+      await recordSupplierVolumeSnapshot(provider, snapshot.username, snapshot.totalUsd, snapshot.fetchedAt);
+    } catch {
+      // Leave this provider to the next sync or page load; never break the page.
+    }
   }
 }

@@ -161,18 +161,11 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             <div>
               <dt>{t("总提现", "Total withdrawn")}</dt>
               <dd>
-                {detail.previousAmountUsd ? <>
-                  {detail.previousAmountUsd}
-                  <span className={styles.formula}>
-                    {t(`已提现 ${detail.previousApprovedBeforeUsd}`, `Withdrawn ${detail.previousApprovedBeforeUsd}`)}
-                    {detail.previousSubmittedAt ? ` · ${detail.previousSubmittedAt}` : ""}
-                  </span>
-                </> : <>
-                  {t("首次提现", "First withdrawal")}
-                  <span className={styles.formula}>
-                    {t(`已提现 ${detail.previousApprovedBeforeUsd}`, `Withdrawn ${detail.previousApprovedBeforeUsd}`)}
-                  </span>
-                </>}
+                {detail.status === "rejected" ? detail.previousApprovedBeforeUsd : detail.totalUsd}
+                <span className={styles.formula}>
+                  {t(`已提现 ${detail.previousApprovedBeforeUsd}`, `Withdrawn ${detail.previousApprovedBeforeUsd}`)}
+                  {detail.previousSubmittedAt ? ` · ${detail.previousSubmittedAt}` : ""}
+                </span>
               </dd>
             </div>
             <div>

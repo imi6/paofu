@@ -259,12 +259,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     </td>
                     <td data-label={t("已结算总额（USD）", "Settled total (USD)")}>{formatKnifeUsd(record.settledUsd)}</td>
                     <td data-label={t("总提现", "Total withdrawn")}>
-                      {previous
-                        ? <strong>{formatKnifeUsd(previous.amountUsd)}</strong>
-                        : <span className={pageStyles.rateHint}>{t("首次提现", "First withdrawal")}</span>}
+                      <strong>{formatKnifeUsd(record.status === "rejected" ? approvedBeforeUsd : (totalWithdrawnUsd ?? "0.0000"))}</strong>
                       <small className={pageStyles.rateHint}>
-                        {t(`已提现 ${formatKnifeUsd(previous?.approvedBeforeUsd ?? "0.0000")}`,
-                          `Withdrawn ${formatKnifeUsd(previous?.approvedBeforeUsd ?? "0.0000")}`)}
+                        {t(`已提现 ${formatKnifeUsd(approvedBeforeUsd)}`,
+                          `Withdrawn ${formatKnifeUsd(approvedBeforeUsd)}`)}
                       </small>
                     </td>
                     <td data-label={t("申请后剩余（USD）", "Remaining after request (USD)")}>

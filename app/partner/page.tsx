@@ -4,12 +4,11 @@ import { Icon } from "@/components/portal-icons";
 import { getMarket } from "@/lib/market";
 import { currentMember } from "@/lib/members";
 import { getDatabase } from "@/lib/db";
-import { getBillingUsdStats } from "@/lib/billing";
 import { getSupplierVolumeTotal } from "@/lib/supplier-volume";
+import { backfillSupplierVolumeTotals } from "@/lib/admin-supplier-snapshots";
 import { registeredSeatCount } from "@/lib/partner-stats";
 import { canClaim } from "@/lib/catalog";
 import { beijingDateKey } from "@/lib/member-summary";
-import { formatUsdAmount } from "@/lib/settlement-pricing-math";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
@@ -25,14 +24,15 @@ export async function generateMetadata() {
 }
 
 export default async function PartnerPage() {
-  const [{ locale, t }, { stations, settings }, billingUsd, volumeTotal, members, seats, member] = await Promise.all([
-    getI18n(), getMarket(), getBillingUsdStats(), getSupplierVolumeTotal(),
+  await backfillSupplierVolumeTotals();
+  const [{ locale, t }, { stations, settings }, volumeTotal, members, seats, member] = await Promise.all([
+    getI18n(), getMarket(), getSupplierVolumeTotal(),
     getDatabase().prepare("SELECT COUNT(*) AS total FROM members").get<{ total: number }>(),
     registeredSeatCount(),
     currentMember(),
   ]);
   const inStock = stations.filter(s => s.collectionStatus === "collecting" && canClaim(s.stock)).length;
-  const statsDate = billingUsd.asOfDate ?? beijingDateKey();
+  const statsDate = volumeTotal.updatedAt ? beijingDateKey(new Date(volumeTotal.updatedAt)) : beijingDateKey();
   const steps = [
     [
       t("STEP 01 · 报价与生效口径", "STEP 01 · Rates and effective dates"),
@@ -69,7 +69,7 @@ export default async function PartnerPage() {
         <div className="pf-partner-info pf-partner-stats">
           <div className="pf-partner-hero">
             <span className="pf-partner-hero-label">{t("累计跑量（折合 USD）", "Cumulative volume (USD)")}</span>
-            <strong className="pf-partner-hero-value">{formatUsdAmount(billingUsd.totalUsd)}</strong>
+            <strong className="pf-partner-hero-value">{formatKnifeUsd(volumeTotal.totalUsd)}</strong>
             <span className="pf-partner-hero-note">
               {t(`累计跑量、成员及账号统计截至 ${statsDate}`, `Volume, members and seats as of ${statsDate}`)}
             </span>
