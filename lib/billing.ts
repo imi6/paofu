@@ -328,6 +328,21 @@ export async function getBillingStats(): Promise<{ usage: number; updatedAt: str
   return { usage: Number(row?.totalUsage ?? 0), updatedAt: row?.updatedAt ?? null };
 }
 
+/** Verified billed usage converted to USD (USDT), plus the latest billed period end. */
+export async function getBillingUsdStats(): Promise<{ totalUsd: string; asOfDate: string | null }> {
+  const row = await getDatabase().prepare(`
+    SELECT COALESCE(SUM(CAST(usdt AS DECIMAL(30,2))), 0) AS totalUsd, MAX(end_date) AS asOfDate
+    FROM billing_records WHERE verified_at IS NOT NULL AND usdt IS NOT NULL
+  `).get<{ totalUsd: string | number; asOfDate: string | null }>();
+  const text = String(row?.totalUsd ?? "0");
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  const fraction = (match?.[2] ?? "").padEnd(2, "0").slice(0, 2);
+  return {
+    totalUsd: match ? `${match[1]}.${fraction}` : "0.00",
+    asOfDate: row?.asOfDate ?? null,
+  };
+}
+
 export function formatCny(fen: number | bigint) {
   const digits = String(fen).padStart(3, "0");
   return `${digits.slice(0, -2)}.${digits.slice(-2)}`;

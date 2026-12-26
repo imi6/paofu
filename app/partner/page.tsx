@@ -4,9 +4,13 @@ import { Icon } from "@/components/portal-icons";
 import { getMarket } from "@/lib/market";
 import { currentMember } from "@/lib/members";
 import { getDatabase } from "@/lib/db";
-import { getBillingStats } from "@/lib/billing";
+import { getBillingUsdStats } from "@/lib/billing";
+import { getSupplierVolumeTotal } from "@/lib/supplier-volume";
 import { registeredSeatCount } from "@/lib/partner-stats";
-import { beijing, canClaim } from "@/lib/catalog";
+import { canClaim } from "@/lib/catalog";
+import { beijingDateKey } from "@/lib/member-summary";
+import { formatUsdAmount } from "@/lib/settlement-pricing-math";
+import { formatKnifeUsd } from "@/lib/knife-usd";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { PartnerTemplate } from "./partner-template";
@@ -21,19 +25,14 @@ export async function generateMetadata() {
 }
 
 export default async function PartnerPage() {
-  const [{ locale, t }, { stations, settings }, stats, members, seats, member] = await Promise.all([
-    getI18n(), getMarket(), getBillingStats(),
+  const [{ locale, t }, { stations, settings }, billingUsd, volumeTotal, members, seats, member] = await Promise.all([
+    getI18n(), getMarket(), getBillingUsdStats(), getSupplierVolumeTotal(),
     getDatabase().prepare("SELECT COUNT(*) AS total FROM members").get<{ total: number }>(),
     registeredSeatCount(),
     currentMember(),
   ]);
   const inStock = stations.filter(s => s.collectionStatus === "collecting" && canClaim(s.stock)).length;
-  const metrics = [
-    [t("社区成员", "Community members"), members?.total ?? 0],
-    [t("在册账号", "Registered seats"), seats],
-    [t("公开号台", "Public platforms"), stations.length],
-    [t("有库存家数", "Platforms with available seats"), inStock],
-  ] as const;
+  const statsDate = billingUsd.asOfDate ?? beijingDateKey();
   const steps = [
     [
       t("STEP 01 · 报价与生效口径", "STEP 01 · Rates and effective dates"),
@@ -67,18 +66,34 @@ export default async function PartnerPage() {
             <a className="pf-btn pf-light" href={`${TELEGRAM_CONTACT}?text=${encodeURIComponent(comparison)}`} target="_blank" rel="noopener noreferrer">{t("比价咨询", "Compare prices")} <Icon name="upRight" size={14} /></a>
           </div>
         </div>
-        <div className="pf-partner-info">
-          <h2>{t("平台概况", "Platform overview")}</h2>
-          <dl>
-            {metrics.map(([title, value]) => (
-              <div key={title}>
-                <dt>{title}</dt>
-                <dd>{value.toLocaleString(locale, { maximumFractionDigits: 6 })}</dd>
-              </div>
-            ))}
+        <div className="pf-partner-info pf-partner-stats">
+          <div className="pf-partner-hero">
+            <span className="pf-partner-hero-label">{t("累计跑量（折合 USD）", "Cumulative volume (USD)")}</span>
+            <strong className="pf-partner-hero-value">{formatUsdAmount(billingUsd.totalUsd)}</strong>
+            <span className="pf-partner-hero-note">
+              {t(`累计跑量、成员及账号统计截至 ${statsDate}`, `Volume, members and seats as of ${statsDate}`)}
+            </span>
+          </div>
+          <dl className="pf-partner-metrics">
+            <div className="pf-partner-metric">
+              <dt><Icon name="users" size={15} /><span>{t("社区成员", "Community members")}</span></dt>
+              <dd>{(members?.total ?? 0).toLocaleString(locale)}</dd>
+            </div>
+            <div className="pf-partner-metric">
+              <dt><Icon name="pulse" size={15} /><span>{t("跑量总额", "Total volume")}</span></dt>
+              <dd>{formatKnifeUsd(volumeTotal.totalUsd)}</dd>
+            </div>
+            <div className="pf-partner-metric">
+              <dt><Icon name="ticket" size={15} /><span>{t("在册账号", "Registered seats")}</span></dt>
+              <dd>{seats.toLocaleString(locale)}</dd>
+            </div>
+            <div className="pf-partner-metric">
+              <dt><Icon name="grid" size={15} /><span>{t("开放平台", "Public platforms")}</span></dt>
+              <dd>{stations.length.toLocaleString(locale)}{locale === "zh-CN" && <small>家</small>}</dd>
+              <small className="pf-partner-stock">{t(`有库存 ${inStock} 家`, `${inStock} with stock`)}</small>
+            </div>
           </dl>
           <p className="pf-partner-hint">{t("有库存家数仅统计收量中且有可领账号的公开号台。", "Only public platforms accepting usage with seats available to claim count as in stock.")}</p>
-          <p>{stats.updatedAt ? `${t("最近账单更新：", "Bills last updated: ")}${beijing(stats.updatedAt, locale)}${t("（北京时间）", " (Beijing time)")}` : t("暂无已核算账单", "No bills have been calculated yet")}</p>
           <Link className="pf-textlink" href="/platforms">{t("查看号台大厅", "Browse platforms")} <Icon name="arrow" size={14} /></Link>
         </div>
         <div className="pf-partner-info" style={{ gridColumn: "1 / -1" }}>

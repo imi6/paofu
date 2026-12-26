@@ -9,6 +9,7 @@ import type { NonoapiSummary } from "./nonoapi";
 import type { One19ChildAccount, One19KnifeSummary } from "./one19";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
+import { recordSupplierVolumeSnapshot } from "./supplier-volume";
 import type { SupplierCredentialProvider } from "./admin-supplier-credentials";
 
 export type AdminSupplierSnapshotProvider = SupplierCredentialProvider | "apihub";
@@ -221,6 +222,7 @@ export async function saveAdminSupplierSnapshot(
   await getDatabase().prepare(`INSERT INTO admin_supplier_snapshots (provider, snapshot_box, fetched_at)
     VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE snapshot_box=VALUES(snapshot_box), fetched_at=VALUES(fetched_at)`)
     .run(provider, box, validated.fetchedAt);
+  await recordSupplierVolumeSnapshot(provider, validated.username, validated.totalUsd, validated.fetchedAt);
 }
 
 export async function getAdminSupplierSnapshot(provider: "bykey"): Promise<BykeyKnifeSummary | null>;

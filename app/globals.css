@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  --pf-partner-accent: #2563eb;
   /* Mint-Quant Fintech Cool Slate Neutral Scale */
   --sp-slate-50: #f8fafc;
   --sp-slate-100: #f1f5f9;
@@ -926,7 +927,7 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
 .pf-close { position: absolute; top: 12px; right: 12px; z-index: 2; }
 
 /* ── Partnership Page ──────────────────────────────────────────────────── */
-.pf-partnership { display: grid; gap: 20px; align-items: stretch; }
+.pf-partnership { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: stretch; }
 .pf-partnership > div {
   box-sizing: border-box;
   height: 100%;
@@ -996,42 +997,105 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
   font-weight: 700;
 }
 
-.pf-partner-info dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 0 0 18px;
-}
-
-.pf-partner-info dl > div {
-  padding: 16px 18px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-panel);
-  background: var(--color-surface-subtle);
-  transition: border-color 160ms var(--ease-ui), background-color 160ms var(--ease-ui);
-}
-.pf-partner-info dl > div:hover {
-  background: var(--color-surface);
-  border-color: var(--brand-forest);
-}
-
 .pf-partner-info dt, .pf-partner-info p {
   color: var(--sp-slate-500);
   font-size: 13px;
   line-height: 1.7;
 }
 
-.pf-partner-info dd {
-  font-size: 28px;
+.pf-partner-stats {
+  display: grid;
+  gap: 18px;
+  justify-items: stretch;
+  text-align: center;
+}
+
+.pf-partner-hero {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 0 4px;
+}
+.pf-partner-hero-label {
+  color: var(--sp-slate-600);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.pf-partner-hero-value {
+  color: var(--pf-partner-accent, #2563eb);
+  font-family: var(--font-display);
+  font-size: clamp(34px, 5vw, 52px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+.pf-partner-hero-note {
+  color: var(--sp-slate-500);
+  font-size: 12.5px;
+}
+
+.pf-partner-info .pf-partner-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.pf-partner-info .pf-partner-metric {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 18px 14px;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  transition: border-color 160ms var(--ease-ui), background-color 160ms var(--ease-ui);
+}
+.pf-partner-info .pf-partner-metric:hover {
+  border-color: var(--brand-forest);
+  background: var(--color-surface-subtle);
+}
+.pf-partner-info .pf-partner-metric dt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--sp-slate-500);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.pf-partner-metric dt .pf-icon { color: var(--pf-partner-accent, #2563eb); }
+.pf-partner-info .pf-partner-metric dd {
+  margin: 0;
+  color: var(--sp-slate-900);
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.4vw, 30px);
   font-weight: 750;
   letter-spacing: -0.02em;
-  color: var(--sp-slate-900);
-  margin: 4px 0 0;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.pf-partner-metric dd small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pf-partner-stock {
+  color: var(--sp-slate-500);
+  font-size: 12px;
 }
 .pf-partner-info .pf-partner-hint {
-  margin: -6px 0 14px;
-  font-size: 12px;
-  color: var(--sp-slate-400);
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--sp-slate-500);
+}
+.pf-partner-stats .pf-textlink { justify-self: center; }
+
+@media (max-width: 760px) {
+  .pf-partner-info .pf-partner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ── Header Utilities (Ghost Icon Controls) ────────────────────────────── */
@@ -1114,7 +1178,6 @@ html[data-theme="dark"] .pf-theme .pf-moon { display: none; }
 }
 
 @media (min-width: 900px) {
-  .pf-partnership { grid-template-columns: 1.05fr 1fr; }
   .pf-foot-grid { grid-template-columns: 1.2fr 1.6fr auto; align-items: start; gap: 32px; }
   .pf-foot-col-end { justify-items: end; }
   .pf-foot-cta { justify-self: end; }
@@ -1258,6 +1321,7 @@ html[data-theme="dark"] .pf-theme .pf-moon { display: none; }
 /* ── Mint-Quant Dark Theme (Deep Slate-Obsidian + Luminous Emerald) ───── */
 html[data-theme="dark"] {
   color-scheme: dark;
+  --pf-partner-accent: #60a5fa;
   --sp-slate-50: #18222f;
   --sp-slate-100: #1e2b3b;
   --sp-slate-200: #2b3b4e;
