@@ -2,8 +2,9 @@ import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-access";
 import { getApiHubCredentialsSummary } from "@/lib/admin-apihub-credentials";
 import { getSupplierCredentialsSummary } from "@/lib/admin-supplier-credentials";
-import { getAdminSupplierAccountSnapshot, getAdminSupplierSnapshot, listAdminSupplierAccounts } from "@/lib/admin-supplier-snapshots";
+import { getAdminSupplierAccountSnapshot, getAdminSupplierSnapshot, listAdminSupplierAccounts, type AdminSupplierAccountSummary } from "@/lib/admin-supplier-snapshots";
 import { getManualSupplierVolume } from "@/lib/supplier-volume";
+import { getCustomSettlementU } from "@/lib/settlement-u";
 import { getApiHubGuardCookieSummary } from "@/lib/apihub-guard-cookie";
 import { getApiHubSupplierAccountPage, getApiHubSuppliersPage, parseApiHubSuppliersPage } from "@/lib/apihub-suppliers";
 import { localizeMessage } from "@/lib/i18n";
@@ -27,14 +28,14 @@ import { SettingsSubmitButton } from "../settings/submit-button";
 import base from "../admin.module.css";
 import styles from "./suppliers.module.css";
 import { ProviderTabs } from "./provider-tabs";
-import { resolveSupplierProvider } from "./providers";
-import { saveSupplierManualVolumeAction } from "./volume-actions";
+import { resolveSupplierProvider, SUPPLIER_PROVIDERS, type SupplierProviderId } from "./providers";
+import { saveSettlementUAction, saveSupplierManualVolumeAction } from "./volume-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 export default async function SuppliersPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string; volumeSaved?: string; volumeError?: string; account?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string; volumeSaved?: string; volumeError?: string; settlementSaved?: string; settlementError?: string; account?: string }>;
 }) {
   await requireAdminPage();
   const params = await searchParams;
@@ -42,7 +43,7 @@ export default async function SuppliersPage({ searchParams }: {
   const selectedAccount = typeof params.account === "string" && /^[0-9a-f]{64}$/.test(params.account) ? params.account : null;
   const [{ locale, t }, adminPath, credentials, captcha, guardCookie,
     bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, manualVolume, supplierAccounts, selectedSnapshot] = await Promise.all([
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
     getI18n(),
     getRequestAdminPath(),
     getApiHubCredentialsSummary(),
@@ -64,10 +65,17 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("tmd").catch(() => null),
     getAdminSupplierSnapshot("nonoapi").catch(() => null),
     getManualSupplierVolume().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
-    listAdminSupplierAccounts(activeTab).catch(() => []),
+    getCustomSettlementU().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
+    Promise.all(SUPPLIER_PROVIDERS.map(async provider =>
+      [provider.id, await listAdminSupplierAccounts(provider.id).catch(() => [])] as const,
+    )).then(entries => Object.fromEntries(entries) as Record<SupplierProviderId, AdminSupplierAccountSummary[]>),
     selectedAccount ? getAdminSupplierAccountSnapshot(activeTab, selectedAccount).catch(() => null) : Promise.resolve(null),
   ]);
-  const selectedUsername = selectedSnapshot?.username ?? null;
+  const activeAccounts = accountsByProvider[activeTab] ?? [];
+  const activeSelectedAccount = selectedAccount && activeAccounts.some(account => account.accountHash === selectedAccount)
+    ? selectedAccount : null;
+  const activeSnapshot = activeSelectedAccount ? selectedSnapshot : null;
+  const selectedUsername = activeSnapshot?.username ?? null;
   const apihubMaster = activeTab === "apihub" ? selectedUsername : null;
   const bykeyMaster = activeTab === "bykey" ? selectedUsername : null;
   const suppliersPage = await (apihubMaster
@@ -81,19 +89,39 @@ export default async function SuppliersPage({ searchParams }: {
     people: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null, fromDate: null, toDate: null, totalUsd: null,
   }));
   const viewResult = <T,>(current: T | null): T | null =>
-    selectedSnapshot ? selectedSnapshot as unknown as T : current;
+    activeSnapshot ? activeSnapshot as unknown as T : current;
   const captchaReady = captcha.configured && captcha.proxyConfigured;
   const historyTimeFormat = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "zh-CN", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   });
-  const activeProviderLabel = activeTab === "apihub" ? "APIHub"
-    : activeTab === "bykey" ? t("量序云", "Liangxu")
-      : activeTab === "119" ? t("119平台", "119 platform")
-        : activeTab === "g1" ? t("G1平台", "G1 platform")
-          : activeTab === "kangaroo" ? t("袋鼠总供货商", "Kangaroo supplier")
-            : activeTab === "supper" ? t("Supper 总供应商", "Supper supplier")
-              : activeTab === "tmd" ? t("TMD 总供应商", "TMD supplier") : t("NonoAPI 总供应商", "NonoAPI supplier");
+
+
+  const renderHistory = (provider: SupplierProviderId) => {
+    const accounts = accountsByProvider[provider] ?? [];
+    const current = selectedAccount && accounts.some(account => account.accountHash === selectedAccount)
+      ? selectedAccount : null;
+    return (
+      <div className={styles.accountHistory} title={t("每个总供应商账号的最近一次查询结果都会单独保留，切换后可回看历史账号数据。", "The latest result of each master supplier account is kept, so you can switch back to previous accounts.")}>
+        <span className={styles.accountHistoryLabel}>{t("历史总账号", "Account history")}</span>
+        <Link className={`${styles.accountChip} ${!current ? styles.accountChipActive : ""}`} href={`${adminPath}/suppliers?tab=${provider}`}>
+          {t("当前最新", "Latest")}
+        </Link>
+        {accounts.map(account => {
+          const active = current ? account.accountHash === current : false;
+          const date = new Date(account.fetchedAt);
+          const label = Number.isFinite(date.getTime()) ? historyTimeFormat.format(date) : account.fetchedAt;
+          return (
+            <Link key={account.accountHash} className={`${styles.accountChip} ${active ? styles.accountChipActive : ""}`}
+              href={`${adminPath}/suppliers?tab=${provider}&account=${account.accountHash}`}>
+              <strong>{account.username}</strong>
+              <span>{label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <main className={base.page}>
@@ -133,36 +161,29 @@ export default async function SuppliersPage({ searchParams }: {
           </AdminActionForm>
         </section>
 
-        <section className={base.card} id="supplier-account-history">
+        <section className={base.card} id="settlement-u-manual">
           <div className={base.tableHeading}>
             <div>
-              <h2>{t(`${activeProviderLabel} · 总供应商账号历史`, `${activeProviderLabel} · supplier account history`)}</h2>
+              <h2>{t("结算 U 总额 · 自定义历史额度", "Settled U total · custom historical amount")}</h2>
               <p className={base.muted}>
-                {t("每个总供应商账号的最近一次查询结果都会单独保留；更换总供应商账号后，仍可在这里切换查看之前账号及其下游账号数据。", "The latest query result of each master supplier account is kept separately. After switching accounts, you can still switch back here to view previous accounts and their downstream data.")}
+                {t("用于补录接入前的已结算 U 额度。前台「结算U总额」= 该自定义额度 + 后台已批准提现记录的应结 U 合计。", "Use this to record settled U from before a platform was connected. The public “Settled U total” equals this custom amount plus the 应结 U of all approved withdrawal requests.")}
               </p>
             </div>
           </div>
-          {supplierAccounts.length === 0 ? (
-            <p className={base.muted}>{t("暂无已保存的总供应商账号查询结果。", "No saved supplier account results yet.")}</p>
-          ) : (
-            <div className={styles.accountHistory}>
-              <Link className={`${styles.accountChip} ${!selectedAccount ? styles.accountChipActive : ""}`} href={`${adminPath}/suppliers?tab=${activeTab}`}>
-                {t("当前最新", "Latest")}
-              </Link>
-              {supplierAccounts.map(account => {
-                const active = selectedAccount ? account.accountHash === selectedAccount : false;
-                const date = new Date(account.fetchedAt);
-                const label = Number.isFinite(date.getTime()) ? historyTimeFormat.format(date) : account.fetchedAt;
-                return (
-                  <Link key={account.accountHash} className={`${styles.accountChip} ${active ? styles.accountChipActive : ""}`}
-                    href={`${adminPath}/suppliers?tab=${activeTab}&account=${account.accountHash}`}>
-                    <strong>{account.username}</strong>
-                    <span>{label}</span>
-                  </Link>
-                );
-              })}
+          {params.settlementError && <FeedbackNotice tone="error" message={localizeMessage(params.settlementError, locale)} clearParams={["settlementError"]} triggerKey={Date.now()} />}
+          {params.settlementSaved && <FeedbackNotice tone="success" message={t("结算 U 自定义额度已保存。", "Custom settled U amount saved.")} clearParams={["settlementSaved"]} triggerKey={Date.now()} />}
+          <AdminActionForm key={`settlement-u-manual:${customSettlementU.totalUsd}:${customSettlementU.updatedAt ?? ""}`} action={saveSettlementUAction}>
+            <div className={base.field}>
+              <label htmlFor="settlement-u-manual-input">{t("历史结算额度（U）", "Historical settled amount (U)")}</label>
+              <input className={base.input} id="settlement-u-manual-input" name="amount" type="text"
+                inputMode="decimal" maxLength={32} autoComplete="off" spellCheck={false}
+                defaultValue={customSettlementU.totalUsd} placeholder="0.0000" />
             </div>
-          )}
+            <p className={base.muted}>
+              {t(`当前自定义结算额度：${customSettlementU.totalUsd} U`, `Current custom settled amount: ${customSettlementU.totalUsd} U`)}
+            </p>
+            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存自定义结算额度", "Save custom settled amount")}</SettingsSubmitButton>
+          </AdminActionForm>
         </section>
 
         <ProviderTabs
@@ -174,6 +195,7 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("APIHub", "APIHub"),
               content: (
                 <>
+                  {renderHistory("apihub")}
                   <section className={base.card} id="apihub-guard-cookie">
                     <div className={base.tableHeading}>
                       <div>
@@ -220,7 +242,7 @@ export default async function SuppliersPage({ searchParams }: {
                       initialPageCount={suppliersPage.pageCount}
                       initialLatestFetchedAt={suppliersPage.latestFetchedAt}
                       initialResult={viewResult(apihubResult)}
-                      accountHash={selectedAccount}
+                      accountHash={activeSelectedAccount}
                     />
                   </section>
                   <p className={base.muted}>
@@ -234,6 +256,7 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("量序云", "Liangxu"),
               content: (
                 <>
+                  {renderHistory("bykey")}
                   <div className={styles.panelIntro}>
                     <p className={base.muted}>
                       {t("针对量序云（agy.bykey.ai）供应商账号的只读查询。直接请求量序读取未结算刀数，遇到 Cloudflare 验证时才自动用 YesCaptcha 过盾重试；账号密码可加密保存并定时查询。", "A read-only lookup for Liangxu (agy.bykey.ai) supplier accounts. It requests Liangxu directly and only uses YesCaptcha when Cloudflare challenges the request. Credentials can be saved encrypted and queried on a schedule.")}
@@ -248,7 +271,7 @@ export default async function SuppliersPage({ searchParams }: {
                   </p>
 
                   <section className={base.card}>
-                    <BykeyQuery configured={captchaReady} basePath={`${adminPath}/suppliers`} initialCredentials={bykeyCredentials} initialResult={viewResult(bykeyResult)} initialUsagePage={bykeyUsagePage} accountHash={selectedAccount} />
+                    <BykeyQuery configured={captchaReady} basePath={`${adminPath}/suppliers`} initialCredentials={bykeyCredentials} initialResult={viewResult(bykeyResult)} initialUsagePage={bykeyUsagePage} accountHash={activeSelectedAccount} />
                   </section>
                   <p className={base.muted}>
                     {t("流程：先直接请求量序；只有遇到 Cloudflare 验证时才用 YesCaptcha 过盾后重试。加密保存的账号密码每 5 分钟由后台自动查询一次；量序会话 Cookie 和 cf_clearance 不保存、不写日志。YesCaptcha 约每千次 20 点，实际以官网为准。", "Flow: request Liangxu directly first; only use YesCaptcha when Cloudflare challenges the request. Saved encrypted credentials are queried automatically every five minutes. Liangxu session cookies and cf_clearance are never stored or logged. YesCaptcha currently charges about 20 points per 1,000 tasks; refer to its site for current pricing.")}
@@ -261,6 +284,7 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("119平台", "119 platform"),
               content: (
                 <>
+                  {renderHistory("119")}
                   <section className={base.card}>
                     <One19Query initialCredentials={one19Credentials} initialResult={viewResult(one19Result)} />
                   </section>
@@ -275,6 +299,7 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("G1平台", "G1 platform"),
               content: (
                 <>
+                  {renderHistory("g1")}
                   <section className={base.card}>
                     <G1Query initialCredentials={g1Credentials} initialResult={viewResult(g1Result)} />
                   </section>
@@ -289,6 +314,7 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("袋鼠总供货商", "Kangaroo supplier"),
               content: (
                 <>
+                  {renderHistory("kangaroo")}
                   <section className={base.card}>
                     <KangarooQuery initialCredentials={kangarooCredentials} initialResult={viewResult(kangarooResult)} />
                   </section>
@@ -303,6 +329,7 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("Supper 总供应商", "Supper supplier"),
               content: (
                 <>
+                  {renderHistory("supper")}
                   <section className={base.card}>
                     <SupperQuery initialCredentials={supperCredentials} initialResult={viewResult(supperResult)} />
                   </section>
@@ -317,6 +344,7 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("TMD 总供应商", "TMD supplier"),
               content: (
                 <>
+                  {renderHistory("tmd")}
                   <section className={base.card}>
                     <TmdQuery initialCredentials={tmdCredentials} initialResult={viewResult(tmdResult)} />
                   </section>
@@ -331,6 +359,7 @@ export default async function SuppliersPage({ searchParams }: {
               label: t("NonoAPI 总供应商", "NonoAPI supplier"),
               content: (
                 <>
+                  {renderHistory("nonoapi")}
                   <section className={base.card}>
                     <NonoapiQuery initialCredentials={nonoapiCredentials} initialResult={viewResult(nonoapiResult)} />
                   </section>

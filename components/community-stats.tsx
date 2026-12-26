@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { price } from "@/lib/catalog";
+import { formatKnifeUsd } from "@/lib/knife-usd";
 import { displayContent, displayTier, localizeEvent } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
 import type { CommunityStats as Stats } from "@/lib/partner-stats";
@@ -26,7 +27,10 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
         if (!response.ok) return;
         const data: Stats = await response.json();
         const counts = [data.members, data.seatsClaimed, data.seatsTotal, data.seatsFree, data.stationsCollecting, data.stationsPublished];
-        if (!signal.aborted && counts.every(Number.isSafeInteger) && Number.isFinite(Date.parse(data.updatedAt))) {
+        const amounts = [data.volumeTotalUsd, data.settlementTotalUsd];
+        if (!signal.aborted && counts.every(Number.isSafeInteger) &&
+            amounts.every(value => typeof value === "string" && /^\d{1,12}\.\d{4}$/.test(value)) &&
+            Number.isFinite(Date.parse(data.updatedAt))) {
           setStats(data);
         }
       } catch {
@@ -52,10 +56,15 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
     : "";
   const channelUrl = marketCtx?.market.settings.channelUrl;
 
+  const volume = stats ? formatKnifeUsd(stats.volumeTotalUsd) : "—";
+  const settlement = stats ? formatKnifeUsd(stats.settlementTotalUsd) : "—";
+  const settlementDisplay = settlement === "—" ? settlement : `${settlement.replace(/^\$/, "")} U`;
   const tiles = [
-    [t("活跃号主", "Members"), format(stats?.members)],
-    [t("在册席位", "Seats"), format(stats?.seatsTotal)],
-    [t("今日访客", "Visitors"), visitors !== undefined ? visitors.toLocaleString(locale) : format(stats?.stationsCollecting)],
+    [t("活跃号主", "Members"), format(stats?.members), null],
+    [t("在册席位", "Seats"), format(stats?.seatsTotal), null],
+    [t("今日访客", "Visitors"), visitors !== undefined ? visitors.toLocaleString(locale) : format(stats?.stationsCollecting), null],
+    [t("累计跑量", "Total volume"), volume, null],
+    [t("结算U总额", "Settled U total"), settlementDisplay, "/withdrawals"],
   ] as const;
 
   return (
@@ -69,10 +78,16 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
       </div>
 
       <dl className={styles.grid}>
-        {tiles.map(([label, value]) => (
+        {tiles.map(([label, value, href]) => (
           <div key={label} className={styles.tile}>
             <dt>{label}</dt>
-            <dd>{value}</dd>
+            <dd>
+              {href ? (
+                <Link className={styles.tileLink} href={href} title={t("查看已批准提现记录", "View approved withdrawal records")}>
+                  {value}
+                </Link>
+              ) : value}
+            </dd>
           </div>
         ))}
       </dl>

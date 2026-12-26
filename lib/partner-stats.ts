@@ -1,5 +1,7 @@
 import "server-only";
 import { getDatabase } from "./mysql";
+import { getSettlementUTotal } from "./settlement-u";
+import { getSupplierVolumeTotal } from "./supplier-volume";
 
 /** Includes assigned and free seats, but not those at hidden or deleted stations. */
 export async function registeredSeatCount(): Promise<number> {
@@ -18,20 +20,26 @@ export interface CommunityStats {
   seatsFree: number;
   stationsPublished: number;
   stationsCollecting: number;
+  volumeTotalUsd: string;
+  settlementTotalUsd: string;
   updatedAt: string;
 }
 
 /** Community seat counts cover all inventory, not just published stations. */
 export async function communityStats(): Promise<CommunityStats> {
-  const row = await getDatabase().prepare(`
-    SELECT (SELECT COUNT(*) FROM members) AS members,
-           (SELECT COUNT(*) FROM inventory_seats WHERE member_id IS NOT NULL) AS seatsClaimed,
-           (SELECT COUNT(*) FROM inventory_seats WHERE available_station_id IS NOT NULL) AS seatsFree,
-           COUNT(*) AS stationsPublished,
-           COUNT(CASE WHEN collection_status = 'collecting' THEN 1 END) AS stationsCollecting
-    FROM stations
-    WHERE publication_status = 'published'
-  `).get<Omit<CommunityStats, "seatsTotal" | "updatedAt">>();
+  const [row, volume, settlement] = await Promise.all([
+    getDatabase().prepare(`
+      SELECT (SELECT COUNT(*) FROM members) AS members,
+             (SELECT COUNT(*) FROM inventory_seats WHERE member_id IS NOT NULL) AS seatsClaimed,
+             (SELECT COUNT(*) FROM inventory_seats WHERE available_station_id IS NOT NULL) AS seatsFree,
+             COUNT(*) AS stationsPublished,
+             COUNT(CASE WHEN collection_status = 'collecting' THEN 1 END) AS stationsCollecting
+      FROM stations
+      WHERE publication_status = 'published'
+    `).get<Omit<CommunityStats, "seatsTotal" | "updatedAt" | "volumeTotalUsd" | "settlementTotalUsd">>(),
+    getSupplierVolumeTotal(),
+    getSettlementUTotal(),
+  ]);
   if (!row) throw new Error("Community statistics unavailable");
 
   const seatsClaimed = Number(row.seatsClaimed);
@@ -43,6 +51,8 @@ export async function communityStats(): Promise<CommunityStats> {
     seatsFree,
     stationsPublished: Number(row.stationsPublished),
     stationsCollecting: Number(row.stationsCollecting),
+    volumeTotalUsd: volume.totalUsd,
+    settlementTotalUsd: settlement.totalUsd,
     updatedAt: new Date().toISOString(),
   };
 }

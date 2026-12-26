@@ -15,11 +15,14 @@ import {
   type SettlementSegment,
 } from "./settlement-pricing-math";
 import {
+  previousWithdrawals,
   summarizeWithdrawals,
+  withdrawalTotalUsd,
   type WithdrawalHistoryLike,
   type WithdrawalRecordLike,
   type WithdrawalTotals,
 } from "./withdrawal-summary";
+import { cnyToUsdAmount } from "./settlement-pricing-math";
 
 export type WithdrawalStatus = "pending" | "approved" | "rejected";
 
@@ -524,4 +527,102 @@ export async function getWithdrawalPayoutQr(requestId: string): Promise<{ bytes:
   if (!row || row.qrBox === null || !row.qrType || !qrTypes.has(row.qrType)) return null;
   const bytes = open(Buffer.from(row.qrBox), payoutContext(requestId, "qr"));
   return { bytes, type: row.qrType };
+}
+
+/** Masks a member display name for the public withdrawal records page. */
+export function maskPublicMemberName(name: string): string {
+  const chars = Array.from((name ?? "").trim());
+  if (!chars.length) return "***";
+  if (chars.length === 1) return `${chars[0]}***`;
+  if (chars.length <= 3) return `${chars[0]}***`;
+  return `${chars[0]}***${chars[chars.length - 1]}`;
+}
+
+export type PublicApprovedWithdrawal = {
+  id: string;
+  memberName: string;
+  stationId: string;
+  stationName: string;
+  amountUsd: string;
+  payableUsd: string;
+  totalWithdrawnUsd: string;
+  createdAt: string;
+};
+
+export const PUBLIC_WITHDRAWAL_PAGE_SIZE = 20;
+
+function payableBelowLimit(payableUsd: string, limitCents: bigint): boolean {
+  const match = /^(\d+)\.(\d{2})$/.exec(payableUsd);
+  if (!match) return false;
+  return BigInt(match[1]) * 100n + BigInt(match[2]) < limitCents;
+}
+
+/**
+ * Approved withdrawal requests whose 应结 U is below 1000, newest first.
+ * Only the fields shown on the public page are returned; member names are masked.
+ */
+export async function listPublicApprovedWithdrawals(
+  page: number,
+  rate: string,
+  limitUsd = 1000n,
+): Promise<{
+  records: PublicApprovedWithdrawal[];
+  total: number;
+  page: number;
+  pageCount: number;
+}> {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
+  const rows = await getDatabase().prepare(`
+    SELECT r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
+           r.station_name AS stationName, r.amount_usd AS amountUsd, r.created_at AS createdAt,
+           p.amount_cny AS amountCny
+    FROM member_withdrawal_requests r
+    JOIN members m ON m.id = r.member_id
+    JOIN member_withdrawal_payables p ON p.request_id = r.id
+    WHERE r.status = 'approved'
+    ORDER BY r.created_at DESC, r.id DESC
+  `).all<{
+    id: string; memberId: string; memberName: string; stationId: string; stationName: string;
+    amountUsd: string; createdAt: string; amountCny: string;
+  }>();
+  const limitCents = limitUsd * 100n;
+  const filtered: Array<{
+    id: string; memberId: string; memberName: string; stationId: string; stationName: string;
+    amountUsd: string; payableUsd: string; createdAt: string;
+  }> = [];
+  for (const row of rows) {
+    const payableUsd = cnyToUsdAmount(row.amountCny, rate);
+    if (!payableUsd || !payableBelowLimit(payableUsd, limitCents)) continue;
+    filtered.push({
+      id: row.id,
+      memberId: row.memberId,
+      memberName: row.memberName,
+      stationId: row.stationId,
+      stationName: row.stationName,
+      amountUsd: readAmount(row.amountUsd),
+      payableUsd,
+      createdAt: row.createdAt,
+    });
+  }
+  const total = filtered.length;
+  const pageCount = Math.max(1, Math.ceil(total / PUBLIC_WITHDRAWAL_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * PUBLIC_WITHDRAWAL_PAGE_SIZE;
+  const paged = filtered.slice(start, start + PUBLIC_WITHDRAWAL_PAGE_SIZE);
+  const previous = previousWithdrawals(await getWithdrawalHistoryForRecords(paged));
+  return {
+    records: paged.map(row => ({
+      id: row.id,
+      memberName: maskPublicMemberName(row.memberName),
+      stationId: row.stationId,
+      stationName: row.stationName,
+      amountUsd: row.amountUsd,
+      payableUsd: row.payableUsd,
+      totalWithdrawnUsd: withdrawalTotalUsd(previous.get(row.id)?.approvedBeforeUsd ?? "0.0000", row.amountUsd) ?? "0.0000",
+      createdAt: row.createdAt,
+    })),
+    total,
+    page: currentPage,
+    pageCount,
+  };
 }
