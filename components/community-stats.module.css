@@ -42,12 +42,13 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
 }
 
 .tile {
+  grid-column: span 2;
   padding: 10px 10px 11px;
   border: 1px solid var(--color-line-subtle);
   border-radius: 11px;
@@ -67,6 +68,16 @@
   text-overflow: ellipsis;
 }
 
+.tile:nth-child(4),
+.tile:nth-child(5) {
+  grid-column: span 3;
+}
+
+.tile:nth-child(4) dd,
+.tile:nth-child(5) dd {
+  font-size: 14.5px;
+}
+
 .tile dd {
   margin: 0;
   font-family: var(--font-display);
@@ -75,6 +86,26 @@
   letter-spacing: -0.02em;
   color: var(--sp-slate-900);
   line-height: 1.2;
+  white-space: nowrap;
+}
+
+.moduleHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.moreLink {
+  color: var(--sp-slate-500);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.moreLink:hover {
+  color: var(--brand-forest);
 }
 
 .tileLink {

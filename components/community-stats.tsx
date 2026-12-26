@@ -50,7 +50,9 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
 
   const format = (value?: number) => value?.toLocaleString(locale) ?? "—";
   const visitors = marketCtx?.market.todayVisitorCount;
-  const events = (marketCtx?.market.events ?? []).slice(0, 3).map(e => localizeEvent(e, locale));
+  const allEvents = (marketCtx?.market.events ?? []).map(e => localizeEvent(e, locale));
+  const priceEvents = allEvents.filter(e => e.kind === "price" && e.before && e.after).slice(0, 3);
+  const noticeEvents = allEvents.filter(e => !(e.kind === "price" && e.before && e.after)).slice(0, 3);
   const announcement = marketCtx?.market.settings.announcement
     ? displayContent(marketCtx.market.settings.announcement, locale).split("\n")[0]
     : "";
@@ -68,6 +70,7 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
   ] as const;
 
   return (
+    <>
     <section className={styles.card} data-compact={compact}>
       <div className={styles.head}>
         <div className={styles.titleRow}>
@@ -92,21 +95,17 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
         ))}
       </dl>
 
-      {(events.length > 0 || announcement) && (
-        <ul className={styles.bullets} aria-label={t("近期公告与动态", "Recent announcements")}>
-          {events.map(e => (
+      {(noticeEvents.length > 0 || announcement) && (
+        <ul className={styles.bullets} aria-label={t("近期公告", "Recent announcements")}>
+          {noticeEvents.map(e => (
             <li key={e.id}>
               <Link href={`/updates/${encodeURIComponent(e.id)}`}>
                 <span className={styles.dot} data-kind={e.kind} aria-hidden="true" />
-                <span className={styles.bulletText}>
-                  {e.kind === "price" && e.before && e.after
-                    ? `${e.stationName} · ${displayTier(e.label || "统一价", locale)} ¥${price(e.before, locale)} → ¥${price(e.after, locale)}`
-                    : e.title}
-                </span>
+                <span className={styles.bulletText}>{e.title}</span>
               </Link>
             </li>
           ))}
-          {!events.length && announcement && (
+          {!noticeEvents.length && announcement && (
             <li>
               <Link href="/updates">
                 <span className={styles.dot} data-kind="notice" aria-hidden="true" />
@@ -135,5 +134,29 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
         </Link>
       </div>
     </section>
+    {priceEvents.length > 0 && (
+      <section className={styles.card} data-compact={compact} aria-label={t("调价动态", "Rate changes")}>
+        <div className={styles.moduleHead}>
+          <div className={styles.titleRow}>
+            <Icon name="pulse" size={17} />
+            <h2 className={styles.title}>{t("调价动态", "Rate changes")}</h2>
+          </div>
+          <Link className={styles.moreLink} href="/updates?kind=price">{t("查看全部", "View all")}</Link>
+        </div>
+        <ul className={styles.bullets}>
+          {priceEvents.map(e => (
+            <li key={e.id}>
+              <Link href={`/updates/${encodeURIComponent(e.id)}`}>
+                <span className={styles.dot} data-kind={e.kind} aria-hidden="true" />
+                <span className={styles.bulletText}>
+                  {`${e.stationName} · ${displayTier(e.label || "统一价", locale)} ¥${price(e.before!, locale)} → ¥${price(e.after!, locale)}`}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+    </>
   );
 }
