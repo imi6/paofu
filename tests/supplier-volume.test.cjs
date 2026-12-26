@@ -3,7 +3,7 @@ require("./register.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  parseSupplierVolumeUnits, formatSupplierVolumeUnits, nextSupplierVolume,
+  parseSupplierVolumeUnits, formatSupplierVolumeUnits, nextSupplierVolume, normalizeSupplierVolumeInput,
 } = require("../lib/supplier-volume.ts");
 
 test("总供应商跑量金额按 1/10000 USD 整数解析与格式化", () => {
@@ -89,4 +89,14 @@ test("旧快照不会重复累加，非法快照直接拒绝", () => {
   );
   assert.throws(() => nextSupplierVolume(state, { accountHash: "a1", totalUsd: "12", fetchedAt: "2026-12-26T03:00:00.000Z" }));
   assert.throws(() => nextSupplierVolume(state, { accountHash: "", totalUsd: "12.0000", fetchedAt: "2026-12-26T03:00:00.000Z" }));
+});
+
+test("自定义历史额度支持整数与最多 4 位小数并统一为 4 位", () => {
+  assert.equal(normalizeSupplierVolumeInput("123456"), "123456.0000");
+  assert.equal(normalizeSupplierVolumeInput("123,456.78"), "123456.7800");
+  assert.equal(normalizeSupplierVolumeInput(" 0.0001 "), "0.0001");
+  assert.equal(normalizeSupplierVolumeInput(""), null);
+  assert.equal(normalizeSupplierVolumeInput("-1"), null);
+  assert.equal(normalizeSupplierVolumeInput("1.23456"), null);
+  assert.equal(normalizeSupplierVolumeInput("abc"), null);
 });

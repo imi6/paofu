@@ -2,6 +2,7 @@ import { requireAdminPage } from "@/lib/admin-access";
 import { getApiHubCredentialsSummary } from "@/lib/admin-apihub-credentials";
 import { getSupplierCredentialsSummary } from "@/lib/admin-supplier-credentials";
 import { getAdminSupplierSnapshot } from "@/lib/admin-supplier-snapshots";
+import { getManualSupplierVolume } from "@/lib/supplier-volume";
 import { getApiHubGuardCookieSummary } from "@/lib/apihub-guard-cookie";
 import { getApiHubSuppliersPage, parseApiHubSuppliersPage } from "@/lib/apihub-suppliers";
 import { localizeMessage } from "@/lib/i18n";
@@ -26,17 +27,18 @@ import base from "../admin.module.css";
 import styles from "./suppliers.module.css";
 import { ProviderTabs } from "./provider-tabs";
 import { resolveSupplierProvider } from "./providers";
+import { saveSupplierManualVolumeAction } from "./volume-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 export default async function SuppliersPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string; volumeSaved?: string; volumeError?: string }>;
 }) {
   await requireAdminPage();
   const [{ locale, t }, params, adminPath, credentials, captcha, guardCookie,
     bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult] = await Promise.all([
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, manualVolume] = await Promise.all([
     getI18n(),
     searchParams,
     getRequestAdminPath(),
@@ -58,6 +60,7 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("supper").catch(() => null),
     getAdminSupplierSnapshot("tmd").catch(() => null),
     getAdminSupplierSnapshot("nonoapi").catch(() => null),
+    getManualSupplierVolume().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
   ]);
   const suppliersPage = await getApiHubSuppliersPage(parseApiHubSuppliersPage(params.page)).catch(() => ({
     suppliers: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null,
@@ -80,6 +83,31 @@ export default async function SuppliersPage({ searchParams }: {
             </p>
           </div>
         </div>
+
+        <section className={base.card} id="supplier-volume-manual">
+          <div className={base.tableHeading}>
+            <div>
+              <h2>{t("跑量总额 · 自定义历史额度", "Total volume · custom historical amount")}</h2>
+              <p className={base.muted}>
+                {t("用于补录平台接入前已跑的历史跑量（折合 USD）。该额度会额外计入平台合作页的「累计跑量」和「跑量总额」，不影响各供应商账号的自动累计。", "Use this to record historical volume from before a platform was connected (USD). It is added to the cumulative volume and total volume on the partner page without affecting automatic supplier totals.")}
+              </p>
+            </div>
+          </div>
+          {params.volumeError && <FeedbackNotice tone="error" message={localizeMessage(params.volumeError, locale)} clearParams={["volumeError"]} triggerKey={Date.now()} />}
+          {params.volumeSaved && <FeedbackNotice tone="success" message={t("自定义历史额度已保存。", "Custom historical amount saved.")} clearParams={["volumeSaved"]} triggerKey={Date.now()} />}
+          <AdminActionForm key={`supplier-volume-manual:${manualVolume.totalUsd}:${manualVolume.updatedAt ?? ""}`} action={saveSupplierManualVolumeAction}>
+            <div className={base.field}>
+              <label htmlFor="supplier-volume-manual-input">{t("历史跑量额度（USD）", "Historical volume (USD)")}</label>
+              <input className={base.input} id="supplier-volume-manual-input" name="amount" type="text"
+                inputMode="decimal" maxLength={32} autoComplete="off" spellCheck={false}
+                defaultValue={manualVolume.totalUsd} placeholder="0.0000" />
+            </div>
+            <p className={base.muted}>
+              {t(`当前自定义额度：$${manualVolume.totalUsd}`, `Current custom amount: $${manualVolume.totalUsd}`)}
+            </p>
+            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存自定义额度", "Save custom amount")}</SettingsSubmitButton>
+          </AdminActionForm>
+        </section>
 
         <ProviderTabs
           ariaLabel={t("供应商平台", "Supplier platforms")}

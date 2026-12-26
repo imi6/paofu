@@ -202,12 +202,12 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     <th>{t("绑定账号", "Linked account")}</th>
                     <th>{t("总金额", "Total")}</th>
                     <th>{t("收款信息", "Payout details")}</th>
-                    <th>{t("申请金额（USD）", "Requested (USD)")}</th>
-                    <th>{t("单价（CNY/刀）", "Unit price (CNY/USD)")}</th>
+                    <th>{t("申请金额", "Requested")}</th>
+                    <th>{t("单价", "Unit price")}</th>
                     <th>{t("应结 U", "Payable (USDT)")}</th>
-                    <th>{t("已结算总额（USD）", "Settled total (USD)")}</th>
+                    <th>{t("已结算总额", "Settled total")}</th>
                     <th>{t("总提现", "Total withdrawn")}</th>
-                    <th>{t("申请后剩余（USD）", "Remaining after request (USD)")}</th>
+                    <th>{t("申请后剩余", "Remaining after request")}</th>
                     <th>{t("提交时间", "Submitted")}</th>
                     <th>{t("状态", "Status")}</th>
                     <th>{t("操作", "Actions")}</th>
@@ -249,15 +249,15 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                         <PayoutQrButton text={payoutDestinationText(record.payout, locale === "en", false)} qrLinks={qrLinks} payableUsd={payableUsd} />
                       ) : <PayoutFallbackDialog payouts={fallbackPayouts.get(record.memberId) ?? []} />}
                     </td>
-                    <td data-label={t("申请金额（USD）", "Requested (USD)")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
-                    <td data-label={t("单价（CNY/刀）", "Unit price (CNY/USD)")}>{unitPriceLabel(record.payableSegments, locale === "en")}</td>
+                    <td data-label={t("申请金额", "Requested")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
+                    <td data-label={t("单价", "Unit price")}>{unitPriceLabel(record.payableSegments, locale === "en")}</td>
                     <td data-label={t("应结 U", "Payable (USDT)")}>
                       {payableUsd ? <>
                         <strong>{payableUsd} U</strong>
                         <small className={pageStyles.rateHint}>{t(`汇率 ¥${rate}/U`, `Rate ¥${rate}/U`)}</small>
                       </> : "—"}
                     </td>
-                    <td data-label={t("已结算总额（USD）", "Settled total (USD)")}>{formatKnifeUsd(record.settledUsd)}</td>
+                    <td data-label={t("已结算总额", "Settled total")}>{formatKnifeUsd(record.settledUsd)}</td>
                     <td data-label={t("总提现", "Total withdrawn")}>
                       <strong>{formatKnifeUsd(record.status === "rejected" ? approvedBeforeUsd : (totalWithdrawnUsd ?? "0.0000"))}</strong>
                       <small className={pageStyles.rateHint}>
@@ -265,7 +265,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           `Withdrawn ${formatKnifeUsd(approvedBeforeUsd)}`)}
                       </small>
                     </td>
-                    <td data-label={t("申请后剩余（USD）", "Remaining after request (USD)")}>
+                    <td data-label={t("申请后剩余", "Remaining after request")}>
                       <strong>{remainingAfter ? formatKnifeUsd(remainingAfter) : "—"}</strong>
                       {record.status === "rejected" && <small className={pageStyles.rateHint}>{t("已拒绝，额度未扣减", "Rejected, balance unchanged")}</small>}
                     </td>

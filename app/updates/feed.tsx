@@ -29,7 +29,7 @@ function dateFormats(locale: Locale) {
 const formats = { "zh-CN": dateFormats("zh-CN"), en: dateFormats("en") };
 
 function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const { monthDay, weekday, clock } = formats[locale];
   const published = new Date(event.publishedAt);
   const body = Array.from(event.body.trim());
@@ -61,7 +61,6 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
                 <p>{body.length > 112 ? `${body.slice(0, 112).join("")}…` : event.body}</p>
               )}
             </div>
-            <Icon name="right" size={15} />
           </Link>
         </div>
         {(showPrice || showPoster) && (
@@ -70,6 +69,13 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
             {showPrice && <PriceChange event={event} locale={locale} />}
           </div>
         )}
+        <Link
+          className={styles.rowArrow}
+          href={`/updates/${encodeURIComponent(event.id)}${suffix}`}
+          aria-label={t("查看详情", "View details")}
+        >
+          <Icon name="right" size={15} />
+        </Link>
       </div>
     </li>
   );

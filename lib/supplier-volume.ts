@@ -137,6 +137,44 @@ export async function recordSupplierVolumeSnapshot(
   });
 }
 
+/** Row key for manually entered historical volume; not an upstream supplier. */
+export const MANUAL_SUPPLIER_VOLUME_PROVIDER = "manual";
+
+/** Normalizes a manually entered USD amount (up to 4 decimals) to 4-decimal text. */
+export function normalizeSupplierVolumeInput(value: string): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().replace(/,/g, "");
+  if (!/^\d{1,12}(?:\.\d{1,4})?$/.test(trimmed)) return null;
+  const [whole, fraction = ""] = trimmed.split(".");
+  return `${whole}.${fraction.padEnd(4, "0")}`;
+}
+
+export async function getManualSupplierVolume(): Promise<{ totalUsd: string; updatedAt: string | null }> {
+  const row = await getDatabase().prepare(`
+    SELECT accumulated_units AS totalUnits, updated_at AS updatedAt
+    FROM supplier_volume_totals WHERE provider = ?
+  `).get<{ totalUnits: string | number; updatedAt: string | null }>(MANUAL_SUPPLIER_VOLUME_PROVIDER);
+  const total = BigInt(String(row?.totalUnits ?? "0"));
+  return {
+    totalUsd: formatSupplierVolumeUnits(total),
+    updatedAt: row?.updatedAt ?? null,
+  };
+}
+
+export async function setManualSupplierVolume(value: string): Promise<string> {
+  const normalized = normalizeSupplierVolumeInput(value);
+  const units = normalized ? parseSupplierVolumeUnits(normalized) : null;
+  if (!normalized || units === null) throw new TypeError("Invalid supplier volume amount");
+  const now = new Date().toISOString();
+  await getDatabase().prepare(`
+    INSERT INTO supplier_volume_totals
+      (provider, account_hash, last_total_units, accumulated_units, last_fetched_at, updated_at)
+    VALUES (?, '', ?, ?, '', ?)
+    ON DUPLICATE KEY UPDATE accumulated_units = VALUES(accumulated_units), updated_at = VALUES(updated_at)
+  `).run(MANUAL_SUPPLIER_VOLUME_PROVIDER, units.toString(), units.toString(), now);
+  return normalized;
+}
+
 /** Providers that have no lifetime volume row yet (e.g. snapshots saved before this feature). */
 export async function getMissingSupplierVolumeProviders(): Promise<SupplierVolumeProvider[]> {
   const rows = await getDatabase().prepare("SELECT provider FROM supplier_volume_totals")

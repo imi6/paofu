@@ -169,7 +169,20 @@
 }
 .accentBar[data-kind="notice"] { background: var(--major-game); }
 
-.bodyCol { min-width: 0; display: grid; gap: 4px; }
+.bodyCol { min-width: 0; display: grid; gap: 4px; position: relative; padding-right: 30px; }
+.rowArrow {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--sp-slate-400);
+}
+.rowArrow:hover { color: var(--brand-forest); }
 .bodyMain { min-width: 0; display: grid; gap: 4px; }
 .rowPrice {
   display: flex;
@@ -225,7 +238,7 @@
   display: grid;
   align-items: center;
   gap: 12px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   border-radius: 6px;
 }
 .articleLink > svg { color: var(--sp-slate-400); }
