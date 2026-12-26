@@ -271,7 +271,7 @@
 }
 
 .brandTile[data-brand="wallet"] {
-  background: linear-gradient(135deg, #18b57a 0%, #0f8c5c 100%);
+  background: linear-gradient(135deg, #3c8fd9 0%, #246bb2 100%);
 }
 
 /* 3 Horizontal Method Selector Cards */
@@ -328,7 +328,7 @@
 .methodCard[data-active="true"] {
   border-color: var(--brand-forest);
   background: color-mix(in srgb, var(--brand-forest) 5.5%, var(--color-surface));
-  box-shadow: 0 0 0 3px rgb(22 163 110 / 10%);
+  box-shadow: 0 0 0 3px rgb(45 125 200 / 11%);
 }
 
 .methodCard:has(:focus-visible) {
@@ -483,7 +483,7 @@
 .textInput:focus {
   background: var(--color-surface);
   border-color: var(--brand-forest);
-  box-shadow: 0 0 0 3px rgb(22 163 110 / 13%);
+  box-shadow: 0 0 0 3px rgb(45 125 200 / 14%);
   outline: none;
 }
 
@@ -593,7 +593,7 @@
 .submitBtn:enabled:hover {
   background: var(--brand-forest-hover);
   border-color: var(--brand-forest-hover);
-  box-shadow: 0 8px 20px rgb(22 163 110 / 28%);
+  box-shadow: 0 8px 20px rgb(45 125 200 / 28%);
 }
 
 .submitBtn:enabled:active {

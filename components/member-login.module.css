@@ -243,7 +243,7 @@
 .panel input:focus {
   background: var(--color-surface);
   border-color: var(--brand-forest);
-  box-shadow: 0 0 0 3px rgb(22 163 110 / 13%);
+  box-shadow: 0 0 0 3px rgb(45 125 200 / 14%);
   outline: none;
 }
 
@@ -508,7 +508,7 @@
 .primary:hover:not(:disabled) {
   background: var(--brand-forest-hover);
   border-color: var(--brand-forest-hover);
-  box-shadow: 0 8px 20px rgb(22 163 110 / 26%);
+  box-shadow: 0 8px 20px rgb(45 125 200 / 28%);
 }
 
 .primary:active:not(:disabled) {

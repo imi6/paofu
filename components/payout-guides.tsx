@@ -61,7 +61,7 @@ export function WalletIcon({ size = 38 }: { size?: number }) {
         <rect x="3.5" y="6.8" width="16.5" height="12.4" rx="2.6" stroke="#ffffff" strokeWidth="1.9" />
         <path d="M6 6.8V6a2 2 0 0 1 2-2h8.5a1.8 1.8 0 0 1 1.8 1.8v1" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
         <rect x="14.2" y="11.2" width="5.8" height="3.6" rx="1.4" fill="#ffffff" />
-        <circle cx="16.1" cy="13" r="0.85" fill="#16a36e" />
+        <circle cx="16.1" cy="13" r="0.85" fill="#2d7dc8" />
       </svg>
     </span>
   );

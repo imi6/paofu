@@ -84,8 +84,8 @@
   align-items: center;
   padding: 3px 9px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--brand-forest) 12%, transparent);
-  color: var(--brand-forest);
+  background: var(--sp-operational-soft);
+  color: var(--sp-operational-ink);
   font-size: 12px;
   font-weight: 600;
 }

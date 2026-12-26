@@ -386,7 +386,7 @@
 }
 .pf-search:focus-within {
   border-color: var(--brand-forest);
-  box-shadow: 0 0 0 3px rgb(22 163 110 / 12%);
+  box-shadow: 0 0 0 3px rgb(45 125 200 / 13%);
 }
 .pf-search input {
   flex: 1;
@@ -1659,9 +1659,9 @@ article.pf-row:focus-within .pf-row-actions {
   border-radius: var(--radius-card);
   color: #fff;
   background:
-    radial-gradient(circle at 92% 8%, rgb(255 255 255 / 20%) 0, transparent 42%),
-    linear-gradient(125deg, #0e734d 0%, #16a36e 52%, #0d8a64 100%);
-  box-shadow: 0 16px 32px -20px rgb(14 115 77 / 70%);
+    radial-gradient(circle at 92% 8%, rgb(255 255 255 / 22%) 0, transparent 42%),
+    linear-gradient(125deg, #1e5c99 0%, #2d7dc8 52%, #3f93de 100%);
+  box-shadow: 0 16px 32px -20px rgb(30 92 153 / 68%);
   overflow: hidden;
 }
 .pf-member-card-head {

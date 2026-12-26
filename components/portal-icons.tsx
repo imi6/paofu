@@ -122,14 +122,14 @@ export function BrandMark({ size = 34 }: { size?: number }) {
   return (
     <SiteIcon iconKey="brand" size={size}>
       <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
-        <rect width="36" height="36" rx="11" fill="#e6f8f0" />
+        <rect width="36" height="36" rx="11" fill="#eaf3fc" />
         <path
           d="M24.2 10.4c1.9 0 3.4 1.5 3.4 3.4 0 1.2-.6 2.3-1.6 2.9.8 1.3 1.2 2.8 1.2 4.4 0 4.3-3.5 7.4-8.1 7.4H13c-3.1 0-5.4-2.1-5.4-4.9 0-2.4 1.7-4.3 4.1-4.8-.4-.8-.6-1.7-.6-2.6 0-3.3 2.7-5.8 6.2-5.8 1.4 0 2.7.4 3.7 1.2.9-.8 2-1.2 3.2-1.2Z"
-          fill="#16a36e"
+          fill="#2d7dc8"
         />
         <circle cx="15.8" cy="15.4" r="1.35" fill="#ffffff" />
-        <path d="M10.4 23.6c1.5 1.1 3.5 1.5 5.6 1.1" stroke="#a7f3d0" strokeWidth="1.6" strokeLinecap="round" />
-        <path d="M25.6 21.8c1.9-.3 3.3-1.7 3.3-3.5 0-1.4-.8-2.5-2-2.9" stroke="#16a36e" strokeWidth="2.1" strokeLinecap="round" />
+        <path d="M10.4 23.6c1.5 1.1 3.5 1.5 5.6 1.1" stroke="#b0d8f8" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M25.6 21.8c1.9-.3 3.3-1.7 3.3-3.5 0-1.4-.8-2.5-2-2.9" stroke="#2d7dc8" strokeWidth="2.1" strokeLinecap="round" />
       </svg>
     </SiteIcon>
   );

@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --pf-partner-accent: #2563eb;
+  --pf-partner-accent: var(--brand-forest);
   /* Mint-Quant Fintech Cool Slate Neutral Scale */
   --sp-slate-50: #f8fafc;
   --sp-slate-100: #f1f5f9;
@@ -14,16 +14,16 @@
   --sp-slate-900: #0f172a;
   --sp-slate-950: #020617;
 
-  /* Signature Jade-Emerald Brand Primary */
-  --brand-forest: #16a36e;
-  --brand-forest-hover: #128a5d;
-  --brand-forest-deep: #0e734d;
-  --brand-gold-soft: #e8f8f1;
+  /* Signature Zhizhishu Mascot Cerulean-Blue Brand Primary */
+  --brand-forest: #2d7dc8;
+  --brand-forest-hover: #246bb2;
+  --brand-forest-deep: #1d5996;
+  --brand-gold-soft: #eaf3fc;
 
-  /* Secondary Periwinkle-Indigo Accent (for sliders & active filter pills) */
-  --accent-indigo: #5b66e2;
-  --accent-indigo-soft: #eef1fd;
-  --accent-indigo-ink: #414bc2;
+  /* Secondary Accent (for sliders & active filter pills) */
+  --accent-indigo: #2d7dc8;
+  --accent-indigo-soft: #eaf3fc;
+  --accent-indigo-ink: #1e62a6;
 
   /* Platform & Discipline Accent Palette */
   --major-photo: #16a36e;
@@ -120,7 +120,7 @@
   --shadow-card: 0 1px 3px rgb(15 23 42 / 3%), 0 6px 20px -4px rgb(15 23 42 / 4%);
   --shadow-card-hover: 0 4px 12px rgb(15 23 42 / 5%), 0 14px 28px -6px rgb(15 23 42 / 7%);
   --shadow-popover: 0 18px 42px -10px rgb(15 23 42 / 15%), 0 4px 14px -2px rgb(15 23 42 / 6%);
-  --shadow-emerald: 0 4px 12px rgb(22 163 110 / 22%);
+  --shadow-emerald: 0 4px 12px rgb(45 125 200 / 24%);
 
   --ease-ui: cubic-bezier(0.22, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -133,7 +133,7 @@
 
   /* Coordinate Grid Pattern Tokens */
   --grid-line: rgb(15 23 42 / 3%);
-  --grid-glow: rgb(22 163 110 / 4.5%);
+  --grid-glow: rgb(45 125 200 / 5%);
 }
 
 * {
@@ -339,7 +339,7 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
 .pf-btn:hover:not(:disabled) {
   background: var(--brand-forest-hover);
   border-color: var(--brand-forest-hover);
-  box-shadow: 0 6px 16px rgb(22 163 110 / 28%);
+  box-shadow: 0 6px 16px rgb(45 125 200 / 28%);
 }
 .pf-btn:active:not(:disabled) {
   background: var(--brand-forest-deep);
@@ -391,8 +391,8 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
   box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
 }
 .pf-lime:hover:not(:disabled) {
-  background: #f0fdf7;
-  border-color: #f0fdf7;
+  background: #eff6ff;
+  border-color: #eff6ff;
 }
 
 .pf-light {
@@ -442,7 +442,7 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
 }
 .pf-kougei-cta:hover {
   background: var(--brand-forest-hover);
-  box-shadow: 0 6px 16px rgb(22 163 110 / 28%);
+  box-shadow: 0 6px 16px rgb(45 125 200 / 28%);
 }
 .pf-kougei-cta:active {
   transform: translateY(1px);
@@ -587,7 +587,7 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
   height: 32px;
   padding: 0 12px 0 11px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(135deg, #1bb57b 0%, #129463 48%, #0b744d 100%);
+  background: linear-gradient(135deg, #4796e0 0%, #2d7dc8 50%, #1f5f9e 100%);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 700;
@@ -595,15 +595,15 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
   line-height: 1;
   white-space: nowrap;
   box-shadow:
-    0 2px 10px rgb(18 148 99 / 36%),
+    0 2px 10px rgb(45 125 200 / 34%),
     inset 0 1px 0 rgb(255 255 255 / 24%);
   transition: transform 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui), filter 150ms var(--ease-ui);
 }
 .pf-header-partner:hover {
-  filter: brightness(1.07);
+  filter: brightness(1.06);
   transform: translateY(-1px);
   box-shadow:
-    0 4px 16px rgb(18 148 99 / 44%),
+    0 4px 16px rgb(45 125 200 / 42%),
     inset 0 1px 0 rgb(255 255 255 / 28%);
 }
 .pf-header-partner:active { transform: translateY(0); }
@@ -937,8 +937,8 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
 
 .pf-partner-intro {
   color: #ffffff;
-  background: linear-gradient(140deg, #0f2922 0%, #0f172a 100%);
-  border: 1px solid rgb(22 163 110 / 30%);
+  background: linear-gradient(140deg, #0f243d 0%, #0f172a 100%);
+  border: 1px solid rgb(71 150 224 / 32%);
   box-shadow: var(--shadow-card);
 }
 
@@ -949,8 +949,8 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
   margin: 0;
   padding: 4px 12px;
   border-radius: var(--radius-pill);
-  background: rgb(22 163 110 / 20%);
-  color: #6ee7b7;
+  background: rgb(71 150 224 / 22%);
+  color: #93c5fd;
   font-family: var(--font-en);
   font-size: 11.5px;
   font-weight: 600;
@@ -1341,14 +1341,14 @@ html[data-theme="dark"] {
   --color-line-subtle: #1b2633;
   --color-line-strong: #2d3e52;
 
-  --brand-forest: #18b57a;
-  --brand-forest-hover: #149d69;
-  --brand-forest-deep: #108558;
-  --brand-gold-soft: #112d24;
+  --brand-forest: #4796e0;
+  --brand-forest-hover: #3683cc;
+  --brand-forest-deep: #296eb3;
+  --brand-gold-soft: #13253a;
 
-  --accent-indigo: #7882f5;
-  --accent-indigo-soft: #1c2242;
-  --accent-indigo-ink: #a5adff;
+  --accent-indigo: #5aa3e8;
+  --accent-indigo-soft: #152840;
+  --accent-indigo-ink: #9ccbfa;
 
   --major-photo-soft: #102d24;
   --major-photo-ink: #4ade9f;
@@ -1386,10 +1386,10 @@ html[data-theme="dark"] {
   --shadow-card: 0 2px 8px rgb(0 0 0 / 26%);
   --shadow-card-hover: 0 8px 24px rgb(0 0 0 / 38%);
   --shadow-popover: 0 20px 48px rgb(0 0 0 / 56%);
-  --shadow-emerald: 0 4px 14px rgb(24 181 122 / 24%);
+  --shadow-emerald: 0 4px 14px rgb(71 150 224 / 26%);
 
   --grid-line: rgb(255 255 255 / 2.6%);
-  --grid-glow: rgb(24 181 122 / 7%);
+  --grid-glow: rgb(71 150 224 / 7.5%);
 }
 
 html[data-theme="dark"] .pf-dialog {
