@@ -227,6 +227,24 @@ const vaultTables = [
       snapshot_box: row => JSON.stringify(['admin-supplier-snapshot', row.provider]),
     },
   },
+  {
+    table: 'admin_supplier_account_snapshots',
+    pk: 'account_hash',
+    extra: ['provider'],
+    columns: {
+      username_box: row => JSON.stringify(['admin-supplier-account-username', row.account_hash]),
+      snapshot_box: row => JSON.stringify(['admin-supplier-snapshot', row.provider]),
+    },
+  },
+  {
+    table: 'apihub_supplier_accounts',
+    pk: 'id',
+    extra: ['master_hash', 'account_hash'],
+    columns: {
+      username_box: row => JSON.stringify(['apihub-supplier-username', row.account_hash]),
+      summary_box: row => JSON.stringify(['apihub-supplier-summary', row.account_hash]),
+    },
+  },
 ];
 
 module.exports = { vaultTables };
