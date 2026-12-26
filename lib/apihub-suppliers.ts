@@ -3,6 +3,7 @@ import { apiHubAccountHash } from "./apihub-account";
 import { displaySummary, parseExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
+import { supplierAccountHash } from "./supplier-account-hash";
 
 export type ApiHubSupplierInput = {
   username: string;
@@ -32,6 +33,7 @@ function readText(box: Buffer, context: string) {
 export async function saveApiHubSuppliers(
   suppliers: readonly ApiHubSupplierInput[],
   fetchedAt: string,
+  masterUsername?: string,
 ): Promise<number> {
   const entries = suppliers.map(supplier => {
     if (typeof supplier?.username !== "string") throw new TypeError("Invalid supplier username");
@@ -66,6 +68,16 @@ export async function saveApiHubSuppliers(
           summary_box = IF(VALUES(fetched_at) > fetched_at, VALUES(summary_box), summary_box),
           fetched_at = IF(VALUES(fetched_at) > fetched_at, VALUES(fetched_at), fetched_at)`)
         .run(entry.accountHash, entry.usernameBox, entry.summaryBox, entry.fetchedAt);
+    }
+    if (masterUsername) {
+      const masterHash = supplierAccountHash("apihub", masterUsername);
+      await db.prepare("DELETE FROM apihub_supplier_accounts WHERE master_hash = ?").run(masterHash);
+      for (const entry of entries) {
+        await db.prepare(`INSERT INTO apihub_supplier_accounts
+          (master_hash, account_hash, username_box, summary_box, fetched_at)
+          VALUES (?, ?, ?, ?, ?)`)
+          .run(masterHash, entry.accountHash, entry.usernameBox, entry.summaryBox, entry.fetchedAt);
+      }
     }
   });
   return entries.length;
@@ -113,9 +125,7 @@ export async function getApiHubSuppliersPage(
   };
 }
 
-export async function getApiHubSuppliers(): Promise<ApiHubSupplierRecord[]> {
-  const rows = await getDatabase().prepare(`SELECT account_hash, username_box, summary_box, fetched_at
-    FROM apihub_suppliers ORDER BY account_hash`).all<SupplierRow>();
+function mapSupplierRows(rows: SupplierRow[]): ApiHubSupplierRecord[] {
   return rows.map(row => {
     const username = readText(row.username_box, usernameContext(row.account_hash));
     if (apiHubAccountHash(username) !== row.account_hash) throw new Error("Invalid supplier record");
@@ -139,4 +149,45 @@ export async function getApiHubSuppliers(): Promise<ApiHubSupplierRecord[]> {
     const b = right.username.toLowerCase();
     return a < b ? -1 : a > b ? 1 : left.username < right.username ? -1 : left.username > right.username ? 1 : 0;
   });
+}
+
+export async function getApiHubSuppliers(): Promise<ApiHubSupplierRecord[]> {
+  const rows = await getDatabase().prepare(`SELECT account_hash, username_box, summary_box, fetched_at
+    FROM apihub_suppliers ORDER BY account_hash`).all<SupplierRow>();
+  return mapSupplierRows(rows);
+}
+
+/** Downstream supplier directory saved for one master supplier account. */
+export async function getApiHubSupplierAccountPage(
+  masterUsername: string,
+  page: number,
+  pageSize: number = APIHUB_SUPPLIERS_PAGE_SIZE,
+): Promise<{
+  suppliers: ApiHubSupplierRecord[];
+  total: number;
+  page: number;
+  pageCount: number;
+  latestFetchedAt: string | null;
+}> {
+  const masterHash = supplierAccountHash("apihub", masterUsername);
+  const rows = await getDatabase().prepare(`SELECT account_hash, username_box, summary_box, fetched_at
+    FROM apihub_supplier_accounts WHERE master_hash = ? ORDER BY account_hash`)
+    .all<SupplierRow>(masterHash);
+  const all = mapSupplierRows(rows);
+  const safePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
+  const safeSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : APIHUB_SUPPLIERS_PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(all.length / safeSize));
+  const currentPage = Math.min(safePage, pageCount);
+  const start = (currentPage - 1) * safeSize;
+  let latestFetchedAt: string | null = null;
+  for (const supplier of all) {
+    if (latestFetchedAt === null || supplier.fetchedAt > latestFetchedAt) latestFetchedAt = supplier.fetchedAt;
+  }
+  return {
+    suppliers: all.slice(start, start + safeSize),
+    total: all.length,
+    page: currentPage,
+    pageCount,
+    latestFetchedAt,
+  };
 }

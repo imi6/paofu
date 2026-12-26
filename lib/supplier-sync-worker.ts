@@ -535,7 +535,7 @@ async function refreshProvider(provider: SupplierCredentialProvider): Promise<"s
     // existing bills snapshot save or defer the whole provider sync.
     try {
       const usage = await readBykeyUsage(credentials.username, credentials.password, config);
-      await saveBykeyUsage(usage);
+      await saveBykeyUsage(usage, credentials.username);
     } catch {
       // Never log error details: they may belong to credentials or upstream responses.
       console.warn("Liangxu usage sync failed");

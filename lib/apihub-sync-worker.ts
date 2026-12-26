@@ -168,7 +168,7 @@ export async function persistApiHubDownstream(result: ApiHubDownstreamResult): P
   const planned = planApiHubSnapshots(result.perSupplier, bindings, result.summary.fetchedAt);
   const plannedBindings = planApiHubBindingSnapshots(result.perSupplier, bindings, result.summary.fetchedAt);
   await saveAdminSupplierSnapshot("apihub", result.summary);
-  await saveApiHubSuppliers(result.perSupplier, result.summary.fetchedAt);
+  await saveApiHubSuppliers(result.perSupplier, result.summary.fetchedAt, result.summary.username);
   const failed = await saveSnapshotWrites([
     ...planned.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
     ...plannedBindings.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),

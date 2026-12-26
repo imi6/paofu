@@ -10,6 +10,7 @@ import type { One19ChildAccount, One19KnifeSummary } from "./one19";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import { getMissingSupplierVolumeProviders, recordSupplierVolumeSnapshot } from "./supplier-volume";
+import { supplierAccountHash } from "./supplier-account-hash";
 import type { SupplierCredentialProvider } from "./admin-supplier-credentials";
 
 export type AdminSupplierSnapshotProvider = SupplierCredentialProvider | "apihub";
@@ -28,6 +29,8 @@ type SnapshotRow = { provider: string; snapshot_box: Buffer; fetched_at: string 
 
 const context = (provider: AdminSupplierSnapshotProvider) =>
   JSON.stringify(["admin-supplier-snapshot", provider]);
+const accountUsernameContext = (accountHash: string) =>
+  JSON.stringify(["admin-supplier-account-username", accountHash]);
 const usd = /^-?\d+\.\d{4}$/;
 const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
@@ -198,6 +201,20 @@ function validOne19(value: unknown): One19KnifeSummary | null {
   };
 }
 
+type AnySupplierResult =
+  | BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary
+  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary;
+
+function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, result: unknown): AnySupplierResult | null {
+  return provider === "bykey" ? validBykey(result)
+    : provider === "119" ? validOne19(result)
+      : provider === "apihub" ? validApiHub(result)
+        : provider === "g1" ? validG1(result)
+          : provider === "kangaroo" ? validKangaroo(result)
+            : provider === "supper" ? validSupper(result)
+              : provider === "tmd" ? validTmd(result) : validNonoapi(result);
+}
+
 export async function saveAdminSupplierSnapshot(provider: "bykey", result: BykeyKnifeSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "119", result: One19KnifeSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "apihub", result: ApiHubKnifeSummary): Promise<void>;
@@ -210,18 +227,21 @@ export async function saveAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
   result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary,
 ): Promise<void> {
-  const validated = provider === "bykey" ? validBykey(result)
-    : provider === "119" ? validOne19(result)
-      : provider === "apihub" ? validApiHub(result)
-        : provider === "g1" ? validG1(result)
-          : provider === "kangaroo" ? validKangaroo(result)
-            : provider === "supper" ? validSupper(result)
-              : provider === "tmd" ? validTmd(result) : validNonoapi(result);
+  const validated = validateAdminSupplierResult(provider, result);
   if (!validated) throw new TypeError("Invalid admin supplier result");
   const box = seal(JSON.stringify({ provider, result: validated }), context(provider));
-  await getDatabase().prepare(`INSERT INTO admin_supplier_snapshots (provider, snapshot_box, fetched_at)
+  const db = getDatabase();
+  await db.prepare(`INSERT INTO admin_supplier_snapshots (provider, snapshot_box, fetched_at)
     VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE snapshot_box=VALUES(snapshot_box), fetched_at=VALUES(fetched_at)`)
     .run(provider, box, validated.fetchedAt);
+  const accountHash = supplierAccountHash(provider, validated.username);
+  const usernameBox = seal(validated.username, accountUsernameContext(accountHash));
+  await db.prepare(`INSERT INTO admin_supplier_account_snapshots
+    (provider, account_hash, username_box, snapshot_box, fetched_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE username_box=VALUES(username_box), snapshot_box=VALUES(snapshot_box),
+      fetched_at=VALUES(fetched_at), updated_at=VALUES(updated_at)`)
+    .run(provider, accountHash, usernameBox, box, validated.fetchedAt, new Date().toISOString());
   await recordSupplierVolumeSnapshot(provider, validated.username, validated.totalUsd, validated.fetchedAt);
 }
 
@@ -248,14 +268,124 @@ export async function getAdminSupplierSnapshot(
     plaintext = open(row.snapshot_box, context(provider));
     const parsed = JSON.parse(plaintext.toString("utf8")) as { provider?: unknown; result?: unknown };
     if (parsed.provider !== provider) return null;
-    const result = provider === "bykey" ? validBykey(parsed.result)
-      : provider === "119" ? validOne19(parsed.result)
-        : provider === "apihub" ? validApiHub(parsed.result)
-          : provider === "g1" ? validG1(parsed.result)
-            : provider === "kangaroo" ? validKangaroo(parsed.result)
-              : provider === "supper" ? validSupper(parsed.result)
-                : provider === "tmd" ? validTmd(parsed.result) : validNonoapi(parsed.result);
+    const result = validateAdminSupplierResult(provider, parsed.result);
     if (!result || result.fetchedAt !== row.fetched_at) return null;
+    return result;
+  } catch {
+    return null;
+  } finally {
+    plaintext?.fill(0);
+  }
+}
+
+export type AdminSupplierAccountSummary = {
+  accountHash: string;
+  username: string;
+  fetchedAt: string;
+};
+
+type AccountSnapshotRow = {
+  account_hash: string;
+  username_box: Buffer;
+  snapshot_box: Buffer;
+  fetched_at: string;
+};
+
+function readAccountUsername(row: Pick<AccountSnapshotRow, "account_hash" | "username_box">): string | null {
+  let plaintext: Buffer | null = null;
+  try {
+    plaintext = open(row.username_box, accountUsernameContext(row.account_hash));
+    return plaintext.toString("utf8");
+  } catch {
+    return null;
+  } finally {
+    plaintext?.fill(0);
+  }
+}
+
+/** Copies the current latest snapshot into the per-account history table (one-time backfill). */
+async function ensureAccountSnapshot(provider: AdminSupplierSnapshotProvider): Promise<void> {
+  const db = getDatabase();
+  const latest = await db.prepare(
+    "SELECT provider, snapshot_box, fetched_at FROM admin_supplier_snapshots WHERE provider = ?",
+  ).get<SnapshotRow>(provider);
+  if (!latest || latest.provider !== provider) return;
+  let plaintext: Buffer | null = null;
+  try {
+    plaintext = open(latest.snapshot_box, context(provider));
+    const parsed = JSON.parse(plaintext.toString("utf8")) as { provider?: unknown; result?: unknown };
+    if (parsed.provider !== provider) return;
+    const result = validateAdminSupplierResult(provider, parsed.result);
+    if (!result || result.fetchedAt !== latest.fetched_at) return;
+    const accountHash = supplierAccountHash(provider, result.username);
+    const usernameBox = seal(result.username, accountUsernameContext(accountHash));
+    await db.prepare(`INSERT INTO admin_supplier_account_snapshots
+      (provider, account_hash, username_box, snapshot_box, fetched_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE username_box=VALUES(username_box), snapshot_box=VALUES(snapshot_box),
+        fetched_at=VALUES(fetched_at), updated_at=VALUES(updated_at)`)
+      .run(provider, accountHash, usernameBox, latest.snapshot_box, latest.fetched_at, new Date().toISOString());
+    if (provider === "apihub") {
+      const existing = await db.prepare("SELECT 1 FROM apihub_supplier_accounts WHERE master_hash = ? LIMIT 1")
+        .get(accountHash);
+      if (!existing) {
+        await db.prepare(`INSERT IGNORE INTO apihub_supplier_accounts
+          (master_hash, account_hash, username_box, summary_box, fetched_at)
+          SELECT ?, account_hash, username_box, summary_box, fetched_at FROM apihub_suppliers`)
+          .run(accountHash);
+      }
+    }
+    if (provider === "bykey") {
+      const existing = await db.prepare("SELECT 1 FROM bykey_person_usage_accounts WHERE master_hash = ? LIMIT 1")
+        .get(accountHash);
+      if (!existing) {
+        await db.prepare(`INSERT IGNORE INTO bykey_person_usage_accounts
+          (master_hash, product, username, name, team, ui_role, accounts, requests, tokens, usd, cny, has_data, from_date, to_date, fetched_at)
+          SELECT ?, product, username, name, team, ui_role, accounts, requests, tokens, usd, cny, has_data, from_date, to_date, fetched_at
+          FROM bykey_person_usage`)
+          .run(accountHash);
+      }
+    }
+  } catch {
+    // Never break the page because of one unreadable legacy snapshot.
+  } finally {
+    plaintext?.fill(0);
+  }
+}
+
+/** Lists master supplier accounts that have a saved query snapshot for this provider. */
+export async function listAdminSupplierAccounts(
+  provider: AdminSupplierSnapshotProvider,
+): Promise<AdminSupplierAccountSummary[]> {
+  await ensureAccountSnapshot(provider);
+  const rows = await getDatabase().prepare(`SELECT account_hash, username_box, fetched_at
+    FROM admin_supplier_account_snapshots WHERE provider = ? ORDER BY fetched_at DESC, account_hash`)
+    .all<{ account_hash: string; username_box: Buffer; fetched_at: string }>(provider);
+  const accounts: AdminSupplierAccountSummary[] = [];
+  for (const row of rows) {
+    const username = readAccountUsername(row);
+    if (username) accounts.push({ accountHash: row.account_hash, username, fetchedAt: row.fetched_at });
+  }
+  return accounts;
+}
+
+export async function getAdminSupplierAccountSnapshot(
+  provider: AdminSupplierSnapshotProvider,
+  accountHash: string,
+): Promise<AnySupplierResult | null> {
+  if (!/^[0-9a-f]{64}$/.test(accountHash)) return null;
+  const row = await getDatabase().prepare(`SELECT account_hash, username_box, snapshot_box, fetched_at
+    FROM admin_supplier_account_snapshots WHERE provider = ? AND account_hash = ?`)
+    .get<AccountSnapshotRow>(provider, accountHash);
+  if (!row || row.account_hash !== accountHash) return null;
+  let plaintext: Buffer | null = null;
+  try {
+    plaintext = open(row.snapshot_box, context(provider));
+    const parsed = JSON.parse(plaintext.toString("utf8")) as { provider?: unknown; result?: unknown };
+    if (parsed.provider !== provider) return null;
+    const result = validateAdminSupplierResult(provider, parsed.result);
+    if (!result || result.fetchedAt !== row.fetched_at) return null;
+    if (supplierAccountHash(provider, result.username) !== accountHash) return null;
     return result;
   } catch {
     return null;

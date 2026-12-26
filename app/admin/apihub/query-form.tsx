@@ -39,7 +39,7 @@ type ApiHubResult = {
 const SUPPLIERS_PAGE_SIZE = 20;
 
 export function ApiHubQuery({ endpoint, basePath, initialCredentials, initialSuppliers,
-  initialTotal, initialPage, initialPageCount, initialLatestFetchedAt, initialResult }: {
+  initialTotal, initialPage, initialPageCount, initialLatestFetchedAt, initialResult, accountHash }: {
   endpoint: string;
   basePath: string;
   initialCredentials: SavedCredentials;
@@ -49,6 +49,7 @@ export function ApiHubQuery({ endpoint, basePath, initialCredentials, initialSup
   initialPageCount: number;
   initialLatestFetchedAt: string | null;
   initialResult?: ApiHubSummary | null;
+  accountHash?: string | null;
 }) {
   const { locale, t } = useI18n();
   const [state, setState] = useState<ApiHubResult | null>(null);
@@ -163,7 +164,7 @@ export function ApiHubQuery({ endpoint, basePath, initialCredentials, initialSup
   const visibleSuppliers = queriedSuppliers
     ? queriedSuppliers.slice((supplierPage - 1) * SUPPLIERS_PAGE_SIZE, supplierPage * SUPPLIERS_PAGE_SIZE)
     : initialSuppliers;
-  const supplierPageHref = (page: number) => `${basePath}?tab=apihub${page > 1 ? `&page=${page}` : ""}`;
+  const supplierPageHref = (page: number) => `${basePath}?tab=apihub${accountHash ? `&account=${accountHash}` : ""}${page > 1 ? `&page=${page}` : ""}`;
   const latestTime = latestFetchedAt && Number.isFinite(Date.parse(latestFetchedAt))
     ? timeFormat.format(new Date(latestFetchedAt)) : null;
 

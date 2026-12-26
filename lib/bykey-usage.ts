@@ -1,6 +1,7 @@
 import "server-only";
 import { BYKEY_USAGE_PRODUCT, validateBykeyUsage, type BykeyUsageSummary } from "./bykey";
 import { getDatabase } from "./mysql";
+import { supplierAccountHash } from "./supplier-account-hash";
 
 export interface BykeyPersonUsageRecord {
   product: string;
@@ -53,7 +54,7 @@ function compareDecimal(left: string, right: string): number {
  * Atomically replaces the stored near-30-day person snapshot for one product.
  * Deleting and re-inserting inside a transaction guarantees no partial snapshot is visible.
  */
-export async function saveBykeyUsage(usage: BykeyUsageSummary): Promise<number> {
+export async function saveBykeyUsage(usage: BykeyUsageSummary, masterUsername?: string): Promise<number> {
   if (typeof usage?.fetchedAt !== "string" || !isoFetchedAt.test(usage.fetchedAt) ||
       !Number.isFinite(Date.parse(usage.fetchedAt))) {
     throw new TypeError("Invalid Liangxu usage snapshot");
@@ -77,6 +78,20 @@ export async function saveBykeyUsage(usage: BykeyUsageSummary): Promise<number> 
         person.accounts, person.requests, person.tokens, person.usd, person.cny,
         person.hasData ? 1 : 0, validated.from, validated.to, usage.fetchedAt,
       );
+    }
+    if (masterUsername) {
+      const masterHash = supplierAccountHash("bykey", masterUsername);
+      await db.prepare("DELETE FROM bykey_person_usage_accounts WHERE master_hash = ?").run(masterHash);
+      const insertHistory = db.prepare(`INSERT INTO bykey_person_usage_accounts
+        (master_hash, product, username, name, team, ui_role, accounts, requests, tokens, usd, cny, has_data, from_date, to_date, fetched_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      for (const person of validated.people) {
+        await insertHistory.run(
+          masterHash, validated.product, person.username, person.name, person.team, person.uiRole,
+          person.accounts, person.requests, person.tokens, person.usd, person.cny,
+          person.hasData ? 1 : 0, validated.from, validated.to, usage.fetchedAt,
+        );
+      }
     }
   });
   return validated.people.length;
@@ -128,13 +143,31 @@ function sumUsdToFour(values: readonly string[]): string | null {
   return `${negative && rounded !== 0n ? "-" : ""}${rounded / 10_000n}.${String(rounded % 10_000n).padStart(4, "0")}`;
 }
 
-export async function getBykeyPersonUsagePage(
-  page: number,
-  pageSize: number = BYKEY_USAGE_PAGE_SIZE,
-): Promise<BykeyUsagePage> {
+function mapUsageRows(rows: Row[]): BykeyPersonUsageRecord[] {
+  const records: BykeyPersonUsageRecord[] = rows.map(row => ({
+    product: row.product,
+    username: row.username,
+    name: row.name,
+    team: row.team,
+    uiRole: row.ui_role,
+    accounts: safeCount(row.accounts),
+    requests: safeCount(row.requests),
+    tokens: safeCount(row.tokens),
+    usd: row.usd,
+    cny: row.cny,
+    hasData: Number(row.has_data) === 1,
+    fromDate: row.from_date,
+    toDate: row.to_date,
+    fetchedAt: row.fetched_at,
+  }));
+  records.sort((left, right) => compareDecimal(right.usd, left.usd) ||
+    (left.username < right.username ? -1 : left.username > right.username ? 1 : 0));
+  return records;
+}
+
+function usagePageFromRecords(all: BykeyPersonUsageRecord[], page: number, pageSize: number): BykeyUsagePage {
   const safePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
   const safeSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : BYKEY_USAGE_PAGE_SIZE;
-  const all = await getBykeyPersonUsage();
   const pageCount = Math.max(1, Math.ceil(all.length / safeSize));
   const currentPage = Math.min(safePage, pageCount);
   const start = (currentPage - 1) * safeSize;
@@ -153,6 +186,26 @@ export async function getBykeyPersonUsagePage(
     toDate: first?.toDate ?? null,
     totalUsd: sumUsdToFour(all.map(row => row.usd)),
   };
+}
+
+/** Person usage saved for one master supplier account (retained after switching accounts). */
+export async function getBykeyPersonUsageAccountPage(
+  masterUsername: string,
+  page: number,
+  pageSize: number = BYKEY_USAGE_PAGE_SIZE,
+): Promise<BykeyUsagePage> {
+  const masterHash = supplierAccountHash("bykey", masterUsername);
+  const rows = await getDatabase().prepare(`SELECT product, username, name, team, ui_role,
+    accounts, requests, tokens, usd, cny, has_data, from_date, to_date, fetched_at
+    FROM bykey_person_usage_accounts WHERE master_hash = ?`).all<Row>(masterHash);
+  return usagePageFromRecords(mapUsageRows(rows), page, pageSize);
+}
+
+export async function getBykeyPersonUsagePage(
+  page: number,
+  pageSize: number = BYKEY_USAGE_PAGE_SIZE,
+): Promise<BykeyUsagePage> {
+  return usagePageFromRecords(await getBykeyPersonUsage(), page, pageSize);
 }
 
 function safeCount(value: number | string): number {

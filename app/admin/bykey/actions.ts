@@ -78,7 +78,7 @@ export async function queryBykeyAction(formData: FormData): Promise<BykeyQueryRe
     try {
       usage = await readBykeyUsage(username, password, config);
       try {
-        await saveBykeyUsage(usage);
+        await saveBykeyUsage(usage, username);
       } catch {
         console.warn("Liangxu usage save failed");
         warning = warning ?? "量序按人用量已拉取，但保存到数据库失败，请稍后重试。";

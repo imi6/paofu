@@ -16,12 +16,13 @@ import local from "../apihub/apihub.module.css";
 type SavedCredentials = { configured: boolean; usernameMasked: string; updatedAt?: string | null };
 const USAGE_PAGE_SIZE = 20;
 
-export function BykeyQuery({ configured, basePath, initialCredentials, initialResult, initialUsagePage }: {
+export function BykeyQuery({ configured, basePath, initialCredentials, initialResult, initialUsagePage, accountHash }: {
   configured: boolean;
   basePath: string;
   initialCredentials?: SavedCredentials;
   initialResult?: BykeyKnifeSummary | null;
   initialUsagePage: BykeyUsagePage;
+  accountHash?: string | null;
 }) {
   const { locale, t } = useI18n();
   const [state, setState] = useState<BykeyQueryResult | null>(null);
@@ -137,7 +138,7 @@ export function BykeyQuery({ configured, basePath, initialCredentials, initialRe
   const listFetchedAt = queriedUsage ? queriedUsage.fetchedAt : initialUsagePage.latestFetchedAt;
   const listLatestTime = listFetchedAt && Number.isFinite(Date.parse(listFetchedAt))
     ? timeFormat.format(new Date(listFetchedAt)) : null;
-  const usagePageHref = (page: number) => `${basePath}?tab=bykey${page > 1 ? `&page=${page}` : ""}`;
+  const usagePageHref = (page: number) => `${basePath}?tab=bykey${accountHash ? `&account=${accountHash}` : ""}${page > 1 ? `&page=${page}` : ""}`;
 
   return (
     <>

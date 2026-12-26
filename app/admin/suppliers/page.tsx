@@ -1,15 +1,16 @@
+import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-access";
 import { getApiHubCredentialsSummary } from "@/lib/admin-apihub-credentials";
 import { getSupplierCredentialsSummary } from "@/lib/admin-supplier-credentials";
-import { getAdminSupplierSnapshot } from "@/lib/admin-supplier-snapshots";
+import { getAdminSupplierAccountSnapshot, getAdminSupplierSnapshot, listAdminSupplierAccounts } from "@/lib/admin-supplier-snapshots";
 import { getManualSupplierVolume } from "@/lib/supplier-volume";
 import { getApiHubGuardCookieSummary } from "@/lib/apihub-guard-cookie";
-import { getApiHubSuppliersPage, parseApiHubSuppliersPage } from "@/lib/apihub-suppliers";
+import { getApiHubSupplierAccountPage, getApiHubSuppliersPage, parseApiHubSuppliersPage } from "@/lib/apihub-suppliers";
 import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getYesCaptchaSettingsForm } from "@/lib/yescaptcha-settings";
-import { getBykeyPersonUsagePage, parseBykeyUsagePage } from "@/lib/bykey-usage";
+import { getBykeyPersonUsageAccountPage, getBykeyPersonUsagePage, parseBykeyUsagePage } from "@/lib/bykey-usage";
 import { ApiHubQuery } from "../apihub/query-form";
 import { AdminActionForm } from "../admin-action-form";
 import { BykeyQuery } from "../bykey/query-form";
@@ -33,14 +34,16 @@ export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 export default async function SuppliersPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string; volumeSaved?: string; volumeError?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string; volumeSaved?: string; volumeError?: string; account?: string }>;
 }) {
   await requireAdminPage();
-  const [{ locale, t }, params, adminPath, credentials, captcha, guardCookie,
+  const params = await searchParams;
+  const activeTab = resolveSupplierProvider(params.tab);
+  const selectedAccount = typeof params.account === "string" && /^[0-9a-f]{64}$/.test(params.account) ? params.account : null;
+  const [{ locale, t }, adminPath, credentials, captcha, guardCookie,
     bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, manualVolume] = await Promise.all([
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, manualVolume, supplierAccounts, selectedSnapshot] = await Promise.all([
     getI18n(),
-    searchParams,
     getRequestAdminPath(),
     getApiHubCredentialsSummary(),
     getYesCaptchaSettingsForm(),
@@ -61,15 +64,36 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("tmd").catch(() => null),
     getAdminSupplierSnapshot("nonoapi").catch(() => null),
     getManualSupplierVolume().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
+    listAdminSupplierAccounts(activeTab).catch(() => []),
+    selectedAccount ? getAdminSupplierAccountSnapshot(activeTab, selectedAccount).catch(() => null) : Promise.resolve(null),
   ]);
-  const suppliersPage = await getApiHubSuppliersPage(parseApiHubSuppliersPage(params.page)).catch(() => ({
+  const selectedUsername = selectedSnapshot?.username ?? null;
+  const apihubMaster = activeTab === "apihub" ? selectedUsername : null;
+  const bykeyMaster = activeTab === "bykey" ? selectedUsername : null;
+  const suppliersPage = await (apihubMaster
+    ? getApiHubSupplierAccountPage(apihubMaster, parseApiHubSuppliersPage(params.page))
+    : getApiHubSuppliersPage(parseApiHubSuppliersPage(params.page))).catch(() => ({
     suppliers: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null,
   }));
-  const bykeyUsagePage = await getBykeyPersonUsagePage(parseBykeyUsagePage(params.page)).catch(() => ({
+  const bykeyUsagePage = await (bykeyMaster
+    ? getBykeyPersonUsageAccountPage(bykeyMaster, parseBykeyUsagePage(params.page))
+    : getBykeyPersonUsagePage(parseBykeyUsagePage(params.page))).catch(() => ({
     people: [], total: 0, page: 1, pageCount: 1, latestFetchedAt: null, fromDate: null, toDate: null, totalUsd: null,
   }));
-  const activeTab = resolveSupplierProvider(params.tab);
+  const viewResult = <T,>(current: T | null): T | null =>
+    selectedSnapshot ? selectedSnapshot as unknown as T : current;
   const captchaReady = captcha.configured && captcha.proxyConfigured;
+  const historyTimeFormat = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "zh-CN", {
+    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+  const activeProviderLabel = activeTab === "apihub" ? "APIHub"
+    : activeTab === "bykey" ? t("量序云", "Liangxu")
+      : activeTab === "119" ? t("119平台", "119 platform")
+        : activeTab === "g1" ? t("G1平台", "G1 platform")
+          : activeTab === "kangaroo" ? t("袋鼠总供货商", "Kangaroo supplier")
+            : activeTab === "supper" ? t("Supper 总供应商", "Supper supplier")
+              : activeTab === "tmd" ? t("TMD 总供应商", "TMD supplier") : t("NonoAPI 总供应商", "NonoAPI supplier");
 
   return (
     <main className={base.page}>
@@ -107,6 +131,38 @@ export default async function SuppliersPage({ searchParams }: {
             </p>
             <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存自定义额度", "Save custom amount")}</SettingsSubmitButton>
           </AdminActionForm>
+        </section>
+
+        <section className={base.card} id="supplier-account-history">
+          <div className={base.tableHeading}>
+            <div>
+              <h2>{t(`${activeProviderLabel} · 总供应商账号历史`, `${activeProviderLabel} · supplier account history`)}</h2>
+              <p className={base.muted}>
+                {t("每个总供应商账号的最近一次查询结果都会单独保留；更换总供应商账号后，仍可在这里切换查看之前账号及其下游账号数据。", "The latest query result of each master supplier account is kept separately. After switching accounts, you can still switch back here to view previous accounts and their downstream data.")}
+              </p>
+            </div>
+          </div>
+          {supplierAccounts.length === 0 ? (
+            <p className={base.muted}>{t("暂无已保存的总供应商账号查询结果。", "No saved supplier account results yet.")}</p>
+          ) : (
+            <div className={styles.accountHistory}>
+              <Link className={`${styles.accountChip} ${!selectedAccount ? styles.accountChipActive : ""}`} href={`${adminPath}/suppliers?tab=${activeTab}`}>
+                {t("当前最新", "Latest")}
+              </Link>
+              {supplierAccounts.map(account => {
+                const active = selectedAccount ? account.accountHash === selectedAccount : false;
+                const date = new Date(account.fetchedAt);
+                const label = Number.isFinite(date.getTime()) ? historyTimeFormat.format(date) : account.fetchedAt;
+                return (
+                  <Link key={account.accountHash} className={`${styles.accountChip} ${active ? styles.accountChipActive : ""}`}
+                    href={`${adminPath}/suppliers?tab=${activeTab}&account=${account.accountHash}`}>
+                    <strong>{account.username}</strong>
+                    <span>{label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         <ProviderTabs
@@ -163,7 +219,8 @@ export default async function SuppliersPage({ searchParams }: {
                       initialPage={suppliersPage.page}
                       initialPageCount={suppliersPage.pageCount}
                       initialLatestFetchedAt={suppliersPage.latestFetchedAt}
-                      initialResult={apihubResult}
+                      initialResult={viewResult(apihubResult)}
+                      accountHash={selectedAccount}
                     />
                   </section>
                   <p className={base.muted}>
@@ -191,7 +248,7 @@ export default async function SuppliersPage({ searchParams }: {
                   </p>
 
                   <section className={base.card}>
-                    <BykeyQuery configured={captchaReady} basePath={`${adminPath}/suppliers`} initialCredentials={bykeyCredentials} initialResult={bykeyResult} initialUsagePage={bykeyUsagePage} />
+                    <BykeyQuery configured={captchaReady} basePath={`${adminPath}/suppliers`} initialCredentials={bykeyCredentials} initialResult={viewResult(bykeyResult)} initialUsagePage={bykeyUsagePage} accountHash={selectedAccount} />
                   </section>
                   <p className={base.muted}>
                     {t("流程：先直接请求量序；只有遇到 Cloudflare 验证时才用 YesCaptcha 过盾后重试。加密保存的账号密码每 5 分钟由后台自动查询一次；量序会话 Cookie 和 cf_clearance 不保存、不写日志。YesCaptcha 约每千次 20 点，实际以官网为准。", "Flow: request Liangxu directly first; only use YesCaptcha when Cloudflare challenges the request. Saved encrypted credentials are queried automatically every five minutes. Liangxu session cookies and cf_clearance are never stored or logged. YesCaptcha currently charges about 20 points per 1,000 tasks; refer to its site for current pricing.")}
@@ -205,7 +262,7 @@ export default async function SuppliersPage({ searchParams }: {
               content: (
                 <>
                   <section className={base.card}>
-                    <One19Query initialCredentials={one19Credentials} initialResult={one19Result} />
+                    <One19Query initialCredentials={one19Credentials} initialResult={viewResult(one19Result)} />
                   </section>
                   <p className={base.muted}>
                     {t("口径：119 平台「子账号财务概览」中全部子账号的模型账单 USD 合计，减去「子账号结算」已付部分（应付 USD − 未付 USD），未结算 = max(0, 模型账单合计 − 已结算)。加密保存的账号密码每 5 分钟由后台自动查询，并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: total model bill USD across all sub-accounts in the 119 sub-account finance overview, minus settled amounts (payable USD minus unpaid USD) from sub-account settlements; unsettled = max(0, total model bill USD − settled). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
@@ -219,7 +276,7 @@ export default async function SuppliersPage({ searchParams }: {
               content: (
                 <>
                   <section className={base.card}>
-                    <G1Query initialCredentials={g1Credentials} initialResult={g1Result} />
+                    <G1Query initialCredentials={g1Credentials} initialResult={viewResult(g1Result)} />
                   </section>
                   <p className={base.muted}>
                     {t("口径：G1 平台「子供应商」消耗总额及每个子供应商的总消耗（上游微单位换算为 USD，保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询；不写日志。", "Scope: G1 platform sub-supplier usage total and each sub-supplier’s total consumption (upstream micro-units converted to USD with 4 decimals). Saved encrypted credentials are queried automatically every five minutes; credentials are never logged.")}
@@ -233,7 +290,7 @@ export default async function SuppliersPage({ searchParams }: {
               content: (
                 <>
                   <section className={base.card}>
-                    <KangarooQuery initialCredentials={kangarooCredentials} initialResult={kangarooResult} />
+                    <KangarooQuery initialCredentials={kangarooCredentials} initialResult={viewResult(kangarooResult)} />
                   </section>
                   <p className={base.muted}>
                     {t("口径：袋鼠总供货商「子供应商用量汇总」最近 30 天全部子供应商的原价金额合计及每个子供应商的原价金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: Kangaroo supplier last-30-day original amount total across all sub-suppliers and each sub-supplier’s original amount from the usage summary (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
@@ -247,7 +304,7 @@ export default async function SuppliersPage({ searchParams }: {
               content: (
                 <>
                   <section className={base.card}>
-                    <SupperQuery initialCredentials={supperCredentials} initialResult={supperResult} />
+                    <SupperQuery initialCredentials={supperCredentials} initialResult={viewResult(supperResult)} />
                   </section>
                   <p className={base.muted}>
                     {t("口径：Supper 总供应商「供应商列表」最近 30 天全部子供应商的使用金额合计及每个子供应商的使用金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: Supper supplier last-30-day usage total across all sub-vendors and each sub-vendor’s usage from the vendor list (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
@@ -261,7 +318,7 @@ export default async function SuppliersPage({ searchParams }: {
               content: (
                 <>
                   <section className={base.card}>
-                    <TmdQuery initialCredentials={tmdCredentials} initialResult={tmdResult} />
+                    <TmdQuery initialCredentials={tmdCredentials} initialResult={viewResult(tmdResult)} />
                   </section>
                   <p className={base.muted}>
                     {t("口径：TMD 总供应商「子供应商用量」最近 30 天全部子供应商的使用金额合计及每个子供应商的使用金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: TMD supplier last-30-day usage total across all sub-vendors and each sub-vendor’s usage (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
@@ -275,7 +332,7 @@ export default async function SuppliersPage({ searchParams }: {
               content: (
                 <>
                   <section className={base.card}>
-                    <NonoapiQuery initialCredentials={nonoapiCredentials} initialResult={nonoapiResult} />
+                    <NonoapiQuery initialCredentials={nonoapiCredentials} initialResult={viewResult(nonoapiResult)} />
                   </section>
                   <p className={base.muted}>
                     {t("口径：NonoAPI 总供应商「子站树」中全部下级子账号（层级 ≥ 1）的消耗金额合计及每个子账号的消耗金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: NonoAPI supplier subsite tree usage total across all downstream sub-accounts (tier ≥ 1) and each sub-account’s usage (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
