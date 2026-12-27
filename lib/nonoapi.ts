@@ -214,6 +214,45 @@ function findSelf(items: readonly TreeItem[], username: string): TreeItem | null
     ?? null;
 }
 
+const defaultChildRateSpread = 4;
+const minimumSettlementRate = 0.01;
+
+function roundRate(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+/** Reuse the lowest-level rate already granted to an existing child so new accounts keep the same spread. */
+function existingDescendantRate(
+  items: readonly TreeItem[],
+  self: TreeItem,
+  productKey: string,
+  parentRate: number,
+): number | null {
+  let best: number | null = null;
+  for (const item of items) {
+    if (item.tierDepth <= self.tierDepth) continue;
+    if (item.username.toLowerCase() === self.username.toLowerCase()) continue;
+    const access = item.productAccess.find(entry => entry.productKey === productKey);
+    if (!access || !access.enabled || access.settlementRate <= 0 || access.settlementRate >= parentRate) continue;
+    if (best === null || access.settlementRate > best) best = access.settlementRate;
+  }
+  return best;
+}
+
+function buildChildConfig(rootConfig: RootConfig, items: readonly TreeItem[], self: TreeItem | null): RootConfig {
+  if (!self) return rootConfig;
+  return {
+    defaultSettlementRate: rootConfig.defaultSettlementRate,
+    productAccess: rootConfig.productAccess.map(item => {
+      if (!item.enabled) return item;
+      const inherited = existingDescendantRate(items, self, item.productKey, item.settlementRate);
+      const settlementRate = inherited
+        ?? Math.max(minimumSettlementRate, roundRate(item.settlementRate - defaultChildRateSpread));
+      return settlementRate < item.settlementRate ? { ...item, settlementRate } : item;
+    }),
+  };
+}
+
 export function parseNonoapiSummary(
   payload: unknown,
   username: string,
@@ -363,6 +402,7 @@ export async function openNonoapiProvisionClient(
   try {
     const session = await login(fetcher, credentials, Date.now() + timeoutMs);
     let rootConfig: RootConfig | null = session.rootConfig;
+    let childConfig: RootConfig | null = null;
     const loadTree = async () => {
       const items = parseTreeItems(await fetchTree(fetcher, session.token, Date.now() + timeoutMs));
       const self = findSelf(items, session.username);
@@ -372,6 +412,7 @@ export async function openNonoapiProvisionClient(
           productAccess: self.productAccess,
         };
       }
+      if (rootConfig) childConfig = buildChildConfig(rootConfig, items, self);
       return items;
     };
     return {
@@ -393,19 +434,19 @@ export async function openNonoapiProvisionClient(
             /[\p{Cc}]/u.test(input.password)) {
           throw new NonoapiError("invalidPassword");
         }
-        if (!rootConfig) await loadTree();
-        if (!rootConfig) invalidResponse();
+        if (!rootConfig || !childConfig) await loadTree();
+        if (!rootConfig || !childConfig) invalidResponse();
         const payload = objectValue(await requestJson(fetcher, session.token, usersUrl, {
           method: "POST",
           body: JSON.stringify({
             display_name: input.username,
-            default_settlement_rate: rootConfig.defaultSettlementRate,
-            product_access: rootConfig.productAccess.map(item => ({
+            default_settlement_rate: childConfig.defaultSettlementRate,
+            product_access: childConfig.productAccess.map(item => ({
               product_key: item.productKey,
               enabled: item.enabled,
               settlement_rate: item.settlementRate,
             })),
-            can_create_subsite: false,
+            can_create_subsite: true,
             is_active: true,
             username: input.username,
             password: input.password,

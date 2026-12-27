@@ -42,10 +42,10 @@ function treePayload() {
         commission_rate: 0, can_create_subsite: true, default_settlement_rate: 45,
         product_access: productAccess(38), token_cost_usd: "12.3456", is_active: true },
       { id: 2, user_id: 2, username: "nono001", display_name: "nono001", tier_depth: 1, parent_id: 1,
-        commission_rate: 0, can_create_subsite: false, default_settlement_rate: 45,
+        commission_rate: 0, can_create_subsite: true, default_settlement_rate: 45,
         product_access: productAccess(34), token_cost_usd: "5.2500", is_active: true },
       { id: 3, user_id: 3, username: "nono002", display_name: "nono002", tier_depth: 1, parent_id: 1,
-        commission_rate: 0, can_create_subsite: false, default_settlement_rate: 45,
+        commission_rate: 0, can_create_subsite: true, default_settlement_rate: 45,
         product_access: productAccess(34), token_cost_usd: "3.25", is_active: true },
     ],
   };
@@ -153,7 +153,7 @@ test("reads NonoAPI member account without leaking secrets", async t => {
   assert.equal(JSON.stringify(result).includes(token), false);
 });
 
-test("lists and creates NonoAPI children inheriting root product access", async t => {
+test("lists and creates NonoAPI children using the existing child settlement rate", async t => {
   const fetch = t.mock.fn(async (url, init) => {
     if (url === loginUrl) return loginResponse();
     if (url === treeUrl && init.method === "GET") {
@@ -165,10 +165,10 @@ test("lists and creates NonoAPI children inheriting root product access", async 
         display_name: "nono003",
         default_settlement_rate: 45,
         product_access: [
-          { product_key: "vertex:series3", enabled: true, settlement_rate: 38 },
+          { product_key: "vertex:series3", enabled: true, settlement_rate: 34 },
           { product_key: "vertex:series2", enabled: false, settlement_rate: 100 },
         ],
-        can_create_subsite: false,
+        can_create_subsite: true,
         is_active: true,
         username: "nono003",
         password: "fixture-child-pass",
@@ -183,6 +183,40 @@ test("lists and creates NonoAPI children inheriting root product access", async 
   assert.deepEqual(listing.children.map(child => child.username), [username, "nono001", "nono002"]);
   const created = await client.createChild({ username: "nono003", password: "fixture-child-pass" });
   assert.deepEqual(created, { username: "nono003", password: "fixture-child-pass" });
+});
+
+test("falls back to a 4-point child spread when there is no existing child rate", async t => {
+  const fetch = t.mock.fn(async (url, init) => {
+    if (url === loginUrl) return loginResponse();
+    if (url === treeUrl && init.method === "GET") return Response.json({ items: [treePayload().items[0]] });
+    if (url === usersUrl && init.method === "POST") {
+      const body = JSON.parse(init.body);
+      assert.equal(body.product_access[0].settlement_rate, 34);
+      assert.equal(body.product_access[1].settlement_rate, 100);
+      return Response.json({ id: 4, username: "nono003" });
+    }
+    assert.fail(`Unexpected URL ${url}`);
+  });
+  const client = await openNonoapiProvisionClient(username, password, fetch);
+  await client.createChild({ username: "nono003", password: "fixture-child-pass" });
+});
+
+test("derives the child rate from deeper descendants when direct children equal the parent", async t => {
+  const root = treePayload().items[0];
+  const direct = { ...treePayload().items[1], username: "zhilu", product_access: productAccess(38) };
+  const deeper = { ...treePayload().items[2], username: "gcpzzs001", tier_depth: 2, product_access: productAccess(34) };
+  const fetch = t.mock.fn(async (url, init) => {
+    if (url === loginUrl) return loginResponse();
+    if (url === treeUrl && init.method === "GET") return Response.json({ items: [root, direct, deeper] });
+    if (url === usersUrl && init.method === "POST") {
+      const body = JSON.parse(init.body);
+      assert.equal(body.product_access[0].settlement_rate, 34);
+      return Response.json({ id: 4, username: "nono003" });
+    }
+    assert.fail(`Unexpected URL ${url}`);
+  });
+  const client = await openNonoapiProvisionClient(username, password, fetch);
+  await client.createChild({ username: "nono003", password: "fixture-child-pass" });
 });
 
 test("maps NonoAPI create conflict and rejection statuses", async t => {
