@@ -106,7 +106,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
               defaultChecked={station.autoProvision.enabled} />
             <span>{t("自动开号（单批）", "Automatic provisioning (single batch)")}</span>
           </label>
-          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub、袋鼠总供货商、Supper、TMD 或 NonoAPI 总供应商平台账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub, Kangaroo, Supper, TMD or NonoAPI supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
+          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub、袋鼠总供货商、Supper、TMD、NonoAPI 或量序平台账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub, Kangaroo, Supper, TMD, NonoAPI or Liangxu supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
         </div>
         <div className={styles.grid}>
           <div className={styles.field}>
@@ -123,6 +123,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
                 { value: "supper", label: t("Supper 总供应商", "Supper supplier") },
                 { value: "tmd", label: t("TMD 总供应商", "TMD supplier") },
                 { value: "nonoapi", label: t("NonoAPI 总供应商", "NonoAPI supplier") },
+                { value: "bykey", label: t("量序云", "Liangxu") },
               ]}
             />
           </div>
@@ -136,11 +137,11 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
             <label htmlFor="inventory-auto-prefix">{t("子账号前缀", "Subaccount prefix")}</label>
             <input id="inventory-auto-prefix" className={styles.input} type="text" name="autoPrefix"
               maxLength={16} pattern="[A-Za-z][A-Za-z0-9_-]{0,15}" required
-              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : station.autoProvision.provider === "supper" ? "supper" : station.autoProvision.provider === "tmd" ? "tmd" : station.autoProvision.provider === "nonoapi" ? "nono" : "xgzzs")}
+              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : station.autoProvision.provider === "supper" ? "supper" : station.autoProvision.provider === "tmd" ? "tmd" : station.autoProvision.provider === "nonoapi" ? "nono" : station.autoProvision.provider === "bykey" ? "bykey" : "xgzzs")}
               aria-describedby="inventory-auto-prefix-hint" />
           </div>
         </div>
-        <p id="inventory-auto-prefix-hint" className={local.hint}>{t("子账号按「前缀 + 001」开始顺序递增（例如 xgzzs001、xgzzs002）；密码由系统随机生成 12 位。", "Subaccounts are numbered sequentially from prefix + 001 (for example xgzzs001, xgzzs002). Passwords are randomly generated 12-character strings.")}</p>
+        <p id="inventory-auto-prefix-hint" className={local.hint}>{t("子账号按「前缀 + 001」开始顺序递增（例如 xgzzs001、xgzzs002）；密码由系统随机生成（量序为 16 位，其余平台为 12 位）。", "Subaccounts are numbered sequentially from prefix + 001 (for example xgzzs001, xgzzs002). Passwords are randomly generated (16 characters for Liangxu, 12 for other platforms).")}</p>
         <p id="inventory-auto-status" className={local.hint}>{autoStatus}</p>
       </div>
       <div className={styles.actions}>
@@ -168,6 +169,7 @@ function autoStatusText(
   const supper = auto.provider === "supper";
   const tmd = auto.provider === "tmd";
   const nonoapi = auto.provider === "nonoapi";
+  const bykey = auto.provider === "bykey";
   const errorText: Record<string, [string, string]> = apiHub ? {
     auth: ["APIHub 平台账号或密码不正确，请到「供应商」页更新。", "The APIHub platform account or password is incorrect. Update it on the Suppliers page."],
     credentials: ["APIHub 平台账号配置无效，请到「供应商」页更新。", "The saved APIHub credentials are invalid. Update them on the Suppliers page."],
@@ -217,6 +219,33 @@ function autoStatusText(
     unavailable: ["暂时无法连接 NonoAPI 总供应商，稍后会自动重试。", "The NonoAPI supplier could not be reached; it will retry automatically."],
     invalidResponse: ["NonoAPI 总供应商返回的数据不完整，稍后会自动重试。", "The NonoAPI supplier returned incomplete data; it will retry automatically."],
     username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
+  } : bykey ? {
+    auth: ["量序云账号或密码不正确，请到「供应商」页更新。", "The Liangxu account or password is incorrect. Update it on the Suppliers page."],
+    invalidUsername: ["量序云账号配置无效，请到「供应商」页更新。", "The saved Liangxu credentials are invalid. Update them on the Suppliers page."],
+    invalidPassword: ["量序云账号配置无效，请到「供应商」页更新。", "The saved Liangxu credentials are invalid. Update them on the Suppliers page."],
+    forbidden: ["当前量序云账号没有创建团队成员的权限。", "This Liangxu account is not allowed to create team members."],
+    captcha_not_configured: ["量序云要求 Cloudflare 验证，请先在「系统设置」页配置 YesCaptcha。", "Liangxu requires Cloudflare verification. Configure YesCaptcha in System Settings first."],
+    captcha_config: ["YesCaptcha 密钥无效、已过期或被限制。", "The YesCaptcha key is invalid, expired or restricted."],
+    captcha_balance: ["YesCaptcha 余额或额度不足。", "The YesCaptcha balance or quota is insufficient."],
+    captcha_proxy: ["YesCaptcha 过盾代理不可用，请检查过盾配置。", "The YesCaptcha proxy is unavailable. Check the clearance configuration."],
+    captcha_challenge: ["Cloudflare 过盾失败，稍后会自动重试。", "Cloudflare clearance failed; it will retry automatically."],
+    captcha_timeout: ["Cloudflare 过盾超时，稍后会自动重试。", "Cloudflare clearance timed out; it will retry automatically."],
+    captcha_unavailable: ["YesCaptcha 服务暂时不可用，稍后会自动重试。", "YesCaptcha is temporarily unavailable; it will retry automatically."],
+    captcha_invalidResponse: ["YesCaptcha 返回的数据不完整，稍后会自动重试。", "YesCaptcha returned incomplete data; it will retry automatically."],
+    challenge: ["量序云要求 Cloudflare 验证，稍后会自动重试。", "Liangxu requires Cloudflare verification; it will retry automatically."],
+    captchaRequired: ["量序云登录要求图形验证码，稍后会自动重试。", "Liangxu requires a CAPTCHA for login; it will retry automatically."],
+    rateLimit: ["量序云请求过于频繁，稍后会自动重试。", "Liangxu is rate-limiting requests. It will retry automatically."],
+    conflict: ["量序云提示账号已存在，稍后会自动重试。", "Liangxu reported the account already exists; it will retry automatically."],
+    rejected: ["量序云拒绝了本次创建账号请求。", "Liangxu rejected the account creation request."],
+    proxy: ["量序云代理连接失败，请检查过盾代理配置。", "The Liangxu proxy connection failed. Check the clearance proxy configuration."],
+    timeout: ["量序云请求超时，稍后会自动重试。", "The Liangxu request timed out; it will retry automatically."],
+    network: ["无法连接量序云服务器，稍后会自动重试。", "Could not connect to Liangxu; it will retry automatically."],
+    session: ["量序云登录后未返回会话，稍后会自动重试。", "Liangxu did not return a session after login; it will retry automatically."],
+    upstream: ["量序云上游接口返回异常，稍后会自动重试。", "Liangxu returned an upstream error; it will retry automatically."],
+    unavailable: ["暂时无法连接量序云，稍后会自动重试。", "Liangxu could not be reached; it will retry automatically."],
+    invalidResponse: ["量序云返回的数据不完整，稍后会自动重试。", "Liangxu returned incomplete data; it will retry automatically."],
+    transportMissing: ["服务器缺少量序云组件，请联系管理员。", "The Liangxu component is missing on the server. Contact an administrator."],
+    username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
   } : {
     auth: ["G1 平台账号或密码不正确，请到「供应商」页更新。", "The G1 platform account or password is incorrect. Update it on the Suppliers page."],
     credentials: ["G1 平台账号配置无效，请到「供应商」页更新。", "The saved G1 credentials are invalid. Update them on the Suppliers page."],
@@ -235,7 +264,9 @@ function autoStatusText(
           ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 TMD 总供应商子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and TMD supplier subaccounts are kept.")
           : nonoapi
             ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 NonoAPI 总供应商子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and NonoAPI supplier subaccounts are kept.")
-            : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
+            : bykey
+              ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和量序云子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and Liangxu subaccounts are kept.")
+              : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
   if (!auto.enabled) {
     if (auto.status === "completed") {
       if (auto.lastRunAt) {
@@ -271,7 +302,9 @@ function autoStatusText(
               ? t("请先在「供应商」页保存 TMD 总供应商账号。", "Save the TMD supplier credentials on the Suppliers page first.")
               : nonoapi
                 ? t("请先在「供应商」页保存 NonoAPI 总供应商账号。", "Save the NonoAPI supplier credentials on the Suppliers page first.")
-                : t("请先在「供应商」页保存 G1 平台账号。", "Save the G1 platform credentials on the Suppliers page first.");
+                : bykey
+                  ? t("请先在「供应商」页保存量序云账号。", "Save the Liangxu credentials on the Suppliers page first.")
+                  : t("请先在「供应商」页保存 G1 平台账号。", "Save the G1 platform credentials on the Suppliers page first.");
       break;
     case "quota":
       text = t("G1 子账号配额已满或当前不可创建，库存未补足。", "The G1 child-account quota is full or creation is currently unavailable.");

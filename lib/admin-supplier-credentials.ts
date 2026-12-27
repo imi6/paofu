@@ -121,6 +121,11 @@ export async function saveSupplierCredentials(
       "UPDATE station_nonoapi_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
     ).run();
   }
+  if (provider === "bykey") {
+    await getDatabase().prepare(
+      "UPDATE station_bykey_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
+    ).run();
+  }
   return { configured: true, usernameMasked: maskUsername(credentials.username), updatedAt: now };
 }
 

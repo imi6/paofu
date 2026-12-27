@@ -439,3 +439,92 @@ test("all Liangxu and YesCaptcha messages have English translations", () => {
     assert.doesNotMatch(en, /[\p{Script=Han}]/u, zh);
   }
 });
+
+test("opens Liangxu provision client for member listing and creation without touching YesCaptcha on direct success", async t => {
+  const { openBykeyProvisionClient } = bykeyCore;
+  const solve = t.mock.fn(async () => clearance);
+  const listTransport = t.mock.fn(async input => {
+    assert.deepEqual(input, { username, password, proxy: config.proxy, query: "bykey", limit: 50 });
+    return { usernames: ["bykey001", "bykey002"], total: 2, truncated: false };
+  });
+  const createTransport = t.mock.fn(async input => {
+    assert.deepEqual(input, {
+      username, password, proxy: config.proxy,
+      name: "bykey003", memberUsername: "bykey003", memberPassword: "fixture-member-password-16",
+    });
+    return { username: "bykey003" };
+  });
+  const client = openBykeyProvisionClient(username, password, config, { solve, listTransport, createTransport });
+  assert.deepEqual(await client.listMembers("bykey"), { usernames: ["bykey001", "bykey002"], total: 2, truncated: false });
+  assert.deepEqual(await client.createMember({ name: "bykey003", username: "bykey003", password: "fixture-member-password-16" }), { username: "bykey003" });
+  assert.equal(solve.mock.callCount(), 0);
+  assert.equal(listTransport.mock.callCount(), 1);
+  assert.equal(createTransport.mock.callCount(), 1);
+});
+
+test("retries Liangxu member operations with YesCaptcha clearance after a Cloudflare challenge", async t => {
+  const { openBykeyProvisionClient } = bykeyCore;
+  const solve = t.mock.fn(async () => clearance);
+  let listCalls = 0;
+  const listTransport = t.mock.fn(async input => {
+    listCalls++;
+    if (listCalls === 1) { assert.equal(input.clearance, undefined); throw new BykeyTransportError("challenge"); }
+    assert.deepEqual(input.clearance, clearance);
+    return { usernames: [], total: 0, truncated: false };
+  });
+  let createCalls = 0;
+  const createTransport = t.mock.fn(async input => {
+    createCalls++;
+    if (createCalls === 1) throw new BykeyTransportError("challenge");
+    assert.deepEqual(input.clearance, clearance);
+    return { username: "bykey004" };
+  });
+  const client = openBykeyProvisionClient(username, password, config, { solve, listTransport, createTransport });
+  assert.deepEqual(await client.listMembers(), { usernames: [], total: 0, truncated: false });
+  assert.deepEqual(await client.createMember({ name: "bykey004", username: "bykey004", password: "fixture-member-password-16" }), { username: "bykey004" });
+  assert.equal(solve.mock.callCount(), 2);
+  assert.equal(listTransport.mock.callCount(), 2);
+  assert.equal(createTransport.mock.callCount(), 2);
+});
+
+test("maps Liangxu member creation conflicts, permission errors and validation failures safely", async t => {
+  const { openBykeyProvisionClient } = bykeyCore;
+  const solve = t.mock.fn(async () => clearance);
+  for (const [reason, code] of [["conflict", "conflict"], ["forbidden", "forbidden"], ["rejected", "rejected"], ["rate_limit", "rateLimit"], ["upstream", "upstream"]]) {
+    const client = openBykeyProvisionClient(username, password, config, {
+      solve,
+      createTransport: async () => { throw new BykeyTransportError(reason); },
+    });
+    await expectCode(client.createMember({ name: "bykey005", username: "bykey005", password: "fixture-member-password-16" }), code);
+  }
+  const transport = t.mock.fn(async () => ({ username: "bykey005" }));
+  const client = openBykeyProvisionClient(username, password, config, { solve, createTransport: transport });
+  for (const bad of [
+    { name: "", username: "bykey005", password: "fixture-member-password-16" },
+    { name: "bad\nname", username: "bykey005", password: "fixture-member-password-16" },
+    { name: "bykey005", username: "bad user", password: "fixture-member-password-16" },
+    { name: "bykey005", username: "bykey005", password: "short" },
+    { name: "bykey005", username: "bykey005", password: "fixture-member-password-16".padEnd(129, "x") },
+    { name: "bykey005bykey005", username: "bykey005bykey005", password: "bykey005bykey005" },
+  ]) {
+    await assert.rejects(client.createMember(bad), error => error instanceof BykeyError && ["rejected", "invalidUsername", "invalidPassword"].includes(error.code));
+  }
+  assert.equal(transport.mock.callCount(), 0);
+  await assert.rejects(client.listMembers("bad query"), error => error instanceof BykeyError && error.code === "invalidUsername");
+  await assert.rejects(async () => openBykeyProvisionClient("bad user", password, config, { solve }), error => error instanceof BykeyError && error.code === "invalidUsername");
+  await assert.rejects(async () => openBykeyProvisionClient(username, "", config, { solve }), error => error instanceof BykeyError && error.code === "invalidPassword");
+});
+
+test("generates a 16-character Liangxu member password meeting upstream rules", () => {
+  const { generateAutoProvisionPassword } = require("../lib/auto-provision-names.ts");
+  for (let index = 0; index < 50; index++) {
+    const password = generateAutoProvisionPassword(16);
+    assert.equal(password.length, 16);
+    assert.match(password, /[a-z]/);
+    assert.match(password, /[A-Z]/);
+    assert.match(password, /\d/);
+    assert.equal(password.trim(), password);
+  }
+  assert.throws(() => generateAutoProvisionPassword(11), RangeError);
+  assert.throws(() => generateAutoProvisionPassword(129), RangeError);
+});

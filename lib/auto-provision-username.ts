@@ -1,0 +1,51 @@
+import "server-only";
+
+import {
+  apiHubAccountHash,
+  bykeyAccountHash,
+  g1AccountHash,
+  kangarooAccountHash,
+  nonoapiAccountHash,
+  one19AccountHash,
+  supperAccountHash,
+  tmdAccountHash,
+} from "./apihub-account";
+import { getDatabase } from "./mysql";
+
+const hashFunctions = [
+  apiHubAccountHash,
+  g1AccountHash,
+  kangarooAccountHash,
+  one19AccountHash,
+  supperAccountHash,
+  tmdAccountHash,
+  nonoapiAccountHash,
+  bykeyAccountHash,
+];
+
+const jobChecks = [
+  ["inventory_auto_provision_jobs", g1AccountHash],
+  ["inventory_apihub_auto_provision_jobs", apiHubAccountHash],
+  ["inventory_kangaroo_auto_provision_jobs", kangarooAccountHash],
+  ["inventory_supper_auto_provision_jobs", supperAccountHash],
+  ["inventory_tmd_auto_provision_jobs", tmdAccountHash],
+  ["inventory_nonoapi_auto_provision_jobs", nonoapiAccountHash],
+  ["inventory_bykey_auto_provision_jobs", bykeyAccountHash],
+] as const;
+
+/** Checks every provider's hashed seats, bindings and pending jobs for a username collision. */
+export async function autoProvisionUsernameIsFree(username: string): Promise<boolean> {
+  const hashes = hashFunctions.map(hash => hash(username));
+  const placeholders = hashes.map(() => "?").join(", ");
+  const jobs = jobChecks.map(([table]) => `SELECT 1 AS found FROM ${table} WHERE username_hash = ?`).join(" UNION ALL ");
+  const jobParams = jobChecks.map(([, hash]) => hash(username));
+  const found = await getDatabase().prepare(`
+    SELECT 1 AS found FROM inventory_seat_credentials WHERE account_hash IN (${placeholders})
+    UNION ALL
+    SELECT 1 AS found FROM station_bindings WHERE account_hash IN (${placeholders}) AND status IN ('pending', 'approved')
+    UNION ALL
+    ${jobs}
+    LIMIT 1
+  `).get(...hashes, ...hashes, ...jobParams);
+  return !found;
+}

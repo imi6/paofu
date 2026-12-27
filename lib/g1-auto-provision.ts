@@ -13,6 +13,7 @@ import { open, seal } from "./field-vault.cjs";
 import { G1Error, openG1ProvisionClient, type G1ProvisionClient, type G1Scope } from "./g1";
 import { saveAutoProvisionedSeat } from "./inventory";
 import { getDatabase } from "./mysql";
+import { autoProvisionUsernameIsFree } from "./auto-provision-username";
 
 const TICK_MS = 5_000;
 const LEASE_MS = 180_000;
@@ -177,17 +178,7 @@ async function insertJob(stationId: string, username: string, password: string, 
 }
 
 async function usernameIsFree(username: string): Promise<boolean> {
-  const g1Hash = g1AccountHash(username);
-  const apiHubHash = apiHubAccountHash(username);
-  const found = await getDatabase().prepare(`
-    SELECT 1 AS found FROM inventory_seat_credentials WHERE account_hash IN (?, ?)
-    UNION ALL
-    SELECT 1 AS found FROM station_bindings WHERE account_hash IN (?, ?) AND status IN ('pending', 'approved')
-    UNION ALL
-    SELECT 1 AS found FROM inventory_auto_provision_jobs WHERE username_hash = ?
-    LIMIT 1
-  `).get(g1Hash, apiHubHash, g1Hash, apiHubHash, g1Hash);
-  return !found;
+  return autoProvisionUsernameIsFree(username);
 }
 
 async function nextFreeUsername(prefix: string, taken: Set<string>): Promise<string | null> {

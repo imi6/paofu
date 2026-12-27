@@ -3,12 +3,17 @@ import { randomInt } from "node:crypto";
 const passwordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const maxSequence = 999_999;
 
-/** Generates a random 12-character password containing lowercase, uppercase and a digit. */
-export function generateAutoProvisionPassword(): string {
+/** Generates a random password containing lowercase, uppercase and a digit. */
+export function generateAutoProvisionPassword(length = 12): string {
+  if (!Number.isSafeInteger(length) || length < 12 || length > 128) throw new RangeError("Invalid password length");
   let password = "";
-  for (let index = 0; index < 12; index++) password += passwordAlphabet[randomInt(passwordAlphabet.length)];
+  for (let index = 0; index < length; index++) password += passwordAlphabet[randomInt(passwordAlphabet.length)];
   if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
-    return generateAutoProvisionPassword();
+    return generateAutoProvisionPassword(length);
+  }
+  // Reject a password whose first half repeats immediately (for example abcabc...).
+  for (let half = 1; half * 2 <= password.length; half++) {
+    if (password.startsWith(password.slice(half, half * 2))) return generateAutoProvisionPassword(length);
   }
   return password;
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import { knifeUnitsToFour } from "./knife-usd";
-import { BykeyTransportError, runBykeyTransport, runBykeyUsageTransport, type BykeyTransportFailure, type BykeyTransportResult, type BykeyUsageTransportResult } from "./bykey-transport";
+import { BykeyTransportError, runBykeyCreateMemberTransport, runBykeyListMembersTransport, runBykeyTransport, runBykeyUsageTransport, type BykeyTransportFailure, type BykeyTransportResult, type BykeyUsageTransportResult } from "./bykey-transport";
 import { solveYesCaptchaCloudflare, YesCaptchaError, type CloudflareClearance } from "./yescaptcha";
 import { YesCaptchaConfigError, type YesCaptchaConfig } from "./yescaptcha-config";
 
@@ -21,7 +21,10 @@ export type BykeyErrorCode =
   | "upstream"
   | "invalidResponse"
   | "transportMissing"
-  | "invalidBillShape";
+  | "invalidBillShape"
+  | "conflict"
+  | "forbidden"
+  | "rejected";
 
 export class BykeyError extends Error {
   constructor(readonly code: BykeyErrorCode) {
@@ -76,6 +79,9 @@ function transportErrorCode(code: BykeyTransportFailure): BykeyErrorCode {
     case "network": return "network";
     case "session": return "session";
     case "upstream": return "upstream";
+    case "conflict": return "conflict";
+    case "forbidden": return "forbidden";
+    case "rejected": return "rejected";
     default: return "unavailable";
   }
 }
@@ -385,6 +391,97 @@ export function beijingUsageRange(now: Date): { from: string; to: string } {
   return { from, to: beijingToday };
 }
 
+async function runWithClearance<T>(
+  config: YesCaptchaConfig | null,
+  solve: typeof solveYesCaptchaCloudflare,
+  request: (clearance?: CloudflareClearance) => Promise<T>,
+): Promise<T> {
+  // Try a direct request first. YesCaptcha is only invoked when Liangxu actually
+  // answers with a Cloudflare challenge; otherwise no solver points are spent.
+  try {
+    return await request();
+  } catch (error) {
+    if (!(error instanceof BykeyError) || error.code !== "challenge") throw error;
+    if (!config) throw new BykeyError("captcha_not_configured");
+    return await solveAndReplay(config, solve, request);
+  }
+}
+
+export interface BykeyProvisionClient {
+  listMembers(query?: string): Promise<{ usernames: string[]; total: number; truncated: boolean }>;
+  createMember(input: { name: string; username: string; password: string }): Promise<{ username: string }>;
+}
+
+export function openBykeyProvisionClient(
+  username: unknown,
+  password: unknown,
+  config: YesCaptchaConfig | null,
+  deps: {
+    solve?: typeof solveYesCaptchaCloudflare;
+    listTransport?: typeof runBykeyListMembersTransport;
+    createTransport?: typeof runBykeyCreateMemberTransport;
+  } = {},
+): BykeyProvisionClient {
+  const credentials = readCredentials(username, password);
+  const solve = deps.solve ?? solveYesCaptchaCloudflare;
+  const listTransport = deps.listTransport ?? runBykeyListMembersTransport;
+  const createTransport = deps.createTransport ?? runBykeyCreateMemberTransport;
+  const proxy = config?.proxy ?? "";
+
+  const run = <T>(request: (clearance?: CloudflareClearance) => Promise<T>) =>
+    runWithClearance(config, solve, request);
+
+  return {
+    async listMembers(query = "") {
+      if (typeof query !== "string" || query.length > 64 || !/^[A-Za-z0-9_.@-]*$/.test(query)) {
+        throw new BykeyError("invalidUsername");
+      }
+      return await run(async clearance => {
+        try {
+          return await listTransport({
+            username: credentials.username,
+            password: credentials.password,
+            proxy,
+            query,
+            limit: 50,
+            ...(clearance ? { clearance } : {}),
+          });
+        } catch (error) {
+          if (error instanceof BykeyTransportError) throw new BykeyError(transportErrorCode(error.code));
+          throw new BykeyError("unavailable");
+        }
+      });
+    },
+    async createMember(input) {
+      const name = typeof input?.name === "string" ? input.name.trim() : "";
+      const memberUsername = typeof input?.username === "string" ? input.username : "";
+      const memberPassword = typeof input?.password === "string" ? input.password : "";
+      if (!name || name.length > 100 || /[\r\n\x00-\x1f\x7f]/.test(name)) throw new BykeyError("rejected");
+      if (!/^[A-Za-z0-9_.@-]{2,64}$/.test(memberUsername)) throw new BykeyError("invalidUsername");
+      if (memberPassword.length < 15 || memberPassword.length > 128 || memberPassword.trim().length < 15 ||
+          /[\x00-\x1f\x7f]/.test(memberPassword) || memberPassword.toLowerCase() === memberUsername.toLowerCase()) {
+        throw new BykeyError("invalidPassword");
+      }
+      return await run(async clearance => {
+        try {
+          return await createTransport({
+            username: credentials.username,
+            password: credentials.password,
+            proxy,
+            name,
+            memberUsername,
+            memberPassword,
+            ...(clearance ? { clearance } : {}),
+          });
+        } catch (error) {
+          if (error instanceof BykeyTransportError) throw new BykeyError(transportErrorCode(error.code));
+          throw new BykeyError("unavailable");
+        }
+      });
+    },
+  };
+}
+
 export async function readBykeyUsage(
   username: unknown,
   password: unknown,
@@ -503,5 +600,8 @@ export function bykeyErrorMessage(code: BykeyErrorCode): string {
     case "invalidResponse": return "量序返回的数据不完整，暂时无法确认未结算刀数。";
     case "transportMissing": return "服务器缺少量序查询组件，请联系管理员。";
     case "invalidBillShape": return "量序账单字段格式无法识别，暂时无法确认未结算刀数。";
+    case "conflict": return "量序已存在同名账号，稍后会自动重试。";
+    case "forbidden": return "当前量序账号没有创建团队成员的权限。";
+    case "rejected": return "量序拒绝了本次创建账号请求。";
   }
 }

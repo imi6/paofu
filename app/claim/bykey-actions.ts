@@ -45,6 +45,10 @@ function bykeyMemberError(code: BykeyError["code"], t: (zh: string, en: string) 
       return t("暂时无法从量序获取数据，请稍后重试。", "Could not retrieve data from Liangxu. Try again later.");
     case "invalidResponse": return t("量序返回的数据不完整，暂时无法确认未结算刀数。", "Liangxu returned incomplete data. Unsettled knife USD cannot be confirmed right now.");
     case "invalidBillShape": return t("量序账单格式暂时无法识别，请联系管理员。", "The Liangxu bill format could not be recognized. Contact the administrator.");
+    case "conflict":
+    case "forbidden":
+    case "rejected":
+      return t("暂时无法从量序获取数据，请稍后重试。", "Could not retrieve data from Liangxu. Try again later.");
   }
 }
 

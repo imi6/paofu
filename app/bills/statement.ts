@@ -39,7 +39,7 @@ export type LinkedBindingSnapshot = { bindingId: string; stationId: string; summ
 // background-synced summary stored for that station's approved binding.
 export function linkedAccountSummary(
   stationId: string,
-  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string; accountId?: string; provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" }>,
+  bindings: ReadonlyArray<{ id: string; stationId: string; status: string; masked: string; accountId?: string; provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey" }>,
   snapshots: readonly LinkedBindingSnapshot[],
 ) {
   if (!stationId) return null;
@@ -51,7 +51,7 @@ export function linkedAccountSummary(
     masked: string;
     accountId?: string;
     summary: ExternalSummary | null;
-    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
+    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey";
   } = { masked: binding.masked, summary: snapshot?.summary ?? null };
   if (binding.accountId) result.accountId = binding.accountId;
   if (binding.provider) result.provider = binding.provider;
@@ -63,7 +63,7 @@ export type BillStationOption = {
   name: string;
   masked: string | null;
   accountId: string | null;
-  provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
+  provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey";
   summary: ExternalSummary | null;
   settledUsd: string;
   availableUsd: string | null;
@@ -80,7 +80,7 @@ type BillStationInput = {
     status: string;
     masked: string;
     accountId?: string;
-    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
+    provider?: "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey";
   }>;
   snapshots: readonly LinkedBindingSnapshot[];
   settlements: ReadonlyMap<string, { settledUsd: string }>;

@@ -133,6 +133,31 @@ def usage_person(value):
     }
 
 
+def read_member_request(data, mode):
+    if mode == "list_members":
+        query = data.get("query", "")
+        if query is None:
+            query = ""
+        if not isinstance(query, str) or len(query) > 64 or not re.match(r"^[A-Za-z0-9_.@-]*$", query):
+            fail("invalid")
+        limit = data.get("limit", 50)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not (1 <= limit <= 100):
+            fail("invalid")
+        return {"query": query, "limit": limit}
+    name = data.get("memberName")
+    member_username = data.get("memberUsername")
+    member_password = data.get("memberPassword")
+    if not safe_text(name, 100) or not name.strip():
+        fail("invalid")
+    if not isinstance(member_username, str) or not re.match(r"^[A-Za-z0-9_.@-]{2,64}$", member_username):
+        fail("invalid")
+    if (not isinstance(member_password, str) or len(member_password) < 15 or len(member_password) > 128
+            or len(member_password.strip()) < 15 or re.search(r"[\x00-\x1f\x7f]", member_password)
+            or member_password.lower() == member_username.lower()):
+        fail("invalid")
+    return {"name": name.strip(), "username": member_username, "password": member_password}
+
+
 def read_input():
     try:
         raw = sys.stdin.buffer.read(64 * 1024)
@@ -184,10 +209,15 @@ def read_input():
             continue
         safe_headers[name] = value
     mode = data.get("mode", "bills")
-    if mode not in ("bills", "usage"):
+    if mode not in ("bills", "usage", "list_members", "create_member"):
         fail("invalid")
-    usage_request = read_usage_request(data) if mode == "usage" else None
-    return mode, usage_request, data["username"], password, proxy, user_agent, safe_cookies, safe_headers
+    if mode == "usage":
+        extra = read_usage_request(data)
+    elif mode in ("list_members", "create_member"):
+        extra = read_member_request(data, mode)
+    else:
+        extra = None
+    return mode, extra, data["username"], password, proxy, user_agent, safe_cookies, safe_headers
 
 
 def chrome_profile(user_agent):
@@ -224,7 +254,7 @@ def main():
     except Exception:
         fail("transport_missing")
 
-    mode, usage_request, username, password, proxy, user_agent, cookies, extra_headers = read_input()
+    mode, extra, username, password, proxy, user_agent, cookies, extra_headers = read_input()
     # No proxy configured: pass nothing to curl_cffi and explicitly clear CURLOPT_PROXY /
     # CURLOPT_PROXYTYPE so libcurl does not silently pick up http_proxy/https_proxy/ALL_PROXY.
     proxies = {"http": proxy, "https": proxy} if proxy else None
@@ -334,8 +364,75 @@ def main():
     if not session.cookies.get("hub_session"):
         fail("session")
 
+    if mode == "list_members":
+        query = extra["query"]
+        path = f"/api/me/members?limit={extra['limit']}"
+        if query:
+            path += f"&q={quote(query)}"
+        response, content_type = request("GET", path, headers={"Accept": "application/json"})
+        if response.status_code in (401, 403):
+            fail("challenge")
+        if response.status_code == 429:
+            fail("rate_limit", 429)
+        if response.status_code != 200:
+            fail("upstream", response.status_code)
+        body = read_json(response, content_type)
+        items = body.get("members")
+        if not isinstance(items, list) or len(items) > 1000:
+            fail("invalid")
+        members = []
+        for item in items:
+            if not isinstance(item, dict):
+                fail("invalid")
+            member_username = item.get("username")
+            if not isinstance(member_username, str) or not re.match(r"^[A-Za-z0-9_.@-]{1,128}$", member_username):
+                fail("invalid")
+            member_name = item.get("name")
+            if member_name is None:
+                member_name = ""
+            if not safe_text(member_name, 128, allow_empty=True):
+                fail("invalid")
+            members.append({"username": member_username, "name": member_name})
+        total = body.get("total")
+        if isinstance(total, bool) or not isinstance(total, int) or not (0 <= total <= 1000000):
+            fail("invalid")
+        truncated = body.get("truncated")
+        if not isinstance(truncated, bool):
+            fail("invalid")
+        emit({"ok": True, "mode": "list_members", "members": members, "total": total, "truncated": truncated})
+        return
+
+    if mode == "create_member":
+        response, content_type = request(
+            "POST", "/api/team/members",
+            json={"name": extra["name"], "username": extra["username"], "password": extra["password"], "role": "user"},
+            headers={"Accept": "application/json", "Origin": ROOT, "Referer": ROOT + "/"},
+        )
+        if response.status_code in (200, 201):
+            if "application/json" not in content_type:
+                fail("invalid")
+            try:
+                created = json.loads(response.content.decode("utf-8"))
+            except Exception:
+                fail("invalid")
+            if not isinstance(created, dict):
+                fail("invalid")
+            emit({"ok": True, "mode": "create_member", "member": {"username": extra["username"]}})
+            return
+        if response.status_code == 409:
+            fail("conflict", 409)
+        if response.status_code == 403:
+            fail("forbidden", 403)
+        if response.status_code in (400, 422):
+            fail("rejected", response.status_code)
+        if response.status_code == 429:
+            fail("rate_limit", 429)
+        if response.status_code == 401:
+            fail("session", 401)
+        fail("upstream", response.status_code)
+
     if mode == "usage":
-        product, from_date, to_date = usage_request
+        product, from_date, to_date = extra
         people = []
         seen = set()
         person_rows = None

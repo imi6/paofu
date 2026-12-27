@@ -12,7 +12,7 @@ export type BindingView = {
   reviewedAt: string | null;
   rejectionReason?: string | null;
   /** Omitted for APIHub bindings; present for additional providers. */
-  provider?: BindingProvider;
+  provider?: PlatformProvider;
 };
 export type AdminBinding = BindingView & { memberId: string; memberName: string };
 

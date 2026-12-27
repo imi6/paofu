@@ -12,6 +12,7 @@ import {
 import { open, seal } from "./field-vault.cjs";
 import { saveAutoProvisionedSeat } from "./inventory";
 import { getDatabase } from "./mysql";
+import { autoProvisionUsernameIsFree } from "./auto-provision-username";
 import { openNonoapiProvisionClient, NonoapiError, type NonoapiProvisionClient } from "./nonoapi";
 
 const TICK_MS = 5_000;
@@ -163,33 +164,7 @@ async function insertJob(stationId: string, username: string, password: string, 
 }
 
 async function usernameIsFree(username: string): Promise<boolean> {
-  const nonoapiHash = nonoapiAccountHash(username);
-  const tmdHash = tmdAccountHash(username);
-  const supperHash = supperAccountHash(username);
-  const kangarooHash = kangarooAccountHash(username);
-  const apiHash = apiHubAccountHash(username);
-  const g1Hash = g1AccountHash(username);
-  const found = await getDatabase().prepare(`
-    SELECT 1 AS found FROM inventory_seat_credentials WHERE account_hash IN (?, ?, ?, ?, ?, ?)
-    UNION ALL
-    SELECT 1 AS found FROM station_bindings WHERE account_hash IN (?, ?, ?, ?, ?, ?) AND status IN ('pending', 'approved')
-    UNION ALL
-    SELECT 1 AS found FROM inventory_nonoapi_auto_provision_jobs WHERE username_hash = ?
-    UNION ALL
-    SELECT 1 AS found FROM inventory_tmd_auto_provision_jobs WHERE username_hash = ?
-    UNION ALL
-    SELECT 1 AS found FROM inventory_supper_auto_provision_jobs WHERE username_hash = ?
-    UNION ALL
-    SELECT 1 AS found FROM inventory_kangaroo_auto_provision_jobs WHERE username_hash = ?
-    UNION ALL
-    SELECT 1 AS found FROM inventory_apihub_auto_provision_jobs WHERE username_hash = ?
-    UNION ALL
-    SELECT 1 AS found FROM inventory_auto_provision_jobs WHERE username_hash = ?
-    LIMIT 1
-  `).get(nonoapiHash, tmdHash, supperHash, kangarooHash, apiHash, g1Hash,
-    nonoapiHash, tmdHash, supperHash, kangarooHash, apiHash, g1Hash,
-    nonoapiHash, tmdHash, supperHash, kangarooHash, apiHash, g1Hash);
-  return !found;
+  return autoProvisionUsernameIsFree(username);
 }
 
 async function nextFreeUsername(prefix: string, taken: Set<string>): Promise<string | null> {

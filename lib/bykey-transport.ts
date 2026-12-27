@@ -5,7 +5,8 @@ import type { CloudflareClearance } from "./yescaptcha";
 
 export type BykeyTransportFailure =
   | "transport_missing" | "unavailable" | "invalid" | "auth" | "challenge"
-  | "captcha_required" | "rate_limit" | "proxy" | "timeout" | "network" | "session" | "upstream";
+  | "captcha_required" | "rate_limit" | "proxy" | "timeout" | "network" | "session" | "upstream"
+  | "conflict" | "forbidden" | "rejected";
 
 export class BykeyTransportError extends Error {
   constructor(readonly code: BykeyTransportFailure) {
@@ -65,12 +66,32 @@ export interface BykeyUsageTransportInput extends BykeyTransportInput {
   to: string;
 }
 
+export interface BykeyMembersTransportResult {
+  usernames: string[];
+  total: number;
+  truncated: boolean;
+}
+
+export interface BykeyCreateMemberTransportInput extends BykeyTransportInput {
+  name: string;
+  memberUsername: string;
+  memberPassword: string;
+}
+
+export interface BykeyCreateMemberTransportResult {
+  username: string;
+}
+
 const maxOutputBytes = 16 * 1024 * 1024;
 const deliveryDate = /^\d{4}-\d{2}-\d{2}$/;
+const memberUsernamePattern = /^[A-Za-z0-9_.@-]{2,64}$/;
+const listedUsernamePattern = /^[A-Za-z0-9_.@-]{1,128}$/;
+const safeLine = /^[^\r\n\x00-\x1f\x7f]*$/;
 
 const knownFailures = new Set<BykeyTransportFailure>([
   "transport_missing", "unavailable", "invalid", "auth", "challenge",
   "captcha_required", "rate_limit", "proxy", "timeout", "network", "session", "upstream",
+  "conflict", "forbidden", "rejected",
 ]);
 
 function transportFailure(code: unknown): BykeyTransportFailure {
@@ -217,4 +238,78 @@ export async function runBykeyUsageTransport(
   }
   // Field-level validation is performed again in lib/bykey.ts before persistence.
   return result.usage as unknown as BykeyUsageTransportResult;
+}
+
+export async function runBykeyListMembersTransport(
+  input: BykeyTransportInput & { query?: string; limit?: number },
+  options: { python?: string; script?: string; timeoutMs?: number } = {},
+): Promise<BykeyMembersTransportResult> {
+  const query = input.query ?? "";
+  const limit = input.limit ?? 50;
+  if (!safeLine.test(query) || query.length > 64 || !/^[A-Za-z0-9_.@-]*$/.test(query) ||
+      !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new BykeyTransportError("invalid");
+  }
+  const payload = JSON.stringify({
+    mode: "list_members",
+    username: input.username,
+    password: input.password,
+    proxy: input.proxy ?? "",
+    query,
+    limit,
+    ...clearanceFields(input),
+  });
+  const result = await spawnTransport(payload, options);
+  if (result.mode !== "list_members" || !Array.isArray(result.members)) {
+    throw new BykeyTransportError("invalid");
+  }
+  const members = result.members;
+  if (members.length > 1000) throw new BykeyTransportError("invalid");
+  const usernames: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of members) {
+    if (!isPlainObject(raw) || typeof raw.username !== "string" || !listedUsernamePattern.test(raw.username)) {
+      throw new BykeyTransportError("invalid");
+    }
+    const normalized = raw.username.toLowerCase();
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    usernames.push(raw.username);
+  }
+  const total = result.total;
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0 || total > 1_000_000) {
+    throw new BykeyTransportError("invalid");
+  }
+  if (typeof result.truncated !== "boolean") throw new BykeyTransportError("invalid");
+  return { usernames, total, truncated: result.truncated };
+}
+
+export async function runBykeyCreateMemberTransport(
+  input: BykeyCreateMemberTransportInput,
+  options: { python?: string; script?: string; timeoutMs?: number } = {},
+): Promise<BykeyCreateMemberTransportResult> {
+  const { name, memberUsername, memberPassword } = input;
+  if (typeof name !== "string" || !name || name.length > 100 || !safeLine.test(name) || !name.trim() ||
+      typeof memberUsername !== "string" || !memberUsernamePattern.test(memberUsername) ||
+      typeof memberPassword !== "string" || memberPassword.length < 15 || memberPassword.length > 128 ||
+      !safeLine.test(memberPassword) || memberPassword.trim().length < 15 ||
+      memberPassword.toLowerCase() === memberUsername.toLowerCase()) {
+    throw new BykeyTransportError("invalid");
+  }
+  const payload = JSON.stringify({
+    mode: "create_member",
+    username: input.username,
+    password: input.password,
+    proxy: input.proxy ?? "",
+    memberName: name.trim(),
+    memberUsername,
+    memberPassword,
+    ...clearanceFields(input),
+  });
+  const result = await spawnTransport(payload, options);
+  if (result.mode !== "create_member" || !isPlainObject(result.member) ||
+      typeof result.member.username !== "string" || result.member.username.toLowerCase() !== memberUsername.toLowerCase()) {
+    throw new BykeyTransportError("invalid");
+  }
+  return { username: result.member.username };
 }
