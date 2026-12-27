@@ -3,13 +3,13 @@ import { price } from "@/lib/catalog";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminStations } from "../../../lib/db";
-import { readRate } from "../../../lib/market-admin";
+import { readRate, readStationRates } from "../../../lib/market-admin";
 import { listUpcomingSchedules, scheduleDates } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
 import styles from "../admin.module.css";
-import { CancelScheduleForm, RateForm, ScheduleForm, StationPicker } from "./market-forms";
+import { CancelScheduleForm, ClearStationRateForm, RateForm, ScheduleForm, StationPicker } from "./market-forms";
 import market from "./market.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -26,7 +26,9 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
   const stations = await getAdminStations();
   const station = params.station ? stations.find((item) => item.id === params.station)
     : stations.find((item) => item.publicationStatus === "published") ?? stations[0];
-  const [rate, schedules] = await Promise.all([readRate(), listUpcomingSchedules()]);
+  const [globalRate, stationRates, schedules] = await Promise.all([readRate(), readStationRates(), listUpcomingSchedules()]);
+  const stationRate = station ? stationRates.get(station.id) ?? null : null;
+  const effectiveRate = stationRate ?? globalRate;
   const dates = scheduleDates();
   const stationsById = new Map(stations.map(item => [item.id, item]));
   const stationQuery = station ? `?station=${encodeURIComponent(station.id)}` : "";
@@ -42,7 +44,7 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
         <div className={styles.heading}>
           <div>
             <h1>{t("行情管理", "Market management")}</h1>
-            <p className={styles.muted}>{t("手动维护参考汇率和价格预告。这里的操作不会更改报价。", "Manage the reference exchange rate and price previews. Changes here do not affect quotes.")}</p>
+            <p className={styles.muted}>{t("手动维护全局默认汇率、号台专属汇率和价格预告。这里的操作不会更改报价。", "Manage the global default rate, platform-specific rates and price previews. Changes here do not affect quotes.")}</p>
           </div>
           <div className={styles.actions}>
             <a href="#rate" className={styles.buttonSecondary}>{rateLabel}</a>
@@ -68,8 +70,22 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
           {params.saved === "rate" && (
             <FeedbackNotice tone="success" message={t("汇率已保存。", "Exchange rate saved.")} clearParams={["saved"]} triggerKey={flashKey} />
           )}
-          <RateForm key={rate} stationId={station?.id ?? ""} rate={rate} />
-          <p className={styles.muted}>{t("仅供换算参考，不会从外部自动获取。", "For reference only. The rate is not updated automatically from external sources.")}</p>
+          {station && (
+            <>
+              <h3>{t("号台专属汇率", "Platform rate")}{station.name ? ` · ${station.name}` : ` · ${unnamed}`}</h3>
+              <RateForm key={`station-rate:${station.id}:${effectiveRate}:${stationRate ?? ""}`}
+                stationId={station.id} rate={effectiveRate} inputId="station-reference-rate" />
+              <p className={styles.muted}>
+                {stationRate
+                  ? t(`当前使用号台专属汇率 ¥${stationRate}/USDT。`, `This platform uses its own rate of ¥${stationRate}/USDT.`)
+                  : t(`当前未单独配置，使用全局默认汇率 ¥${globalRate}/USDT。`, `No platform rate is set; the global default ¥${globalRate}/USDT is used.`)}
+              </p>
+              {stationRate && <ClearStationRateForm stationId={station.id} />}
+            </>
+          )}
+          <h3>{t("全局默认汇率", "Global default rate")}</h3>
+          <RateForm key={`global-rate:${globalRate}`} stationId="" rate={globalRate} inputId="reference-rate" />
+          <p className={styles.muted}>{t("未单独配置汇率的号台使用全局默认汇率。仅供换算参考，不会从外部自动获取。", "Platforms without their own rate use the global default. For reference only; it is not updated automatically from external sources.")}</p>
         </section>
 
         <section className={styles.card} id="schedules">

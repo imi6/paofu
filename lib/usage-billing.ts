@@ -37,7 +37,7 @@ export async function closeUsageBill(meterId: string, day: string): Promise<stri
       WHERE meter_id = ? AND day_key = ? ORDER BY id
     `).all<Slice>(meterId, day);
     if (!slices.length) throw new DataValidationError("该计量日没有计费分段，无法出账。");
-    const rate = await lockedBillingRate();
+    const rate = await lockedBillingRate(meter.stationId);
     let totals;
     try {
       totals = priceUsage(slices, rate);

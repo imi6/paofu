@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { requireAdminPage } from "@/lib/admin-access";
 import { formatKnifeUsd } from "@/lib/knife-usd";
-import { readRate } from "@/lib/market-admin";
+import { readRateTable, resolveRate, type RateTable } from "@/lib/market-admin";
 import { cnyToUsdAmount, formatSettlementPrice, type SettlementSegment } from "@/lib/settlement-pricing-math";
 import { getI18n } from "@/lib/i18n-server";
 import { boundPayoutDestinations, payoutDestinationText } from "@/lib/payout-method";
@@ -61,9 +61,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const rawMember = Array.isArray(params.member) ? params.member[0] : params.member;
   const member = normalizeWithdrawalMember(rawMember);
   const path = adminPath + "/withdrawals";
-  const [stationOptions, rate, memberProfile] = await Promise.all([
+  const [stationOptions, rates, memberProfile] = await Promise.all([
     listWithdrawalStations(),
-    readRate().catch(() => "6.7"),
+    readRateTable().catch((): RateTable => ({ global: "6.7", byStation: new Map() })),
     member ? memberById(member).catch(() => null) : Promise.resolve(null),
   ]);
   // Default to every platform; a specific platform is only used when requested.
@@ -215,6 +215,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                 </thead>
                 <tbody>
                   {records.map(record => {
+                    const rate = resolveRate(rates, record.stationId);
                     const payableUsd = record.payableCny ? cnyToUsdAmount(record.payableCny, rate) : null;
                     const memberTotals = totals.byMember.get(record.memberId);
                     const seatTotals = totals.bySeat.get(seatTotalsKey(record.memberId, record.stationId));

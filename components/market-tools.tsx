@@ -27,6 +27,7 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
   const [customRate, setCustomRate] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => setChoice({ stationId, quoteId }), [stationId, quoteId]);
+  useEffect(() => { setCustomRate(null); }, [stationId]);
   useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(false), 2000);
@@ -38,7 +39,8 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
     ? s.id === choice.stationId
     : s.quotes.some(q => q.id === choice.quoteId)) ?? available[0];
   const quote = station?.quotes.find(q => q.id === choice.quoteId) ?? station?.quotes[0];
-  const exchange = customRate ?? rate;
+  const stationRate = station?.rate ?? rate;
+  const exchange = customRate ?? stationRate;
   const result = quote && estimate(quote.amount, usage, exchange);
 
   async function copySummary() {
@@ -69,7 +71,7 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
                 ariaLabel={t("号台", "Platform")}
                 value={station.id}
                 options={available.map(s => ({ value: s.id, label: s.name }))}
-                onChange={nextId => setChoice({ stationId: nextId, quoteId: undefined })}
+                onChange={nextId => { setChoice({ stationId: nextId, quoteId: undefined }); setCustomRate(null); }}
               />
             </label>
             <label>
@@ -108,7 +110,7 @@ export function Calculator({ stations, rate, stationId, quoteId }: CalculatorPro
             ))}
           </div>
           <div className={styles.rateNote}>
-            <span>{t(`参考汇率 ${rate}，修改仅用于本次试算。`, `Reference rate: ${rate}. Changes apply only to this calculation.`)}</span>
+            <span>{t(`号台参考汇率 ${stationRate}，修改仅用于本次试算。`, `Platform reference rate: ${stationRate}. Changes apply only to this calculation.`)}</span>
             {customRate !== null && <button type="button" onClick={() => setCustomRate(null)}>{t("恢复默认", "Reset to default")}</button>}
           </div>
           <div className={styles.result} role="status" aria-atomic="true">

@@ -88,14 +88,54 @@ async function storedRate(): Promise<string | null> {
   return row?.reference_rate ?? null;
 }
 
-export async function readRate(): Promise<string> {
+export type RateTable = {
+  global: string;
+  byStation: Map<string, string>;
+};
+
+export async function readGlobalRate(): Promise<string> {
   const rate = await storedRate();
   return rate && validRate(rate) ? rate : "6.7";
 }
 
-export async function saveRate(value: string): Promise<void> {
+export async function readStationRates(): Promise<Map<string, string>> {
+  const rows = await getDatabase().prepare("SELECT station_id AS stationId, rate FROM station_exchange_rates")
+    .all<{ stationId: string; rate: string }>();
+  return new Map(rows.filter(row => validRate(row.rate)).map(row => [row.stationId, row.rate]));
+}
+
+export async function readRateTable(): Promise<RateTable> {
+  const [global, byStation] = await Promise.all([readGlobalRate(), readStationRates()]);
+  return { global, byStation };
+}
+
+/** Effective rate for one station, falling back to the global reference rate. */
+export function resolveRate(table: RateTable, stationId?: string | null): string {
+  return stationId ? table.byStation.get(stationId) ?? table.global : table.global;
+}
+
+export async function readRate(stationId?: string | null): Promise<string> {
+  if (!stationId) return readGlobalRate();
+  const row = await getDatabase().prepare(
+    "SELECT rate FROM station_exchange_rates WHERE station_id = ?",
+  ).get<{ rate: string }>(stationId);
+  return row && validRate(row.rate) ? row.rate : readGlobalRate();
+}
+
+export async function saveRate(value: string, stationId?: string | null, actor = "管理员"): Promise<void> {
   const rate = requiredText(value, "参考汇率", 32);
   if (!validRate(rate)) throw new DataValidationError("参考汇率必须是正数，最多保留6位小数。");
+  if (stationId) {
+    await withStation(stationId, async (db) => {
+      const now = new Date().toISOString();
+      await db.prepare(`
+        INSERT INTO station_exchange_rates (station_id, rate, updated_at, updated_by)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE rate = VALUES(rate), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)
+      `).run(stationId, rate, now, actor);
+    });
+    return;
+  }
   // The existing form has no revision field. Compare the exact rate observed at save time.
   const current = await storedRate();
   if (current === rate) return;
@@ -106,4 +146,9 @@ export async function saveRate(value: string): Promise<void> {
     )
   `).run(rate, current);
   if (!result.changes && await storedRate() !== rate) throw new VersionConflictError();
+}
+
+export async function clearStationRate(stationId: string): Promise<void> {
+  if (!stationId) throw new DataValidationError("号台不存在，请刷新页面后重新选择。");
+  await getDatabase().prepare("DELETE FROM station_exchange_rates WHERE station_id = ?").run(stationId);
 }

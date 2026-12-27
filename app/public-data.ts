@@ -33,6 +33,7 @@ export function publicMarket({ stations, settings, events, rate, todayVisitorCou
         trends: Object.fromEntries(station.quotes.map(({ id }) => [id,
           (station.trends[id] ?? []).map(({ date, amount }) => ({ date, amount })),
         ])),
+        rate: station.rate,
       };
     }),
     events: events.map(({ id, kind, stationId, stationName, title, body, publishedAt, label, unit, before, after }) =>

@@ -117,7 +117,7 @@ export function WithdrawForm({ stationId, noticeId, withdrawn }: { stationId: st
   );
 }
 
-export function RateForm({ stationId, rate }: { stationId: string; rate: string }) {
+export function RateForm({ stationId, rate, inputId = "reference-rate" }: { stationId: string; rate: string; inputId?: string }) {
   const { locale, t } = useI18n();
   const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
   const navPending = useAdminActionRedirect(state);
@@ -129,12 +129,29 @@ export function RateForm({ stationId, rate }: { stationId: string; rate: string 
       <input type="hidden" name="action" value="rate" />
       <div className={market.inline}>
         <div className={styles.field}>
-          <label htmlFor="reference-rate">{t("1 USDT 折合人民币（元，正数，最多6位小数）", "CNY per USDT (positive number, up to 6 decimal places)")}</label>
-          <input className={styles.input} id="reference-rate" name="rate" inputMode="decimal" required
+          <label htmlFor={inputId}>{t("1 USDT 折合人民币（元，正数，最多6位小数）", "CNY per USDT (positive number, up to 6 decimal places)")}</label>
+          <input className={styles.input} id={inputId} name="rate" inputMode="decimal" required
             maxLength={32} value={value} onChange={(event) => setValue(event.target.value)} />
         </div>
         <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("保存中…", "Saving…") : t("保存汇率", "Save rate")}</button>
       </div>
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
+    </form>
+  );
+}
+
+export function ClearStationRateForm({ stationId }: { stationId: string }) {
+  const { locale, t } = useI18n();
+  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
+  return (
+    <form action={action}>
+      <input type="hidden" name="stationId" value={stationId} />
+      <input type="hidden" name="action" value="clearRate" />
+      <button className={styles.buttonSecondary} type="submit" disabled={busy} aria-busy={busy}>
+        {busy ? t("恢复中…", "Restoring…") : t("恢复使用全局汇率", "Use global rate")}
+      </button>
       {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
     </form>
   );

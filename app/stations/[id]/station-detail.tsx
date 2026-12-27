@@ -316,7 +316,7 @@ export function StationDetail({ id }: { id: string }) {
         </div>
 
         <aside className="sd-column">
-          <Calculator stations={stations} rate={rate} stationId={s.id} quoteId={quote?.id} />
+          <Calculator stations={stations} rate={s.rate ?? rate} stationId={s.id} quoteId={quote?.id} />
           <section className="pf-box sd-panel">
             <h2>{t("规则与结算说明", "Rules and settlement")}</h2>
             <p>{t("套餐：", "Plan: ")}{formatStationPackage(s, locale)}</p>

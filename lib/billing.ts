@@ -7,6 +7,7 @@ import { getDatabase } from "./mysql";
 import { getAssignments } from "./inventory";
 import { beijingDateKey, type YesterdayBillSummary } from "./member-summary";
 import { getRate } from "./market";
+import { readRateTable, resolveRate } from "./market-admin";
 import { estimate } from "./money";
 import type { Locale } from "./i18n";
 import { queueTelegramNotification } from "./telegram-notifications";
@@ -49,12 +50,12 @@ function billingQuote(quote: Omit<BillingQuote, "rate">, rate: string) {
 
 export async function getBillingQuotes(memberId: string) {
   const assigned = new Set((await getAssignments(memberId)).map((item) => item.stationId));
-  const rate = await getRate();
+  const rates = await readRateTable();
   return (await getAdminStations()).filter((station) => assigned.has(station.id)).flatMap((station) =>
     station.quotes.map((quote) => billingQuote({
       stationId: station.id, stationName: station.name, quoteId: quote.id,
       quoteLabel: quote.label, unitText: quote.unitText, amount: quote.amount,
-    }, rate)).filter((quote) => quote !== null),
+    }, resolveRate(rates, station.id))).filter((quote) => quote !== null),
   );
 }
 
@@ -79,15 +80,17 @@ async function currentQuote(memberId: string, quoteKey: string) {
     WHERE q.station_id = ? AND q.id = ? AND i.member_id = ? LOCK IN SHARE MODE
   `).get<Pick<BillingQuote, "quoteId" | "quoteLabel" | "unitText" | "amount">>(station.stationId, key.quoteId, memberId);
   if (!row) throw new DataValidationError(changed);
-  const quote = billingQuote({ ...station, ...row }, await lockedBillingRate());
+  const quote = billingQuote({ ...station, ...row }, await lockedBillingRate(station.stationId));
   if (!quote || quote.key !== quoteKey) throw new DataValidationError(changed);
   return quote;
 }
 
 // Both billing paths freeze the rate in the transaction that writes the bill.
-export async function lockedBillingRate() {
-  await getDatabase().prepare("SELECT id FROM market_settings WHERE id = 1 LOCK IN SHARE MODE").get();
-  return getRate();
+export async function lockedBillingRate(stationId?: string | null) {
+  const db = getDatabase();
+  await db.prepare("SELECT id FROM market_settings WHERE id = 1 LOCK IN SHARE MODE").get();
+  if (stationId) await db.prepare("SELECT id FROM stations WHERE id = ? LOCK IN SHARE MODE").get(stationId);
+  return getRate(stationId);
 }
 
 export function validBillingDate(value: string) {

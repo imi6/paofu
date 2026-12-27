@@ -138,7 +138,7 @@ export default async function BillingPage({ searchParams }: BillingProps) {
                 <input type="hidden" name="action" value="create" />
                 <div className={styles.grid}>
                   <label className={`${styles.field} ${styles.label}`}>
-                    {t("号台与报价 · 锁定汇率", "Platform and quote · Locked exchange rate")} ¥{quotes[0].rate}/U
+                    {t("号台与报价 · 提交时锁定汇率", "Platform and quote · Rate locked on submit")}
                     <SelectDropdown
                       name="quoteKey"
                       ariaLabel={t("号台与报价", "Platform and quote")}
@@ -148,7 +148,7 @@ export default async function BillingPage({ searchParams }: BillingProps) {
                         { value: "", label: t("请选择已分配的号台及报价", "Select an assigned platform and quote"), disabled: true },
                         ...quotes.map((quote) => ({
                           value: quote.key,
-                          label: `${quote.stationName} · ${quote.quoteLabel ? displayTier(quote.quoteLabel, locale) : t("默认", "Default")} · ¥${quote.amount}/${displayUnit(quote.unitText, locale)}`,
+                          label: `${quote.stationName} · ${quote.quoteLabel ? displayTier(quote.quoteLabel, locale) : t("默认", "Default")} · ¥${quote.amount}/${displayUnit(quote.unitText, locale)} · ${t("汇率", "Rate")} ¥${quote.rate}/U`,
                         })),
                       ]}
                     />

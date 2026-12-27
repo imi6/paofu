@@ -741,7 +741,7 @@ function renderPosterCanvas(params: {
         color: p.ink,
       },
       {
-        label: en ? "REF. RATE" : "参考结算汇率",
+        label: en ? "DEFAULT RATE" : "默认参考汇率",
         value: `¥${market.rate}`,
         unit: "/ USDT",
         color: p.accent,
@@ -777,8 +777,8 @@ function renderPosterCanvas(params: {
     });
   } else {
     const ribbonText = en
-      ? `Accepting ${collectingCount}/${stations.length}   ·   ${totalSeats.toLocaleString("en")} Claimable Seats   ·   ${totalQuotes} Tiers   ·   Ref. ¥${market.rate} / USDT`
-      : `收量中 ${collectingCount}/${stations.length} 家    ·    可领 ${totalSeats.toLocaleString("zh-CN")} 席    ·    公开 ${totalQuotes} 档报价    ·    参考汇率 ¥${market.rate} / USDT`;
+      ? `Accepting ${collectingCount}/${stations.length}   ·   ${totalSeats.toLocaleString("en")} Claimable Seats   ·   ${totalQuotes} Tiers   ·   Default ¥${market.rate} / USDT`
+      : `收量中 ${collectingCount}/${stations.length} 家    ·    可领 ${totalSeats.toLocaleString("zh-CN")} 席    ·    公开 ${totalQuotes} 档报价    ·    默认汇率 ¥${market.rate} / USDT`;
     ctx.font = `600 13px ${FONT_STACK}`;
     ctx.fillStyle = p.inkSecondary;
     ctx.textAlign = "center";

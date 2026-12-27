@@ -1167,7 +1167,7 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
               >
                 <div className="pf-kpi-top">
                   <span className="pf-kpi-title">
-                    {t(`参考结算汇率 ¥${rate} / USDT`, `Ref. rate ¥${rate} / USDT`)}
+                    {t(`默认参考汇率 ¥${rate} / USDT`, `Default rate ¥${rate} / USDT`)}
                   </span>
                 </div>
                 <div className="pf-kpi-body">
@@ -1177,7 +1177,7 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
                       <span className="pf-kpi-unit">/ USDT</span>
                     </div>
                     <p className="pf-kpi-caption">
-                      {t("实时浮动汇率 · ", "Live FX rate · ")}
+                      {t("号台可单独配置 · ", "Per-platform rates · ")}
                       <em className="pf-kpi-positive">{t("点击精准试算", "Tap to estimate")}</em>
                     </p>
                   </div>

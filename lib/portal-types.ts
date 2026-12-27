@@ -44,6 +44,8 @@ export interface MarketStation extends PublicStation {
   stock: Stock;
   models: ModelItem[];
   trends: Record<string, PricePoint[]>; // keyed by quote.id
+  /** Effective exchange rate (CNY per USDT) for this station. */
+  rate: string;
 }
 
 export interface Market {

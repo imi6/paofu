@@ -136,6 +136,7 @@ export default async function SuppliersPage({ searchParams }: {
           </div>
         </div>
 
+        <div className={styles.manualVolumeGrid}>
         <section className={base.card} id="supplier-volume-manual">
           <div className={base.tableHeading}>
             <div>
@@ -185,6 +186,7 @@ export default async function SuppliersPage({ searchParams }: {
             <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存自定义结算额度", "Save custom settled amount")}</SettingsSubmitButton>
           </AdminActionForm>
         </section>
+        </div>
 
         <ProviderTabs
           ariaLabel={t("供应商平台", "Supplier platforms")}

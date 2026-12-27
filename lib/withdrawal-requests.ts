@@ -23,6 +23,7 @@ import {
   type WithdrawalTotals,
 } from "./withdrawal-summary";
 import { cnyToUsdAmount } from "./settlement-pricing-math";
+import { resolveRate, type RateTable } from "./market-admin";
 
 export type WithdrawalStatus = "pending" | "approved" | "rejected";
 
@@ -563,7 +564,7 @@ function payableBelowLimit(payableUsd: string, limitCents: bigint): boolean {
  */
 export async function listPublicApprovedWithdrawals(
   page: number,
-  rate: string,
+  rates: RateTable,
   limitUsd = 1000n,
 ): Promise<{
   records: PublicApprovedWithdrawal[];
@@ -591,7 +592,7 @@ export async function listPublicApprovedWithdrawals(
     amountUsd: string; payableUsd: string; createdAt: string;
   }> = [];
   for (const row of rows) {
-    const payableUsd = cnyToUsdAmount(row.amountCny, rate);
+    const payableUsd = cnyToUsdAmount(row.amountCny, resolveRate(rates, row.stationId));
     if (!payableUsd || !payableBelowLimit(payableUsd, limitCents)) continue;
     filtered.push({
       id: row.id,

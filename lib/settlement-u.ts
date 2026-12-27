@@ -1,7 +1,7 @@
 import "server-only";
 import { cnyToUsdAmount } from "./settlement-pricing-math";
 import { getDatabase } from "./mysql";
-import { readRate } from "./market-admin";
+import { readRateTable, resolveRate, type RateTable } from "./market-admin";
 import {
   formatSupplierVolumeUnits,
   normalizeSupplierVolumeInput,
@@ -40,17 +40,17 @@ export async function setCustomSettlementU(value: string): Promise<string> {
   return normalized;
 }
 
-/** Total 应结 U cents across all approved withdrawal requests, converted at the site rate. */
-async function getApprovedWithdrawalSettlementCents(rate: string): Promise<bigint> {
+/** Total 应结 U cents across all approved withdrawal requests, using each record's station rate. */
+async function getApprovedWithdrawalSettlementCents(rates: RateTable): Promise<bigint> {
   const rows = await getDatabase().prepare(`
-    SELECT p.amount_cny AS amountCny
+    SELECT r.station_id AS stationId, p.amount_cny AS amountCny
     FROM member_withdrawal_requests r
     JOIN member_withdrawal_payables p ON p.request_id = r.id
     WHERE r.status = 'approved'
-  `).all<{ amountCny: string }>();
+  `).all<{ stationId: string; amountCny: string }>();
   let total = 0n;
   for (const row of rows) {
-    const usd = cnyToUsdAmount(row.amountCny, rate);
+    const usd = cnyToUsdAmount(row.amountCny, resolveRate(rates, row.stationId));
     if (!usd) continue;
     const [whole, cents] = usd.split(".");
     total += BigInt(whole) * 100n + BigInt(cents);
@@ -64,11 +64,11 @@ export async function getSettlementUTotal(): Promise<{
   withdrawalUsd: string;
   updatedAt: string | null;
 }> {
-  const [custom, rate] = await Promise.all([
+  const [custom, rates] = await Promise.all([
     getCustomSettlementU(),
-    readRate().catch(() => "6.7"),
+    readRateTable().catch((): RateTable => ({ global: "6.7", byStation: new Map() })),
   ]);
-  const withdrawalCents = await getApprovedWithdrawalSettlementCents(rate);
+  const withdrawalCents = await getApprovedWithdrawalSettlementCents(rates);
   const customUnits = parseSupplierVolumeUnits(custom.totalUsd) ?? 0n;
   // 1 cent = 100 units of 1e-4 U.
   const totalUnits = customUnits + withdrawalCents * 100n;

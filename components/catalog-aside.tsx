@@ -27,18 +27,19 @@ export function CatalogAside({ header }: { header?: ReactNode }) {
   const [currency, setCurrency] = useState<"USDT" | "RMB">("USDT");
   const [sourceKey, setSourceKey] = useState("");
 
-  const parsedRate = useMemo(() => {
-    const n = Number(rate);
-    return Number.isFinite(n) && n > 0 ? n : 6.7;
-  }, [rate]);
-
   const sources = useMemo(() => (stations ?? []).flatMap(station =>
     (station.quotes ?? []).filter(validRate).map(quote => ({
       key: `${station.id}:${quote.id}`,
       stationName: station.name,
+      stationRate: station.rate ?? rate,
       quote,
-    }))), [stations]);
+    }))), [stations, rate]);
   const source = sources.find(item => item.key === sourceKey) ?? sources[0];
+  const effectiveRate = source?.stationRate ?? rate;
+  const parsedRate = useMemo(() => {
+    const n = Number(effectiveRate);
+    return Number.isFinite(n) && n > 0 ? n : 6.7;
+  }, [effectiveRate]);
   const unitPrice = source ? String(source.quote.amount) : "";
   const priceText = source ? formatPrice(Number(source.quote.amount), locale) : "0.00";
   const unitText = source ? displayUnit(source.quote.unitText, locale) : t("刀", "USD");

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PortalShell } from "@/components/portal-shell";
 import { getI18n } from "@/lib/i18n-server";
-import { readRate } from "@/lib/market-admin";
+import { readRateTable, type RateTable } from "@/lib/market-admin";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { listPublicApprovedWithdrawals } from "@/lib/withdrawal-requests";
 import styles from "./withdrawals.module.css";
@@ -21,13 +21,13 @@ function parsePage(raw: string | string[] | undefined): number {
 export default async function PublicWithdrawalsPage({ searchParams }: {
   searchParams: Promise<{ page?: string | string[] }>;
 }) {
-  const [{ t }, params, rate] = await Promise.all([
+  const [{ t }, params, rates] = await Promise.all([
     getI18n(),
     searchParams,
-    readRate().catch(() => "6.7"),
+    readRateTable().catch((): RateTable => ({ global: "6.7", byStation: new Map() })),
   ]);
   const page = parsePage(params.page);
-  const result = await listPublicApprovedWithdrawals(page, rate).catch(() => ({
+  const result = await listPublicApprovedWithdrawals(page, rates).catch(() => ({
     records: [], total: 0, page: 1, pageCount: 1,
   }));
   const hrefFor = (target: number) => target > 1 ? `/withdrawals?page=${target}` : "/withdrawals";

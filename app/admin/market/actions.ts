@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError, getPublicStation, VersionConflictError } from "../../../lib/db";
 import { getI18n } from "@/lib/i18n-server";
-import { publishNotice, saveRate, withdrawNotice } from "../../../lib/market-admin";
+import { clearStationRate, publishNotice, saveRate, withdrawNotice } from "../../../lib/market-admin";
 import { cancelSchedule, createSchedule, ScheduleValidationError } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 
@@ -43,7 +43,10 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
         await withdrawNotice(stationId, noticeId);
         break;
       case "rate":
-        await saveRate(text(data.get("rate")));
+        await saveRate(text(data.get("rate")), stationId || undefined);
+        break;
+      case "clearRate":
+        await clearStationRate(stationId);
         break;
       default:
         throw new DataValidationError("操作无效，请刷新后重试。");
@@ -56,6 +59,8 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
     };
   }
   revalidatePath("/");
+  revalidatePath("/platforms");
+  revalidatePath("/withdrawals");
   let destination: string;
   if (noticeId) {
     revalidatePath("/updates");
@@ -68,9 +73,9 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
     destination = `${adminPath}/announcements?${params}#notices`;
   } else {
     revalidatePath("/admin/market");
-    const params = new URLSearchParams({ saved: action });
+    const params = new URLSearchParams({ saved: action === "clearRate" ? "rate" : action });
     if (stationId) params.set("station", stationId);
-    destination = `${adminPath}/market?${params}#${action}`;
+    destination = `${adminPath}/market?${params}#${action === "clearRate" ? "rate" : action}`;
   }
   return { error: "", redirectTo: destination, scroll: false, seq: Date.now() };
 }

@@ -3,22 +3,22 @@ import { cache } from "react";
 import { getDatabase, getPublicStations, getSiteSettings, getTodayPublicVisitorCount } from "./db";
 import { getPlatformGroups } from "./platform-groups";
 import { getStocks } from "./inventory";
-import { getNotices, readRate } from "./market-admin";
+import { getNotices, readRate, readRateTable, resolveRate } from "./market-admin";
 import { getPriceHistory } from "./price-history";
 import { scheduleMissingStationIcons } from "./station-icons";
 import type { Market, MarketStation } from "./portal-types";
 
-export async function getRate(): Promise<string> {
-  return readRate();
+export async function getRate(stationId?: string | null): Promise<string> {
+  return readRate(stationId);
 }
 
 // One public snapshot per server render. No admin log, raw inventory or member data enters it.
 export const getMarket = cache(async function getMarket(): Promise<Market> {
   const stations = await getPublicStations();
   scheduleMissingStationIcons(stations);
-  const [history, notices, stocks, settings, todayVisitorCount, rate, platformGroups] = await Promise.all([
+  const [history, notices, stocks, settings, todayVisitorCount, rates, platformGroups] = await Promise.all([
     getPriceHistory(getDatabase(), stations), getNotices(), getStocks(),
-    getSiteSettings(), getTodayPublicVisitorCount(), getRate(), getPlatformGroups(),
+    getSiteSettings(), getTodayPublicVisitorCount(), readRateTable(), getPlatformGroups(),
   ]);
   const publicIds = new Set(stations.map(station => station.id));
   const events = [...history.events, ...notices]
@@ -27,11 +27,12 @@ export const getMarket = cache(async function getMarket(): Promise<Market> {
   return {
     settings,
     todayVisitorCount,
-    rate,
+    rate: rates.global,
     platformGroups,
     events,
     stations: stations.map((station): MarketStation => ({
       ...station,
+      rate: resolveRate(rates, station.id),
       models: station.modelTags.map(name => ({ name, formats: [] })),
       stock: stocks[station.id] ?? { mode: "paused", available: 0, updatedAt: null, message: "" },
       trends: Object.fromEntries(station.quotes.map(quote => [quote.id, history.trends[quote.id] ?? []])),
