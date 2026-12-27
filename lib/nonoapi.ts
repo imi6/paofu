@@ -1,6 +1,6 @@
 import "server-only";
 
-const baseUrl = "https://gcp.nonoapi.vip";
+const baseUrl = "https://nonoai.ai";
 const loginUrl = `${baseUrl}/api/auth/login`;
 const treeUrl = `${baseUrl}/api/subsite/tree`;
 const usersUrl = `${baseUrl}/api/subsite/users`;
