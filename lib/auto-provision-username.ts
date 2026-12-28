@@ -16,7 +16,6 @@ import { getDatabase } from "./mysql";
 const hashFunctions = [
   apiHubAccountHash,
   g1AccountHash,
-  hotkeyAccountHash,
   kangarooAccountHash,
   one19AccountHash,
   supperAccountHash,

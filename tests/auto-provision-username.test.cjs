@@ -23,14 +23,15 @@ test("checks every provider hash and pending job table with matching SQL paramet
   assert.equal(await autoProvisionUsernameIsFree("bykey001"), true);
   const questionCount = (sql.match(/\?/g) || []).length;
   assert.equal(params.length, questionCount);
-  assert.equal(params.length, 23);
+  assert.equal(params.length, 25);
   const expected = [
     hashes.apiHubAccountHash, hashes.g1AccountHash, hashes.kangarooAccountHash, hashes.one19AccountHash,
     hashes.supperAccountHash, hashes.tmdAccountHash, hashes.nonoapiAccountHash, hashes.bykeyAccountHash,
+    hashes.hotkeyAccountHash,
   ].map(hash => hash("bykey001"));
-  assert.deepEqual(params.slice(0, 8), expected);
-  assert.deepEqual(params.slice(8, 16), expected);
-  assert.deepEqual(params.slice(16), [
+  assert.deepEqual(params.slice(0, 9), expected);
+  assert.deepEqual(params.slice(9, 18), expected);
+  assert.deepEqual(params.slice(18), [
     hashes.g1AccountHash, hashes.apiHubAccountHash, hashes.kangarooAccountHash, hashes.supperAccountHash,
     hashes.tmdAccountHash, hashes.nonoapiAccountHash, hashes.bykeyAccountHash,
   ].map(hash => hash("bykey001")));
