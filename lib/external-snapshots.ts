@@ -140,7 +140,9 @@ export async function saveBindingSnapshot(
   const stored = parseExternalSummary(summary);
   if (stored.provider !== "apihub" && stored.provider !== "119" && stored.provider !== "g1" &&
       stored.provider !== "kangaroo" && stored.provider !== "supper" && stored.provider !== "tmd" &&
-      stored.provider !== "nonoapi" && stored.provider !== "bykey") throw new TypeError("Invalid binding snapshot provider");
+      stored.provider !== "nonoapi" && stored.provider !== "bykey" && stored.provider !== "hotkey") {
+    throw new TypeError("Invalid binding snapshot provider");
+  }
   const db = getDatabase();
   await db.transaction(async () => {
     const binding = await db.prepare(`SELECT id, account_hash, account_box FROM station_bindings

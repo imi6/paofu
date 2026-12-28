@@ -11,6 +11,9 @@ const SYNC_INTERVAL_MS = 300_000;
 const RETRY_INTERVAL_MS = 60_000;
 const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;
+// Separate from the "hotkey" supplier-sync state so inventory account polling and
+// the principal-member snapshot sync never block each other.
+const SYNC_STATE_PROVIDER = "hotkey-accounts";
 const credentialContext = (seatId: string, stationId: string) =>
   JSON.stringify(["inventory-seat-credential", seatId, stationId]);
 
@@ -141,9 +144,9 @@ export async function syncHotkeySnapshots(): Promise<"synced" | "deferred" | "id
   const now = Date.now();
   const leaseUntil = now + SYNC_LEASE_MS;
   await db.prepare(`INSERT IGNORE INTO admin_supplier_sync_state (provider, next_sync_ms, leased_until)
-    VALUES ('hotkey', 0, 0)`).run();
+    VALUES (?, 0, 0)`).run(SYNC_STATE_PROVIDER);
   const lease = await db.prepare(`UPDATE admin_supplier_sync_state SET next_sync_ms=?, leased_until=?
-    WHERE provider='hotkey' AND next_sync_ms<=? AND leased_until<=?`).run(leaseUntil, leaseUntil, now, now);
+    WHERE provider=? AND next_sync_ms<=? AND leased_until<=?`).run(leaseUntil, leaseUntil, SYNC_STATE_PROVIDER, now, now);
   if (lease.changes !== 1) return "idle";
 
   let outcome: "synced" | "deferred" | "empty" = "empty";
@@ -168,7 +171,7 @@ export async function syncHotkeySnapshots(): Promise<"synced" | "deferred" | "id
     outcome = "deferred";
   } finally {
     await db.prepare(`UPDATE admin_supplier_sync_state SET next_sync_ms=?, leased_until=0
-      WHERE provider='hotkey' AND leased_until=?`).run(nextSyncMs, leaseUntil).catch(() => undefined);
+      WHERE provider=? AND leased_until=?`).run(nextSyncMs, SYNC_STATE_PROVIDER, leaseUntil).catch(() => undefined);
   }
   return outcome;
 }

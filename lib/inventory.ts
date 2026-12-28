@@ -556,7 +556,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     await insertBatch(stationId, credentials, now);
     if (credentialProvider === "hotkey" && credentials.some(item => item.accountHash)) {
       await db.prepare(`INSERT INTO admin_supplier_sync_state (provider, next_sync_ms, leased_until)
-        VALUES ('hotkey', 0, 0) ON DUPLICATE KEY UPDATE next_sync_ms = 0`).run();
+        VALUES ('hotkey-accounts', 0, 0) ON DUPLICATE KEY UPDATE next_sync_ms = 0`).run();
     }
     if (autoProvision) {
       const allOtherJobs: Array<[AutoProvisionProvider, string, string]> = [
