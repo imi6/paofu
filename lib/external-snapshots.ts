@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { apiHubAccountHash, bykeyAccountHash, g1AccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
+import { apiHubAccountHash, bykeyAccountHash, g1AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase, type Database } from "./mysql";
@@ -31,6 +31,7 @@ function bindingProvider(row: Partial<BindingEvidence>, bindingId: string, membe
       if (row.account_hash === tmdAccountHash(account)) return "tmd" as const;
       if (row.account_hash === nonoapiAccountHash(account)) return "nonoapi" as const;
       if (row.account_hash === bykeyAccountHash(account)) return "bykey" as const;
+      if (row.account_hash === hotkeyAccountHash(account)) return "hotkey" as const;
       if (row.account_hash === apiHubAccountHash(account)) return "apihub" as const;
       return null;
     } finally {
@@ -57,7 +58,7 @@ function readBindingSnapshot(
     if (summary.fetchedAt !== row.fetched_at) throw new Error("Snapshot metadata mismatch");
     if (summary.provider !== "apihub" && summary.provider !== "119" && summary.provider !== "g1" &&
         summary.provider !== "kangaroo" && summary.provider !== "supper" && summary.provider !== "tmd" &&
-        summary.provider !== "nonoapi" && summary.provider !== "bykey") throw new Error("Snapshot provider mismatch");
+        summary.provider !== "nonoapi" && summary.provider !== "bykey" && summary.provider !== "hotkey") throw new Error("Snapshot provider mismatch");
     const source = evidence ?? row;
     const actual = bindingProvider(source, bindingId, memberId, stationId);
     if (actual !== null && actual !== summary.provider) throw new Error("Snapshot provider mismatch");
@@ -96,7 +97,8 @@ async function lockMember(db: Database, memberId: string): Promise<boolean> {
 }
 
 export async function saveSnapshot(memberId: string, summary: ExternalSummary): Promise<void> {
-  const { provider, masked, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt } = parseExternalSummary(summary);
+  const parsed = parseExternalSummary(summary);
+  const { provider, masked, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt } = parsed;
   const db = getDatabase();
   await db.transaction(async () => {
     if (!await lockMember(db, memberId)) throw new Error("Unknown snapshot member");
@@ -105,7 +107,7 @@ export async function saveSnapshot(memberId: string, summary: ExternalSummary): 
     if (current && Date.parse(readSnapshot(current, memberId).fetchedAt) >= Date.parse(fetchedAt)) return;
 
     const id = current?.id ?? randomUUID();
-    const box = seal(JSON.stringify({ provider, masked, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt }),
+    const box = seal(JSON.stringify(parsed),
       context({ id, member_id: memberId, provider }));
     if (current) {
       await db.prepare(`UPDATE member_query_snapshots SET snapshot_box=?, fetched_at=?

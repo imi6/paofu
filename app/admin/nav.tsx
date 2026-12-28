@@ -6,6 +6,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SiteIcon } from "@/components/icon-provider";
 import { logoutAction } from "./actions";
 import { AdminNavLinks, type AdminNavGroup } from "./nav-links";
+import type { IconKey } from "@/lib/icon-catalog";
 import styles from "./admin.module.css";
 
 const navGroups = [
@@ -35,6 +36,7 @@ const navGroups = [
     items: [
       ["usage", "用量计量", "Usage meters"],
       ["suppliers", "供应商账号查询", "Supplier account lookup"],
+      ["hotkey", "Hotkey 账号监控", "Hotkey accounts"],
     ],
   },
   {
@@ -60,7 +62,7 @@ export async function AdminNavigation({ setupOnly = false }: { setupOnly?: boole
         .map(([page, zh, en]) => ({
           href: `${adminPath}/${page}`,
           label: t(zh, en),
-          iconKey: `admin-${page}` as const,
+          iconKey: (page === "hotkey" ? "admin-suppliers" : `admin-${page}`) as IconKey,
         })),
     }))
     .filter(group => group.items.length > 0);

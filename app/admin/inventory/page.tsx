@@ -84,8 +84,21 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
                 {t("账号和密码会加密保存，仅分配给领取会员", "Credentials are encrypted and shown only to the member who claims them")}
               </strong>
             </div>
+            <div className={styles.field}>
+              <label htmlFor="inventory-credential-provider">{t("子账号平台", "Subaccount platform")}</label>
+              <SelectDropdown
+                id="inventory-credential-provider"
+                name="credentialProvider"
+                ariaLabel={t("子账号平台", "Subaccount platform")}
+                defaultValue="apihub"
+                options={[
+                  { value: "apihub", label: "APIHub" },
+                  { value: "hotkey", label: "Hotkey" },
+                ]}
+              />
+            </div>
             <span id="code-format" className={local.hint}>
-              {t("每行一个 APIHub 子账号，格式为 账号|密码，例如 aaa01|gajfoaifafa。留空不补货。", "One APIHub subaccount per line in username|password format, such as aaa01|gajfoaifafa. Leave blank to skip restocking.")}
+              {t("每行一个子账号，格式为 账号|密码，例如 aaa01|gajfoaifafa。请选择对应平台，留空不补货。", "One subaccount per line in username|password format, such as aaa01|gajfoaifafa. Pick the matching platform. Leave blank to skip restocking.")}
             </span>
             <textarea id="inventory-codes" className={styles.textarea} name="codes" rows={4} maxLength={200000}
               autoComplete="off" spellCheck={false} placeholder={"aaa01|password01\naaa02|password02"}

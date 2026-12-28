@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { DataValidationError, type AdminStation } from "./db";
-import { apiHubAccountHash, bykeyAccountHash, g1AccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
+import { apiHubAccountHash, bykeyAccountHash, g1AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { memberBykeyStationId } from "./binding-types";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
@@ -36,6 +36,7 @@ export interface InventoryInput {
   mode: string;
   message: string;
   codes: string;
+  credentialProvider?: "apihub" | "hotkey";
   withdrawalEnabled?: boolean;
   autoProvision?: { provider?: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix?: string };
 }
@@ -67,7 +68,7 @@ const credentialContext = (seatId: string, stationId: string) => JSON.stringify(
 const bindingContext = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const bindingPasswordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 const accountHash = apiHubAccountHash;
-const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, nonoapiAccountHash, bykeyAccountHash];
+const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, nonoapiAccountHash, bykeyAccountHash, hotkeyAccountHash];
 
 interface AllocationRecord extends Assignment {
   memberId: string;
@@ -350,7 +351,9 @@ function isSeatCode(code: string): boolean {
   return typeof code === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(code) && /[A-Za-z0-9]/.test(code);
 }
 
-function parseCredentials(text: string): ParsedCredential[] {
+function parseCredentials(text: string, provider: "apihub" | "hotkey" = "apihub"): ParsedCredential[] {
+  const label = provider === "hotkey" ? "Hotkey" : "APIHub";
+  const hashOf = provider === "hotkey" ? hotkeyAccountHash : apiHubAccountHash;
   if (typeof text !== "string" || text.length > 200000) {
     throw new DataValidationError("账号列表过长，请分批录入。");
   }
@@ -363,7 +366,7 @@ function parseCredentials(text: string): ParsedCredential[] {
     if (separator < 0) {
       const code = line.trim();
       if (!isSeatCode(code) || credentialPattern.test(code)) {
-        throw new DataValidationError(`第 ${index + 1} 行格式无效，请使用“APIHub账号|密码”。`);
+        throw new DataValidationError(`第 ${index + 1} 行格式无效，请使用“${label}账号|密码”。`);
       }
       const normalized = code.toLowerCase();
       if (seenCodes.has(normalized)) throw new DataValidationError(`第 ${index + 1} 个编号重复，本次更改未保存。`);
@@ -376,9 +379,9 @@ function parseCredentials(text: string): ParsedCredential[] {
     if (!accountPattern.test(username) || !/[A-Za-z0-9]/.test(username) ||
         /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16})/i.test(username) ||
         !password || password.length > 256 || /[\p{Cc}\p{Cf}]/u.test(password)) {
-      throw new DataValidationError(`第 ${index + 1} 行格式无效，请使用“APIHub账号|密码”。`);
+      throw new DataValidationError(`第 ${index + 1} 行格式无效，请使用“${label}账号|密码”。`);
     }
-    const hash = accountHash(username);
+    const hash = hashOf(username);
     if (seenAccounts.has(hash)) throw new DataValidationError(`第 ${index + 1} 行账号重复，本次更改未保存。`);
     seenAccounts.add(hash);
     credentials.push({
@@ -476,7 +479,11 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
   if (input.withdrawalEnabled !== undefined && typeof input.withdrawalEnabled !== "boolean") {
     throw new DataValidationError("站内提现开关无效。");
   }
-  const credentials = parseCredentials(input.codes);
+  const credentialProvider = input.credentialProvider === undefined ? "apihub" : input.credentialProvider;
+  if (credentialProvider !== "apihub" && credentialProvider !== "hotkey") {
+    throw new DataValidationError("请选择有效的子账号平台。");
+  }
+  const credentials = parseCredentials(input.codes, credentialProvider);
   let autoProvision: { provider: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
   if (input.autoProvision !== undefined) {
     const candidate = input.autoProvision;
@@ -521,6 +528,10 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         .run(stationId, input.withdrawalEnabled ? 1 : 0, now);
     }
     await insertBatch(stationId, credentials, now);
+    if (credentialProvider === "hotkey" && credentials.some(item => item.accountHash)) {
+      await db.prepare(`INSERT INTO admin_supplier_sync_state (provider, next_sync_ms, leased_until)
+        VALUES ('hotkey', 0, 0) ON DUPLICATE KEY UPDATE next_sync_ms = 0`).run();
+    }
     if (autoProvision) {
       const allOtherJobs: Array<[AutoProvisionProvider, string, string]> = [
         ["g1", "inventory_auto_provision_jobs", "G1"],
@@ -828,7 +839,7 @@ export async function updateAvailableSeat(stationId: string, seatCode: string, c
       let hashOf = accountHash;
       if (seat.credentialsBox) {
         const previous = readCredentials(seat.credentialsBox, seat.seatId, stationId, seat.accountHash);
-        hashOf = [g1AccountHash, kangarooAccountHash, one19AccountHash, apiHubAccountHash, supperAccountHash, tmdAccountHash, nonoapiAccountHash, bykeyAccountHash]
+        hashOf = [g1AccountHash, kangarooAccountHash, one19AccountHash, apiHubAccountHash, supperAccountHash, tmdAccountHash, nonoapiAccountHash, bykeyAccountHash, hotkeyAccountHash]
           .find(hash => hash(previous.username) === seat.accountHash) ?? accountHash;
       }
       const hash = hashOf(username);

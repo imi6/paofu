@@ -21,6 +21,7 @@ import { KangarooQuery } from "./kangaroo-query-form";
 import { SupperQuery } from "./supper-query-form";
 import { TmdQuery } from "./tmd-query-form";
 import { NonoapiQuery } from "./nonoapi-query-form";
+import { HotkeyQuery } from "./hotkey-query-form";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
@@ -42,8 +43,8 @@ export default async function SuppliersPage({ searchParams }: {
   const activeTab = resolveSupplierProvider(params.tab);
   const selectedAccount = typeof params.account === "string" && /^[0-9a-f]{64}$/.test(params.account) ? params.account : null;
   const [{ locale, t }, adminPath, credentials, captcha, guardCookie,
-    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
+    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials, hotkeyCredentials,
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, hotkeyResult, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
     getI18n(),
     getRequestAdminPath(),
     getApiHubCredentialsSummary(),
@@ -56,6 +57,7 @@ export default async function SuppliersPage({ searchParams }: {
     getSupplierCredentialsSummary("supper").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("tmd").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("nonoapi").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getSupplierCredentialsSummary("hotkey").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getAdminSupplierSnapshot("apihub").catch(() => null),
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
@@ -64,6 +66,7 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("supper").catch(() => null),
     getAdminSupplierSnapshot("tmd").catch(() => null),
     getAdminSupplierSnapshot("nonoapi").catch(() => null),
+    getAdminSupplierSnapshot("hotkey").catch(() => null),
     getManualSupplierVolume().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
     getCustomSettlementU().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
     Promise.all(SUPPLIER_PROVIDERS.map(async provider =>
@@ -74,7 +77,8 @@ export default async function SuppliersPage({ searchParams }: {
   const activeAccounts = accountsByProvider[activeTab] ?? [];
   const activeSelectedAccount = selectedAccount && activeAccounts.some(account => account.accountHash === selectedAccount)
     ? selectedAccount : null;
-  const activeSnapshot = activeSelectedAccount ? selectedSnapshot : null;
+  const activeSnapshot = activeSelectedAccount && selectedSnapshot &&
+    (activeTab !== "hotkey" || "members" in selectedSnapshot) ? selectedSnapshot : null;
   const selectedUsername = activeSnapshot?.username ?? null;
   const apihubMaster = activeTab === "apihub" ? selectedUsername : null;
   const bykeyMaster = activeTab === "bykey" ? selectedUsername : null;
@@ -367,6 +371,21 @@ export default async function SuppliersPage({ searchParams }: {
                   </section>
                   <p className={base.muted}>
                     {t("口径：NonoAPI 总供应商「子站树」中全部下级子账号（层级 ≥ 1）的消耗金额合计及每个子账号的消耗金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: NonoAPI supplier subsite tree usage total across all downstream sub-accounts (tier ≥ 1) and each sub-account’s usage (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
+                  </p>
+                </>
+              ),
+            },
+            {
+              id: "hotkey",
+              label: t("Hotkey 总供应商", "Hotkey supplier"),
+              content: (
+                <>
+                  {renderHistory("hotkey")}
+                  <section className={base.card}>
+                    <HotkeyQuery initialCredentials={hotkeyCredentials} initialResult={viewResult(hotkeyResult)} />
+                  </section>
+                  <p className={base.muted}>
+                    {t("口径：Hotkey 总供应商管理账号下的子账号列表，汇总总跑量、已结算和可结算金额（保留 4 位小数）。加密保存的账号密码每 5 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: subaccounts under a Hotkey manager account with total usage, settled and settleable amounts (4 decimals). Saved encrypted credentials are queried automatically every five minutes and refresh matching member binding summaries; credentials are never logged.")}
                   </p>
                 </>
               ),

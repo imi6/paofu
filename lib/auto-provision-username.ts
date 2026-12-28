@@ -4,6 +4,7 @@ import {
   apiHubAccountHash,
   bykeyAccountHash,
   g1AccountHash,
+  hotkeyAccountHash,
   kangarooAccountHash,
   nonoapiAccountHash,
   one19AccountHash,
@@ -15,12 +16,14 @@ import { getDatabase } from "./mysql";
 const hashFunctions = [
   apiHubAccountHash,
   g1AccountHash,
+  hotkeyAccountHash,
   kangarooAccountHash,
   one19AccountHash,
   supperAccountHash,
   tmdAccountHash,
   nonoapiAccountHash,
   bykeyAccountHash,
+  hotkeyAccountHash,
 ];
 
 const jobChecks = [

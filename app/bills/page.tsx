@@ -278,6 +278,30 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                   <span>{t("已结算刀数", "Settled")}</span>
                   <strong>{formatKnifeUsd(settledUsd)}</strong>
                 </div>
+                {linked.summary.provider === "hotkey" && linked.summary.todayUsd && (
+                  <div>
+                    <span>{t("今日跑量", "Today usage")}</span>
+                    <strong>{formatKnifeUsd(linked.summary.todayUsd)}</strong>
+                  </div>
+                )}
+                {linked.summary.provider === "hotkey" && linked.summary.yesterdayUsd && (
+                  <div>
+                    <span>{t("昨日跑量", "Yesterday usage")}</span>
+                    <strong>{formatKnifeUsd(linked.summary.yesterdayUsd)}</strong>
+                  </div>
+                )}
+                {linked.summary.provider === "hotkey" && linked.summary.range14dUsd && (
+                  <div>
+                    <span>{t("近 14 天跑量", "Last 14 days")}</span>
+                    <strong>{formatKnifeUsd(linked.summary.range14dUsd)}</strong>
+                  </div>
+                )}
+                {linked.summary.provider === "hotkey" && linked.summary.dailyAvgUsd && (
+                  <div>
+                    <span>{t("日均", "Daily average")}</span>
+                    <strong>{formatKnifeUsd(linked.summary.dailyAvgUsd)}</strong>
+                  </div>
+                )}
                 {stationPrice && (
                   <div>
                     <span>{t("可结算金额（CNY）", "Payable (CNY)")}</span>
@@ -309,6 +333,8 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                           ? t("尚未保存该绑定账号的 NonoAPI 总供应商数据，请在「账号绑定」重新查询一次 NonoAPI 总供应商账号。", "No NonoAPI supplier summary has been saved for this linked account yet. Run the NonoAPI supplier lookup on the Account linking page once.")
                           : linkedProvider === "bykey"
                             ? t("尚未保存该绑定账号的量序云数据，请在「账号绑定」重新查询一次量序云账号。", "No Liangxu summary has been saved for this linked account yet. Run the Liangxu lookup on the Account linking page once.")
+                            : linkedProvider === "hotkey"
+                              ? t("后台尚未同步到该绑定账号的 Hotkey 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved a Hotkey summary for this linked account yet. It updates every five minutes; refresh later.")
                             : t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>
               : <p className={styles.empty}>{t("该号台尚未绑定账号，请先在「账号绑定」完成绑定。", "No account is linked to this platform yet. Link one on the Account linking page first.")}</p>}
           </section>

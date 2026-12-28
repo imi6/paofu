@@ -1,4 +1,4 @@
-export type ExternalProvider = "apihub" | "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
+export type ExternalProvider = "apihub" | "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "hotkey";
 
 export type ExternalSummary = {
   provider: ExternalProvider;
@@ -8,9 +8,14 @@ export type ExternalSummary = {
   unsettledUsd: string;
   entryCount: number;
   fetchedAt: string;
+  todayUsd?: string;
+  yesterdayUsd?: string;
+  range14dUsd?: string;
+  dailyAvgUsd?: string;
 };
 
 type RawSummary = Omit<ExternalSummary, "provider" | "masked"> & { username: string };
+const optionalUsdKeys = ["todayUsd", "yesterdayUsd", "range14dUsd", "dailyAvgUsd"] as const;
 
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 const invalidAccountChar = /[\s\p{Cc}\p{Cs}\p{Bidi_Control}]/u;
@@ -49,20 +54,30 @@ function isTimestamp(value: unknown): value is string {
 
 export function parseExternalSummary(value: unknown): ExternalSummary {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Invalid external summary");
-  const { provider, masked, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt } = value as Record<string, unknown>;
+  const row = value as Record<string, unknown>;
+  const { provider, masked, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt } = row;
   if (
     (provider !== "apihub" && provider !== "bykey" && provider !== "119" && provider !== "g1" &&
-      provider !== "kangaroo" && provider !== "supper" && provider !== "tmd" && provider !== "nonoapi") || !isMasked(masked) ||
+      provider !== "kangaroo" && provider !== "supper" && provider !== "tmd" && provider !== "nonoapi" &&
+      provider !== "hotkey") || !isMasked(masked) ||
     !isUsd(totalUsd) || !isUsd(settledUsd) || !isUsd(unsettledUsd) ||
     typeof entryCount !== "number" || !Number.isSafeInteger(entryCount) || entryCount < 0 ||
     !isTimestamp(fetchedAt)
   ) throw new TypeError("Invalid external summary");
-  return { provider, masked, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt };
+  const result: ExternalSummary = { provider, masked, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt };
+  for (const key of optionalUsdKeys) {
+    if (row[key] === undefined) continue;
+    if (!isUsd(row[key])) throw new TypeError("Invalid external summary");
+    result[key] = row[key] as string;
+  }
+  return result;
 }
 
 export function displaySummary(provider: ExternalProvider, raw: RawSummary): ExternalSummary {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new TypeError("Invalid external summary");
   const { username, totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt } = raw;
   if (username === "") throw new TypeError("Invalid external account");
-  return parseExternalSummary({ provider, masked: maskExternalAccount(username), totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt });
+  const payload: Record<string, unknown> = { provider, masked: maskExternalAccount(username), totalUsd, settledUsd, unsettledUsd, entryCount, fetchedAt };
+  for (const key of optionalUsdKeys) if (raw[key] !== undefined) payload[key] = raw[key];
+  return parseExternalSummary(payload);
 }

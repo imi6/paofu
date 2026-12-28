@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { AdminBinding, AdminPlatformRecord, BindingProvider, BindingStatus, BindingView } from "./binding-types";
 import { memberBykeyStationId, rejectionReasons } from "./binding-types";
 import { DataValidationError, getDatabase } from "./db";
-import { apiHubAccountHash, bindingAccountHash, bykeyAccountHash, g1AccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
+import { apiHubAccountHash, bindingAccountHash, bykeyAccountHash, g1AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 
@@ -269,6 +269,7 @@ function memberView(row: Row, account: string): BindingView {
   else if (accountHash === tmdAccountHash(account)) view.provider = "tmd";
   else if (accountHash === nonoapiAccountHash(account)) view.provider = "nonoapi";
   else if (accountHash === bykeyAccountHash(account)) view.provider = "bykey";
+  else if (accountHash === hotkeyAccountHash(account)) view.provider = "hotkey";
   return view;
 }
 

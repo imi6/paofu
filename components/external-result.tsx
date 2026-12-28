@@ -21,6 +21,7 @@ export function ExternalResult({ provider, summary, english, pending, error, war
   const data = summary?.provider === provider ? summary : null;
   const platform = provider === "apihub" ? "APIHub"
     : provider === "bykey" ? t("量序云", "Liangxu")
+      : provider === "hotkey" ? "Hotkey"
       : provider === "g1" ? t("G1平台", "G1 platform")
         : provider === "kangaroo" ? t("袋鼠总供货商", "Kangaroo supplier")
           : provider === "supper" ? t("Supper 总供应商", "Supper supplier")
@@ -30,6 +31,8 @@ export function ExternalResult({ provider, summary, english, pending, error, war
     ? t("全部号台合计，不重复计算展开明细", "All platforms combined, excluding expanded detail rows")
     : provider === "bykey"
       ? t("全产品有效账单", "Valid bills across all products")
+      : provider === "hotkey"
+        ? t("Hotkey 账号跑量汇总", "Hotkey account usage summary")
       : provider === "g1"
         ? t("G1 供应商账号消耗汇总", "G1 supplier account usage summary")
         : provider === "kangaroo"
@@ -60,7 +63,9 @@ export function ExternalResult({ provider, summary, english, pending, error, war
         </div>}
         {!pending && warning && <div className={styles.notice}>{warning}</div>}
         {data && <div className={styles.row}>
-          <div>{provider === "g1"
+          <div>{provider === "hotkey"
+            ? t(`${data.entryCount} 天记录`, `${data.entryCount} daily records`)
+            : provider === "g1"
             ? t("G1 账号累计消耗与已结算", "G1 account cumulative usage and settled")
             : provider === "kangaroo"
               ? t("袋鼠总供货商账号结算与未结算", "Kangaroo supplier account settled and unsettled")
@@ -75,7 +80,16 @@ export function ExternalResult({ provider, summary, english, pending, error, war
           <div>{t("更新时间（北京时间）", "Updated (Beijing time)")} <time dateTime={data.fetchedAt}>{beijing.format(new Date(data.fetchedAt))}</time></div>
         </div>}
       </div>
-      {data && <dl className={styles.amounts}>
+      {data && provider === "hotkey" ? <dl className={styles.amounts}>
+        <div className={styles.primary}>
+          <dt>{t("总跑量", "Total usage")} (USD)</dt>
+          <dd>{formatKnifeUsd(data.totalUsd)}</dd>
+        </div>
+        {data.todayUsd && <div><dt>{t("今日跑量", "Today")}</dt><dd>{formatKnifeUsd(data.todayUsd)}</dd></div>}
+        {data.yesterdayUsd && <div><dt>{t("昨日跑量", "Yesterday")}</dt><dd>{formatKnifeUsd(data.yesterdayUsd)}</dd></div>}
+        {data.range14dUsd && <div><dt>{t("近 14 天跑量", "Last 14 days")}</dt><dd>{formatKnifeUsd(data.range14dUsd)}</dd></div>}
+        {data.dailyAvgUsd && <div><dt>{t("日均", "Daily average")}</dt><dd>{formatKnifeUsd(data.dailyAvgUsd)}</dd></div>}
+      </dl> : data && <dl className={styles.amounts}>
         <div className={styles.primary}>
           <dt>{t("未结算金额", "Unsettled")} (USD)</dt>
           <dd>{formatKnifeUsd(data.unsettledUsd)}</dd>

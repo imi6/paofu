@@ -1,6 +1,7 @@
 import "server-only";
 import type { ApiHubKnifeSummary } from "./apihub-knife";
 import type { BykeyKnifeSummary } from "./bykey";
+import type { HotkeyPrincipalSummary, HotkeySummary } from "./hotkey";
 import type { G1Summary } from "./g1";
 import type { KangarooSummary } from "./kangaroo";
 import type { SupperSummary } from "./supper";
@@ -13,7 +14,7 @@ import { getMissingSupplierVolumeProviders, recordSupplierVolumeSnapshot } from 
 import { supplierAccountHash } from "./supplier-account-hash";
 import type { SupplierCredentialProvider } from "./admin-supplier-credentials";
 
-export type AdminSupplierSnapshotProvider = SupplierCredentialProvider | "apihub";
+export type AdminSupplierSnapshotProvider = SupplierCredentialProvider | "apihub" | "hotkey";
 
 export type AdminSupplierResult =
   | { provider: "bykey"; result: BykeyKnifeSummary }
@@ -23,7 +24,8 @@ export type AdminSupplierResult =
   | { provider: "kangaroo"; result: KangarooSummary }
   | { provider: "supper"; result: SupperSummary }
   | { provider: "tmd"; result: TmdSummary }
-  | { provider: "nonoapi"; result: NonoapiSummary };
+  | { provider: "nonoapi"; result: NonoapiSummary }
+  | { provider: "hotkey"; result: HotkeySummary | HotkeyPrincipalSummary };
 
 type SnapshotRow = { provider: string; snapshot_box: Buffer; fetched_at: string };
 
@@ -80,6 +82,63 @@ function validApiHub(value: unknown): ApiHubKnifeSummary | null {
     settledUsd: row.settledUsd,
     unsettledUsd: row.unsettledUsd,
     entryCount: row.entryCount,
+    fetchedAt: row.fetchedAt,
+  };
+}
+
+function validHotkey(value: unknown): HotkeySummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isUsd(row.todayUsd) ||
+      !isUsd(row.yesterdayUsd) || !isUsd(row.range14dUsd) || !isUsd(row.dailyAvgUsd) ||
+      !isCount(row.entryCount) || !isCount(row.accountCount) || !isCount(row.activeCount) ||
+      !isFetchedAt(row.fetchedAt)) return null;
+  return {
+    username: row.username,
+    totalUsd: row.totalUsd,
+    todayUsd: row.todayUsd,
+    yesterdayUsd: row.yesterdayUsd,
+    range14dUsd: row.range14dUsd,
+    dailyAvgUsd: row.dailyAvgUsd,
+    entryCount: row.entryCount,
+    accountCount: row.accountCount,
+    activeCount: row.activeCount,
+    fetchedAt: row.fetchedAt,
+  };
+}
+
+function validHotkeyPrincipal(value: unknown): HotkeyPrincipalSummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isUsd(row.settledUsd) ||
+      !isUsd(row.unsettledUsd) || !isCount(row.entryCount) || !isFetchedAt(row.fetchedAt) ||
+      !Array.isArray(row.members) || row.members.length > 10_000) return null;
+  const members = [];
+  for (const rawMember of row.members) {
+    if (!rawMember || typeof rawMember !== "object" || Array.isArray(rawMember)) return null;
+    const member = rawMember as Record<string, unknown>;
+    if (!isText(member.username, 128) || typeof member.alias !== "string" || member.alias.length > 128 ||
+        !isCount(member.accountCount) || !isCount(member.effectiveAccountCount) ||
+        !isUsd(member.totalUsd) || !isUsd(member.settledUsd) || !isUsd(member.settleableUsd) ||
+        typeof member.disabled !== "boolean") return null;
+    members.push({
+      username: member.username,
+      alias: member.alias,
+      accountCount: member.accountCount,
+      effectiveAccountCount: member.effectiveAccountCount,
+      totalUsd: member.totalUsd,
+      settledUsd: member.settledUsd,
+      settleableUsd: member.settleableUsd,
+      disabled: member.disabled,
+    });
+  }
+  return {
+    username: row.username,
+    totalUsd: row.totalUsd,
+    settledUsd: row.settledUsd,
+    unsettledUsd: row.unsettledUsd,
+    entryCount: row.entryCount,
+    members,
     fetchedAt: row.fetchedAt,
   };
 }
@@ -203,7 +262,7 @@ function validOne19(value: unknown): One19KnifeSummary | null {
 
 type AnySupplierResult =
   | BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary
-  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary;
+  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary;
 
 function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, result: unknown): AnySupplierResult | null {
   return provider === "bykey" ? validBykey(result)
@@ -212,7 +271,8 @@ function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, re
         : provider === "g1" ? validG1(result)
           : provider === "kangaroo" ? validKangaroo(result)
             : provider === "supper" ? validSupper(result)
-              : provider === "tmd" ? validTmd(result) : validNonoapi(result);
+              : provider === "tmd" ? validTmd(result)
+                : provider === "hotkey" ? (validHotkey(result) ?? validHotkeyPrincipal(result)) : validNonoapi(result);
 }
 
 export async function saveAdminSupplierSnapshot(provider: "bykey", result: BykeyKnifeSummary): Promise<void>;
@@ -223,9 +283,10 @@ export async function saveAdminSupplierSnapshot(provider: "kangaroo", result: Ka
 export async function saveAdminSupplierSnapshot(provider: "supper", result: SupperSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "tmd", result: TmdSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "nonoapi", result: NonoapiSummary): Promise<void>;
+export async function saveAdminSupplierSnapshot(provider: "hotkey", result: HotkeyPrincipalSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary,
+  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeyPrincipalSummary,
 ): Promise<void> {
   const validated = validateAdminSupplierResult(provider, result);
   if (!validated) throw new TypeError("Invalid admin supplier result");
@@ -242,7 +303,28 @@ export async function saveAdminSupplierSnapshot(
     ON DUPLICATE KEY UPDATE username_box=VALUES(username_box), snapshot_box=VALUES(snapshot_box),
       fetched_at=VALUES(fetched_at), updated_at=VALUES(updated_at)`)
     .run(provider, accountHash, usernameBox, box, validated.fetchedAt, new Date().toISOString());
-  await recordSupplierVolumeSnapshot(provider, validated.username, validated.totalUsd, validated.fetchedAt);
+  if (provider !== "hotkey") {
+    await recordSupplierVolumeSnapshot(provider as Exclude<AdminSupplierSnapshotProvider, "hotkey">, validated.username, validated.totalUsd, validated.fetchedAt);
+  }
+}
+
+/** Saves one monitored account snapshot without replacing the provider-level snapshot. */
+export async function saveAdminSupplierAccountSnapshot(
+  provider: "hotkey",
+  result: HotkeySummary,
+): Promise<void> {
+  const validated = validateAdminSupplierResult(provider, result);
+  if (!validated) throw new TypeError("Invalid admin supplier result");
+  const box = seal(JSON.stringify({ provider, result: validated }), context(provider));
+  const accountHash = supplierAccountHash(provider, validated.username);
+  const usernameBox = seal(validated.username, accountUsernameContext(accountHash));
+  const db = getDatabase();
+  await db.prepare(`INSERT INTO admin_supplier_account_snapshots
+    (provider, account_hash, username_box, snapshot_box, fetched_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE username_box=VALUES(username_box), snapshot_box=VALUES(snapshot_box),
+      fetched_at=VALUES(fetched_at), updated_at=VALUES(updated_at)`)
+    .run(provider, accountHash, usernameBox, box, validated.fetchedAt, new Date().toISOString());
 }
 
 export async function getAdminSupplierSnapshot(provider: "bykey"): Promise<BykeyKnifeSummary | null>;
@@ -253,12 +335,13 @@ export async function getAdminSupplierSnapshot(provider: "kangaroo"): Promise<Ka
 export async function getAdminSupplierSnapshot(provider: "supper"): Promise<SupperSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "tmd"): Promise<TmdSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "nonoapi"): Promise<NonoapiSummary | null>;
+export async function getAdminSupplierSnapshot(provider: "hotkey"): Promise<HotkeyPrincipalSummary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | null>;
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | null> {
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | null> {
   const row = await getDatabase().prepare(
     "SELECT provider, snapshot_box, fetched_at FROM admin_supplier_snapshots WHERE provider = ?",
   ).get<SnapshotRow>(provider);
@@ -369,6 +452,14 @@ export async function listAdminSupplierAccounts(
   return accounts;
 }
 
+export async function getAdminSupplierAccountSnapshot(
+  provider: "hotkey",
+  accountHash: string,
+): Promise<HotkeySummary | HotkeyPrincipalSummary | null>;
+export async function getAdminSupplierAccountSnapshot(
+  provider: AdminSupplierSnapshotProvider,
+  accountHash: string,
+): Promise<AnySupplierResult | null>;
 export async function getAdminSupplierAccountSnapshot(
   provider: AdminSupplierSnapshotProvider,
   accountHash: string,

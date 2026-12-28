@@ -58,6 +58,7 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
       mode: field(data, "mode"),
       message: field(data, "message"),
       codes: field(data, "codes"),
+      credentialProvider: data.get("credentialProvider") === "hotkey" ? "hotkey" : "apihub",
       withdrawalEnabled: data.get("withdrawalEnabled") === "1",
       ...(autoProvision ? { autoProvision } : {}),
     });

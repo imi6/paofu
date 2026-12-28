@@ -15,6 +15,7 @@ export const supperAccountHash = (accountId: string) => fingerprint("station-bin
 export const tmdAccountHash = (accountId: string) => fingerprint("station-binding:tmd", accountId.toLowerCase());
 export const nonoapiAccountHash = (accountId: string) => fingerprint("station-binding:nonoapi", accountId.toLowerCase());
 export const bykeyAccountHash = (accountId: string) => fingerprint("station-binding:bykey", accountId.toLowerCase());
+export const hotkeyAccountHash = (accountId: string) => fingerprint("station-binding:hotkey", accountId.toLowerCase());
 
 export const bindingAccountHash = (provider: BindingProvider, accountId: string) =>
   provider === "119" ? one19AccountHash(accountId)
