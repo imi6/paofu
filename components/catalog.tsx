@@ -456,22 +456,12 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
         )}
       </div>
 
-      {/* 6. 状态 & 席位 */}
+      {/* 6. 状态 */}
       <div className="pf-col-status">
         <span className="pf-intake-pill" data-tone={tone}>
           <span className="pf-intake-dot" aria-hidden="true" />
           <span>{s.collectionStatus === "collecting" ? t("正常收量", "Operational") : statusLabel(s.collectionStatus, locale)}</span>
         </span>
-        {claimed ? (
-          <Link href="/me?tab=seats" className="pf-seat-sublink" data-claimed="true">
-            {t("已领取 · 查看账号", "Claimed · Account")}
-          </Link>
-        ) : open ? (
-          <Link href={`/claim?station=${encodeURIComponent(s.id)}`} className={`pf-seat-sublink${flashClass(flash?.stock)}`} data-open="true">
-            {stockLabel(s.stock, locale)}
-          </Link>
-        ) : null}
-        {open && restocked && <small className="pf-restocked">{t("刚刚补货", "Restocked")}</small>}
         <div className="pf-row-actions">
           <button
             type="button"
@@ -497,6 +487,22 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
             <Icon name="right" size={14} />
           </Link>
         </div>
+      </div>
+
+      {/* 7. 可领名额 */}
+      <div className="pf-col-seats">
+        {claimed ? (
+          <Link href="/me?tab=seats" className="pf-seat-sublink" data-claimed="true">
+            {t("已领取 · 查看账号", "Claimed · Account")}
+          </Link>
+        ) : open ? (
+          <Link href={`/claim?station=${encodeURIComponent(s.id)}`} className={`pf-seat-sublink${flashClass(flash?.stock)}`} data-open="true">
+            {stockLabel(s.stock, locale)}
+          </Link>
+        ) : (
+          <span className="pf-seat-subtext">{knownStock(s.stock) ? stockLabel(s.stock, locale) : "—"}</span>
+        )}
+        {open && restocked && <small className="pf-restocked">{t("刚刚补货", "Restocked")}</small>}
       </div>
 
       {/* Expandable Full Details & Multi-Quote Drawer */}
@@ -1393,6 +1399,7 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
                     <span>{t("7天价格走势", "7-day trend")}</span>
                     <span>{t("支持模型 / 标签", "Models / tags")}</span>
                     <span>{t("状态", "Status")}</span>
+                    <span>{t("可领名额", "Available")}</span>
                   </div>
                   {visible.map(s => (
                     <StationRow

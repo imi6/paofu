@@ -776,6 +776,16 @@ article.pf-row:focus-within .pf-station-follow {
   gap: 4px;
   min-width: 0;
 }
+.pf-col-seats {
+  grid-area: seats;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: right;
+}
 
 .pf-quote-btn {
   display: inline-grid;
@@ -1943,15 +1953,16 @@ article.pf-row:focus-within .pf-row-actions {
 
   .pf-row {
     grid-template-columns:
-      minmax(186px, 1.5fr)
-      minmax(88px, 0.82fr)
-      minmax(94px, 0.88fr)
-      minmax(122px, 1.05fr)
-      minmax(130px, 1.15fr)
-      minmax(98px, 0.82fr);
+      minmax(170px, 1.4fr)
+      minmax(80px, 0.76fr)
+      minmax(86px, 0.82fr)
+      minmax(108px, 0.96fr)
+      minmax(116px, 1.04fr)
+      minmax(88px, 0.76fr)
+      minmax(86px, 0.74fr);
     grid-template-areas:
-      "station base tier trend tags status"
-      "meta meta meta meta meta meta";
+      "station base tier trend tags status seats"
+      "meta meta meta meta meta meta meta";
   }
 
   .pf-row-head {
@@ -1967,7 +1978,7 @@ article.pf-row:focus-within .pf-row-actions {
   .pf-row-head span:nth-child(4) {
     text-align: center;
   }
-  .pf-row-head span:last-child {
+  .pf-row-head span:nth-last-child(-n+2) {
     text-align: right;
     padding-right: 8px;
   }
