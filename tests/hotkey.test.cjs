@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { displaySummary, parseExternalSummary } = require("../lib/external-summary.ts");
 const { hotkeyAccountHash, bykeyAccountHash } = require("../lib/apihub-account.ts");
-const { HotkeyError, readHotkeySummary, readHotkeyPrincipalSummary } = require("../lib/hotkey.ts");
+const { HotkeyError, readHotkeySummary, readHotkeyPrincipalSummary, openHotkeyProvisionClient } = require("../lib/hotkey.ts");
 
 const at = "2026-12-28T05:00:00.000Z";
 const originalFetch = global.fetch;
@@ -114,4 +114,36 @@ test("Hotkey external summaries preserve optional daily metrics and validate the
   assert.equal(summary.todayUsd, "1.0000");
   assert.deepEqual(parseExternalSummary(summary), summary);
   assert.throws(() => parseExternalSummary({ ...summary, todayUsd: "bad" }), TypeError);
+});
+
+
+test("Hotkey provision client lists and creates principal members with duplicate detection", async () => {
+  const calls = mockFetch((url, init) => {
+    if (url.endsWith("/api/login")) {
+      return response({ ok: true, user: { id: 1, username: "manager", role: "principal" } }, 200, {
+        "set-cookie": "gcp_vertex_login=provision-cookie; Path=/; HttpOnly",
+      });
+    }
+    if (url.endsWith("/api/principal/members") && (init.method ?? "GET") === "GET") {
+      return response({ members: [{ username: "hotkey001" }] });
+    }
+    if (url.endsWith("/api/principal/members") && init.method === "POST") {
+      const body = JSON.parse(init.body);
+      if (body.username === "hotkey002") {
+        return response({ error: "member already exists" }, 400);
+      }
+      return response({ bgg_synced: true, member: { username: body.username, disabled: false } }, 201);
+    }
+    throw new Error("unexpected URL");
+  });
+  const client = await openHotkeyProvisionClient("manager", "manager-pass");
+  assert.deepEqual(await client.listMembers(), { usernames: ["hotkey001"] });
+  assert.deepEqual(await client.createMember({ username: "hotkey003", password: "Passw0rdPass" }), { username: "hotkey003" });
+  await assert.rejects(client.createMember({ username: "hotkey002", password: "Passw0rdPass" }),
+    error => error instanceof HotkeyError && error.code === "conflict");
+  const post = calls.find(call => call.init.method === "POST" && call.url.endsWith("/api/principal/members"));
+  assert.equal(post.init.headers.cookie, "gcp_vertex_login=provision-cookie");
+  const body = JSON.parse(post.init.body);
+  assert.equal(body.alias, "hotkey003");
+  assert.equal(body.note, "");
 });

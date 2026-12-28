@@ -8,7 +8,7 @@ import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import type { Assignment, AvailableSeat, Stock } from "./portal-types";
 
-export type AutoProvisionProvider = "g1" | "apihub" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey";
+export type AutoProvisionProvider = "g1" | "apihub" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey" | "hotkey";
 
 export interface InventoryAutoProvision {
   provider: AutoProvisionProvider;
@@ -155,7 +155,12 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
       COALESCE(g.target_stock, 0) AS bykeyTargetStock,
       COALESCE(g.username_prefix, 'bykey') AS bykeyUsernamePrefix,
       COALESCE(g.last_status, '') AS bykeyStatus, COALESCE(g.last_error, '') AS bykeyError,
-      g.last_run_at AS bykeyLastRunAt, g.last_created_at AS bykeyLastCreatedAt, g.updated_at AS bykeyUpdatedAt
+      g.last_run_at AS bykeyLastRunAt, g.last_created_at AS bykeyLastCreatedAt, g.updated_at AS bykeyUpdatedAt,
+      h.station_id AS hotkeyConfigStationId, COALESCE(h.enabled, 0) AS hotkeyEnabled,
+      COALESCE(h.target_stock, 0) AS hotkeyTargetStock,
+      COALESCE(h.username_prefix, 'hotkey') AS hotkeyUsernamePrefix,
+      COALESCE(h.last_status, '') AS hotkeyStatus, COALESCE(h.last_error, '') AS hotkeyError,
+      h.last_run_at AS hotkeyLastRunAt, h.last_created_at AS hotkeyLastCreatedAt, h.updated_at AS hotkeyUpdatedAt
     FROM stations s LEFT JOIN station_inventory i ON i.station_id = s.id
     LEFT JOIN station_withdrawal_settings w ON w.station_id = s.id
     LEFT JOIN station_auto_provision a ON a.station_id = s.id
@@ -165,6 +170,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     LEFT JOIN station_tmd_auto_provision e ON e.station_id = s.id
     LEFT JOIN station_nonoapi_auto_provision f ON f.station_id = s.id
     LEFT JOIN station_bykey_auto_provision g ON g.station_id = s.id
+    LEFT JOIN station_hotkey_auto_provision h ON h.station_id = s.id
     ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id
   `).all<Omit<InventoryStation, "withdrawalEnabled"> & {
     withdrawalEnabled: number | boolean;
@@ -231,6 +237,15 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     bykeyLastRunAt: string | null;
     bykeyLastCreatedAt: string | null;
     bykeyUpdatedAt: string | null;
+    hotkeyConfigStationId: string | null;
+    hotkeyEnabled: number | boolean;
+    hotkeyTargetStock: number;
+    hotkeyUsernamePrefix: string;
+    hotkeyStatus: string;
+    hotkeyError: string;
+    hotkeyLastRunAt: string | null;
+    hotkeyLastCreatedAt: string | null;
+    hotkeyUpdatedAt: string | null;
   }>();
   return rows.map(({
     withdrawalEnabled,
@@ -248,6 +263,8 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     nonoapiStatus, nonoapiError, nonoapiLastRunAt, nonoapiLastCreatedAt, nonoapiUpdatedAt,
     bykeyConfigStationId, bykeyEnabled, bykeyTargetStock, bykeyUsernamePrefix,
     bykeyStatus, bykeyError, bykeyLastRunAt, bykeyLastCreatedAt, bykeyUpdatedAt,
+    hotkeyConfigStationId, hotkeyEnabled, hotkeyTargetStock, hotkeyUsernamePrefix,
+    hotkeyStatus, hotkeyError, hotkeyLastRunAt, hotkeyLastCreatedAt, hotkeyUpdatedAt,
     ...station
   }) => {
     type ProvisionChoice = {
@@ -312,6 +329,14 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
         provider: "bykey" as const, enabled: Boolean(bykeyEnabled), targetStock: Number(bykeyTargetStock),
         usernamePrefix: bykeyUsernamePrefix, status: bykeyStatus, error: bykeyError,
         lastRunAt: bykeyLastRunAt, lastCreatedAt: bykeyLastCreatedAt, updatedAt: String(bykeyUpdatedAt ?? ""),
+      };
+    }
+    if (hotkeyConfigStationId !== null &&
+        (!chosen || String(hotkeyUpdatedAt ?? "") > chosen.updatedAt)) {
+      chosen = {
+        provider: "hotkey" as const, enabled: Boolean(hotkeyEnabled), targetStock: Number(hotkeyTargetStock),
+        usernamePrefix: hotkeyUsernamePrefix, status: hotkeyStatus, error: hotkeyError,
+        lastRunAt: hotkeyLastRunAt, lastCreatedAt: hotkeyLastCreatedAt, updatedAt: String(hotkeyUpdatedAt ?? ""),
       };
     }
     if (!chosen) {
@@ -496,12 +521,13 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     }
     const provider = candidate.provider === undefined ? "g1" : candidate.provider;
     if (provider !== "g1" && provider !== "apihub" && provider !== "kangaroo" && provider !== "supper" &&
-        provider !== "tmd" && provider !== "nonoapi" && provider !== "bykey") {
+        provider !== "tmd" && provider !== "nonoapi" && provider !== "bykey" && provider !== "hotkey") {
       throw new DataValidationError("请选择有效的自动开号平台。");
     }
     const defaultPrefix = provider === "apihub" ? "apihub" : provider === "kangaroo" ? "dsmt"
       : provider === "supper" ? "supper" : provider === "tmd" ? "tmd"
-        : provider === "nonoapi" ? "nono" : provider === "bykey" ? "bykey" : "xgzzs";
+        : provider === "nonoapi" ? "nono" : provider === "bykey" ? "bykey"
+          : provider === "hotkey" ? "hotkey" : "xgzzs";
     const prefix = candidate.usernamePrefix === undefined ? defaultPrefix
       : typeof candidate.usernamePrefix === "string" ? candidate.usernamePrefix.trim() : "";
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) {
@@ -541,6 +567,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         ["tmd", "inventory_tmd_auto_provision_jobs", "TMD 总供应商"],
         ["nonoapi", "inventory_nonoapi_auto_provision_jobs", "NonoAPI 总供应商"],
         ["bykey", "inventory_bykey_auto_provision_jobs", "量序云"],
+        ["hotkey", "inventory_hotkey_auto_provision_jobs", "Hotkey 总供应商"],
       ];
       const otherJobs = allOtherJobs
         .filter(([provider]) => provider !== autoProvision.provider)
@@ -555,7 +582,25 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
           throw new DataValidationError(message);
         }
       }
-      if (autoProvision.provider === "bykey") {
+      if (autoProvision.provider === "hotkey") {
+        await db.prepare(`
+          INSERT INTO station_hotkey_auto_provision
+            (station_id, enabled, target_stock, username_prefix, next_run_ms, leased_until,
+              lease_token, last_status, last_error, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 0, 0, '', '', '', ?, ?)
+          ON DUPLICATE KEY UPDATE enabled = VALUES(enabled),
+            target_stock = VALUES(target_stock), username_prefix = VALUES(username_prefix),
+            next_run_ms = 0, last_status = '', last_error = '', updated_at = VALUES(updated_at)
+        `).run(stationId, autoProvision.enabled ? 1 : 0, autoProvision.targetStock,
+          autoProvision.usernamePrefix, now, now);
+        await db.prepare("DELETE FROM station_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_apihub_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_kangaroo_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_supper_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_nonoapi_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_bykey_auto_provision WHERE station_id = ?").run(stationId);
+      } else if (autoProvision.provider === "bykey") {
         await db.prepare(`
           INSERT INTO station_bykey_auto_provision
             (station_id, enabled, target_stock, username_prefix, next_run_ms, leased_until,
@@ -589,6 +634,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_nonoapi_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_bykey_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_hotkey_auto_provision WHERE station_id = ?").run(stationId);
       } else if (autoProvision.provider === "nonoapi") {
         await db.prepare(`
           INSERT INTO station_nonoapi_auto_provision
@@ -606,6 +652,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_supper_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_bykey_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_hotkey_auto_provision WHERE station_id = ?").run(stationId);
       } else if (autoProvision.provider === "tmd") {
         await db.prepare(`
           INSERT INTO station_tmd_auto_provision
@@ -623,6 +670,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_supper_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_nonoapi_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_bykey_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_hotkey_auto_provision WHERE station_id = ?").run(stationId);
       } else if (autoProvision.provider === "supper") {
         await db.prepare(`
           INSERT INTO station_supper_auto_provision
@@ -640,6 +688,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_nonoapi_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_bykey_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_hotkey_auto_provision WHERE station_id = ?").run(stationId);
       } else if (autoProvision.provider === "g1") {
         await db.prepare(`
           INSERT INTO station_auto_provision
@@ -657,6 +706,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_nonoapi_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_bykey_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_hotkey_auto_provision WHERE station_id = ?").run(stationId);
       } else {
         await db.prepare(`
           INSERT INTO station_apihub_auto_provision
@@ -674,6 +724,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         await db.prepare("DELETE FROM station_tmd_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_nonoapi_auto_provision WHERE station_id = ?").run(stationId);
         await db.prepare("DELETE FROM station_bykey_auto_provision WHERE station_id = ?").run(stationId);
+        await db.prepare("DELETE FROM station_hotkey_auto_provision WHERE station_id = ?").run(stationId);
       }
     }
     return credentials.length;
@@ -1209,7 +1260,8 @@ export async function saveAutoProvisionedSeat(
       : provider === "supper" ? supperAccountHash(username)
         : provider === "tmd" ? tmdAccountHash(username)
           : provider === "nonoapi" ? nonoapiAccountHash(username)
-            : provider === "bykey" ? bykeyAccountHash(username) : g1AccountHash(username);
+            : provider === "bykey" ? bykeyAccountHash(username)
+              : provider === "hotkey" ? hotkeyAccountHash(username) : g1AccountHash(username);
   const db = getDatabase();
   return await db.transaction(async () => {
     const station = await db.prepare("SELECT id FROM stations WHERE id = ? FOR UPDATE").get<{ id: string }>(stationId);

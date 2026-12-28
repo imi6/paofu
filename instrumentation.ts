@@ -34,6 +34,8 @@ export async function register() {
     startNonoapiAutoProvisionWorker();
     const { startBykeyAutoProvisionWorker } = await import("./lib/bykey-auto-provision");
     startBykeyAutoProvisionWorker();
+    const { startHotkeyAutoProvisionWorker } = await import("./lib/hotkey-auto-provision");
+    startHotkeyAutoProvisionWorker();
     {
       const { flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };

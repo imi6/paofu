@@ -23,7 +23,7 @@ test("checks every provider hash and pending job table with matching SQL paramet
   assert.equal(await autoProvisionUsernameIsFree("bykey001"), true);
   const questionCount = (sql.match(/\?/g) || []).length;
   assert.equal(params.length, questionCount);
-  assert.equal(params.length, 25);
+  assert.equal(params.length, 26);
   const expected = [
     hashes.apiHubAccountHash, hashes.g1AccountHash, hashes.kangarooAccountHash, hashes.one19AccountHash,
     hashes.supperAccountHash, hashes.tmdAccountHash, hashes.nonoapiAccountHash, hashes.bykeyAccountHash,
@@ -34,12 +34,13 @@ test("checks every provider hash and pending job table with matching SQL paramet
   assert.deepEqual(params.slice(18), [
     hashes.g1AccountHash, hashes.apiHubAccountHash, hashes.kangarooAccountHash, hashes.supperAccountHash,
     hashes.tmdAccountHash, hashes.nonoapiAccountHash, hashes.bykeyAccountHash,
+    hashes.hotkeyAccountHash,
   ].map(hash => hash("bykey001")));
   for (const table of [
     "inventory_auto_provision_jobs", "inventory_apihub_auto_provision_jobs",
     "inventory_kangaroo_auto_provision_jobs", "inventory_supper_auto_provision_jobs",
     "inventory_tmd_auto_provision_jobs", "inventory_nonoapi_auto_provision_jobs",
-    "inventory_bykey_auto_provision_jobs",
+    "inventory_bykey_auto_provision_jobs", "inventory_hotkey_auto_provision_jobs",
   ]) assert.match(sql, new RegExp(table));
 });
 

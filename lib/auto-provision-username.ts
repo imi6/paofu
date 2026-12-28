@@ -33,6 +33,7 @@ const jobChecks = [
   ["inventory_tmd_auto_provision_jobs", tmdAccountHash],
   ["inventory_nonoapi_auto_provision_jobs", nonoapiAccountHash],
   ["inventory_bykey_auto_provision_jobs", bykeyAccountHash],
+  ["inventory_hotkey_auto_provision_jobs", hotkeyAccountHash],
 ] as const;
 
 /** Checks every provider's hashed seats, bindings and pending jobs for a username collision. */

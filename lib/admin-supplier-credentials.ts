@@ -127,6 +127,11 @@ export async function saveSupplierCredentials(
       "UPDATE station_bykey_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
     ).run();
   }
+  if (provider === "hotkey") {
+    await getDatabase().prepare(
+      "UPDATE station_hotkey_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
+    ).run();
+  }
   return { configured: true, usernameMasked: maskUsername(credentials.username), updatedAt: now };
 }
 

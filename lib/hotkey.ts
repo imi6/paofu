@@ -9,7 +9,11 @@ export type HotkeyErrorCode =
   | "timeout"
   | "network"
   | "upstream"
-  | "invalidResponse";
+  | "invalidResponse"
+  | "conflict"
+  | "forbidden"
+  | "rejected"
+  | "rateLimited";
 
 export class HotkeyError extends Error {
   constructor(readonly code: HotkeyErrorCode) {
@@ -122,9 +126,9 @@ function readCookieHeader(response: Response): string {
   return cookies.join("; ");
 }
 
-async function request(url: string, init: RequestInit): Promise<Response> {
+async function request(url: string, init: RequestInit, fetcher: typeof fetch = fetch): Promise<Response> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store", redirect: "manual" });
+    return await fetcher(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store", redirect: "manual" });
   } catch (error) {
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
       throw new HotkeyError("timeout");
@@ -137,12 +141,12 @@ async function readJson(response: Response): Promise<unknown> {
   try { return await response.json(); } catch { throw new HotkeyError("invalidResponse"); }
 }
 
-async function login(username: string, password: string): Promise<string> {
+async function login(username: string, password: string, fetcher: typeof fetch = fetch): Promise<string> {
   const response = await request(`${BASE_URL}/api/login`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ username, password }),
-  });
+  }, fetcher);
   if (response.status === 401 || response.status === 403) throw new HotkeyError("auth");
   if (!response.ok) throw new HotkeyError("upstream");
   const body = await readJson(response);
@@ -253,4 +257,103 @@ export async function readHotkeyPrincipalSummary(
     members,
     fetchedAt: new Date().toISOString(),
   };
+}
+
+
+export interface HotkeyProvisionMemberInput {
+  username: string;
+  password: string;
+  alias?: string;
+}
+
+export interface HotkeyProvisionClient {
+  listMembers(): Promise<{ usernames: string[] }>;
+  createMember(input: HotkeyProvisionMemberInput): Promise<{ username: string }>;
+}
+
+function validMemberInput(input: HotkeyProvisionMemberInput): HotkeyProvisionMemberInput {
+  if (typeof input.username !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(input.username)) {
+    throw new HotkeyError("invalidUsername");
+  }
+  if (typeof input.password !== "string" || input.password.length < 8 || input.password.length > 128 ||
+      /\p{Cc}/u.test(input.password)) {
+    throw new HotkeyError("invalidPassword");
+  }
+  const alias = input.alias === undefined ? input.username : input.alias;
+  if (typeof alias !== "string" || alias.length > 128 || /[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(alias)) {
+    throw new HotkeyError("invalidResponse");
+  }
+  return { username: input.username, password: input.password, alias };
+}
+
+async function isDuplicateResponse(response: Response): Promise<boolean> {
+  try {
+    const text = (await response.clone().text()).slice(0, 2048);
+    return /exists|already|duplicate|taken|已存在|重复/i.test(text);
+  } catch {
+    return false;
+  }
+}
+
+/** Signs in once with the saved Hotkey principal account and exposes member endpoints. */
+export async function openHotkeyProvisionClient(
+  usernameInput: unknown,
+  passwordInput: unknown,
+  fetcher: typeof fetch = fetch,
+): Promise<HotkeyProvisionClient> {
+  const { username, password } = readCredentials(usernameInput, passwordInput);
+  try {
+    const cookie = await login(username, password, fetcher);
+    const headers = { accept: "application/json", cookie };
+    return {
+      async listMembers() {
+        const response = await request(`${BASE_URL}/api/principal/members`, { headers }, fetcher);
+        if (response.status === 401 || response.status === 403) throw new HotkeyError("auth");
+        if (response.status === 429) throw new HotkeyError("rateLimited");
+        if (!response.ok) throw new HotkeyError("upstream");
+        const body = await readJson(response);
+        if (!isObject(body) || !Array.isArray(body.members) || body.members.length > 10_000) {
+          throw new HotkeyError("invalidResponse");
+        }
+        const usernames: string[] = [];
+        for (const raw of body.members) {
+          if (!isObject(raw)) throw new HotkeyError("invalidResponse");
+          const name = readText(raw.username);
+          if (!name) throw new HotkeyError("invalidResponse");
+          usernames.push(name);
+        }
+        return { usernames };
+      },
+      async createMember(input: HotkeyProvisionMemberInput) {
+        const valid = validMemberInput(input);
+        const response = await request(`${BASE_URL}/api/principal/members`, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({
+            username: valid.username,
+            password: valid.password,
+            alias: valid.alias,
+            note: "",
+          }),
+        }, fetcher);
+        if (response.status === 401 || response.status === 403) throw new HotkeyError("auth");
+        if (response.status === 409) throw new HotkeyError("conflict");
+        if (response.status === 429) throw new HotkeyError("rateLimited");
+        if (response.status === 400 || response.status === 422) {
+          if (await isDuplicateResponse(response)) throw new HotkeyError("conflict");
+          throw new HotkeyError("rejected");
+        }
+        if (response.status !== 200 && response.status !== 201) throw new HotkeyError("upstream");
+        const body = await readJson(response);
+        if (!isObject(body) || !isObject(body.member)) throw new HotkeyError("invalidResponse");
+        const created = readText(body.member.username);
+        if (created.toLowerCase() !== valid.username.toLowerCase()) throw new HotkeyError("invalidResponse");
+        if (typeof body.member.disabled !== "boolean") throw new HotkeyError("invalidResponse");
+        return { username: created };
+      },
+    };
+  } catch (error) {
+    if (error instanceof HotkeyError) throw error;
+    throw new HotkeyError("unavailable");
+  }
 }

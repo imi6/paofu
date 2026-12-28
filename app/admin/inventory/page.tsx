@@ -119,7 +119,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
               defaultChecked={station.autoProvision.enabled} />
             <span>{t("自动开号（单批）", "Automatic provisioning (single batch)")}</span>
           </label>
-          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub、袋鼠总供货商、Supper、TMD、NonoAPI 或量序平台账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub, Kangaroo, Supper, TMD, NonoAPI or Liangxu supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
+          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub、袋鼠总供货商、Supper、TMD、NonoAPI、量序或 Hotkey 总供应商账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub, Kangaroo, Supper, TMD, NonoAPI, Liangxu or Hotkey supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
         </div>
         <div className={styles.grid}>
           <div className={styles.field}>
@@ -137,6 +137,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
                 { value: "tmd", label: t("TMD 总供应商", "TMD supplier") },
                 { value: "nonoapi", label: t("NonoAPI 总供应商", "NonoAPI supplier") },
                 { value: "bykey", label: t("量序云", "Liangxu") },
+                { value: "hotkey", label: t("Hotkey 总供应商", "Hotkey supplier") },
               ]}
             />
           </div>
@@ -150,7 +151,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
             <label htmlFor="inventory-auto-prefix">{t("子账号前缀", "Subaccount prefix")}</label>
             <input id="inventory-auto-prefix" className={styles.input} type="text" name="autoPrefix"
               maxLength={16} pattern="[A-Za-z][A-Za-z0-9_-]{0,15}" required
-              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : station.autoProvision.provider === "supper" ? "supper" : station.autoProvision.provider === "tmd" ? "tmd" : station.autoProvision.provider === "nonoapi" ? "nono" : station.autoProvision.provider === "bykey" ? "bykey" : "xgzzs")}
+              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : station.autoProvision.provider === "supper" ? "supper" : station.autoProvision.provider === "tmd" ? "tmd" : station.autoProvision.provider === "nonoapi" ? "nono" : station.autoProvision.provider === "bykey" ? "bykey" : station.autoProvision.provider === "hotkey" ? "hotkey" : "xgzzs")}
               aria-describedby="inventory-auto-prefix-hint" />
           </div>
         </div>
@@ -183,6 +184,7 @@ function autoStatusText(
   const tmd = auto.provider === "tmd";
   const nonoapi = auto.provider === "nonoapi";
   const bykey = auto.provider === "bykey";
+  const hotkey = auto.provider === "hotkey";
   const errorText: Record<string, [string, string]> = apiHub ? {
     auth: ["APIHub 平台账号或密码不正确，请到「供应商」页更新。", "The APIHub platform account or password is incorrect. Update it on the Suppliers page."],
     credentials: ["APIHub 平台账号配置无效，请到「供应商」页更新。", "The saved APIHub credentials are invalid. Update them on the Suppliers page."],
@@ -232,6 +234,20 @@ function autoStatusText(
     unavailable: ["暂时无法连接 NonoAPI 总供应商，稍后会自动重试。", "The NonoAPI supplier could not be reached; it will retry automatically."],
     invalidResponse: ["NonoAPI 总供应商返回的数据不完整，稍后会自动重试。", "The NonoAPI supplier returned incomplete data; it will retry automatically."],
     username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
+  } : hotkey ? {
+    auth: ["Hotkey 总供应商账号或密码不正确，请到「供应商」页更新。", "The Hotkey supplier account or password is incorrect. Update it on the Suppliers page."],
+    invalidUsername: ["Hotkey 总供应商账号配置无效，请到「供应商」页更新。", "The saved Hotkey supplier credentials are invalid. Update them on the Suppliers page."],
+    invalidPassword: ["Hotkey 总供应商账号配置无效，请到「供应商」页更新。", "The saved Hotkey supplier credentials are invalid. Update them on the Suppliers page."],
+    forbidden: ["当前 Hotkey 账号没有创建子账号的权限。", "This Hotkey account is not allowed to create subaccounts."],
+    rateLimited: ["Hotkey 总供应商请求过于频繁，稍后会自动重试。", "Hotkey is rate-limiting requests. It will retry automatically."],
+    rejected: ["Hotkey 总供应商拒绝了本次创建子账号请求。", "Hotkey rejected the subaccount creation request."],
+    conflict: ["Hotkey 总供应商提示子账号已存在，稍后会自动重试。", "Hotkey reported the subaccount already exists; it will retry automatically."],
+    timeout: ["Hotkey 请求超时，稍后会自动重试。", "The Hotkey request timed out; it will retry automatically."],
+    network: ["无法连接 Hotkey 服务器，稍后会自动重试。", "Could not connect to Hotkey; it will retry automatically."],
+    upstream: ["Hotkey 上游接口返回异常，稍后会自动重试。", "Hotkey returned an upstream error; it will retry automatically."],
+    unavailable: ["暂时无法连接 Hotkey，稍后会自动重试。", "Hotkey could not be reached; it will retry automatically."],
+    invalidResponse: ["Hotkey 返回的数据不完整，稍后会自动重试。", "Hotkey returned incomplete data; it will retry automatically."],
+    username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
   } : bykey ? {
     auth: ["量序云账号或密码不正确，请到「供应商」页更新。", "The Liangxu account or password is incorrect. Update it on the Suppliers page."],
     invalidUsername: ["量序云账号配置无效，请到「供应商」页更新。", "The saved Liangxu credentials are invalid. Update them on the Suppliers page."],
@@ -277,7 +293,9 @@ function autoStatusText(
           ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 TMD 总供应商子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and TMD supplier subaccounts are kept.")
           : nonoapi
             ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 NonoAPI 总供应商子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and NonoAPI supplier subaccounts are kept.")
-            : bykey
+            : hotkey
+              ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 Hotkey 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and Hotkey subaccounts are kept.")
+              : bykey
               ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和量序云子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and Liangxu subaccounts are kept.")
               : t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 G1 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and G1 subaccounts are kept.");
   if (!auto.enabled) {
@@ -315,7 +333,9 @@ function autoStatusText(
               ? t("请先在「供应商」页保存 TMD 总供应商账号。", "Save the TMD supplier credentials on the Suppliers page first.")
               : nonoapi
                 ? t("请先在「供应商」页保存 NonoAPI 总供应商账号。", "Save the NonoAPI supplier credentials on the Suppliers page first.")
-                : bykey
+                : hotkey
+                  ? t("请先在「供应商」页保存 Hotkey 总供应商账号。", "Save the Hotkey supplier credentials on the Suppliers page first.")
+                  : bykey
                   ? t("请先在「供应商」页保存量序云账号。", "Save the Liangxu credentials on the Suppliers page first.")
                   : t("请先在「供应商」页保存 G1 平台账号。", "Save the G1 platform credentials on the Suppliers page first.");
       break;
