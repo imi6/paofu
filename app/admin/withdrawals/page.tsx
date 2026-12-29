@@ -220,8 +220,8 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     const memberTotals = totals.byMember.get(record.memberId);
                     const seatTotals = totals.bySeat.get(seatTotalsKey(record.memberId, record.stationId));
                     const previous = previousByRecord.get(record.id);
-                    const approvedBeforeUsd = previous?.approvedBeforeUsd ?? "0.0000";
-                    const totalWithdrawnUsd = withdrawalTotalUsd(approvedBeforeUsd, record.amountUsd);
+                    const settledBeforeUsd = record.settledUsd;
+                    const totalWithdrawnUsd = withdrawalTotalUsd(settledBeforeUsd, record.amountUsd);
                     const remainingAfter = remainingAfterWithdrawal(record);
                     const qrLinks = record.payout?.method === "alipay" || record.payout?.method === "wechat"
                       ? [{
@@ -260,10 +260,10 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     </td>
                     <td data-label={t("已结算总额", "Settled total")}>{formatKnifeUsd(record.settledUsd)}</td>
                     <td data-label={t("总提现", "Total withdrawn")}>
-                      <strong>{formatKnifeUsd(record.status === "rejected" ? approvedBeforeUsd : (totalWithdrawnUsd ?? "0.0000"))}</strong>
+                      <strong>{formatKnifeUsd(record.status === "rejected" ? settledBeforeUsd : (totalWithdrawnUsd ?? "0.0000"))}</strong>
                       <small className={pageStyles.rateHint}>
-                        {t(`已提现 ${formatKnifeUsd(approvedBeforeUsd)}`,
-                          `Withdrawn ${formatKnifeUsd(approvedBeforeUsd)}`)}
+                        {t(`已提现 ${formatKnifeUsd(settledBeforeUsd)}`,
+                          `Withdrawn ${formatKnifeUsd(settledBeforeUsd)}`)}
                       </small>
                     </td>
                     <td data-label={t("申请后剩余", "Remaining after request")}>
@@ -312,7 +312,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           totalUsd: totalWithdrawnUsd ? formatKnifeUsd(totalWithdrawnUsd) : "—",
                           settledUsd: formatKnifeUsd(record.settledUsd),
                           previousAmountUsd: previous ? formatKnifeUsd(previous.amountUsd) : null,
-                          previousApprovedBeforeUsd: formatKnifeUsd(previous?.approvedBeforeUsd ?? "0.0000"),
+                          settledBeforeUsd: formatKnifeUsd(settledBeforeUsd),
                           previousSubmittedAt: previous ? memberTime(previous.createdAt, locale) : null,
                           remainingAfterUsd: remainingAfter ? formatKnifeUsd(remainingAfter) : "—",
                           memberApprovedUsd: formatKnifeUsd(memberTotals?.approvedUsd ?? "0.0000"),

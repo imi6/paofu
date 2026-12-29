@@ -42,7 +42,7 @@ export type WithdrawalDetail = {
   totalUsd: string;
   settledUsd: string;
   previousAmountUsd: string | null;
-  previousApprovedBeforeUsd: string;
+  settledBeforeUsd: string;
   previousSubmittedAt: string | null;
   remainingAfterUsd: string;
   memberApprovedUsd: string;
@@ -161,9 +161,9 @@ export function WithdrawalDetailDialog({ detail }: { detail: WithdrawalDetail })
             <div>
               <dt>{t("总提现", "Total withdrawn")}</dt>
               <dd>
-                {detail.status === "rejected" ? detail.previousApprovedBeforeUsd : detail.totalUsd}
+                {detail.status === "rejected" ? detail.settledBeforeUsd : detail.totalUsd}
                 <span className={styles.formula}>
-                  {t(`已提现 ${detail.previousApprovedBeforeUsd}`, `Withdrawn ${detail.previousApprovedBeforeUsd}`)}
+                  {t(`已提现 ${detail.settledBeforeUsd}`, `Withdrawn ${detail.settledBeforeUsd}`)}
                   {detail.previousSubmittedAt ? ` · ${detail.previousSubmittedAt}` : ""}
                 </span>
               </dd>

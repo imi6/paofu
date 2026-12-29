@@ -15,7 +15,6 @@ import {
   type SettlementSegment,
 } from "./settlement-pricing-math";
 import {
-  previousWithdrawals,
   summarizeWithdrawals,
   withdrawalTotalUsd,
   type WithdrawalHistoryLike,
@@ -575,8 +574,8 @@ export async function listPublicApprovedWithdrawals(
   if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
   const rows = await getDatabase().prepare(`
     SELECT r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
-           r.station_name AS stationName, r.amount_usd AS amountUsd, r.created_at AS createdAt,
-           p.amount_cny AS amountCny
+           r.station_name AS stationName, r.amount_usd AS amountUsd, r.settled_usd AS settledUsd,
+           r.created_at AS createdAt, p.amount_cny AS amountCny
     FROM member_withdrawal_requests r
     JOIN members m ON m.id = r.member_id
     JOIN member_withdrawal_payables p ON p.request_id = r.id
@@ -584,12 +583,12 @@ export async function listPublicApprovedWithdrawals(
     ORDER BY r.created_at DESC, r.id DESC
   `).all<{
     id: string; memberId: string; memberName: string; stationId: string; stationName: string;
-    amountUsd: string; createdAt: string; amountCny: string;
+    amountUsd: string; settledUsd: string; createdAt: string; amountCny: string;
   }>();
   const limitCents = limitUsd * 100n;
   const filtered: Array<{
     id: string; memberId: string; memberName: string; stationId: string; stationName: string;
-    amountUsd: string; payableUsd: string; createdAt: string;
+    amountUsd: string; settledUsd: string; payableUsd: string; createdAt: string;
   }> = [];
   for (const row of rows) {
     const payableUsd = cnyToUsdAmount(row.amountCny, resolveRate(rates, row.stationId));
@@ -601,6 +600,7 @@ export async function listPublicApprovedWithdrawals(
       stationId: row.stationId,
       stationName: row.stationName,
       amountUsd: readAmount(row.amountUsd),
+      settledUsd: readAmount(row.settledUsd),
       payableUsd,
       createdAt: row.createdAt,
     });
@@ -610,7 +610,6 @@ export async function listPublicApprovedWithdrawals(
   const currentPage = Math.min(page, pageCount);
   const start = (currentPage - 1) * PUBLIC_WITHDRAWAL_PAGE_SIZE;
   const paged = filtered.slice(start, start + PUBLIC_WITHDRAWAL_PAGE_SIZE);
-  const previous = previousWithdrawals(await getWithdrawalHistoryForRecords(paged));
   return {
     records: paged.map(row => ({
       id: row.id,
@@ -619,7 +618,7 @@ export async function listPublicApprovedWithdrawals(
       stationName: row.stationName,
       amountUsd: row.amountUsd,
       payableUsd: row.payableUsd,
-      totalWithdrawnUsd: withdrawalTotalUsd(previous.get(row.id)?.approvedBeforeUsd ?? "0.0000", row.amountUsd) ?? "0.0000",
+      totalWithdrawnUsd: withdrawalTotalUsd(row.settledUsd, row.amountUsd) ?? "0.0000",
       createdAt: row.createdAt,
     })),
     total,
