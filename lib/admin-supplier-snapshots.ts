@@ -39,6 +39,10 @@ const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 function isText(value: unknown, max = 256): value is string {
   return typeof value === "string" && !!value && value.length <= max && !/[\s\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(value);
 }
+// Hotkey 平台子账号名称可能含普通空格；与 lib/hotkey.ts 的 readText 校验保持一致。
+function isHotkeyText(value: unknown, max = 256): value is string {
+  return typeof value === "string" && !!value && value.length <= max && !/[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(value);
+}
 function isUsd(value: unknown): value is string {
   return typeof value === "string" && usd.test(value);
 }
@@ -117,7 +121,8 @@ function validHotkeyPrincipal(value: unknown): HotkeyPrincipalSummary | null {
   for (const rawMember of row.members) {
     if (!rawMember || typeof rawMember !== "object" || Array.isArray(rawMember)) return null;
     const member = rawMember as Record<string, unknown>;
-    if (!isText(member.username, 128) || typeof member.alias !== "string" || member.alias.length > 128 ||
+    if (!isHotkeyText(member.username, 128) || typeof member.alias !== "string" || member.alias.length > 128 ||
+        /[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(member.alias) ||
         !isCount(member.accountCount) || !isCount(member.effectiveAccountCount) ||
         !isUsd(member.totalUsd) || !isUsd(member.settledUsd) || !isUsd(member.settleableUsd) ||
         typeof member.disabled !== "boolean") return null;
