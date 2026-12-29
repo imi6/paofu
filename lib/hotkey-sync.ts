@@ -7,7 +7,7 @@ import { open } from "./field-vault.cjs";
 import { readHotkeySummary, type HotkeySummary } from "./hotkey";
 import { getDatabase } from "./mysql";
 
-const SYNC_INTERVAL_MS = 300_000;
+const SYNC_INTERVAL_MS = 1_200_000;
 const RETRY_INTERVAL_MS = 60_000;
 const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;

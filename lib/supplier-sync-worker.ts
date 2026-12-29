@@ -19,13 +19,19 @@ import { getYesCaptchaConfig } from "./yescaptcha-settings";
 import { getDatabase } from "./mysql";
 
 // Every five minutes one worker queries each saved supplier account (Liangxu and
-// 119) and stores the latest encrypted result. The per-provider state row holds the
-// next due time and a lease so concurrent instances never query upstream together.
+// 119) and stores the latest encrypted result; Hotkey is queried every 20 minutes
+// to avoid upstream rate limiting. The per-provider state row holds the next due
+// time and a lease so concurrent instances never query upstream together.
 export const SUPPLIER_SYNC_INTERVAL_MS = 300_000;
+export const HOTKEY_SYNC_INTERVAL_MS = 1_200_000;
 const RETRY_INTERVAL_MS = 60_000;
 const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;
 const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "hotkey"];
+
+function supplierSyncIntervalMs(provider: SupplierCredentialProvider): number {
+  return provider === "hotkey" ? HOTKEY_SYNC_INTERVAL_MS : SUPPLIER_SYNC_INTERVAL_MS;
+}
 
 export type SupplierSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
 
@@ -664,7 +670,7 @@ export async function syncSupplierSnapshots(provider: SupplierCredentialProvider
   let nextSyncMs: number;
   try {
     outcome = await refreshProvider(provider);
-    nextSyncMs = now + (outcome === "synced" ? SUPPLIER_SYNC_INTERVAL_MS : RETRY_INTERVAL_MS);
+    nextSyncMs = now + (outcome === "synced" ? supplierSyncIntervalMs(provider) : RETRY_INTERVAL_MS);
   } catch {
     // Never log error details: they may belong to credentials or upstream responses.
     outcome = "deferred";
