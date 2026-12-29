@@ -106,3 +106,43 @@ test("OAI rejects invalid credentials before calling upstream", async () => {
   mockFetch(() => { throw new Error("should not be called"); });
   await assert.rejects(readOaiSummary("bad user", "x"), error => error instanceof OaiError && error.code === "invalidUsername");
 });
+
+test("OAI provision client creates a member under the signed-in supplier admin", async () => {
+  const { openOaiProvisionClient } = require("../lib/oai.ts");
+  const calls = mockFetch((url, init) => {
+    if (url.endsWith("/api/auth/login")) return response({ token: "fixture-token", user_id: 4930 });
+    if (url.includes("/api/suppliers/members") && init.method === "POST") {
+      const body = JSON.parse(init.body);
+      return response({ ...body, id: 9, status: "active" });
+    }
+    if (url.includes("/api/suppliers/members")) {
+      return response({ total: 1, items: [{ id: 1, username: "existing01", status: "active", total_usage: 0, pending_usage: 0 }] });
+    }
+    throw new Error(`unexpected URL ${url}`);
+  });
+  const client = await openOaiProvisionClient("admin-01", "fixture-pass");
+  assert.deepEqual(await client.listMembers(), { usernames: ["existing01"] });
+  assert.deepEqual(await client.createMember({ username: "oaizzs001", password: "fixture-pass-1" }), { username: "oaizzs001" });
+  const create = calls.find(call => call.init.method === "POST" && call.url.includes("/api/suppliers/members"));
+  const payload = JSON.parse(create.init.body);
+  assert.equal(payload.parent_id, 4930);
+  assert.deepEqual(payload.enabled_key_types, ["oaix"]);
+  assert.equal(payload.display_name, "oaizzs001");
+  assert.equal(create.init.headers.authorization, "Bearer fixture-token");
+});
+
+test("OAI provision client maps duplicate usernames to conflict", async () => {
+  const { openOaiProvisionClient, OaiError } = require("../lib/oai.ts");
+  mockFetch((url, init) => {
+    if (url.endsWith("/api/auth/login")) return response({ token: "fixture-token", user_id: 4930 });
+    if (url.includes("/api/suppliers/members") && init.method === "POST") {
+      return response({ detail: "username already exists" }, 422);
+    }
+    return response({ total: 0, items: [] });
+  });
+  const client = await openOaiProvisionClient("admin-01", "fixture-pass");
+  await assert.rejects(
+    client.createMember({ username: "oaizzs002", password: "fixture-pass-2" }),
+    error => error instanceof OaiError && error.code === "conflict",
+  );
+});

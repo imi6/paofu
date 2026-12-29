@@ -7,6 +7,7 @@ import {
   hotkeyAccountHash,
   kangarooAccountHash,
   nonoapiAccountHash,
+  oaiAccountHash,
   one19AccountHash,
   supperAccountHash,
   tmdAccountHash,
@@ -23,6 +24,7 @@ const hashFunctions = [
   nonoapiAccountHash,
   bykeyAccountHash,
   hotkeyAccountHash,
+  oaiAccountHash,
 ];
 
 const jobChecks = [
@@ -34,6 +36,7 @@ const jobChecks = [
   ["inventory_nonoapi_auto_provision_jobs", nonoapiAccountHash],
   ["inventory_bykey_auto_provision_jobs", bykeyAccountHash],
   ["inventory_hotkey_auto_provision_jobs", hotkeyAccountHash],
+  ["inventory_oai_auto_provision_jobs", oaiAccountHash],
 ] as const;
 
 /** Checks every provider's hashed seats, bindings and pending jobs for a username collision. */

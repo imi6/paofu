@@ -10,7 +10,9 @@ export type OaiErrorCode =
   | "network"
   | "upstream"
   | "invalidResponse"
+  | "conflict"
   | "forbidden"
+  | "rejected"
   | "rateLimited";
 
 export class OaiError extends Error {
@@ -163,7 +165,11 @@ async function readJson(response: Response): Promise<unknown> {
   try { return await response.json(); } catch { throw new OaiError("invalidResponse"); }
 }
 
-async function login(username: string, password: string, fetcher: typeof fetch = fetch): Promise<string> {
+async function loginSession(
+  username: string,
+  password: string,
+  fetcher: typeof fetch = fetch,
+): Promise<{ token: string; userId: number }> {
   const response = await request(`${BASE_URL}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -176,7 +182,12 @@ async function login(username: string, password: string, fetcher: typeof fetch =
   if (!isObject(body) || typeof body.token !== "string" || !body.token || body.token.length > 8192) {
     throw new OaiError("auth");
   }
-  return body.token;
+  const userId = safeCount(body.user_id);
+  return { token: body.token, userId };
+}
+
+async function login(username: string, password: string, fetcher: typeof fetch = fetch): Promise<string> {
+  return (await loginSession(username, password, fetcher)).token;
 }
 
 function parseMember(raw: unknown): OaiMember {
@@ -324,4 +335,94 @@ export async function readOaiSummary(
     settlements,
     fetchedAt: new Date().toISOString(),
   };
+}
+
+export interface OaiProvisionMemberInput {
+  username: string;
+  password: string;
+  displayName?: string;
+}
+
+export interface OaiProvisionClient {
+  listMembers(): Promise<{ usernames: string[] }>;
+  createMember(input: OaiProvisionMemberInput): Promise<{ username: string }>;
+}
+
+function validProvisionInput(input: OaiProvisionMemberInput): Required<OaiProvisionMemberInput> {
+  if (typeof input.username !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(input.username)) {
+    throw new OaiError("invalidUsername");
+  }
+  if (typeof input.password !== "string" || input.password.length < 8 || input.password.length > 128 ||
+      /[\p{Cc}]/u.test(input.password)) {
+    throw new OaiError("invalidPassword");
+  }
+  const displayName = input.displayName === undefined ? input.username : input.displayName;
+  if (typeof displayName !== "string" || !displayName || displayName.length > 128 ||
+      /[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(displayName)) {
+    throw new OaiError("invalidResponse");
+  }
+  return { username: input.username, password: input.password, displayName };
+}
+
+async function isDuplicateResponse(response: Response): Promise<boolean> {
+  try {
+    const text = (await response.clone().text()).slice(0, 2048);
+    return /exists|already|duplicate|taken|已存在|重复/i.test(text);
+  } catch {
+    return false;
+  }
+}
+
+/** Signs in once with the saved OAI supplier admin account and exposes member endpoints. */
+export async function openOaiProvisionClient(
+  usernameInput: unknown,
+  passwordInput: unknown,
+  fetcher: typeof fetch = fetch,
+): Promise<OaiProvisionClient> {
+  const { username, password } = readCredentials(usernameInput, passwordInput);
+  try {
+    const { token, userId } = await loginSession(username, password, fetcher);
+    if (!userId) throw new OaiError("invalidResponse");
+    const headers = { accept: "application/json", authorization: `Bearer ${token}` };
+    return {
+      async listMembers() {
+        const { members } = await fetchMembers(token, fetcher);
+        return { usernames: members.map(member => member.username) };
+      },
+      async createMember(input: OaiProvisionMemberInput) {
+        const valid = validProvisionInput(input);
+        const response = await request(`${BASE_URL}/api/suppliers/members`, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({
+            username: valid.username,
+            password: valid.password,
+            display_name: valid.displayName,
+            principal_name: "",
+            parent_id: userId,
+            enabled_key_types: ["oaix"],
+          }),
+        }, fetcher);
+        if (response.status === 401 || response.status === 403) throw new OaiError("forbidden");
+        if (response.status === 409) throw new OaiError("conflict");
+        if (response.status === 429) throw new OaiError("rateLimited");
+        if (response.status === 400 || response.status === 422) {
+          if (await isDuplicateResponse(response)) throw new OaiError("conflict");
+          throw new OaiError("rejected");
+        }
+        if (response.status !== 200 && response.status !== 201) throw new OaiError("upstream");
+        const body = await readJson(response);
+        const created = isObject(body) && isObject(body.member) ? body.member : body;
+        if (!isObject(created) || typeof created.username !== "string" || typeof created.status !== "string") {
+          throw new OaiError("invalidResponse");
+        }
+        const createdName = readText(created.username, 128);
+        if (createdName.toLowerCase() !== valid.username.toLowerCase()) throw new OaiError("invalidResponse");
+        return { username: createdName };
+      },
+    };
+  } catch (error) {
+    if (error instanceof OaiError) throw error;
+    throw new OaiError("unavailable");
+  }
 }
