@@ -1,6 +1,6 @@
 export type BindingStatus = "pending" | "approved" | "rejected";
 export type BindingProvider = "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
-export type PlatformProvider = BindingProvider | "bykey" | "hotkey";
+export type PlatformProvider = BindingProvider | "bykey" | "hotkey" | "oai";
 export type BindingView = {
   id: string;
   stationId: string;
@@ -51,7 +51,8 @@ export function bindingProviderOf(value: { provider?: PlatformProvider } | null 
           : value?.provider === "tmd" ? "tmd"
             : value?.provider === "nonoapi" ? "nonoapi"
       : value?.provider === "bykey" ? "bykey"
-      : value?.provider === "hotkey" ? "hotkey" : "apihub";
+      : value?.provider === "hotkey" ? "hotkey"
+      : value?.provider === "oai" ? "oai" : "apihub";
 }
 
 export function bindingProviderLabel(provider: PlatformProvider, english: boolean): string {
@@ -63,6 +64,7 @@ export function bindingProviderLabel(provider: PlatformProvider, english: boolea
   if (provider === "nonoapi") return english ? "NonoAPI supplier" : "NonoAPI 总供应商";
   if (provider === "bykey") return english ? "Liangxu" : "量序云";
   if (provider === "hotkey") return english ? "Hotkey" : "Hotkey";
+  if (provider === "oai") return english ? "OAI supplier" : "OAI 总供应商";
   return "APIHub";
 }
 export const accountPage = "https://apihub.nicoai.store/users";

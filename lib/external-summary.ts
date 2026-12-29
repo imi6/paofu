@@ -1,4 +1,4 @@
-export type ExternalProvider = "apihub" | "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "hotkey";
+export type ExternalProvider = "apihub" | "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "hotkey" | "oai";
 
 export type ExternalSummary = {
   provider: ExternalProvider;
@@ -59,7 +59,7 @@ export function parseExternalSummary(value: unknown): ExternalSummary {
   if (
     (provider !== "apihub" && provider !== "bykey" && provider !== "119" && provider !== "g1" &&
       provider !== "kangaroo" && provider !== "supper" && provider !== "tmd" && provider !== "nonoapi" &&
-      provider !== "hotkey") || !isMasked(masked) ||
+      provider !== "hotkey" && provider !== "oai") || !isMasked(masked) ||
     !isUsd(totalUsd) || !isUsd(settledUsd) || !isUsd(unsettledUsd) ||
     typeof entryCount !== "number" || !Number.isSafeInteger(entryCount) || entryCount < 0 ||
     !isTimestamp(fetchedAt)

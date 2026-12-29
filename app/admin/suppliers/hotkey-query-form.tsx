@@ -144,7 +144,7 @@ export function HotkeyQuery({ initialCredentials, initialResult }: {
               </div>
             </fieldset>
             <p className={local.help}>
-              {t("账号密码可加密保存到本站数据库，后台每 5 分钟自动查询并同步匹配的会员账号。", "Credentials can be saved encrypted and queried automatically every five minutes; matching member accounts are refreshed.")}
+              {t("账号密码可加密保存到本站数据库，后台每 20 分钟自动查询并同步匹配的会员账号。", "Credentials can be saved encrypted and queried automatically every 20 minutes; matching member accounts are refreshed.")}
             </p>
             <div className={local.submitRow}>
               <button type="submit" className={`${styles.button} ${local.submit}`} disabled={busy}>

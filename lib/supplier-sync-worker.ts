@@ -8,29 +8,31 @@ import { readSupperSummary, type SupperSummary, type SupperUser } from "./supper
 import { readTmdSummary, type TmdSummary, type TmdUser } from "./tmd";
 import { readNonoapiSummary, type NonoapiSummary, type NonoapiUser } from "./nonoapi";
 import { readHotkeyPrincipalSummary, type HotkeyPrincipalSummary } from "./hotkey";
+import { readOaiSummary, type OaiMember, type OaiSummary } from "./oai";
 import { saveBykeyUsage } from "./bykey-usage";
 import { readOne19Finance, type One19ChildAccount, type One19KnifeSummary } from "./one19";
 import { memberBykeyStationId } from "./binding-types";
-import { g1AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
+import { g1AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { displaySummary, type ExternalSummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { YesCaptchaConfigError } from "./yescaptcha-config";
 import { getYesCaptchaConfig } from "./yescaptcha-settings";
 import { getDatabase } from "./mysql";
+import { knifeUnitsToFour } from "./knife-usd";
 
 // Every five minutes one worker queries each saved supplier account (Liangxu and
-// 119) and stores the latest encrypted result; Hotkey is queried every 20 minutes
-// to avoid upstream rate limiting. The per-provider state row holds the next due
+// 119) and stores the latest encrypted result; Hotkey and OAI are queried every
+// 20 minutes to avoid upstream rate limiting. The per-provider state row holds the next due
 // time and a lease so concurrent instances never query upstream together.
 export const SUPPLIER_SYNC_INTERVAL_MS = 300_000;
 export const HOTKEY_SYNC_INTERVAL_MS = 1_200_000;
 const RETRY_INTERVAL_MS = 60_000;
 const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;
-const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "hotkey"];
+const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "hotkey", "oai"];
 
 function supplierSyncIntervalMs(provider: SupplierCredentialProvider): number {
-  return provider === "hotkey" ? HOTKEY_SYNC_INTERVAL_MS : SUPPLIER_SYNC_INTERVAL_MS;
+  return provider === "hotkey" || provider === "oai" ? HOTKEY_SYNC_INTERVAL_MS : SUPPLIER_SYNC_INTERVAL_MS;
 }
 
 export type SupplierSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
@@ -582,6 +584,86 @@ export function planHotkeyBindingSnapshots(
   };
 }
 
+function exactUnitsOf(value: string): bigint {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole) * 10_000n + BigInt((fraction + "0000").slice(0, 4));
+}
+
+export function planOaiBindingSnapshots(
+  members: OaiMember[],
+  bindings: readonly One19BindingRow[],
+  fetchedAt: string,
+): { bindingSnapshots: PlannedBindingSnapshot[]; memberSnapshots: PlannedMemberSnapshot[] } {
+  const byHash = new Map<string, One19BindingRow[]>();
+  for (const binding of bindings) {
+    if (typeof binding.id !== "string" || typeof binding.memberId !== "string" ||
+        typeof binding.stationId !== "string" || typeof binding.accountHash !== "string") continue;
+    const list = byHash.get(binding.accountHash) ?? [];
+    list.push(binding);
+    byHash.set(binding.accountHash, list);
+  }
+  const bindingSnapshots = new Map<string, PlannedBindingSnapshot>();
+  const newestByMember = new Map<string, { binding: One19BindingRow; summary: ExternalSummary }>();
+  for (const member of members) {
+    if (!member || typeof member.username !== "string") continue;
+    const matches = byHash.get(oaiAccountHash(member.username));
+    if (!matches?.length) continue;
+    let summary: ExternalSummary;
+    try {
+      summary = displaySummary("oai", {
+        username: member.username,
+        totalUsd: member.totalUsage,
+        settledUsd: knifeUnitsToFour((() => {
+          const total = exactUnitsOf(member.totalUsage);
+          const pending = exactUnitsOf(member.pendingUsage);
+          return total > pending ? total - pending : 0n;
+        })()),
+        unsettledUsd: member.pendingUsage,
+        entryCount: 1,
+        fetchedAt,
+      });
+    } catch {
+      continue;
+    }
+    for (const binding of matches) {
+      if (!bindingSnapshots.has(binding.id)) {
+        bindingSnapshots.set(binding.id, {
+          bindingId: binding.id,
+          memberId: binding.memberId,
+          stationId: binding.stationId,
+          summary,
+        });
+      }
+      const current = newestByMember.get(binding.memberId);
+      if (!current || isNewerBinding(binding, current.binding)) {
+        newestByMember.set(binding.memberId, { binding, summary });
+      }
+    }
+  }
+  return {
+    bindingSnapshots: [...bindingSnapshots.values()].sort((left, right) =>
+      left.bindingId < right.bindingId ? -1 : left.bindingId > right.bindingId ? 1 : 0),
+    memberSnapshots: [...newestByMember.entries()]
+      .map(([memberId, value]) => ({ memberId, summary: value.summary }))
+      .sort((left, right) => left.memberId < right.memberId ? -1 : left.memberId > right.memberId ? 1 : 0),
+  };
+}
+
+/** Saves the OAI supplier result and refreshes every matching member/binding snapshot. */
+export async function persistOaiAdminResult(result: OaiSummary): Promise<void> {
+  await saveAdminSupplierSnapshot("oai", result);
+  const db = getDatabase();
+  const bindings = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+    account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
+    FROM station_bindings WHERE status='approved'`).all<One19BindingRow>();
+  const planned = planOaiBindingSnapshots(result.members, bindings, result.fetchedAt);
+  const failed = await saveSnapshotWrites([
+    ...planned.bindingSnapshots.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
+  ]);
+  if (failed) throw new Error("OAI snapshot save failed");
+}
+
 /** Saves the Hotkey principal result and refreshes every matching member/binding snapshot. */
 export async function persistHotkeyAdminResult(result: HotkeyPrincipalSummary): Promise<void> {
   await saveAdminSupplierSnapshot("hotkey", result);
@@ -648,6 +730,11 @@ async function refreshProvider(provider: SupplierCredentialProvider): Promise<"s
   if (provider === "hotkey") {
     const result = await readHotkeyPrincipalSummary(credentials.username, credentials.password);
     await persistHotkeyAdminResult(result);
+    return "synced";
+  }
+  if (provider === "oai") {
+    const result = await readOaiSummary(credentials.username, credentials.password);
+    await persistOaiAdminResult(result);
     return "synced";
   }
   const result = await readOne19Finance(credentials.username, credentials.password);

@@ -7,6 +7,7 @@ import type { KangarooSummary } from "./kangaroo";
 import type { SupperSummary } from "./supper";
 import type { TmdSummary } from "./tmd";
 import type { NonoapiSummary } from "./nonoapi";
+import type { OaiMember, OaiSettlement, OaiSummary } from "./oai";
 import type { One19ChildAccount, One19KnifeSummary } from "./one19";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
@@ -14,7 +15,7 @@ import { getMissingSupplierVolumeProviders, recordSupplierVolumeSnapshot } from 
 import { supplierAccountHash } from "./supplier-account-hash";
 import type { SupplierCredentialProvider } from "./admin-supplier-credentials";
 
-export type AdminSupplierSnapshotProvider = SupplierCredentialProvider | "apihub" | "hotkey";
+export type AdminSupplierSnapshotProvider = SupplierCredentialProvider | "apihub" | "hotkey" | "oai";
 
 export type AdminSupplierResult =
   | { provider: "bykey"; result: BykeyKnifeSummary }
@@ -25,7 +26,8 @@ export type AdminSupplierResult =
   | { provider: "supper"; result: SupperSummary }
   | { provider: "tmd"; result: TmdSummary }
   | { provider: "nonoapi"; result: NonoapiSummary }
-  | { provider: "hotkey"; result: HotkeySummary | HotkeyPrincipalSummary };
+  | { provider: "hotkey"; result: HotkeySummary | HotkeyPrincipalSummary }
+  | { provider: "oai"; result: OaiSummary };
 
 type SnapshotRow = { provider: string; snapshot_box: Buffer; fetched_at: string };
 
@@ -144,6 +146,98 @@ function validHotkeyPrincipal(value: unknown): HotkeyPrincipalSummary | null {
     unsettledUsd: row.unsettledUsd,
     entryCount: row.entryCount,
     members,
+    fetchedAt: row.fetchedAt,
+  };
+}
+
+function isCurrencyMap(value: unknown): value is Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value as Record<string, unknown>).every(([currency, amount]) =>
+    /^[A-Za-z]{3,8}$/.test(currency) && isUsd(amount));
+}
+
+function optionalText(value: unknown, max: number): value is string {
+  return typeof value === "string" && value.length <= max && !/[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(value);
+}
+
+function validOaiMember(value: unknown): OaiMember | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isCount(row.id) || !isHotkeyText(row.username, 128) ||
+      !optionalText(row.displayName, 128) || !optionalText(row.principalName, 128) ||
+      typeof row.status !== "string" || !/^[a-z_]{1,32}$/.test(row.status) ||
+      !Array.isArray(row.enabledKeyTypes) || row.enabledKeyTypes.length > 50 ||
+      row.enabledKeyTypes.some(key => typeof key !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(key)) ||
+      !isUsd(row.totalUsage) || !isUsd(row.pendingUsage) || !isCurrencyMap(row.paidByCurrency)) return null;
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.displayName,
+    principalName: row.principalName,
+    status: row.status,
+    enabledKeyTypes: [...row.enabledKeyTypes as string[]],
+    totalUsage: row.totalUsage,
+    pendingUsage: row.pendingUsage,
+    paidByCurrency: { ...row.paidByCurrency },
+  };
+}
+
+function validOaiSettlement(value: unknown): OaiSettlement | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isCount(row.id) || !isCount(row.targetId) ||
+      !optionalText(row.targetName, 128) || !optionalText(row.principalName, 128) ||
+      typeof row.billingMode !== "string" || row.billingMode.length > 32 ||
+      !isUsd(row.incrementalUsage) || !isUsd(row.settledAmount) ||
+      typeof row.currencyCode !== "string" || !/^[A-Za-z]{0,8}$/.test(row.currencyCode) ||
+      typeof row.status !== "string" || row.status.length > 32 ||
+      !optionalText(row.remark, 512) || typeof row.createdAt !== "string" || row.createdAt.length > 64) return null;
+  return {
+    id: row.id,
+    targetId: row.targetId,
+    targetName: row.targetName,
+    principalName: row.principalName,
+    billingMode: row.billingMode,
+    incrementalUsage: row.incrementalUsage,
+    settledAmount: row.settledAmount,
+    currencyCode: row.currencyCode,
+    status: row.status,
+    remark: row.remark,
+    createdAt: row.createdAt,
+  };
+}
+
+function validOai(value: unknown): OaiSummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isUsd(row.settledUsd) ||
+      !isUsd(row.unsettledUsd) || !isCount(row.entryCount) || !isCount(row.memberCount) ||
+      !isCount(row.activeCount) || !isCurrencyMap(row.paidByCurrency) || !isFetchedAt(row.fetchedAt) ||
+      !Array.isArray(row.members) || row.members.length > 10_000 ||
+      !Array.isArray(row.settlements) || row.settlements.length > 500) return null;
+  const members: OaiMember[] = [];
+  for (const rawMember of row.members) {
+    const member = validOaiMember(rawMember);
+    if (!member) return null;
+    members.push(member);
+  }
+  const settlements: OaiSettlement[] = [];
+  for (const rawSettlement of row.settlements) {
+    const settlement = validOaiSettlement(rawSettlement);
+    if (!settlement) return null;
+    settlements.push(settlement);
+  }
+  return {
+    username: row.username,
+    totalUsd: row.totalUsd,
+    settledUsd: row.settledUsd,
+    unsettledUsd: row.unsettledUsd,
+    entryCount: row.entryCount,
+    memberCount: row.memberCount,
+    activeCount: row.activeCount,
+    paidByCurrency: { ...row.paidByCurrency },
+    members,
+    settlements,
     fetchedAt: row.fetchedAt,
   };
 }
@@ -267,7 +361,7 @@ function validOne19(value: unknown): One19KnifeSummary | null {
 
 type AnySupplierResult =
   | BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary
-  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary;
+  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary;
 
 function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, result: unknown): AnySupplierResult | null {
   return provider === "bykey" ? validBykey(result)
@@ -277,7 +371,8 @@ function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, re
           : provider === "kangaroo" ? validKangaroo(result)
             : provider === "supper" ? validSupper(result)
               : provider === "tmd" ? validTmd(result)
-                : provider === "hotkey" ? (validHotkey(result) ?? validHotkeyPrincipal(result)) : validNonoapi(result);
+                : provider === "oai" ? validOai(result)
+                  : provider === "hotkey" ? (validHotkey(result) ?? validHotkeyPrincipal(result)) : validNonoapi(result);
 }
 
 export async function saveAdminSupplierSnapshot(provider: "bykey", result: BykeyKnifeSummary): Promise<void>;
@@ -289,9 +384,10 @@ export async function saveAdminSupplierSnapshot(provider: "supper", result: Supp
 export async function saveAdminSupplierSnapshot(provider: "tmd", result: TmdSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "nonoapi", result: NonoapiSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "hotkey", result: HotkeyPrincipalSummary): Promise<void>;
+export async function saveAdminSupplierSnapshot(provider: "oai", result: OaiSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeyPrincipalSummary,
+  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeyPrincipalSummary | OaiSummary,
 ): Promise<void> {
   const validated = validateAdminSupplierResult(provider, result);
   if (!validated) throw new TypeError("Invalid admin supplier result");
@@ -308,28 +404,9 @@ export async function saveAdminSupplierSnapshot(
     ON DUPLICATE KEY UPDATE username_box=VALUES(username_box), snapshot_box=VALUES(snapshot_box),
       fetched_at=VALUES(fetched_at), updated_at=VALUES(updated_at)`)
     .run(provider, accountHash, usernameBox, box, validated.fetchedAt, new Date().toISOString());
-  if (provider !== "hotkey") {
-    await recordSupplierVolumeSnapshot(provider as Exclude<AdminSupplierSnapshotProvider, "hotkey">, validated.username, validated.totalUsd, validated.fetchedAt);
+  if (provider !== "hotkey" && provider !== "oai") {
+    await recordSupplierVolumeSnapshot(provider as Exclude<AdminSupplierSnapshotProvider, "hotkey" | "oai">, validated.username, validated.totalUsd, validated.fetchedAt);
   }
-}
-
-/** Saves one monitored account snapshot without replacing the provider-level snapshot. */
-export async function saveAdminSupplierAccountSnapshot(
-  provider: "hotkey",
-  result: HotkeySummary,
-): Promise<void> {
-  const validated = validateAdminSupplierResult(provider, result);
-  if (!validated) throw new TypeError("Invalid admin supplier result");
-  const box = seal(JSON.stringify({ provider, result: validated }), context(provider));
-  const accountHash = supplierAccountHash(provider, validated.username);
-  const usernameBox = seal(validated.username, accountUsernameContext(accountHash));
-  const db = getDatabase();
-  await db.prepare(`INSERT INTO admin_supplier_account_snapshots
-    (provider, account_hash, username_box, snapshot_box, fetched_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-    ON DUPLICATE KEY UPDATE username_box=VALUES(username_box), snapshot_box=VALUES(snapshot_box),
-      fetched_at=VALUES(fetched_at), updated_at=VALUES(updated_at)`)
-    .run(provider, accountHash, usernameBox, box, validated.fetchedAt, new Date().toISOString());
 }
 
 export async function getAdminSupplierSnapshot(provider: "bykey"): Promise<BykeyKnifeSummary | null>;
@@ -341,12 +418,13 @@ export async function getAdminSupplierSnapshot(provider: "supper"): Promise<Supp
 export async function getAdminSupplierSnapshot(provider: "tmd"): Promise<TmdSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "nonoapi"): Promise<NonoapiSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "hotkey"): Promise<HotkeyPrincipalSummary | null>;
+export async function getAdminSupplierSnapshot(provider: "oai"): Promise<OaiSummary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | null>;
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | null> {
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | null> {
   const row = await getDatabase().prepare(
     "SELECT provider, snapshot_box, fetched_at FROM admin_supplier_snapshots WHERE provider = ?",
   ).get<SnapshotRow>(provider);
@@ -446,15 +524,33 @@ export async function listAdminSupplierAccounts(
   provider: AdminSupplierSnapshotProvider,
 ): Promise<AdminSupplierAccountSummary[]> {
   await ensureAccountSnapshot(provider);
-  const rows = await getDatabase().prepare(`SELECT account_hash, username_box, fetched_at
+  const rows = await getDatabase().prepare(`SELECT account_hash, username_box, snapshot_box, fetched_at
     FROM admin_supplier_account_snapshots WHERE provider = ? ORDER BY fetched_at DESC, account_hash`)
-    .all<{ account_hash: string; username_box: Buffer; fetched_at: string }>(provider);
+    .all<{ account_hash: string; username_box: Buffer; snapshot_box: Buffer; fetched_at: string }>(provider);
   const accounts: AdminSupplierAccountSummary[] = [];
   for (const row of rows) {
     const username = readAccountUsername(row);
-    if (username) accounts.push({ accountHash: row.account_hash, username, fetchedAt: row.fetched_at });
+    if (!username) continue;
+    // Hotkey 子账号同步曾经写入同一张历史表；历史总账号只保留总供应商（主账号）快照。
+    if (provider === "hotkey" && !isHotkeyPrincipalSnapshot(row.snapshot_box)) continue;
+    accounts.push({ accountHash: row.account_hash, username, fetchedAt: row.fetched_at });
   }
   return accounts;
+}
+
+function isHotkeyPrincipalSnapshot(snapshotBox: Buffer): boolean {
+  let plaintext: Buffer | null = null;
+  try {
+    plaintext = open(snapshotBox, context("hotkey"));
+    const parsed = JSON.parse(plaintext.toString("utf8")) as { provider?: unknown; result?: unknown };
+    if (parsed.provider !== "hotkey") return false;
+    const result = validateAdminSupplierResult("hotkey", parsed.result);
+    return !!result && "members" in result;
+  } catch {
+    return false;
+  } finally {
+    plaintext?.fill(0);
+  }
 }
 
 export async function getAdminSupplierAccountSnapshot(

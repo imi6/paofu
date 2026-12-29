@@ -1,6 +1,5 @@
 import "server-only";
 import { hotkeyAccountHash } from "./apihub-account";
-import { saveAdminSupplierAccountSnapshot } from "./admin-supplier-snapshots";
 import { displaySummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { open } from "./field-vault.cjs";
@@ -104,7 +103,6 @@ export function hotkeyExternalSummary(result: HotkeySummary) {
 
 /** Persists one monitored Hotkey account and refreshes every matching member/binding snapshot. */
 export async function persistHotkeyResult(result: HotkeySummary): Promise<void> {
-  await saveAdminSupplierAccountSnapshot("hotkey", result);
   const summary = hotkeyExternalSummary(result);
   const hash = hotkeyAccountHash(result.username);
   const bindings = await getDatabase().prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
