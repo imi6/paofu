@@ -405,7 +405,7 @@ export async function openGateway8088ProvisionClient(
             display_name: valid.displayName,
             password: valid.password,
             allow_fast_brush: false,
-            allowed_providers: null,
+            allowed_providers: ["copilot"],
           }),
         }, fetcher);
         if (response.status === 401 || response.status === 403) throw new Gateway8088Error("forbidden");

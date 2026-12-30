@@ -103,7 +103,7 @@ test("8088 reads one member account for binding", async () => {
 });
 
 test("8088 creates a member and reports duplicate usernames as conflicts", async () => {
-  mockFetch((url, init) => {
+  const calls = mockFetch((url, init) => {
     if (url.endsWith("/api/login")) return login();
     if (url.endsWith("/api/users") && init.method === "POST") {
       return response({ user: member({ id: 3, username: "foo001" }) }, 201);
@@ -114,6 +114,9 @@ test("8088 creates a member and reports duplicate usernames as conflicts", async
   const client = await openGateway8088ProvisionClient("admin-01", "fixture-pass");
   assert.deepEqual(await client.listMembers(), { usernames: ["admin-01"] });
   assert.deepEqual(await client.createMember({ username: "foo001", password: "fixture-pass-1" }), { username: "foo001" });
+  const createCall = calls.find(call => call.url.endsWith("/api/users") && call.init.method === "POST");
+  assert.equal(JSON.parse(createCall.init.body).allowed_providers.length, 1);
+  assert.deepEqual(JSON.parse(createCall.init.body).allowed_providers, ["copilot"]);
 
   mockFetch((url, init) => {
     if (url.endsWith("/api/login")) return login();
