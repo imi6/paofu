@@ -9,6 +9,7 @@ import { getMarket } from "@/lib/market";
 import { currentMember, memberDestination } from "@/lib/members";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { bindingProviderOf } from "@/lib/binding-types";
+import { stationBindingProvider } from "@/lib/station-provider";
 import { memberBindings } from "@/lib/station-bindings";
 import { BindingForm } from "../claim/binding-form";
 import { BykeyQueryForm } from "../claim/bykey-query-form";
@@ -51,9 +52,14 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const supperRequests = requests?.filter(item => bindingProviderOf(item) === "supper") ?? null;
   const tmdRequests = requests?.filter(item => bindingProviderOf(item) === "tmd") ?? null;
   const nonoapiRequests = requests?.filter(item => bindingProviderOf(item) === "nonoapi") ?? null;
+  const stationProvider = market.stations.find(s => s.id === station) ? stationBindingProvider(market.stations.find(s => s.id === station)!) : null;
   const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ||
     query.tab === "g1" || query.tab === "kangaroo" || query.tab === "supper" || query.tab === "tmd" ||
-    query.tab === "nonoapi" ? query.tab : "apihub";
+    query.tab === "nonoapi" ? query.tab
+    : stationProvider === "119" || stationProvider === "g1" || stationProvider === "kangaroo" ||
+      stationProvider === "supper" || stationProvider === "tmd" || stationProvider === "nonoapi" ||
+      stationProvider === "bykey" ? stationProvider
+    : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
       <div>

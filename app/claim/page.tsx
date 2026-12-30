@@ -11,6 +11,7 @@ import { canClaim, beijing, price, serviceLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import type { MarketStation } from "@/lib/portal-types";
 import { formatStationPackage } from "@/lib/station-package";
+import { stationBindingProvider } from "@/lib/station-provider";
 import { getI18n } from "@/lib/i18n-server";
 import { ClaimButton, RefreshSeats } from "./controls";
 import css from "./seats.module.css";
@@ -64,6 +65,8 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
   function renderCard(s: MarketStation) {
     const id = encodeURIComponent(s.id);
     const name = displayContent(s.name, locale);
+    const provider = stationBindingProvider(s);
+    const bindingHref = `/unsettled?station=${id}${provider ? `&tab=${provider}#${provider}` : ""}`;
     const updated = s.stock.updatedAt ? beijing(s.stock.updatedAt, locale) : null;
     const serviceChip = s.serviceTypes.length > 0
       ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ")
@@ -145,14 +148,14 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
 
         <div className={css.cardAction}>
           {user ? (
-            <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details} />
+            <ClaimButton key={user.id} id={s.id} name={name} memberId={user.id} memberName={user.name} details={details} provider={provider} />
           ) : (
             <Link className="pf-btn" href={signInHref(`/claim?station=${id}`)}>
               <Icon name="ticket" size={15} />
               <span>{t("登录后领取", "Sign in to claim")}</span>
             </Link>
           )}
-          <Link className="pf-btn pf-secondary" href={`/unsettled?station=${id}#apihub`}>
+          <Link className="pf-btn pf-secondary" href={bindingHref}>
             <span>{t("已有账号绑定", "Link existing")}</span>
           </Link>
         </div>

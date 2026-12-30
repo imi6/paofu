@@ -6,6 +6,7 @@ import { useFollows } from "@/components/follows";
 import { useMarket } from "@/components/portal-frame";
 import { bindingTodos, resumedFollowCount } from "@/lib/account-todos";
 import type { BindingView } from "@/lib/binding-types";
+import { stationBindingProvider } from "@/lib/station-provider";
 import { BOARD_KEY, parseBoardSnapshot } from "@/lib/visit-changes";
 import styles from "./account-todos.module.css";
 
@@ -27,9 +28,14 @@ export function AccountTodos({ bindings, english }: { bindings: BindingView[]; e
   const { pending, retryable } = bindingTodos(bindings);
   if (!pending && !retryable.length && !resumed) return null;
 
+  const retryStation = retryable.length === 1
+    ? market.stations.find(s => s.id === retryable[0].stationId)
+    : undefined;
+  const retryProvider = retryStation ? stationBindingProvider(retryStation) : null;
+  const retryTab = retryProvider && retryProvider !== "bykey" ? retryProvider : "apihub";
   const retryHref = retryable.length === 1
-    ? `/unsettled?station=${encodeURIComponent(retryable[0].stationId)}#apihub`
-    : "/unsettled#apihub";
+    ? `/unsettled?station=${encodeURIComponent(retryable[0].stationId)}&tab=${retryTab}#${retryTab}`
+    : `/unsettled?tab=${retryTab}#${retryTab}`;
   return (
     <nav className={styles.todos} aria-label={english ? "Account tasks and alerts" : "个人待办与提醒"}>
       {(pending > 0 || retryable.length > 0) && <div className={styles.row}>

@@ -35,11 +35,12 @@ export function SeatActions({ details }: { details?: SeatDisplayDetails }) {
   </div>;
 }
 
-export function CopySeat({code, credentials, details, stationId, variant = "claim", hideActions = false}: {
+export function CopySeat({code, credentials, details, stationId, provider, variant = "claim", hideActions = false}: {
   code: string;
   credentials?: { username: string; password?: string };
   details?: SeatDisplayDetails;
   stationId?: string;
+  provider?: string | null;
   variant?: "claim" | "claimed";
   hideActions?: boolean;
 }) {
@@ -63,7 +64,10 @@ export function CopySeat({code, credentials, details, stationId, variant = "clai
   </div>;
 
   const password = typeof credentials.password === "string" && credentials.password ? credentials.password : undefined;
-  const verifyHref = stationId ? `/unsettled?station=${encodeURIComponent(stationId)}#apihub` : "/unsettled#apihub";
+  const tab = provider && provider !== "bykey" ? provider : "apihub";
+  const verifyHref = stationId
+    ? `/unsettled?station=${encodeURIComponent(stationId)}&tab=${tab}#${tab}`
+    : `/unsettled?tab=${tab}#${tab}`;
   const copyLabel = (field: "username" | "password", name: string) => copyState?.field === field
     ? copyState.result === "copied" ? t("已复制", "Copied") : t("请选中内容复制", "Select the value to copy")
     : t(`复制${name}`, `Copy ${name.toLowerCase()}`);
@@ -133,7 +137,7 @@ export function RefreshSeats() {
   </button>;
 }
 
-export function ClaimButton({id, name, memberId, memberName, details}: {id:string;name:string;memberId:string;memberName:string;details?: SeatDisplayDetails}) {
+export function ClaimButton({id, name, memberId, memberName, details, provider}: {id:string;name:string;memberId:string;memberName:string;details?: SeatDisplayDetails;provider?: string | null}) {
   const { locale, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
@@ -147,7 +151,7 @@ export function ClaimButton({id, name, memberId, memberName, details}: {id:strin
   useEffect(() => {
     if (uncertain && !busy) checkResult.current?.focus();
   }, [uncertain, busy]);
-  if (code) return <CopySeat code={code} credentials={credentials} details={details}/>;
+  if (code) return <CopySeat code={code} credentials={credentials} details={details} stationId={id} provider={provider}/>;
   return <>
     <button type="button" className="pf-btn" disabled={!ready || busy} onClick={() => {setError("");dialog.current?.showModal();}}>{uncertain ? t("查看领取结果", "Check claim result") : t("领取账号", "Claim seat")}<Icon name="arrow" size={16}/></button>
     <dialog className={`pf-dialog ${css.dialog}`} ref={dialog} aria-label={uncertain ? t("查看领取结果", "Check claim result") : t("确认领取账号", "Confirm seat claim")} onCancel={e => {if (busy) e.preventDefault();}}>
