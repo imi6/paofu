@@ -87,12 +87,31 @@ test("同值并发保存汇率保持幂等", async () => {
   assert.equal(await readRate(), "6.800000");
 });
 
+test("号台专属汇率只影响该号台，不修改全局或其他号台，恢复后回落到全局", async () => {
+  const { clearStationRate, readRateTable, resolveRate } = require("../lib/market-admin.ts");
+  await saveRate("6.7");
+  await saveRate("7.25", "live");
+  let table = await readRateTable();
+  assert.equal(table.global, "6.7");
+  assert.equal(resolveRate(table, "live"), "7.25");
+  assert.equal(resolveRate(table, "hidden"), "6.7");
+  assert.equal(await readRate(), "6.7");
+  assert.equal(await readRate("live"), "7.25");
+  await clearStationRate("live");
+  table = await readRateTable();
+  assert.equal(table.global, "6.7");
+  assert.equal(resolveRate(table, "live"), "6.7");
+  assert.equal(await readRate("live"), "6.7");
+});
+
 test("汇率预告到生效日自动切换号台/全局汇率，未生效可取消", async () => {
   const { createRateSchedule, cancelRateSchedule, listUpcomingRateSchedules } = require("../lib/market-admin.ts");
   const { scheduleDates } = require("../lib/quote-schedule.ts");
   const dates = scheduleDates();
   await saveRate("6.7");
   await saveRate("6.8", "live");
+  assert.equal(await readRate(), "6.7");
+  assert.equal(await readRate("hidden"), "6.7");
   const todayId = await createRateSchedule({
     stationId: "live", rate: "7.1", effectiveDate: dates[0], note: "", actor: "管理员",
   });

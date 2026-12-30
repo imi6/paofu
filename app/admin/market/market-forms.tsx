@@ -117,7 +117,7 @@ export function WithdrawForm({ stationId, noticeId, withdrawn }: { stationId: st
   );
 }
 
-export function RateForm({ stationId, rate, inputId = "reference-rate" }: { stationId: string; rate: string; inputId?: string }) {
+export function RateForm({ stationId, rate, inputId = "reference-rate", label }: { stationId: string; rate: string; inputId?: string; label?: string }) {
   const { locale, t } = useI18n();
   const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
   const navPending = useAdminActionRedirect(state);
@@ -129,7 +129,7 @@ export function RateForm({ stationId, rate, inputId = "reference-rate" }: { stat
       <input type="hidden" name="action" value="rate" />
       <div className={market.inline}>
         <div className={styles.field}>
-          <label htmlFor={inputId}>{t("1 USDT 折合人民币（元，正数，最多6位小数）", "CNY per USDT (positive number, up to 6 decimal places)")}</label>
+          <label htmlFor={inputId}>{label ?? t("1 USDT 折合人民币（元，正数，最多6位小数）", "CNY per USDT (positive number, up to 6 decimal places)")}</label>
           <input className={styles.input} id={inputId} name="rate" inputMode="decimal" required
             maxLength={32} value={value} onChange={(event) => setValue(event.target.value)} />
         </div>

@@ -68,18 +68,19 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
         </section>
 
         <section className={styles.card} id="rate">
-          <h2>{rateLabel}</h2>
+          <h2>{t("号台专属汇率", "Platform rate")}</h2>
           {params.saved === "rate" && (
             <FeedbackNotice tone="success" message={t("汇率已保存。", "Exchange rate saved.")} clearParams={["saved"]} triggerKey={flashKey} />
           )}
           {params.saved === "rateSchedules" && (
             <FeedbackNotice tone="success" message={t("汇率预告已更新。", "Rate schedule updated.")} clearParams={["saved"]} triggerKey={flashKey} />
           )}
-          {station && (
+          {station ? (
             <>
               <h3>{t("号台专属汇率", "Platform rate")}{station.name ? ` · ${station.name}` : ` · ${unnamed}`}</h3>
               <RateForm key={`station-rate:${station.id}:${effectiveRate}:${stationRate ?? ""}`}
-                stationId={station.id} rate={effectiveRate} inputId="station-reference-rate" />
+                stationId={station.id} rate={effectiveRate} inputId="station-reference-rate"
+                label={t("号台专属汇率（1 USDT 折合人民币，仅对当前号台生效）", "Platform rate (CNY per USDT, this platform only)")} />
               <p className={styles.muted}>
                 {stationRate
                   ? t(`当前使用号台专属汇率 ¥${stationRate}/USDT。`, `This platform uses its own rate of ¥${stationRate}/USDT.`)
@@ -90,15 +91,22 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
               <RateScheduleForm key={`station-rate-schedule:${station.id}:${dates[0]}:${rateSchedules.length}`}
                 stationId={station.id} dates={dates} inputPrefix="station-rate-schedule" />
             </>
-          )}
-          <h3>{t("全局默认汇率", "Global default rate")}</h3>
-          <RateForm key={`global-rate:${globalRate}`} stationId="" rate={globalRate} inputId="reference-rate" />
-          <p className={styles.muted}>{t("未单独配置汇率的号台使用全局默认汇率。仅供换算参考，不会从外部自动获取。", "Platforms without their own rate use the global default. For reference only; it is not updated automatically from external sources.")}</p>
-          <h4>{t("全局汇率预告", "Global rate schedule")}</h4>
+          ) : <p className={styles.muted}>{t("请先在上方选择号台。", "Select a platform above first.")}</p>}
+        </section>
+
+        <section className={styles.card} id="global-rate">
+          <h2>{t("全局默认汇率", "Global default rate")}</h2>
+          <p className={styles.muted}>{t("以下配置对所有未单独设置汇率的号台生效，与上方选择的号台无关。仅供换算参考，不会从外部自动获取。", "These settings apply to every platform without its own rate and are not tied to the platform selected above. For reference only; it is not updated automatically from external sources.")}</p>
+          <RateForm key={`global-rate:${globalRate}`} stationId="" rate={globalRate} inputId="reference-rate"
+            label={t("全局默认汇率（1 USDT 折合人民币，仅对未单独设置汇率的号台生效）", "Global default rate (CNY per USDT, only for platforms without their own rate)")} />
+          <h3>{t("全局汇率预告", "Global rate schedule")}</h3>
           <RateScheduleForm key={`global-rate-schedule:${dates[0]}:${rateSchedules.length}`}
             stationId="" dates={dates} inputPrefix="global-rate-schedule" />
+        </section>
 
-          <h3>{t("汇率预告列表", "Scheduled rate changes")}</h3>
+        <section className={styles.card} id="rate-schedules">
+          <h2>{t("汇率预告列表", "Scheduled rate changes")}</h2>
+          <p className={styles.muted}>{t("包含所有号台和全局默认汇率的预告，到生效日（北京时间 00:00）自动切换。", "Includes schedules for all platforms and the global default rate; each switches automatically at 00:00 Beijing time on its effective date.")}</p>
           {!rateSchedules.length ? <p className={styles.muted}>{t("暂无汇率预告。", "No rate schedules yet.")}</p> : (
             <div className={market.history}>
               {rateSchedules.map(item => (
