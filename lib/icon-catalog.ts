@@ -79,6 +79,7 @@ const groups = [
     ["admin-market", "行情配置", "Market settings"],
     ["admin-announcements", "公告管理", "Announcements"],
     ["admin-inventory", "号池管理", "Inventory"],
+    ["admin-partners", "合作工单", "Partner tickets"],
     ["admin-members", "会员总表", "Members"],
     ["admin-withdrawals", "提现申请", "Withdrawals"],
     ["admin-openings", "账号绑定", "Account bindings"],

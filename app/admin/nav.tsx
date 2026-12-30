@@ -17,6 +17,7 @@ const navGroups = [
       ["market", "行情配置", "Market settings"],
       ["announcements", "公告管理", "Announcements"],
       ["inventory", "号池管理", "Inventory"],
+      ["partners", "合作工单", "Partner tickets"],
     ],
   },
   {

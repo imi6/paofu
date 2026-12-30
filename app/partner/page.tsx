@@ -12,9 +12,23 @@ import { beijingDateKey } from "@/lib/member-summary";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
+import { PartnerApplication } from "./partner-application";
 import { PartnerTemplate } from "./partner-template";
 
 const TELEGRAM_CONTACT = "https://t.me/zhizhishushu";
+
+function telegramHandleOf(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === "t.me" || parsed.hostname === "telegram.me") {
+      const name = parsed.pathname.split("/").filter(Boolean)[0];
+      if (name && /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(name)) return `@${name}`;
+    }
+  } catch {
+    // Fall through to the default handle.
+  }
+  return "@zhizhishushu";
+}
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +62,9 @@ export default async function PartnerPage() {
     ],
   ] as const;
   const comparison = t("比价咨询\n平台/套餐：\n对方报价：", "Price comparison inquiry\nPlatform/plan:\nOther offer:");
+  const telegramUrl = settings.contactUrl || TELEGRAM_CONTACT;
+  const telegramHandle = telegramHandleOf(telegramUrl);
+  const groupUrl = settings.contactUrl || TELEGRAM_CONTACT;
   return (
     <PortalShell member={member}>
       <section className="pf-partnership">
@@ -107,6 +124,12 @@ export default async function PartnerPage() {
             ))}
           </ol>
         </div>
+        <PartnerApplication
+          channelUrl={settings.channelUrl}
+          groupUrl={groupUrl}
+          telegramHandle={telegramHandle}
+          telegramUrl={telegramUrl}
+        />
         <PartnerTemplate contactUrl={TELEGRAM_CONTACT} />
       </section>
     </PortalShell>
