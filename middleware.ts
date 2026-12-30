@@ -18,12 +18,16 @@ function policy() {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  // Server Action probes often carry malformed RSC/multipart bodies. Browsers send
-  // a same-origin Origin header; reject everything else before React parses it.
+  // Server Action probes often carry malformed RSC/multipart bodies or stale action IDs.
+  // Browsers send a same-origin Origin plus Sec-Fetch-Site: same-origin; reject everything
+  // else before React parses it or Next looks up the action.
   if (request.method === "POST" && request.headers.has("next-action")) {
     const origin = request.headers.get("origin");
     const host = request.headers.get("host");
     if (!origin || !host || (origin !== `https://${host}` && origin !== `http://${host}`)) {
+      return new NextResponse(null, { status: 403 });
+    }
+    if (request.headers.get("sec-fetch-site") !== "same-origin") {
       return new NextResponse(null, { status: 403 });
     }
   }

@@ -140,18 +140,19 @@ export function RateForm({ stationId, rate, inputId = "reference-rate", label }:
   );
 }
 
-export function RateScheduleForm({ stationId, dates, inputPrefix }: {
+export function RateScheduleForm({ stationId, dates, inputPrefix, scheduled }: {
   stationId: string;
   dates: string[];
   inputPrefix: string;
+  scheduled?: { rate: string; effectiveDate: string; note: string } | null;
 }) {
   const { locale, t } = useI18n();
   const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
   const navPending = useAdminActionRedirect(state);
   const busy = pending || navPending;
-  const [rate, setRate] = useState("");
-  const [effectiveDate, setEffectiveDate] = useState(dates[1] ?? dates[0]);
-  const [note, setNote] = useState("");
+  const [rate, setRate] = useState(scheduled?.rate ?? "");
+  const [effectiveDate, setEffectiveDate] = useState(scheduled?.effectiveDate ?? dates[1] ?? dates[0]);
+  const [note, setNote] = useState(scheduled?.note ?? "");
   return (
     <form action={action}>
       <input type="hidden" name="stationId" value={stationId} />
