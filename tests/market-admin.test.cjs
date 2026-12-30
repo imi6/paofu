@@ -117,9 +117,9 @@ test("价格预告到生效日自动更新对应报价档位，已应用后不�
     effectiveDate: dates[0], note: "", actor: "管理员",
   });
   await applyDueQuoteSchedules();
-  assert.equal(await db.prepare("SELECT amount FROM station_quotes WHERE id = 'test-price'").get().amount, "2.50");
+  assert.equal((await db.prepare("SELECT amount FROM station_quotes WHERE id = 'test-price'").get()).amount, "2.50");
   assert.ok(!(await listUpcomingSchedules()).some(item => item.id === id));
   await db.prepare("UPDATE station_quotes SET amount = '3.00' WHERE id = 'test-price'").run();
   await applyDueQuoteSchedules();
-  assert.equal(await db.prepare("SELECT amount FROM station_quotes WHERE id = 'test-price'").get().amount, "3.00");
+  assert.equal((await db.prepare("SELECT amount FROM station_quotes WHERE id = 'test-price'").get()).amount, "3.00");
 });

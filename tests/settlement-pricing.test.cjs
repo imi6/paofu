@@ -154,6 +154,15 @@ function fixture(t) {
       from_usd TEXT NOT NULL, price_cny TEXT NOT NULL, created_at TEXT NOT NULL,
       UNIQUE (member_id, station_id, from_usd)
     );
+    CREATE TABLE station_quote_schedules (
+      id TEXT PRIMARY KEY, station_id TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+      unit_text TEXT NOT NULL DEFAULT '', amount TEXT NOT NULL, effective_date TEXT NOT NULL,
+      note TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, canceled_at TEXT
+    );
+    CREATE TABLE station_quote_schedule_applications (
+      schedule_id TEXT PRIMARY KEY REFERENCES station_quote_schedules(id) ON DELETE CASCADE,
+      applied_at TEXT NOT NULL
+    );
     INSERT INTO members VALUES ('a', 'Alice'), ('b', 'Bob'), ('c', 'Carol');
     INSERT INTO stations VALUES ('desk', 'Desk', 1), ('other', 'Other', 2);
     INSERT INTO inventory_seats (member_id, claimed_station_id) VALUES ('a', 'desk'), ('b', 'desk'), ('c', 'desk');
