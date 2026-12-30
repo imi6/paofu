@@ -26,9 +26,12 @@ import {
   deleteStationAction,
   duplicateStationAction,
   fetchMissingStationIconsAction,
+  quickStationCollectionAction,
+  quickStationPublicationAction,
   restoreStationAction,
   updateStationPublicationAction,
 } from "./actions";
+import { QuickStatusSelect } from "./quick-status";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -334,7 +337,26 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                       </td>
                       <td>{station.quotes.map((quote) => <div key={quote.id}>{quoteSummary(quote.amount, quote.unitText, quote.label)}</div>)}</td>
                       <td>
-                        <span className={styles.status + " " + styles["publication" + station.publicationStatus]}>{publicationLabels[station.publicationStatus]}</span>
+                        <QuickStatusSelect
+                          action={quickStationPublicationAction}
+                          id={station.id}
+                          version={station.version}
+                          name="publicationStatus"
+                          value={station.publicationStatus}
+                          ariaLabel={t(`设置 ${station.name} 发布状态`, `Set publication status for ${station.name}`)}
+                          toneClass={styles["publication" + station.publicationStatus]}
+                          options={station.publicationStatus === "archived" ? [
+                            { value: "archived", label: publicationLabels.archived },
+                            { value: "draft", label: publicationLabels.draft },
+                          ] : station.publicationStatus === "draft" ? [
+                            { value: "draft", label: publicationLabels.draft },
+                            { value: "published", label: publicationLabels.published },
+                          ] : [
+                            { value: "published", label: publicationLabels.published },
+                            { value: "draft", label: publicationLabels.draft },
+                            { value: "archived", label: publicationLabels.archived },
+                          ]}
+                        />
                         {station.publicationStatus === "draft" && (() => {
                           const issues = (publishIssuesByStation.get(station.id) ?? []).map((issue) => localizeMessage(issue, locale));
                           return (
@@ -347,7 +369,29 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                           );
                         })()}
                       </td>
-                      <td><span className={styles.status + " " + styles["collection" + station.collectionStatus]}>{statusLabel(station.collectionStatus, locale)}</span></td>
+                      <td>
+                        {station.publicationStatus === "published" ? (
+                          <QuickStatusSelect
+                            action={quickStationCollectionAction}
+                            id={station.id}
+                            version={station.version}
+                            name="collectionStatus"
+                            value={station.collectionStatus}
+                            ariaLabel={t(`设置 ${station.name} 收量状态`, `Set intake status for ${station.name}`)}
+                            toneClass={styles["collection" + station.collectionStatus]}
+                            options={[
+                              ...(station.collectionStatus === "unknown"
+                                ? [{ value: "unknown", label: statusLabel("unknown", locale), disabled: true }]
+                                : []),
+                              { value: "collecting", label: statusLabel("collecting", locale) },
+                              { value: "paused", label: statusLabel("paused", locale) },
+                              { value: "full", label: statusLabel("full", locale) },
+                            ]}
+                          />
+                        ) : (
+                          <span className={styles.status + " " + styles["collection" + station.collectionStatus]}>{statusLabel(station.collectionStatus, locale)}</span>
+                        )}
+                      </td>
                       <td>{station.publicUpdatedAt ? updatedTime.format(new Date(station.publicUpdatedAt)) : "—"}</td>
                       <td>
                         <div className={styles.rowActions}>

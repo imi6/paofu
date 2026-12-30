@@ -405,6 +405,72 @@ export async function updateStationPublicationAction(formData: FormData): Promis
   };
 }
 
+export async function quickStationPublicationAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
+  const id = readText(formData, "id").trim();
+  const versionText = readText(formData, "version").trim();
+  const version = Number(versionText);
+  const publicationStatus = readText(formData, "publicationStatus");
+  if (!id || !versionText || !Number.isSafeInteger(version) || version < 1) {
+    const msg = "号台信息已失效，请刷新列表后重试。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
+  }
+  if (publicationStatus !== "draft" && publicationStatus !== "published" && publicationStatus !== "archived") {
+    const msg = "发布状态无效，请刷新列表后重试。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
+  }
+  try {
+    const station = await getStation(id);
+    if (!station) throw new DataValidationError("找不到这条号台记录。");
+    if (station.version !== version) throw new VersionConflictError();
+    if (station.publicationStatus === publicationStatus) {
+      return { redirectTo: stationsPath(adminPath, "") };
+    }
+    if (publicationStatus === "archived") {
+      await archiveStation(id, version, actor);
+    } else if (station.publicationStatus === "archived") {
+      if (publicationStatus !== "draft") throw new DataValidationError("已归档号台请先恢复为草稿，再上线。");
+      await saveStation({ ...station, version, publicationStatus: "draft" }, actor);
+    } else {
+      await updatePublicationStatus([id], publicationStatus, actor, { [id]: version });
+    }
+  } catch (error) {
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(msg)}`) };
+  }
+  revalidateStations();
+  const result = publicationStatus === "archived" ? "archived" : publicationStatus === "published" ? "published" : "unpublished";
+  return { redirectTo: stationsPath(adminPath, `?${result}=1`) };
+}
+
+export async function quickStationCollectionAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
+  const id = readText(formData, "id").trim();
+  const versionText = readText(formData, "version").trim();
+  const version = Number(versionText);
+  const status = readText(formData, "collectionStatus");
+  if (!id || !versionText || !Number.isSafeInteger(version) || version < 1) {
+    const msg = "号台信息已失效，请刷新列表后重试。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
+  }
+  if (status !== "collecting" && status !== "paused" && status !== "full") {
+    const msg = "收量状态无效，请刷新列表后重试。";
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
+  }
+  try {
+    await updateCollectionStatus([id], status, actor, { [id]: version });
+  } catch (error) {
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, `?error=${encodeURIComponent(msg)}`) };
+  }
+  revalidateStations();
+  return { redirectTo: stationsPath(adminPath, "?updated=1") };
+}
+
 export interface StationIconActionResult {
   error?: string;
   redirectTo?: string;
