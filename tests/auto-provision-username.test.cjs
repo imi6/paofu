@@ -23,25 +23,25 @@ test("checks every provider hash and pending job table with matching SQL paramet
   assert.equal(await autoProvisionUsernameIsFree("bykey001"), true);
   const questionCount = (sql.match(/\?/g) || []).length;
   assert.equal(params.length, questionCount);
-  assert.equal(params.length, 29);
+  assert.equal(params.length, 32);
   const expected = [
     hashes.apiHubAccountHash, hashes.g1AccountHash, hashes.kangarooAccountHash, hashes.one19AccountHash,
     hashes.supperAccountHash, hashes.tmdAccountHash, hashes.nonoapiAccountHash, hashes.bykeyAccountHash,
-    hashes.hotkeyAccountHash, hashes.oaiAccountHash,
+    hashes.hotkeyAccountHash, hashes.oaiAccountHash, hashes.gateway8088AccountHash,
   ].map(hash => hash("bykey001"));
-  assert.deepEqual(params.slice(0, 10), expected);
-  assert.deepEqual(params.slice(10, 20), expected);
-  assert.deepEqual(params.slice(20), [
+  assert.deepEqual(params.slice(0, 11), expected);
+  assert.deepEqual(params.slice(11, 22), expected);
+  assert.deepEqual(params.slice(22), [
     hashes.g1AccountHash, hashes.apiHubAccountHash, hashes.kangarooAccountHash, hashes.supperAccountHash,
     hashes.tmdAccountHash, hashes.nonoapiAccountHash, hashes.bykeyAccountHash,
-    hashes.hotkeyAccountHash, hashes.oaiAccountHash,
+    hashes.hotkeyAccountHash, hashes.oaiAccountHash, hashes.gateway8088AccountHash,
   ].map(hash => hash("bykey001")));
   for (const table of [
     "inventory_auto_provision_jobs", "inventory_apihub_auto_provision_jobs",
     "inventory_kangaroo_auto_provision_jobs", "inventory_supper_auto_provision_jobs",
     "inventory_tmd_auto_provision_jobs", "inventory_nonoapi_auto_provision_jobs",
     "inventory_bykey_auto_provision_jobs", "inventory_hotkey_auto_provision_jobs",
-    "inventory_oai_auto_provision_jobs",
+    "inventory_oai_auto_provision_jobs", "inventory_8088_auto_provision_jobs",
   ]) assert.match(sql, new RegExp(table));
 });
 

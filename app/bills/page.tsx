@@ -345,6 +345,10 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                             ? t("尚未保存该绑定账号的量序云数据，请在「账号绑定」重新查询一次量序云账号。", "No Liangxu summary has been saved for this linked account yet. Run the Liangxu lookup on the Account linking page once.")
                             : linkedProvider === "hotkey"
                               ? t("后台尚未同步到该绑定账号的 Hotkey 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved a Hotkey summary for this linked account yet. It updates every five minutes; refresh later.")
+                            : linkedProvider === "oai"
+                              ? t("后台尚未同步到该绑定账号的 OAI 数据，每 20 分钟自动更新，请稍后刷新。", "The background sync has not saved an OAI summary for this linked account yet. It updates every 20 minutes; refresh later.")
+                            : linkedProvider === "8088"
+                              ? t("尚未保存该绑定账号的 8088 总供货商数据，请在「账号绑定」重新查询一次 8088 总供货商账号。", "No 8088 supplier summary has been saved for this linked account yet. Run the 8088 supplier lookup on the Account linking page once.")
                             : t("后台尚未同步到该绑定账号的 APIHub 数据，每 5 分钟自动更新，请稍后刷新。", "The background sync has not saved an APIHub summary for this linked account yet. It updates every five minutes; refresh later.")}</p>
               : <p className={styles.empty}>{t("该号台尚未绑定账号，请先在「账号绑定」完成绑定。", "No account is linked to this platform yet. Link one on the Account linking page first.")}</p>}
           </section>

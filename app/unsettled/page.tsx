@@ -19,6 +19,7 @@ import { KangarooBindingForm } from "../claim/kangaroo-binding-form";
 import { SupperBindingForm } from "../claim/supper-binding-form";
 import { TmdBindingForm } from "../claim/tmd-binding-form";
 import { NonoapiBindingForm } from "../claim/nonoapi-binding-form";
+import { Gateway8088BindingForm } from "../claim/8088-binding-form";
 import { ProviderTabs, type ProviderTabId } from "./provider-tabs";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
@@ -52,13 +53,14 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const supperRequests = requests?.filter(item => bindingProviderOf(item) === "supper") ?? null;
   const tmdRequests = requests?.filter(item => bindingProviderOf(item) === "tmd") ?? null;
   const nonoapiRequests = requests?.filter(item => bindingProviderOf(item) === "nonoapi") ?? null;
+  const gateway8088Requests = requests?.filter(item => bindingProviderOf(item) === "8088") ?? null;
   const stationProvider = market.stations.find(s => s.id === station) ? stationBindingProvider(market.stations.find(s => s.id === station)!) : null;
   const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ||
     query.tab === "g1" || query.tab === "kangaroo" || query.tab === "supper" || query.tab === "tmd" ||
-    query.tab === "nonoapi" ? query.tab
+    query.tab === "nonoapi" || query.tab === "8088" ? query.tab
     : stationProvider === "119" || stationProvider === "g1" || stationProvider === "kangaroo" ||
       stationProvider === "supper" || stationProvider === "tmd" || stationProvider === "nonoapi" ||
-      stationProvider === "bykey" ? stationProvider
+      stationProvider === "bykey" || stationProvider === "8088" ? stationProvider
     : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
@@ -121,6 +123,12 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
           <h2 id="nonoapi-title">{t("NonoAPI 总供应商", "NonoAPI supplier")}</h2>
           <NonoapiBindingForm key={`nonoapi:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
             requests={nonoapiRequests} initial={history?.find(row => row.provider === "nonoapi") ?? null} />
+        </section> },
+      { id: "8088", label: t("8088 总供货商", "8088 supplier"), content:
+        <section id="8088" className={`${seats.panel} ${styles.section}`} aria-labelledby="8088-title" tabIndex={-1}>
+          <h2 id="8088-title">{t("8088 总供货商", "8088 supplier")}</h2>
+          <Gateway8088BindingForm key={`8088:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={gateway8088Requests} initial={history?.find(row => row.provider === "8088") ?? null} />
         </section> },
     ]} />
   </PortalShell>;

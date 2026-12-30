@@ -38,6 +38,8 @@ export async function register() {
     startHotkeyAutoProvisionWorker();
     const { startOaiAutoProvisionWorker } = await import("./lib/oai-auto-provision");
     startOaiAutoProvisionWorker();
+    const { startGateway8088AutoProvisionWorker } = await import("./lib/8088-auto-provision");
+    startGateway8088AutoProvisionWorker();
     {
       const { flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };

@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { apiHubAccountHash, bykeyAccountHash, g1AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
+import { apiHubAccountHash, bykeyAccountHash, g1AccountHash, gateway8088AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase, type Database } from "./mysql";
@@ -33,6 +33,7 @@ function bindingProvider(row: Partial<BindingEvidence>, bindingId: string, membe
       if (row.account_hash === bykeyAccountHash(account)) return "bykey" as const;
       if (row.account_hash === hotkeyAccountHash(account)) return "hotkey" as const;
       if (row.account_hash === oaiAccountHash(account)) return "oai" as const;
+      if (row.account_hash === gateway8088AccountHash(account)) return "8088" as const;
       if (row.account_hash === apiHubAccountHash(account)) return "apihub" as const;
       return null;
     } finally {
@@ -60,7 +61,7 @@ function readBindingSnapshot(
     if (summary.provider !== "apihub" && summary.provider !== "119" && summary.provider !== "g1" &&
         summary.provider !== "kangaroo" && summary.provider !== "supper" && summary.provider !== "tmd" &&
         summary.provider !== "nonoapi" && summary.provider !== "bykey" && summary.provider !== "hotkey" &&
-        summary.provider !== "oai") throw new Error("Snapshot provider mismatch");
+        summary.provider !== "oai" && summary.provider !== "8088") throw new Error("Snapshot provider mismatch");
     const source = evidence ?? row;
     const actual = bindingProvider(source, bindingId, memberId, stationId);
     if (actual !== null && actual !== summary.provider) throw new Error("Snapshot provider mismatch");
@@ -143,7 +144,7 @@ export async function saveBindingSnapshot(
   if (stored.provider !== "apihub" && stored.provider !== "119" && stored.provider !== "g1" &&
       stored.provider !== "kangaroo" && stored.provider !== "supper" && stored.provider !== "tmd" &&
       stored.provider !== "nonoapi" && stored.provider !== "bykey" && stored.provider !== "hotkey" &&
-        stored.provider !== "oai") {
+        stored.provider !== "oai" && stored.provider !== "8088") {
     throw new TypeError("Invalid binding snapshot provider");
   }
   const db = getDatabase();

@@ -23,6 +23,7 @@ export function ExternalResult({ provider, summary, english, pending, error, war
     : provider === "bykey" ? t("量序云", "Liangxu")
       : provider === "hotkey" ? "Hotkey"
       : provider === "oai" ? "OAI"
+      : provider === "8088" ? "8088"
       : provider === "g1" ? t("G1平台", "G1 platform")
         : provider === "kangaroo" ? t("袋鼠总供货商", "Kangaroo supplier")
           : provider === "supper" ? t("Supper 总供应商", "Supper supplier")
@@ -36,6 +37,8 @@ export function ExternalResult({ provider, summary, english, pending, error, war
         ? t("Hotkey 账号跑量汇总", "Hotkey account usage summary")
       : provider === "oai"
         ? t("OAI 成员账号跑量汇总", "OAI member account usage summary")
+      : provider === "8088"
+        ? t("8088 总供货商账号消耗汇总", "8088 supplier account cost summary")
       : provider === "g1"
         ? t("G1 供应商账号消耗汇总", "G1 supplier account usage summary")
         : provider === "kangaroo"
@@ -69,6 +72,8 @@ export function ExternalResult({ provider, summary, english, pending, error, war
           <div>{provider === "hotkey"
             ? t(`${data.entryCount} 天记录`, `${data.entryCount} daily records`)
             : provider === "oai"
+            ? t(`${data.entryCount} 个成员账号`, `${data.entryCount} member accounts`)
+            : provider === "8088"
             ? t(`${data.entryCount} 个成员账号`, `${data.entryCount} member accounts`)
             : provider === "g1"
             ? t("G1 账号累计消耗与已结算", "G1 account cumulative usage and settled")

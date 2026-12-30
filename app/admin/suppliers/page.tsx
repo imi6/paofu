@@ -23,6 +23,7 @@ import { TmdQuery } from "./tmd-query-form";
 import { NonoapiQuery } from "./nonoapi-query-form";
 import { HotkeyQuery } from "./hotkey-query-form";
 import { OaiQuery } from "./oai-query-form";
+import { Gateway8088Query } from "./8088-query-form";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
@@ -44,8 +45,8 @@ export default async function SuppliersPage({ searchParams }: {
   const activeTab = resolveSupplierProvider(params.tab);
   const selectedAccount = typeof params.account === "string" && /^[0-9a-f]{64}$/.test(params.account) ? params.account : null;
   const [{ locale, t }, adminPath, credentials, captcha, guardCookie,
-    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials, hotkeyCredentials, oaiCredentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, hotkeyResult, oaiResult, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
+    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials, hotkeyCredentials, oaiCredentials, gateway8088Credentials,
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, hotkeyResult, oaiResult, gateway8088Result, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
     getI18n(),
     getRequestAdminPath(),
     getApiHubCredentialsSummary(),
@@ -60,6 +61,7 @@ export default async function SuppliersPage({ searchParams }: {
     getSupplierCredentialsSummary("nonoapi").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("hotkey").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("oai").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getSupplierCredentialsSummary("8088").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getAdminSupplierSnapshot("apihub").catch(() => null),
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
@@ -70,6 +72,7 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("nonoapi").catch(() => null),
     getAdminSupplierSnapshot("hotkey").catch(() => null),
     getAdminSupplierSnapshot("oai").catch(() => null),
+    getAdminSupplierSnapshot("8088").catch(() => null),
     getManualSupplierVolume().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
     getCustomSettlementU().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
     Promise.all(SUPPLIER_PROVIDERS.map(async provider =>
@@ -404,6 +407,21 @@ export default async function SuppliersPage({ searchParams }: {
                   </section>
                   <p className={base.muted}>
                     {t("口径：OAI 平台（k.hotkey.top）管理账号下的成员账号，汇总总跑量、待结算跑量、已付款金额和提现/结算记录（金额保留 4 位小数）。加密保存的账号密码每 20 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: member accounts under an OAI platform (k.hotkey.top) admin account, summarising total usage, pending usage, paid amounts and withdrawal/settlement records (4 decimals). Saved encrypted credentials are queried automatically every 20 minutes and refresh matching member binding summaries; credentials are never logged.")}
+                  </p>
+                </>
+              ),
+            },
+            {
+              id: "8088",
+              label: t("8088 总供货商", "8088 supplier"),
+              content: (
+                <>
+                  {renderHistory("8088")}
+                  <section className={base.card}>
+                    <Gateway8088Query initialCredentials={gateway8088Credentials} initialResult={viewResult(gateway8088Result)} />
+                  </section>
+                  <p className={base.muted}>
+                    {t("口径：8088 平台（202.189.12.178:8088）管理账号下的成员账号，汇总成员消耗、账号数量和概览成本（金额保留 4 位小数）。加密保存的账号密码每 20 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: member accounts under an 8088 platform (202.189.12.178:8088) admin account, summarising member cost, account counts and overview cost (4 decimals). Saved encrypted credentials are queried automatically every 20 minutes and refresh matching member binding summaries; credentials are never logged.")}
                   </p>
                 </>
               ),

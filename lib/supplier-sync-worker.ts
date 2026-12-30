@@ -9,10 +9,11 @@ import { readTmdSummary, type TmdSummary, type TmdUser } from "./tmd";
 import { readNonoapiSummary, type NonoapiSummary, type NonoapiUser } from "./nonoapi";
 import { readHotkeyPrincipalSummary, type HotkeyPrincipalSummary } from "./hotkey";
 import { readOaiSummary, type OaiMember, type OaiSummary } from "./oai";
+import { readGateway8088Summary, type Gateway8088Member, type Gateway8088Summary } from "./8088";
 import { saveBykeyUsage } from "./bykey-usage";
 import { readOne19Finance, type One19ChildAccount, type One19KnifeSummary } from "./one19";
 import { memberBykeyStationId } from "./binding-types";
-import { g1AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
+import { g1AccountHash, gateway8088AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash } from "./apihub-account";
 import { displaySummary, type ExternalSummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { YesCaptchaConfigError } from "./yescaptcha-config";
@@ -29,10 +30,10 @@ export const HOTKEY_SYNC_INTERVAL_MS = 1_200_000;
 const RETRY_INTERVAL_MS = 60_000;
 const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;
-const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "hotkey", "oai"];
+const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "hotkey", "oai", "8088"];
 
 function supplierSyncIntervalMs(provider: SupplierCredentialProvider): number {
-  return provider === "hotkey" || provider === "oai" ? HOTKEY_SYNC_INTERVAL_MS : SUPPLIER_SYNC_INTERVAL_MS;
+  return provider === "hotkey" || provider === "oai" || provider === "8088" ? HOTKEY_SYNC_INTERVAL_MS : SUPPLIER_SYNC_INTERVAL_MS;
 }
 
 export type SupplierSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
@@ -649,6 +650,77 @@ export function planOaiBindingSnapshots(
   };
 }
 
+export function planGateway8088BindingSnapshots(
+  members: Gateway8088Member[],
+  bindings: readonly One19BindingRow[],
+  fetchedAt: string,
+): { bindingSnapshots: PlannedBindingSnapshot[]; memberSnapshots: PlannedMemberSnapshot[] } {
+  const byHash = new Map<string, One19BindingRow[]>();
+  for (const binding of bindings) {
+    if (typeof binding.id !== "string" || typeof binding.memberId !== "string" ||
+        typeof binding.stationId !== "string" || typeof binding.accountHash !== "string") continue;
+    const list = byHash.get(binding.accountHash) ?? [];
+    list.push(binding);
+    byHash.set(binding.accountHash, list);
+  }
+  const bindingSnapshots = new Map<string, PlannedBindingSnapshot>();
+  const newestByMember = new Map<string, { binding: One19BindingRow; summary: ExternalSummary }>();
+  for (const member of members) {
+    if (!member || typeof member.username !== "string") continue;
+    const matches = byHash.get(gateway8088AccountHash(member.username));
+    if (!matches?.length) continue;
+    let summary: ExternalSummary;
+    try {
+      summary = displaySummary("8088", {
+        username: member.username,
+        totalUsd: member.costUsdTotal,
+        settledUsd: "0.0000",
+        unsettledUsd: member.costUsdTotal,
+        entryCount: 1,
+        fetchedAt,
+      });
+    } catch {
+      continue;
+    }
+    for (const binding of matches) {
+      if (!bindingSnapshots.has(binding.id)) {
+        bindingSnapshots.set(binding.id, {
+          bindingId: binding.id,
+          memberId: binding.memberId,
+          stationId: binding.stationId,
+          summary,
+        });
+      }
+      const current = newestByMember.get(binding.memberId);
+      if (!current || isNewerBinding(binding, current.binding)) {
+        newestByMember.set(binding.memberId, { binding, summary });
+      }
+    }
+  }
+  return {
+    bindingSnapshots: [...bindingSnapshots.values()].sort((left, right) =>
+      left.bindingId < right.bindingId ? -1 : left.bindingId > right.bindingId ? 1 : 0),
+    memberSnapshots: [...newestByMember.entries()]
+      .map(([memberId, value]) => ({ memberId, summary: value.summary }))
+      .sort((left, right) => left.memberId < right.memberId ? -1 : left.memberId > right.memberId ? 1 : 0),
+  };
+}
+
+/** Saves the 8088 supplier result and refreshes every matching member/binding snapshot. */
+export async function persistGateway8088AdminResult(result: Gateway8088Summary): Promise<void> {
+  await saveAdminSupplierSnapshot("8088", result);
+  const db = getDatabase();
+  const bindings = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+    account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
+    FROM station_bindings WHERE status='approved'`).all<One19BindingRow>();
+  const planned = planGateway8088BindingSnapshots(result.members, bindings, result.fetchedAt);
+  const failed = await saveSnapshotWrites([
+    ...planned.bindingSnapshots.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
+  ]);
+  if (failed) throw new Error("8088 snapshot save failed");
+}
+
 /** Saves the OAI supplier result and refreshes every matching member/binding snapshot. */
 export async function persistOaiAdminResult(result: OaiSummary): Promise<void> {
   await saveAdminSupplierSnapshot("oai", result);
@@ -735,6 +807,11 @@ async function refreshProvider(provider: SupplierCredentialProvider): Promise<"s
   if (provider === "oai") {
     const result = await readOaiSummary(credentials.username, credentials.password);
     await persistOaiAdminResult(result);
+    return "synced";
+  }
+  if (provider === "8088") {
+    const result = await readGateway8088Summary(credentials.username, credentials.password);
+    await persistGateway8088AdminResult(result);
     return "synced";
   }
   const result = await readOne19Finance(credentials.username, credentials.password);

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import styles from "./provider-tabs.module.css";
 
-export type ProviderTabId = "apihub" | "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi";
+export type ProviderTabId = "apihub" | "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "8088";
 
 export interface ProviderTab {
   id: ProviderTabId;
@@ -60,9 +60,14 @@ const HASH_TO_TAB: Record<string, ProviderTabId> = {
   "nonoapi-applications": "nonoapi",
   "member-nonoapi-query": "nonoapi",
   "nonoapi-account-hint": "nonoapi",
+  "8088": "8088",
+  "8088-title": "8088",
+  "8088-applications": "8088",
+  "member-8088-query": "8088",
+  "8088-account-hint": "8088",
 };
 
-const TAB_IDS: ProviderTabId[] = ["apihub", "bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi"];
+const TAB_IDS: ProviderTabId[] = ["apihub", "bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "8088"];
 
 function isTabId(value: string | null): value is ProviderTabId {
   return value !== null && (TAB_IDS as string[]).includes(value);

@@ -8,6 +8,7 @@ import {
   kangarooAccountHash,
   nonoapiAccountHash,
   oaiAccountHash,
+  gateway8088AccountHash,
   one19AccountHash,
   supperAccountHash,
   tmdAccountHash,
@@ -25,6 +26,7 @@ const hashFunctions = [
   bykeyAccountHash,
   hotkeyAccountHash,
   oaiAccountHash,
+  gateway8088AccountHash,
 ];
 
 const jobChecks = [
@@ -37,6 +39,7 @@ const jobChecks = [
   ["inventory_bykey_auto_provision_jobs", bykeyAccountHash],
   ["inventory_hotkey_auto_provision_jobs", hotkeyAccountHash],
   ["inventory_oai_auto_provision_jobs", oaiAccountHash],
+  ["inventory_8088_auto_provision_jobs", gateway8088AccountHash],
 ] as const;
 
 /** Checks every provider's hashed seats, bindings and pending jobs for a username collision. */
