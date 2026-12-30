@@ -53,10 +53,10 @@ export async function saveWithdrawalDailyLimit(value: unknown): Promise<number> 
   return parsed;
 }
 
-/** Per-station override from station_withdrawal_settings; null means use the global default. */
+/** Per-station override from station_withdrawal_limits; null means use the global default. */
 export async function getStationWithdrawalDailyLimit(stationId: string): Promise<number | null> {
   const row = await getDatabase().prepare(
-    "SELECT daily_limit AS dailyLimit FROM station_withdrawal_settings WHERE station_id=?",
+    "SELECT daily_limit AS dailyLimit FROM station_withdrawal_limits WHERE station_id=?",
   ).get<{ dailyLimit: number | string | null }>(stationId);
   if (!row || row.dailyLimit === null || row.dailyLimit === undefined) return null;
   return normalizeWithdrawalDailyLimit(Number(row.dailyLimit));
@@ -105,7 +105,7 @@ export async function getMemberWithdrawalQuotas(
   const { start, end } = beijingDayBounds(now);
   const [globalLimit, settingRows, countRows] = await Promise.all([
     getWithdrawalDailyLimit(),
-    db.prepare("SELECT station_id AS stationId, daily_limit AS dailyLimit FROM station_withdrawal_settings")
+    db.prepare("SELECT station_id AS stationId, daily_limit AS dailyLimit FROM station_withdrawal_limits")
       .all<{ stationId: string; dailyLimit: number | string | null }>(),
     db.prepare(`SELECT station_id AS stationId, COUNT(*) AS total FROM member_withdrawal_requests
       WHERE member_id=? AND created_at>=? AND created_at<? GROUP BY station_id`)

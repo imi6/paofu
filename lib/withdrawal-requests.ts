@@ -246,8 +246,8 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
     const seat = await db.prepare(`SELECT 1 FROM inventory_seats
       WHERE member_id=? AND claimed_station_id=? FOR UPDATE`).get(memberId, stationId);
     if (!seat) throw new DataValidationError(invalid);
-    const withdrawalSetting = await db.prepare(`SELECT enabled, daily_limit AS dailyLimit FROM station_withdrawal_settings
-      WHERE station_id=? FOR UPDATE`).get<{ enabled: number | boolean; dailyLimit: number | string | null }>(stationId);
+    const withdrawalSetting = await db.prepare(`SELECT enabled FROM station_withdrawal_settings
+      WHERE station_id=? FOR UPDATE`).get<{ enabled: number | boolean }>(stationId);
     if (withdrawalSetting && !Boolean(withdrawalSetting.enabled)) {
       throw new DataValidationError("该号台已关闭站内提现。");
     }
@@ -255,9 +255,11 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
       WHERE member_id=? AND station_id=? AND status='pending' LIMIT 1 FOR UPDATE`).get(memberId, stationId);
     if (pending) throw new DataValidationError(invalid);
 
+    const stationLimit = await db.prepare(`SELECT daily_limit AS dailyLimit FROM station_withdrawal_limits
+      WHERE station_id=? FOR UPDATE`).get<{ dailyLimit: number | string | null }>(stationId);
     let dailyLimit: number;
-    if (withdrawalSetting && withdrawalSetting.dailyLimit !== null && withdrawalSetting.dailyLimit !== undefined) {
-      dailyLimit = normalizeWithdrawalDailyLimit(Number(withdrawalSetting.dailyLimit));
+    if (stationLimit && stationLimit.dailyLimit !== null && stationLimit.dailyLimit !== undefined) {
+      dailyLimit = normalizeWithdrawalDailyLimit(Number(stationLimit.dailyLimit));
     } else {
       const limitRow = await db.prepare("SELECT daily_limit AS dailyLimit FROM withdrawal_daily_settings WHERE id=1")
         .get<{ dailyLimit: number | string }>();

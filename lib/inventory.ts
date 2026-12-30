@@ -123,7 +123,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
   const rows = await getDatabase().prepare(`
     SELECT s.id, s.name, s.publication_status AS publicationStatus,
       COALESCE(i.revision, 0) AS revision, COALESCE(w.enabled, 1) AS withdrawalEnabled,
-      w.daily_limit AS withdrawalDailyLimit, ${stockFields},
+      l.daily_limit AS withdrawalDailyLimit, ${stockFields},
       a.station_id AS g1ConfigStationId, COALESCE(a.enabled, 0) AS g1Enabled,
       COALESCE(a.target_stock, 0) AS g1TargetStock,
       COALESCE(a.username_prefix, 'xgzzs') AS g1UsernamePrefix,
@@ -176,6 +176,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
       k.last_run_at AS g8088LastRunAt, k.last_created_at AS g8088LastCreatedAt, k.updated_at AS g8088UpdatedAt
     FROM stations s LEFT JOIN station_inventory i ON i.station_id = s.id
     LEFT JOIN station_withdrawal_settings w ON w.station_id = s.id
+    LEFT JOIN station_withdrawal_limits l ON l.station_id = s.id
     LEFT JOIN station_auto_provision a ON a.station_id = s.id
     LEFT JOIN station_apihub_auto_provision b ON b.station_id = s.id
     LEFT JOIN station_kangaroo_auto_provision c ON c.station_id = s.id
@@ -608,18 +609,19 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
       ON DUPLICATE KEY UPDATE mode = VALUES(mode), message = VALUES(message),
         updated_at = VALUES(updated_at), revision = station_inventory.revision + 1
     `).run(stationId, mode, message, now);
-    if (input.withdrawalEnabled !== undefined || input.withdrawalDailyLimit !== undefined) {
-      const current = await db.prepare(`SELECT enabled, daily_limit AS dailyLimit FROM station_withdrawal_settings
-        WHERE station_id=? FOR UPDATE`).get<{ enabled: number | boolean; dailyLimit: number | string | null }>(stationId);
-      const enabled = input.withdrawalEnabled !== undefined
-        ? (input.withdrawalEnabled ? 1 : 0) : (current ? Number(current.enabled) : 1);
-      const dailyLimit = input.withdrawalDailyLimit !== undefined
-        ? input.withdrawalDailyLimit
-        : (current && current.dailyLimit !== null && current.dailyLimit !== undefined ? Number(current.dailyLimit) : null);
-      await db.prepare(`INSERT INTO station_withdrawal_settings (station_id, enabled, daily_limit, updated_at)
-        VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),
-          daily_limit=VALUES(daily_limit), updated_at=VALUES(updated_at)`)
-        .run(stationId, enabled, dailyLimit, now);
+    if (input.withdrawalEnabled !== undefined) {
+      await db.prepare(`INSERT INTO station_withdrawal_settings (station_id, enabled, updated_at)
+        VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled), updated_at=VALUES(updated_at)`)
+        .run(stationId, input.withdrawalEnabled ? 1 : 0, now);
+    }
+    if (input.withdrawalDailyLimit !== undefined) {
+      if (input.withdrawalDailyLimit === null) {
+        await db.prepare("DELETE FROM station_withdrawal_limits WHERE station_id=?").run(stationId);
+      } else {
+        await db.prepare(`INSERT INTO station_withdrawal_limits (station_id, daily_limit, updated_at)
+          VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE daily_limit=VALUES(daily_limit), updated_at=VALUES(updated_at)`)
+          .run(stationId, input.withdrawalDailyLimit, now);
+      }
     }
     await insertBatch(stationId, credentials, now);
     if (credentialProvider === "hotkey" && credentials.some(item => item.accountHash)) {
