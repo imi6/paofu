@@ -29,6 +29,8 @@ import {
   normalizeWithdrawalDailyLimit,
   WithdrawalDailyLimitError,
 } from "./withdrawal-daily-limit";
+import { applyDueQuoteSchedules } from "./quote-schedule";
+import { applyDueRateSchedules } from "./market-admin";
 
 export type WithdrawalStatus = "pending" | "approved" | "rejected";
 
@@ -260,6 +262,10 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
     const todayRow = await db.prepare(`SELECT COUNT(*) AS total FROM member_withdrawal_requests
       WHERE member_id=? AND created_at>=? AND created_at<?`).get<{ total: number | string }>(memberId, day.start, day.end);
     if (Number(todayRow?.total ?? 0) >= dailyLimit) throw new WithdrawalDailyLimitError(dailyLimit);
+
+    // Apply any due price/rate switches before quoting so the request uses the latest price and rate.
+    await applyDueQuoteSchedules();
+    await applyDueRateSchedules();
 
     const quoteRows = await db.prepare(`SELECT amount, unit_text AS unitText, label, sort_order AS sortOrder, id
       FROM station_quotes WHERE station_id=? ORDER BY sort_order, id`)

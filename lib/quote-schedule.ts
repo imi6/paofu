@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { beijingDateKey } from "./member-summary";
 import { getDatabase } from "./mysql";
 
 export interface QuoteSchedule {
@@ -36,7 +37,8 @@ export async function listUpcomingSchedules(options: { stationId?: string } = {}
       q.amount, q.effective_date AS effectiveDate, q.note, q.created_at AS createdAt,
       q.created_by AS createdBy, q.canceled_at AS canceledAt
     FROM station_quote_schedules q JOIN stations s ON s.id = q.station_id
-    WHERE q.canceled_at IS NULL AND q.effective_date >= ?${stationId === undefined ? "" : " AND q.station_id = ?"}
+    LEFT JOIN station_quote_schedule_applications a ON a.schedule_id = q.id
+    WHERE q.canceled_at IS NULL AND a.schedule_id IS NULL AND q.effective_date >= ?${stationId === undefined ? "" : " AND q.station_id = ?"}
     ORDER BY q.effective_date ASC, q.station_id, q.label, q.id
   `).all<QuoteSchedule>(scheduleDates()[0], ...(stationId === undefined ? [] : [stationId]));
 }
@@ -84,6 +86,38 @@ export async function createSchedule(input: {
     throw new ScheduleValidationError("该号台不存在或尚未上线。", "This platform does not exist or is not published.");
   }
   return id;
+}
+
+/** Applies every due price preview (effective date <= today in Beijing time) to station_quotes once. */
+export async function applyDueQuoteSchedules(now: Date = new Date()): Promise<void> {
+  const today = beijingDateKey(now);
+  const db = getDatabase();
+  const pending = await db.prepare(`SELECT 1 AS found FROM station_quote_schedules q
+    LEFT JOIN station_quote_schedule_applications a ON a.schedule_id = q.id
+    WHERE q.canceled_at IS NULL AND q.effective_date <= ? AND a.schedule_id IS NULL LIMIT 1`).get(today);
+  if (!pending) return;
+  await db.transaction(async () => {
+    const due = await db.prepare(`SELECT q.id, q.station_id AS stationId, q.label, q.unit_text AS unitText, q.amount
+      FROM station_quote_schedules q
+      LEFT JOIN station_quote_schedule_applications a ON a.schedule_id = q.id
+      WHERE q.canceled_at IS NULL AND q.effective_date <= ? AND a.schedule_id IS NULL
+      ORDER BY q.effective_date ASC, q.created_at ASC, q.id ASC`).all<{
+      id: string; stationId: string; label: string; unitText: string; amount: string;
+    }>(today);
+    for (const row of due) {
+      const locked = await db.prepare("SELECT id FROM station_quote_schedules WHERE id = ? FOR UPDATE")
+        .get<{ id: string }>(row.id);
+      if (!locked) continue;
+      const applied = await db.prepare(
+        "SELECT schedule_id FROM station_quote_schedule_applications WHERE schedule_id = ?",
+      ).get(row.id);
+      if (applied) continue;
+      await db.prepare(`UPDATE station_quotes SET amount = ?
+        WHERE station_id = ? AND label = ? AND unit_text = ?`).run(row.amount, row.stationId, row.label, row.unitText);
+      await db.prepare(`INSERT INTO station_quote_schedule_applications (schedule_id, applied_at)
+        VALUES (?, ?)`).run(row.id, now.toISOString());
+    }
+  });
 }
 
 export async function cancelSchedule(id: string, actor: string): Promise<void> {

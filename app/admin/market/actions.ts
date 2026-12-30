@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError, getPublicStation, VersionConflictError } from "../../../lib/db";
 import { getI18n } from "@/lib/i18n-server";
-import { clearStationRate, publishNotice, saveRate, withdrawNotice } from "../../../lib/market-admin";
+import { cancelRateSchedule, clearStationRate, createRateSchedule, publishNotice, saveRate, withdrawNotice } from "../../../lib/market-admin";
 import { cancelSchedule, createSchedule, ScheduleValidationError } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 
@@ -48,12 +48,24 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
       case "clearRate":
         await clearStationRate(stationId);
         break;
+      case "scheduleRate":
+        await createRateSchedule({
+          stationId: stationId || null,
+          rate: text(data.get("rate")),
+          effectiveDate: text(data.get("effectiveDate")),
+          note: text(data.get("note") ?? ""),
+          actor: process.env.ADMIN_USERNAME?.trim() || "管理员",
+        });
+        break;
+      case "cancelRateSchedule":
+        await cancelRateSchedule(text(data.get("scheduleId")), process.env.ADMIN_USERNAME?.trim() || "管理员");
+        break;
       default:
         throw new DataValidationError("操作无效，请刷新后重试。");
     }
   } catch (error) {
     return {
-      error: error instanceof DataValidationError || error instanceof VersionConflictError
+      error: error instanceof DataValidationError || error instanceof VersionConflictError || error instanceof ScheduleValidationError
         ? error.message : "保存失败，请刷新后重试。",
       seq: Date.now(),
     };
@@ -73,9 +85,11 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
     destination = `${adminPath}/announcements?${params}#notices`;
   } else {
     revalidatePath("/admin/market");
-    const params = new URLSearchParams({ saved: action === "clearRate" ? "rate" : action });
+    const rateScheduleAction = action === "scheduleRate" || action === "cancelRateSchedule";
+    const saved = action === "clearRate" ? "rate" : rateScheduleAction ? "rateSchedules" : action;
+    const params = new URLSearchParams({ saved });
     if (stationId) params.set("station", stationId);
-    destination = `${adminPath}/market?${params}#${action === "clearRate" ? "rate" : action}`;
+    destination = `${adminPath}/market?${params}#${action === "clearRate" || rateScheduleAction ? "rate" : action}`;
   }
   return { error: "", redirectTo: destination, scroll: false, seq: Date.now() };
 }

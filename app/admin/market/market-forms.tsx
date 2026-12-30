@@ -140,6 +140,67 @@ export function RateForm({ stationId, rate, inputId = "reference-rate" }: { stat
   );
 }
 
+export function RateScheduleForm({ stationId, dates, inputPrefix }: {
+  stationId: string;
+  dates: string[];
+  inputPrefix: string;
+}) {
+  const { locale, t } = useI18n();
+  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
+  const [rate, setRate] = useState("");
+  const [effectiveDate, setEffectiveDate] = useState(dates[1] ?? dates[0]);
+  const [note, setNote] = useState("");
+  return (
+    <form action={action}>
+      <input type="hidden" name="stationId" value={stationId} />
+      <input type="hidden" name="action" value="scheduleRate" />
+      <div className={market.inline}>
+        <div className={styles.field}>
+          <label htmlFor={`${inputPrefix}-rate`}>{t("预告汇率（1 USDT 折合人民币）", "Scheduled rate (CNY per USDT)")}</label>
+          <input className={styles.input} id={`${inputPrefix}-rate`} name="rate" inputMode="decimal" required
+            maxLength={32} value={rate} onChange={event => setRate(event.target.value)} />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor={`${inputPrefix}-date`}>{t("生效日（北京时间 00:00）", "Effective date (00:00 Beijing time)")}</label>
+          <input className={styles.input} id={`${inputPrefix}-date`} name="effectiveDate" type="date" lang={locale}
+            required min={dates[0]} max={dates.at(-1)} value={effectiveDate}
+            onChange={event => setEffectiveDate(event.target.value)} />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor={`${inputPrefix}-note`}>{t("备注（选填）", "Note (optional)")}</label>
+          <input className={styles.input} id={`${inputPrefix}-note`} name="note" maxLength={200}
+            value={note} onChange={event => setNote(event.target.value)} />
+        </div>
+        <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>
+          {busy ? t("发布中…", "Publishing…") : t("发布汇率预告", "Publish rate schedule")}
+        </button>
+      </div>
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
+    </form>
+  );
+}
+
+export function CancelRateScheduleForm({ stationId, scheduleId }: { stationId: string; scheduleId: string }) {
+  const { locale, t } = useI18n();
+  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
+  return (
+    <form action={action}>
+      <input type="hidden" name="stationId" value={stationId} />
+      <input type="hidden" name="action" value="cancelRateSchedule" />
+      <input type="hidden" name="scheduleId" value={scheduleId} />
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
+      <ConfirmSubmitButton className={styles.buttonDanger} disabled={busy}
+        confirmMessage={t("确认取消这条汇率预告？", "Cancel this rate schedule?")}>
+        {busy ? t("取消中…", "Canceling…") : t("取消预告", "Cancel schedule")}
+      </ConfirmSubmitButton>
+    </form>
+  );
+}
+
 export function ClearStationRateForm({ stationId }: { stationId: string }) {
   const { locale, t } = useI18n();
   const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);

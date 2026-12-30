@@ -55,6 +55,23 @@ function fixture(t) {
     CREATE TABLE withdrawal_daily_settings (
       id INTEGER PRIMARY KEY, daily_limit INTEGER NOT NULL, updated_at TEXT NOT NULL
     );
+    CREATE TABLE station_quote_schedules (
+      id TEXT PRIMARY KEY, station_id TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+      unit_text TEXT NOT NULL DEFAULT '', amount TEXT NOT NULL, effective_date TEXT NOT NULL,
+      note TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, canceled_at TEXT
+    );
+    CREATE TABLE station_quote_schedule_applications (
+      schedule_id TEXT PRIMARY KEY REFERENCES station_quote_schedules(id) ON DELETE CASCADE,
+      applied_at TEXT NOT NULL
+    );
+    CREATE TABLE station_rate_schedules (
+      id TEXT PRIMARY KEY, station_id TEXT, rate TEXT NOT NULL, effective_date TEXT NOT NULL,
+      note TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, canceled_at TEXT, applied_at TEXT
+    );
+    CREATE TABLE market_settings (id INTEGER PRIMARY KEY, reference_rate TEXT NOT NULL);
+    CREATE TABLE station_exchange_rates (
+      station_id TEXT PRIMARY KEY, rate TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
+    );
     INSERT INTO withdrawal_daily_settings VALUES (1, 99, '2026-12-01T00:00:00.000Z');
     CREATE TABLE station_settlement_prices (
       station_id TEXT PRIMARY KEY, price_cny TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL

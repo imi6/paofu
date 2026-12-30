@@ -2,8 +2,10 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { DataValidationError, getDatabase, VersionConflictError } from "./db";
+import { beijingDateKey } from "./member-summary";
 import type { Database } from "./mysql";
 import type { MarketEvent } from "./portal-types";
+import { scheduleDates, ScheduleValidationError } from "./quote-schedule";
 
 const day = 24 * 60 * 60 * 1000;
 
@@ -93,12 +95,118 @@ export type RateTable = {
   byStation: Map<string, string>;
 };
 
+export interface RateSchedule {
+  id: string;
+  stationId: string | null;
+  stationName?: string | null;
+  rate: string;
+  effectiveDate: string;
+  note: string;
+  createdAt: string;
+  createdBy: string;
+  canceledAt: string | null;
+  appliedAt: string | null;
+}
+
+/** Applies due exchange-rate schedules (effective date <= today in Beijing time) once. */
+export async function applyDueRateSchedules(now: Date = new Date()): Promise<void> {
+  const today = beijingDateKey(now);
+  const db = getDatabase();
+  const pending = await db.prepare(`SELECT 1 AS found FROM station_rate_schedules
+    WHERE canceled_at IS NULL AND applied_at IS NULL AND effective_date <= ? LIMIT 1`).get(today);
+  if (!pending) return;
+  await db.transaction(async () => {
+    const due = await db.prepare(`SELECT id, station_id AS stationId, rate FROM station_rate_schedules
+      WHERE canceled_at IS NULL AND applied_at IS NULL AND effective_date <= ?
+      ORDER BY effective_date ASC, created_at ASC, id ASC`).all<{
+      id: string; stationId: string | null; rate: string;
+    }>(today);
+    for (const row of due) {
+      const locked = await db.prepare("SELECT id FROM station_rate_schedules WHERE id = ? FOR UPDATE")
+        .get<{ id: string }>(row.id);
+      if (!locked) continue;
+      const applied = await db.prepare("SELECT applied_at FROM station_rate_schedules WHERE id = ?")
+        .get<{ applied_at: string | null }>(row.id);
+      if (!applied || applied.applied_at) continue;
+      if (!validRate(row.rate)) {
+        await db.prepare("UPDATE station_rate_schedules SET applied_at = ? WHERE id = ?").run(now.toISOString(), row.id);
+        continue;
+      }
+      const appliedAt = now.toISOString();
+      if (row.stationId) {
+        await db.prepare(`INSERT INTO station_exchange_rates (station_id, rate, updated_at, updated_by)
+          VALUES (?, ?, ?, ?)
+          ON DUPLICATE KEY UPDATE rate = VALUES(rate), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)`)
+          .run(row.stationId, row.rate, appliedAt, "汇率预告");
+      } else {
+        await db.prepare(`INSERT INTO market_settings (id, reference_rate) VALUES (1, ?)
+          ON DUPLICATE KEY UPDATE reference_rate = VALUES(reference_rate)`).run(row.rate);
+      }
+      await db.prepare("UPDATE station_rate_schedules SET applied_at = ? WHERE id = ?").run(appliedAt, row.id);
+    }
+  });
+}
+
+export async function listUpcomingRateSchedules(options: { stationId?: string } = {}): Promise<RateSchedule[]> {
+  const { stationId } = options;
+  return getDatabase().prepare(`SELECT r.id, r.station_id AS stationId, s.name AS stationName, r.rate,
+      r.effective_date AS effectiveDate, r.note, r.created_at AS createdAt, r.created_by AS createdBy,
+      r.canceled_at AS canceledAt, r.applied_at AS appliedAt
+    FROM station_rate_schedules r LEFT JOIN stations s ON s.id = r.station_id
+    WHERE r.canceled_at IS NULL AND r.applied_at IS NULL AND r.effective_date >= ?${stationId === undefined ? "" : " AND (r.station_id = ? OR r.station_id IS NULL)"}
+    ORDER BY r.effective_date ASC, r.station_id, r.id`).all<RateSchedule>(
+    scheduleDates()[0], ...(stationId === undefined ? [] : [stationId]),
+  );
+}
+
+export async function createRateSchedule(input: {
+  stationId: string | null; rate: string; effectiveDate: string; note: string; actor: string;
+}): Promise<string> {
+  const stationId = input.stationId ? input.stationId.trim() : null;
+  const rate = input.rate.trim();
+  const note = input.note.trim();
+  const actor = input.actor.trim();
+  if (!actor || actor.length > 128) throw new ScheduleValidationError("管理员名称无效。", "Invalid administrator name.");
+  if (!validRate(rate) || rate.length > 32) {
+    throw new ScheduleValidationError("汇率必须是正数，最多 32 个字符、6 位小数。", "Enter a positive rate with up to 32 characters and 6 decimal places.");
+  }
+  if (note.length > 200) throw new ScheduleValidationError("备注不能超过 200 个字符。", "The note cannot exceed 200 characters.");
+  const now = Date.now();
+  if (!scheduleDates(now).includes(input.effectiveDate)) {
+    throw new ScheduleValidationError("请选择今天至 7 天后的有效日期（北京时间）。", "Choose a valid date from today through seven days from now (Beijing time).");
+  }
+  if (stationId) {
+    const station = await getDatabase().prepare("SELECT id FROM stations WHERE id = ? AND publication_status = 'published'")
+      .get(stationId);
+    if (!station) throw new ScheduleValidationError("该号台不存在或尚未上线。", "This platform does not exist or is not published.");
+  }
+  const id = `rate-schedule-${randomUUID()}`;
+  await getDatabase().prepare(`INSERT INTO station_rate_schedules
+    (id, station_id, rate, effective_date, note, created_at, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, stationId, rate, input.effectiveDate, note, new Date(now).toISOString(), actor);
+  return id;
+}
+
+export async function cancelRateSchedule(id: string, actor: string): Promise<void> {
+  if (!actor.trim() || actor.trim().length > 128) {
+    throw new ScheduleValidationError("管理员名称无效。", "Invalid administrator name.");
+  }
+  const result = await getDatabase().prepare(`UPDATE station_rate_schedules SET canceled_at = ?
+    WHERE id = ? AND canceled_at IS NULL AND applied_at IS NULL AND effective_date > ?`)
+    .run(new Date().toISOString(), id, scheduleDates()[0]);
+  if (!result.changes) {
+    throw new ScheduleValidationError("汇率预告不存在、已取消或已生效，请刷新页面。", "The rate schedule was not found, was canceled, or is already in effect. Refresh the page.");
+  }
+}
+
 export async function readGlobalRate(): Promise<string> {
+  await applyDueRateSchedules();
   const rate = await storedRate();
   return rate && validRate(rate) ? rate : "6.7";
 }
 
 export async function readStationRates(): Promise<Map<string, string>> {
+  await applyDueRateSchedules();
   const rows = await getDatabase().prepare("SELECT station_id AS stationId, rate FROM station_exchange_rates")
     .all<{ stationId: string; rate: string }>();
   return new Map(rows.filter(row => validRate(row.rate)).map(row => [row.stationId, row.rate]));
@@ -115,6 +223,7 @@ export function resolveRate(table: RateTable, stationId?: string | null): string
 }
 
 export async function readRate(stationId?: string | null): Promise<string> {
+  await applyDueRateSchedules();
   if (!stationId) return readGlobalRate();
   const row = await getDatabase().prepare(
     "SELECT rate FROM station_exchange_rates WHERE station_id = ?",

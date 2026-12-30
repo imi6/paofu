@@ -3,13 +3,13 @@ import { price } from "@/lib/catalog";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminStations } from "../../../lib/db";
-import { readRate, readStationRates } from "../../../lib/market-admin";
+import { listUpcomingRateSchedules, readRate, readStationRates } from "../../../lib/market-admin";
 import { listUpcomingSchedules, scheduleDates } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
 import styles from "../admin.module.css";
-import { CancelScheduleForm, ClearStationRateForm, RateForm, ScheduleForm, StationPicker } from "./market-forms";
+import { CancelRateScheduleForm, CancelScheduleForm, ClearStationRateForm, RateForm, RateScheduleForm, ScheduleForm, StationPicker } from "./market-forms";
 import market from "./market.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -26,7 +26,9 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
   const stations = await getAdminStations();
   const station = params.station ? stations.find((item) => item.id === params.station)
     : stations.find((item) => item.publicationStatus === "published") ?? stations[0];
-  const [globalRate, stationRates, schedules] = await Promise.all([readRate(), readStationRates(), listUpcomingSchedules()]);
+  const [globalRate, stationRates, schedules, rateSchedules] = await Promise.all([
+    readRate(), readStationRates(), listUpcomingSchedules(), listUpcomingRateSchedules(),
+  ]);
   const stationRate = station ? stationRates.get(station.id) ?? null : null;
   const effectiveRate = stationRate ?? globalRate;
   const dates = scheduleDates();
@@ -44,7 +46,7 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
         <div className={styles.heading}>
           <div>
             <h1>{t("行情管理", "Market management")}</h1>
-            <p className={styles.muted}>{t("手动维护全局默认汇率、号台专属汇率和价格预告。这里的操作不会更改报价。", "Manage the global default rate, platform-specific rates and price previews. Changes here do not affect quotes.")}</p>
+            <p className={styles.muted}>{t("手动维护全局默认汇率、号台专属汇率、价格预告和汇率预告。预告会在生效日（北京时间 00:00）自动切换。", "Manage the global default rate, platform-specific rates, price previews and rate schedules. Previews switch automatically at 00:00 Beijing time on their effective date.")}</p>
           </div>
           <div className={styles.actions}>
             <a href="#rate" className={styles.buttonSecondary}>{rateLabel}</a>
@@ -70,6 +72,9 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
           {params.saved === "rate" && (
             <FeedbackNotice tone="success" message={t("汇率已保存。", "Exchange rate saved.")} clearParams={["saved"]} triggerKey={flashKey} />
           )}
+          {params.saved === "rateSchedules" && (
+            <FeedbackNotice tone="success" message={t("汇率预告已更新。", "Rate schedule updated.")} clearParams={["saved"]} triggerKey={flashKey} />
+          )}
           {station && (
             <>
               <h3>{t("号台专属汇率", "Platform rate")}{station.name ? ` · ${station.name}` : ` · ${unnamed}`}</h3>
@@ -81,16 +86,47 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
                   : t(`当前未单独配置，使用全局默认汇率 ¥${globalRate}/USDT。`, `No platform rate is set; the global default ¥${globalRate}/USDT is used.`)}
               </p>
               {stationRate && <ClearStationRateForm stationId={station.id} />}
+              <h4>{t("号台汇率预告", "Platform rate schedule")}{station.name ? ` · ${station.name}` : ` · ${unnamed}`}</h4>
+              <RateScheduleForm key={`station-rate-schedule:${station.id}:${dates[0]}:${rateSchedules.length}`}
+                stationId={station.id} dates={dates} inputPrefix="station-rate-schedule" />
             </>
           )}
           <h3>{t("全局默认汇率", "Global default rate")}</h3>
           <RateForm key={`global-rate:${globalRate}`} stationId="" rate={globalRate} inputId="reference-rate" />
           <p className={styles.muted}>{t("未单独配置汇率的号台使用全局默认汇率。仅供换算参考，不会从外部自动获取。", "Platforms without their own rate use the global default. For reference only; it is not updated automatically from external sources.")}</p>
+          <h4>{t("全局汇率预告", "Global rate schedule")}</h4>
+          <RateScheduleForm key={`global-rate-schedule:${dates[0]}:${rateSchedules.length}`}
+            stationId="" dates={dates} inputPrefix="global-rate-schedule" />
+
+          <h3>{t("汇率预告列表", "Scheduled rate changes")}</h3>
+          {!rateSchedules.length ? <p className={styles.muted}>{t("暂无汇率预告。", "No rate schedules yet.")}</p> : (
+            <div className={market.history}>
+              {rateSchedules.map(item => (
+                <article key={item.id}>
+                  <strong>{item.stationId ? item.stationName || unnamed : t("全局默认汇率", "Global default rate")}</strong>
+                  <p className={market.body}>
+                    {t("当前汇率", "Current")} ¥{item.stationId ? (stationRates.get(item.stationId) ?? globalRate) : globalRate}
+                    {" → "}{t("预告汇率", "Scheduled")} ¥{item.rate} / USDT
+                  </p>
+                  <p className={styles.muted}>
+                    {t("生效时间：", "Effective: ")}<time dateTime={`${item.effectiveDate}T00:00:00+08:00`}>{item.effectiveDate} 00:00</time>
+                    {" · "}{t("创建人：", "Created by: ")}{item.createdBy === "管理员" ? t("管理员", "Administrator") : item.createdBy}
+                  </p>
+                  {item.note && <p className={market.body}>{t("备注：", "Note: ")}{item.note}</p>}
+                  {item.effectiveDate > dates[0] ? (
+                    <CancelRateScheduleForm stationId={item.stationId ?? ""} scheduleId={item.id} />
+                  ) : (
+                    <span className={styles.muted}>{t("已到生效日，无法取消。", "The effective date has arrived. This schedule cannot be canceled.")}</span>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className={styles.card} id="schedules">
           <h2>{schedulesLabel}</h2>
-          <p className={styles.muted}>{t("可预告今天至 7 天后的价格，仅生效日前可取消。预告不会自动更改报价。", "Preview prices for today or the next seven days. You can cancel before the effective date. Previews never change live quotes automatically.")}</p>
+          <p className={styles.muted}>{t("可预告今天至 7 天后的价格，到生效日（北京时间 00:00）自动切换对应档位报价，仅生效日前可取消。", "Schedule prices for today or the next seven days. They switch the matching quote automatically at 00:00 Beijing time on the effective date and can be canceled only before then.")}</p>
           {params.saved === "schedules" && (
             <FeedbackNotice tone="success" message={t("价格预告已更新。", "Price previews updated.")} clearParams={["saved"]} triggerKey={flashKey} />
           )}

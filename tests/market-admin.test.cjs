@@ -86,3 +86,40 @@ test("同值并发保存汇率保持幂等", async () => {
   await Promise.all([saveRate("6.800000"), saveRate("6.800000")]);
   assert.equal(await readRate(), "6.800000");
 });
+
+test("汇率预告到生效日自动切换号台/全局汇率，未生效可取消", async () => {
+  const { createRateSchedule, cancelRateSchedule, listUpcomingRateSchedules } = require("../lib/market-admin.ts");
+  const { scheduleDates } = require("../lib/quote-schedule.ts");
+  const dates = scheduleDates();
+  await saveRate("6.7");
+  await saveRate("6.8", "live");
+  const todayId = await createRateSchedule({
+    stationId: "live", rate: "7.1", effectiveDate: dates[0], note: "", actor: "管理员",
+  });
+  const futureId = await createRateSchedule({
+    stationId: null, rate: "7.2", effectiveDate: dates[1], note: "", actor: "管理员",
+  });
+  assert.equal(await readRate("live"), "7.1");
+  assert.equal(await readRate(), "6.7");
+  const upcoming = await listUpcomingRateSchedules();
+  assert.ok(!upcoming.some(item => item.id === todayId));
+  assert.ok(upcoming.some(item => item.id === futureId));
+  await cancelRateSchedule(futureId, "管理员");
+  assert.ok(!(await listUpcomingRateSchedules()).some(item => item.id === futureId));
+});
+
+test("价格预告到生效日自动更新对应报价档位，已应用后不重复覆盖手动修改", async () => {
+  const { createSchedule, applyDueQuoteSchedules, listUpcomingSchedules, scheduleDates } = require("../lib/quote-schedule.ts");
+  const dates = scheduleDates();
+  await db.prepare("UPDATE station_quotes SET unit_text = '刀', label = '' WHERE id = 'test-price'").run();
+  const id = await createSchedule({
+    stationId: "live", label: "", unitText: "刀", amount: "2.50",
+    effectiveDate: dates[0], note: "", actor: "管理员",
+  });
+  await applyDueQuoteSchedules();
+  assert.equal(await db.prepare("SELECT amount FROM station_quotes WHERE id = 'test-price'").get().amount, "2.50");
+  assert.ok(!(await listUpcomingSchedules()).some(item => item.id === id));
+  await db.prepare("UPDATE station_quotes SET amount = '3.00' WHERE id = 'test-price'").run();
+  await applyDueQuoteSchedules();
+  assert.equal(await db.prepare("SELECT amount FROM station_quotes WHERE id = 'test-price'").get().amount, "3.00");
+});

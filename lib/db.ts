@@ -8,6 +8,7 @@ import { copyStationIcon, stationIconUrl, type StationIconSource } from "./stati
 import { DEFAULT_PLATFORM_GROUPS } from "./platform-groups-core";
 import { getPlatformGroups } from "./platform-groups";
 import { applyPriceBoundary, assertNoLiveMeters, preparePriceBoundary, type PriceBoundary } from "./usage-meters";
+import { applyDueQuoteSchedules } from "./quote-schedule";
 import type {
   CollectionStatus,
   PublicationStatus,
@@ -327,6 +328,7 @@ async function readStations(mode: "public", id?: string): Promise<PublicStation[
 async function readStations(mode: "admin", id?: string): Promise<AdminStation[]>;
 async function readStations(mode: "locked", id: string): Promise<AdminStation[]>;
 async function readStations(mode: "public" | "admin" | "locked", id?: string): Promise<PublicStation[]> {
+  await applyDueQuoteSchedules();
   const filters = [];
   if (mode === "public") filters.push("s.publication_status = 'published'");
   if (id !== undefined) filters.push("s.id = ?");

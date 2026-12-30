@@ -18,6 +18,15 @@ function policy() {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // Server Action probes often carry malformed RSC/multipart bodies. Browsers send
+  // a same-origin Origin header; reject everything else before React parses it.
+  if (request.method === "POST" && request.headers.has("next-action")) {
+    const origin = request.headers.get("origin");
+    const host = request.headers.get("host");
+    if (!origin || !host || (origin !== `https://${host}` && origin !== `http://${host}`)) {
+      return new NextResponse(null, { status: 403 });
+    }
+  }
   const path = pathname.endsWith("/") && pathname !== "/" ? pathname.slice(0, -1) : pathname;
   const matches = (base: string) => path === base || path.startsWith(base + "/");
   if (matches(internalAdminPath)) return new NextResponse(null, { status: 404 });

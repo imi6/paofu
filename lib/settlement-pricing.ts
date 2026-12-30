@@ -3,6 +3,7 @@ import { DataValidationError } from "./db";
 import { getBindingSnapshotsForMembers, type BindingSnapshot } from "./external-snapshots";
 import { canonicalKnifeUsd } from "./knife-usd";
 import { getDatabase, type Database } from "./mysql";
+import { applyDueQuoteSchedules } from "./quote-schedule";
 import {
   canonicalSettlementPrice,
   formatUsdUnits,
@@ -55,6 +56,7 @@ type StationQuoteRow = {
 };
 
 async function readStationQuotePrices(db: Database, stationIds?: string[]): Promise<Map<string, string>> {
+  await applyDueQuoteSchedules();
   const ids = stationIds ? [...new Set(stationIds)].filter(checkId) : null;
   const rows = ids
     ? ids.length ? await db.prepare(`SELECT station_id AS stationId, amount, unit_text AS unitText,
