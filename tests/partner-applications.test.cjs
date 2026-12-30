@@ -29,6 +29,9 @@ test('rejects missing and invalid partner application fields', () => {
   assert.throws(() => validatePartnerApplication({ ...base, tracks: [] }), PartnerApplicationError);
   assert.throws(() => validatePartnerApplication({ ...base, tracks: ['unknown'] }), PartnerApplicationError);
   assert.throws(() => validatePartnerApplication({ ...base, details: 'x'.repeat(2001) }), PartnerApplicationError);
+  assert.throws(() => validatePartnerApplication({ ...base, teamName: '<iframe src=//x.co>' }), PartnerApplicationError);
+  assert.throws(() => validatePartnerApplication({ ...base, contactAccount: '<base href=//x.co>' }), PartnerApplicationError);
+  assert.throws(() => validatePartnerApplication({ ...base, details: '<form action=//x.co>' }), PartnerApplicationError);
   try {
     validatePartnerApplication({ ...base, tracks: [] });
   } catch (error) {

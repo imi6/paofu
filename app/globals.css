@@ -1218,6 +1218,7 @@ details:not([open]) > summary > .pf-disclosure { transform: rotate(-90deg); }
 .pf-partner-success { color: var(--brand-forest); }
 .pf-partner-error { color: #dc2626; }
 .pf-partner-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pf-partner-turnstile { margin-top: 16px; }
 
 @media (max-width: 760px) {
   .pf-partner-info .pf-partner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

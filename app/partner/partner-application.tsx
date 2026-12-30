@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n";
 import { Icon } from "@/components/portal-icons";
+import { Turnstile } from "@/components/turnstile";
 import { partnerContactMethods, partnerTracks } from "@/lib/partner-application-options";
 import { submitPartnerApplicationAction, type PartnerApplicationState } from "./actions";
 
@@ -11,9 +12,10 @@ interface PartnerApplicationProps {
   groupUrl: string;
   telegramHandle: string;
   telegramUrl: string;
+  turnstileSiteKey: string | null;
 }
 
-export function PartnerApplication({ channelUrl, groupUrl, telegramHandle, telegramUrl }: PartnerApplicationProps) {
+export function PartnerApplication({ channelUrl, groupUrl, telegramHandle, telegramUrl, turnstileSiteKey }: PartnerApplicationProps) {
   const { locale, t } = useI18n();
   const [state, action, pending] = useActionState<PartnerApplicationState, FormData>(submitPartnerApplicationAction, null);
   const [copyState, setCopyState] = useState<"handle" | "template" | null>(null);
@@ -125,6 +127,11 @@ export function PartnerApplication({ channelUrl, groupUrl, telegramHandle, teleg
               )}
             />
           </label>
+          {turnstileSiteKey && (
+            <div className="pf-partner-turnstile">
+              <Turnstile siteKey={turnstileSiteKey} action="partner_application" resetKey={state?.seq ?? 0} />
+            </div>
+          )}
           <div className="pf-partner-form-actions">
             <button type="submit" className="pf-btn pf-lime" disabled={pending} aria-busy={pending}>
               {pending ? t("提交中…", "Submitting…") : t("提交合作工单", "Submit partnership ticket")}

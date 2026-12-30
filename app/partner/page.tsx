@@ -12,6 +12,7 @@ import { beijingDateKey } from "@/lib/member-summary";
 import { formatKnifeUsd } from "@/lib/knife-usd";
 import { displayContent } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
+import { turnstileSiteKey } from "@/lib/turnstile";
 import { PartnerApplication } from "./partner-application";
 import { PartnerTemplate } from "./partner-template";
 
@@ -39,11 +40,12 @@ export async function generateMetadata() {
 
 export default async function PartnerPage() {
   await backfillSupplierVolumeTotals();
-  const [{ locale, t }, { stations, settings }, volumeTotal, members, seats, member] = await Promise.all([
+  const [{ locale, t }, { stations, settings }, volumeTotal, members, seats, member, siteKey] = await Promise.all([
     getI18n(), getMarket(), getSupplierVolumeTotal(),
     getDatabase().prepare("SELECT COUNT(*) AS total FROM members").get<{ total: number }>(),
     registeredSeatCount(),
     currentMember(),
+    turnstileSiteKey(),
   ]);
   const inStock = stations.filter(s => s.collectionStatus === "collecting" && canClaim(s.stock)).length;
   const statsDate = volumeTotal.updatedAt ? beijingDateKey(new Date(volumeTotal.updatedAt)) : beijingDateKey();
@@ -129,6 +131,7 @@ export default async function PartnerPage() {
           groupUrl={groupUrl}
           telegramHandle={telegramHandle}
           telegramUrl={telegramUrl}
+          turnstileSiteKey={siteKey}
         />
         <PartnerTemplate contactUrl={TELEGRAM_CONTACT} />
       </section>

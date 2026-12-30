@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { getDatabase } from "./mysql";
 import { getAdminSecurityConfig } from "./admin-security-settings";
 
-export type TurnstileAction = "member_auth" | "admin_login";
+export type TurnstileAction = "member_auth" | "admin_login" | "partner_application";
 
 const siteverify = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 // Cloudflare's dummy sitekeys and secrets share this all-zero prefix.
@@ -29,7 +29,7 @@ export async function turnstileSiteKey(): Promise<string | null> {
 export async function verifyTurnstile(token: unknown, action: TurnstileAction, ip: string): Promise<boolean> {
   const config = await configuration();
   if (config === "disabled") return true;
-  if (!config || (action !== "member_auth" && action !== "admin_login")) return false;
+  if (!config || (action !== "member_auth" && action !== "admin_login" && action !== "partner_application")) return false;
   if (typeof token !== "string" || !token || token.length > 2048 || /\s/.test(token)) return false;
 
   try {

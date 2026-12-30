@@ -49,6 +49,9 @@ function cleanField(value: unknown, zhLabel: string, enLabel: string, maxLength:
     ? normalized.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
     : normalized.replace(/[\u0000-\u001f\u007f]/g, " ");
   if (!cleaned) throw new PartnerApplicationError(`请填写${zhLabel}。`, `Enter ${enLabel}.`);
+  if (cleaned.includes("<")) {
+    throw new PartnerApplicationError(`${zhLabel}不能包含 < 字符。`, `${enLabel} must not contain the < character.`);
+  }
   if (cleaned.length > maxLength) {
     throw new PartnerApplicationError(`${zhLabel}不能超过 ${maxLength} 个字符。`, `${enLabel} must be at most ${maxLength} characters.`);
   }
@@ -110,6 +113,37 @@ export async function listPartnerApplications(limit = 200): Promise<PartnerAppli
     details: row.details,
     createdAt: row.createdAt,
   }));
+}
+
+function parseApplicationIds(values: unknown[]): number[] {
+  const ids = new Set<number>();
+  for (const value of values) {
+    const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
+    if (!/^[1-9]\d{0,15}$/.test(text)) continue;
+    const id = Number(text);
+    if (!Number.isSafeInteger(id)) continue;
+    ids.add(id);
+    if (ids.size >= 500) break;
+  }
+  return [...ids];
+}
+
+/** Admin single/batch delete. Returns the number of removed rows. */
+export async function deletePartnerApplications(ids: unknown[]): Promise<number> {
+  const parsed = parseApplicationIds(ids);
+  if (!parsed.length) return 0;
+  const marks = parsed.map(() => "?").join(", ");
+  const result = await getDatabase().prepare(`DELETE FROM partner_applications WHERE id IN (${marks})`)
+    .run(...parsed);
+  return result.changes;
+}
+
+/** Admin cleanup for obvious probe/test rows: SEC-TEST-*, ArtexProbe-* or any field containing "<". */
+export async function deletePartnerTestApplications(): Promise<number> {
+  const result = await getDatabase().prepare(`DELETE FROM partner_applications
+    WHERE team_name LIKE 'SEC-TEST-%' OR team_name LIKE 'ArtexProbe-%'
+      OR team_name LIKE '%<%' OR contact_account LIKE '%<%' OR details LIKE '%<%'`).run();
+  return result.changes;
 }
 
 export function partnerContactMethodLabel(method: string, english: boolean): string {
