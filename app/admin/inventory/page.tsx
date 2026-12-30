@@ -3,6 +3,7 @@ import { requireAdminPage } from "@/lib/admin-access";
 import { localizeMessage } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminInventory, getAllocationHistory, listClaimedSeats, type InventoryStation } from "../../../lib/inventory";
+import { getWithdrawalDailyLimit } from "@/lib/withdrawal-daily-limit";
 import { listMembers } from "../../../lib/members";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { SelectDropdown } from "@/components/select-dropdown";
@@ -30,10 +31,11 @@ interface InventoryEditorProps {
   station: InventoryStation;
   modeLabels: ModeLabels;
   autoStatus: string;
+  defaultWithdrawalLimit: number;
   t: Awaited<ReturnType<typeof getI18n>>["t"];
 }
 
-function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditorProps) {
+function InventoryEditor({ station, modeLabels, autoStatus, defaultWithdrawalLimit, t }: InventoryEditorProps) {
   return (
     <AdminActionForm key={`${station.id}:${station.revision}`} action={saveInventoryAction}>
       <input type="hidden" name="stationId" value={station.id} />
@@ -68,6 +70,16 @@ function InventoryEditor({ station, modeLabels, autoStatus, t }: InventoryEditor
             <span className={local.hint}>{t(
               "关闭后，会员不能在本站为这个号台提交提现申请，只能前往供应商自己的系统提现。默认开启。",
               "When off, members cannot submit platform-side withdrawal requests for this platform and must withdraw through the supplier’s own system. On by default.",
+            )}</span>
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="inventory-withdrawal-daily-limit">{t("每日提现申请次数（可选）", "Daily withdrawal requests (optional)")}</label>
+            <input id="inventory-withdrawal-daily-limit" className={styles.input} type="number" name="withdrawalDailyLimit"
+              min={1} max={99} step={1} inputMode="numeric" defaultValue={station.withdrawalDailyLimit ?? ""}
+              placeholder={t(`默认 ${defaultWithdrawalLimit} 次`, `Default ${defaultWithdrawalLimit}`)} />
+            <span className={local.hint}>{t(
+              `每位会员在这个号台每天最多可提交的提现申请次数（1–99）。留空则使用「系统设置」中的全局默认次数（当前 ${defaultWithdrawalLimit} 次）。每个号台单独计算，互不影响。`,
+              `Maximum withdrawal requests each member can submit per day for this platform (1–99). Leave blank to use the global default on System Settings (currently ${defaultWithdrawalLimit}). Each platform is counted separately.`,
             )}</span>
           </div>
           <div className={styles.field}>
@@ -443,7 +455,10 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
   const params = await searchParams;
   const tab = inventoryTab(params.tab);
   const page = typeof params.page === "string" && /^[1-9]\d{0,7}$/.test(params.page) ? Number(params.page) : 1;
-  const stations = await getAdminInventory();
+  const [stations, defaultWithdrawalLimit] = await Promise.all([
+    getAdminInventory(),
+    getWithdrawalDailyLimit().catch(() => 1),
+  ]);
   const selected = stations.find((station) => station.id === params.station);
   const publicStock = stations.reduce((sum, station) => sum + (station.publicationStatus === "published" ? station.available : 0), 0);
   const [claimedSeats, { records, hasMore }] = await Promise.all([
@@ -536,7 +551,8 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
                   status={status}
                 >
                   <InventoryEditor station={station} modeLabels={modeLabels}
-                    autoStatus={autoStatusText(station.autoProvision, station.mode, t, dateFormat)} t={t} />
+                    autoStatus={autoStatusText(station.autoProvision, station.mode, t, dateFormat)}
+                    defaultWithdrawalLimit={defaultWithdrawalLimit} t={t} />
                 </InventoryDialog>
               </div>
             );

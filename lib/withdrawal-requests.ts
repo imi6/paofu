@@ -246,8 +246,8 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
     const seat = await db.prepare(`SELECT 1 FROM inventory_seats
       WHERE member_id=? AND claimed_station_id=? FOR UPDATE`).get(memberId, stationId);
     if (!seat) throw new DataValidationError(invalid);
-    const withdrawalSetting = await db.prepare(`SELECT enabled FROM station_withdrawal_settings
-      WHERE station_id=? FOR UPDATE`).get<{ enabled: number | boolean }>(stationId);
+    const withdrawalSetting = await db.prepare(`SELECT enabled, daily_limit AS dailyLimit FROM station_withdrawal_settings
+      WHERE station_id=? FOR UPDATE`).get<{ enabled: number | boolean; dailyLimit: number | string | null }>(stationId);
     if (withdrawalSetting && !Boolean(withdrawalSetting.enabled)) {
       throw new DataValidationError("该号台已关闭站内提现。");
     }
@@ -255,12 +255,18 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
       WHERE member_id=? AND station_id=? AND status='pending' LIMIT 1 FOR UPDATE`).get(memberId, stationId);
     if (pending) throw new DataValidationError(invalid);
 
-    const limitRow = await db.prepare("SELECT daily_limit AS dailyLimit FROM withdrawal_daily_settings WHERE id=1")
-      .get<{ dailyLimit: number | string }>();
-    const dailyLimit = limitRow ? normalizeWithdrawalDailyLimit(Number(limitRow.dailyLimit)) : DEFAULT_WITHDRAWAL_DAILY_LIMIT;
+    let dailyLimit: number;
+    if (withdrawalSetting && withdrawalSetting.dailyLimit !== null && withdrawalSetting.dailyLimit !== undefined) {
+      dailyLimit = normalizeWithdrawalDailyLimit(Number(withdrawalSetting.dailyLimit));
+    } else {
+      const limitRow = await db.prepare("SELECT daily_limit AS dailyLimit FROM withdrawal_daily_settings WHERE id=1")
+        .get<{ dailyLimit: number | string }>();
+      dailyLimit = limitRow ? normalizeWithdrawalDailyLimit(Number(limitRow.dailyLimit)) : DEFAULT_WITHDRAWAL_DAILY_LIMIT;
+    }
     const day = beijingDayBounds();
     const todayRow = await db.prepare(`SELECT COUNT(*) AS total FROM member_withdrawal_requests
-      WHERE member_id=? AND created_at>=? AND created_at<?`).get<{ total: number | string }>(memberId, day.start, day.end);
+      WHERE member_id=? AND station_id=? AND created_at>=? AND created_at<?`)
+      .get<{ total: number | string }>(memberId, stationId, day.start, day.end);
     if (Number(todayRow?.total ?? 0) >= dailyLimit) throw new WithdrawalDailyLimitError(dailyLimit);
 
     // Apply any due price/rate switches before quoting so the request uses the latest price and rate.

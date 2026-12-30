@@ -50,7 +50,8 @@ function fixture(t) {
       account_hash TEXT, account_box BLOB, status TEXT NOT NULL, created_at TEXT NOT NULL, reviewed_at TEXT
     );
     CREATE TABLE station_withdrawal_settings (
-      station_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
+      station_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1,
+      daily_limit INTEGER, updated_at TEXT NOT NULL
     );
     CREATE TABLE withdrawal_daily_settings (
       id INTEGER PRIMARY KEY, daily_limit INTEGER NOT NULL, updated_at TEXT NOT NULL
@@ -515,4 +516,29 @@ test("每日提现次数默认 1 次，按北京时间自然日限制，达到�
   db.prepare("UPDATE member_withdrawal_requests SET created_at=? WHERE member_id='a'")
     .run(new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString());
   assert.equal((await createWithdrawalRequest("a", "desk", base)).status, "pending");
+});
+
+test("每个号台可单独设置每日提现次数，并按号台分别计数", async (t) => {
+  const db = fixture(t);
+  const { WithdrawalDailyLimitError } = require("../lib/withdrawal-daily-limit.ts");
+  db.exec("DELETE FROM withdrawal_daily_settings");
+  db.prepare("INSERT INTO station_withdrawal_settings (station_id, enabled, daily_limit, updated_at) VALUES (?, 1, ?, ?)")
+    .run("desk", 1, "2026-12-01T00:00:00.000Z");
+  db.prepare("INSERT INTO station_withdrawal_settings (station_id, enabled, daily_limit, updated_at) VALUES (?, 1, ?, ?)")
+    .run("other", 2, "2026-12-01T00:00:00.000Z");
+  db.prepare("INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at) VALUES ('SEAT-A2','2026-12-01T00:00:00.000Z','a','other','Other','2026-12-01T00:00:00.000Z')").run();
+  db.prepare("INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at) VALUES ('SEAT-A3','2026-12-01T00:00:00.000Z','a','third','Third','2026-12-01T00:00:00.000Z')").run();
+  // desk 限 1 次
+  assert.equal((await createWithdrawalRequest("a", "desk", base)).status, "pending");
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='a' AND station_id='desk'").run();
+  await assert.rejects(createWithdrawalRequest("a", "desk", base), WithdrawalDailyLimitError);
+  // 同一天 other 台独立计数，可提交 2 次
+  assert.equal((await createWithdrawalRequest("a", "other", base)).status, "pending");
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='a' AND station_id='other'").run();
+  assert.equal((await createWithdrawalRequest("a", "other", base)).status, "pending");
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='a' AND station_id='other'").run();
+  await assert.rejects(createWithdrawalRequest("a", "other", base), WithdrawalDailyLimitError);
+  // 未单独设置的号台沿用全局默认
+  db.exec("INSERT INTO withdrawal_daily_settings VALUES (1, 3, '2026-12-01T00:00:00.000Z')");
+  assert.equal((await createWithdrawalRequest("a", "third", base)).status, "pending");
 });

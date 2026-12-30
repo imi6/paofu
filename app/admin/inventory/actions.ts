@@ -53,6 +53,14 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
         usernamePrefix: prefixText,
       };
     }
+    let withdrawalDailyLimit: number | null | undefined;
+    const dailyLimitRaw = data.get("withdrawalDailyLimit");
+    if (dailyLimitRaw !== null) {
+      const text = typeof dailyLimitRaw === "string" ? dailyLimitRaw.trim() : "";
+      if (text === "") withdrawalDailyLimit = null;
+      else if (/^\d{1,2}$/.test(text) && Number(text) >= 1 && Number(text) <= 99) withdrawalDailyLimit = Number(text);
+      else throw new DataValidationError("每日提现申请次数必须是 1–99 的整数，留空则使用全局默认。");
+    }
     const added = await saveInventory({
       stationId,
       revision: Number(revision),
@@ -63,6 +71,7 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
         : data.get("credentialProvider") === "oai" ? "oai"
           : data.get("credentialProvider") === "8088" ? "8088" : "apihub",
       withdrawalEnabled: data.get("withdrawalEnabled") === "1",
+      ...(withdrawalDailyLimit !== undefined ? { withdrawalDailyLimit } : {}),
       ...(autoProvision ? { autoProvision } : {}),
     });
     params.set("added", String(added));

@@ -287,11 +287,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存收款方式设置", "Save payout method settings")}</SettingsSubmitButton>
       </AdminActionForm>
 
-      <h3>{t("每日提现申请次数", "Daily withdrawal request limit")}</h3>
+      <h3>{t("默认每日提现申请次数", "Default daily withdrawal request limit")}</h3>
       <p className={styles.muted}>
         {t(
-          `限制每位会员每个自然日（北京时间 00:00–23:59）最多可以提交几次提现申请，默认 1 次，可设置 1–${MAX_WITHDRAWAL_DAILY_LIMIT} 次。达到上限后，会员当天无法再次提交，弹窗会显示今日剩余次数。`,
-          `Limit how many withdrawal requests each member can submit per natural day (Beijing time 00:00–23:59). Default is 1, range 1–${MAX_WITHDRAWAL_DAILY_LIMIT}. Once reached, members cannot submit again that day; the dialog shows the remaining count.`,
+          `作为未单独设置次数号台的默认值：每位会员每个号台每个自然日（北京时间 00:00–23:59）最多可以提交几次提现申请，默认 1 次，可设置 1–${MAX_WITHDRAWAL_DAILY_LIMIT} 次。各号台可在「账号库存」中单独自定义次数；每个号台独立计算，达到上限后该号台当天无法再次提交，弹窗会显示该号台今日剩余次数。`,
+          `Default for platforms without a custom limit: how many withdrawal requests each member can submit per platform per natural day (Beijing time 00:00–23:59). Default is 1, range 1–${MAX_WITHDRAWAL_DAILY_LIMIT}. Each platform can override this in Seat inventory; limits are counted per platform, and the dialog shows the remaining count for that platform.`,
         )}
       </p>
       {params.withdrawalLimitError && <FeedbackNotice tone="error" message={t("提现次数限制保存失败，请检查输入后重试。", "Could not save the daily withdrawal limit. Check the value and try again.")} clearParams={["withdrawalLimitError"]} triggerKey={flashKey} />}

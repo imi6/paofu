@@ -53,21 +53,73 @@ export async function saveWithdrawalDailyLimit(value: unknown): Promise<number> 
   return parsed;
 }
 
-export async function countMemberWithdrawalsToday(memberId: string, now: Date = new Date()): Promise<number> {
+/** Per-station override from station_withdrawal_settings; null means use the global default. */
+export async function getStationWithdrawalDailyLimit(stationId: string): Promise<number | null> {
+  const row = await getDatabase().prepare(
+    "SELECT daily_limit AS dailyLimit FROM station_withdrawal_settings WHERE station_id=?",
+  ).get<{ dailyLimit: number | string | null }>(stationId);
+  if (!row || row.dailyLimit === null || row.dailyLimit === undefined) return null;
+  return normalizeWithdrawalDailyLimit(Number(row.dailyLimit));
+}
+
+/** Resolves the effective daily limit for one station (station override, else global default). */
+export async function resolveStationWithdrawalDailyLimit(stationId: string): Promise<number> {
+  const stationLimit = await getStationWithdrawalDailyLimit(stationId);
+  return stationLimit ?? getWithdrawalDailyLimit();
+}
+
+export async function countMemberWithdrawalsToday(
+  memberId: string,
+  stationId: string,
+  now: Date = new Date(),
+): Promise<number> {
   const { start, end } = beijingDayBounds(now);
   const row = await getDatabase().prepare(`SELECT COUNT(*) AS total FROM member_withdrawal_requests
-    WHERE member_id=? AND created_at>=? AND created_at<?`).get<{ total: number | string }>(memberId, start, end);
+    WHERE member_id=? AND station_id=? AND created_at>=? AND created_at<?`)
+    .get<{ total: number | string }>(memberId, stationId, start, end);
   return Number(row?.total ?? 0);
 }
 
-export async function getMemberWithdrawalQuota(memberId: string, now: Date = new Date()): Promise<{
-  limit: number;
-  used: number;
-  remaining: number;
-}> {
+export type WithdrawalQuota = { limit: number; used: number; remaining: number };
+
+export async function getMemberWithdrawalQuota(
+  memberId: string,
+  stationId: string,
+  now: Date = new Date(),
+): Promise<WithdrawalQuota> {
   const [limit, used] = await Promise.all([
-    getWithdrawalDailyLimit(),
-    countMemberWithdrawalsToday(memberId, now),
+    resolveStationWithdrawalDailyLimit(stationId),
+    countMemberWithdrawalsToday(memberId, stationId, now),
   ]);
   return { limit, used, remaining: Math.max(0, limit - used) };
+}
+
+/** Per-station quotas for every station the member can withdraw from. */
+export async function getMemberWithdrawalQuotas(
+  memberId: string,
+  stationIds: readonly string[],
+  now: Date = new Date(),
+): Promise<Record<string, WithdrawalQuota>> {
+  if (!stationIds.length) return {};
+  const db = getDatabase();
+  const { start, end } = beijingDayBounds(now);
+  const [globalLimit, settingRows, countRows] = await Promise.all([
+    getWithdrawalDailyLimit(),
+    db.prepare("SELECT station_id AS stationId, daily_limit AS dailyLimit FROM station_withdrawal_settings")
+      .all<{ stationId: string; dailyLimit: number | string | null }>(),
+    db.prepare(`SELECT station_id AS stationId, COUNT(*) AS total FROM member_withdrawal_requests
+      WHERE member_id=? AND created_at>=? AND created_at<? GROUP BY station_id`)
+      .all<{ stationId: string; total: number | string }>(memberId, start, end),
+  ]);
+  const stationLimits = new Map(settingRows.map(row => [row.stationId, row.dailyLimit]));
+  const usedByStation = new Map(countRows.map(row => [row.stationId, Number(row.total)]));
+  const quotas: Record<string, WithdrawalQuota> = {};
+  for (const stationId of stationIds) {
+    const rawLimit = stationLimits.get(stationId);
+    const limit = rawLimit === null || rawLimit === undefined
+      ? globalLimit : normalizeWithdrawalDailyLimit(Number(rawLimit));
+    const used = usedByStation.get(stationId) ?? 0;
+    quotas[stationId] = { limit, used, remaining: Math.max(0, limit - used) };
+  }
+  return quotas;
 }

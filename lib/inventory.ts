@@ -27,6 +27,7 @@ export interface InventoryStation extends Stock {
   publicationStatus: AdminStation["publicationStatus"];
   revision: number;
   withdrawalEnabled: boolean;
+  withdrawalDailyLimit: number | null;
   autoProvision: InventoryAutoProvision;
 }
 
@@ -38,6 +39,7 @@ export interface InventoryInput {
   codes: string;
   credentialProvider?: "apihub" | "hotkey" | "oai" | "8088";
   withdrawalEnabled?: boolean;
+  withdrawalDailyLimit?: number | null;
   autoProvision?: { provider?: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix?: string };
 }
 
@@ -120,7 +122,8 @@ export async function inventoryCount(): Promise<number> {
 export async function getAdminInventory(): Promise<InventoryStation[]> {
   const rows = await getDatabase().prepare(`
     SELECT s.id, s.name, s.publication_status AS publicationStatus,
-      COALESCE(i.revision, 0) AS revision, COALESCE(w.enabled, 1) AS withdrawalEnabled, ${stockFields},
+      COALESCE(i.revision, 0) AS revision, COALESCE(w.enabled, 1) AS withdrawalEnabled,
+      w.daily_limit AS withdrawalDailyLimit, ${stockFields},
       a.station_id AS g1ConfigStationId, COALESCE(a.enabled, 0) AS g1Enabled,
       COALESCE(a.target_stock, 0) AS g1TargetStock,
       COALESCE(a.username_prefix, 'xgzzs') AS g1UsernamePrefix,
@@ -184,8 +187,9 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     LEFT JOIN station_oai_auto_provision j ON j.station_id = s.id
     LEFT JOIN station_8088_auto_provision k ON k.station_id = s.id
     ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id
-  `).all<Omit<InventoryStation, "withdrawalEnabled"> & {
+  `).all<Omit<InventoryStation, "withdrawalEnabled" | "withdrawalDailyLimit"> & {
     withdrawalEnabled: number | boolean;
+    withdrawalDailyLimit: number | string | null;
     g1ConfigStationId: string | null;
     g1Enabled: number | boolean;
     g1TargetStock: number;
@@ -278,7 +282,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     g8088UpdatedAt: string | null;
   }>();
   return rows.map(({
-    withdrawalEnabled,
+    withdrawalEnabled, withdrawalDailyLimit,
     g1ConfigStationId, g1Enabled, g1TargetStock, g1UsernamePrefix, g1Status, g1Error,
     g1LastRunAt, g1LastCreatedAt, g1UpdatedAt,
     apiConfigStationId, apiEnabled, apiTargetStock, apiUsernamePrefix, apiStatus, apiError,
@@ -399,6 +403,8 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     return {
       ...station,
       withdrawalEnabled: Boolean(withdrawalEnabled),
+      withdrawalDailyLimit: withdrawalDailyLimit === null || withdrawalDailyLimit === undefined
+        ? null : Number(withdrawalDailyLimit),
       autoProvision: {
         provider: chosen.provider,
         enabled: chosen.enabled,
@@ -554,6 +560,10 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
   if (input.withdrawalEnabled !== undefined && typeof input.withdrawalEnabled !== "boolean") {
     throw new DataValidationError("站内提现开关无效。");
   }
+  if (input.withdrawalDailyLimit !== undefined && input.withdrawalDailyLimit !== null &&
+      (!Number.isSafeInteger(input.withdrawalDailyLimit) || input.withdrawalDailyLimit < 1 || input.withdrawalDailyLimit > 99)) {
+    throw new DataValidationError("每日提现申请次数必须是 1–99 的整数，留空则使用全局默认。");
+  }
   const credentialProvider = input.credentialProvider === undefined ? "apihub" : input.credentialProvider;
   if (credentialProvider !== "apihub" && credentialProvider !== "hotkey" && credentialProvider !== "oai" && credentialProvider !== "8088") {
     throw new DataValidationError("请选择有效的子账号平台。");
@@ -598,10 +608,18 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
       ON DUPLICATE KEY UPDATE mode = VALUES(mode), message = VALUES(message),
         updated_at = VALUES(updated_at), revision = station_inventory.revision + 1
     `).run(stationId, mode, message, now);
-    if (input.withdrawalEnabled !== undefined) {
-      await db.prepare(`INSERT INTO station_withdrawal_settings (station_id, enabled, updated_at)
-        VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled), updated_at=VALUES(updated_at)`)
-        .run(stationId, input.withdrawalEnabled ? 1 : 0, now);
+    if (input.withdrawalEnabled !== undefined || input.withdrawalDailyLimit !== undefined) {
+      const current = await db.prepare(`SELECT enabled, daily_limit AS dailyLimit FROM station_withdrawal_settings
+        WHERE station_id=? FOR UPDATE`).get<{ enabled: number | boolean; dailyLimit: number | string | null }>(stationId);
+      const enabled = input.withdrawalEnabled !== undefined
+        ? (input.withdrawalEnabled ? 1 : 0) : (current ? Number(current.enabled) : 1);
+      const dailyLimit = input.withdrawalDailyLimit !== undefined
+        ? input.withdrawalDailyLimit
+        : (current && current.dailyLimit !== null && current.dailyLimit !== undefined ? Number(current.dailyLimit) : null);
+      await db.prepare(`INSERT INTO station_withdrawal_settings (station_id, enabled, daily_limit, updated_at)
+        VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),
+          daily_limit=VALUES(daily_limit), updated_at=VALUES(updated_at)`)
+        .run(stationId, enabled, dailyLimit, now);
     }
     await insertBatch(stationId, credentials, now);
     if (credentialProvider === "hotkey" && credentials.some(item => item.accountHash)) {

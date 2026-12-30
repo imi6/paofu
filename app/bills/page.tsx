@@ -24,7 +24,7 @@ import {
   priceSettlementInterval,
 } from "@/lib/settlement-pricing-math";
 import { getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
-import { getMemberWithdrawalQuota } from "@/lib/withdrawal-daily-limit";
+import { getMemberWithdrawalQuotas, type WithdrawalQuota } from "@/lib/withdrawal-daily-limit";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { WithdrawalDialog } from "./withdrawal-dialog";
@@ -109,7 +109,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements, withdrawalSettings, quota] = await Promise.all([
+  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements, withdrawalSettings] = await Promise.all([
     getSettlementProfile(member.id),
     getPayoutMethodSettings(),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
@@ -119,7 +119,6 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     getMemberWithdrawalRequests(member.id).catch(() => []),
     getMemberSeatSettlements(member.id).catch(() => new Map<string, SeatSettlement>()),
     getStationWithdrawalSettings().catch(() => ({})),
-    getMemberWithdrawalQuota(member.id).catch(() => ({ limit: 1, used: 0, remaining: 1 })),
   ]);
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
   const requestedStation = typeof params.station === "string" ? params.station : "";
@@ -131,6 +130,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     withdrawalSettings,
   });
   const station = selectBillStation(stationOptions, requestedStation);
+  const quotas = await getMemberWithdrawalQuotas(member.id, stationOptions.map(option => option.id))
+    .catch(() => ({} as Record<string, WithdrawalQuota>));
+  const quotaFor = (stationId: string): WithdrawalQuota => quotas[stationId] ?? { limit: 1, used: 0, remaining: 1 };
   const selectedStation = stationOptions.find(item => item.id === station);
   const linked = linkedAccountSummary(station, bindings ?? [], snapshots ?? []);
   const linkedProvider = linked?.provider ?? "apihub";
@@ -161,6 +163,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     label: payoutDestinationText(destination, locale === "en", true),
   }));
   const withdrawalCopy = (option: BillStationOption) => {
+    const quota = quotaFor(option.id);
     const pending = withdrawals.find(item => item.stationId === option.id && item.status === "pending");
     if (pending) {
       return {
@@ -254,8 +257,8 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                         account={account}
                         statusText={copy.text}
                         canSubmit={copy.canSubmit}
-                        remainingToday={quota.remaining}
-                        dailyLimit={quota.limit}
+                        remainingToday={quotaFor(option.id).remaining}
+                        dailyLimit={quotaFor(option.id).limit}
                         options={payoutOptions}
                         english={locale === "en"}
                       />
