@@ -12,6 +12,8 @@ export function WithdrawalDialog({
   account,
   statusText,
   canSubmit,
+  remainingToday,
+  dailyLimit,
   options,
   english,
 }: {
@@ -21,6 +23,8 @@ export function WithdrawalDialog({
   account: string | null;
   statusText: string;
   canSubmit: boolean;
+  remainingToday: number;
+  dailyLimit: number;
   options: WithdrawalPayoutOption[];
   english: boolean;
 }) {
@@ -65,6 +69,9 @@ export function WithdrawalDialog({
             <div>
               <h3>{t("提现申请", "Withdrawal request")}</h3>
               <p>{statusText}</p>
+              <p className={styles.withdrawQuota} lang={english ? "en" : "zh-CN"}>
+                {t(`今日剩余提现次数：${remainingToday} / ${dailyLimit}`, `Withdrawal requests remaining today: ${remainingToday} / ${dailyLimit}`)}
+              </p>
             </div>
             {canSubmit && (
               <WithdrawalForm memberId={memberId} stationId={stationId} options={options} english={english} />

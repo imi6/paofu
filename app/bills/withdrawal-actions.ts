@@ -13,6 +13,7 @@ import { getRequestAdminPath } from "@/lib/request-admin-path";
 import { getSeatSettlement } from "@/lib/seat-settlements";
 import { getSettlementImage, getSettlementProfile } from "@/lib/settlement-profile";
 import { memberBindings } from "@/lib/station-bindings";
+import { WithdrawalDailyLimitError } from "@/lib/withdrawal-daily-limit";
 import { createWithdrawalRequest, getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
 import { linkedAccountSummary } from "./statement";
 
@@ -98,6 +99,15 @@ export async function requestWithdrawalAction(expectedMemberId: string, stationI
       message: t(`已提交提现申请 ${created.amountUsd} USD，等待管理员处理。`, `Withdrawal request for ${created.amountUsd} USD submitted. Waiting for administrator review.`),
     };
   } catch (error) {
+    if (error instanceof WithdrawalDailyLimitError) {
+      return {
+        ok: false,
+        error: t(
+          `今日提现申请次数已用完（每天最多 ${error.limit} 次，按北京时间 00:00–23:59 计算），请明天再试。`,
+          `You have used all withdrawal requests for today (up to ${error.limit} per day, Beijing time 00:00–23:59). Please try again tomorrow.`,
+        ),
+      };
+    }
     if (error instanceof DataValidationError) {
       return { ok: false, error: t("当前无法提交提现申请，请刷新页面后重试。", "Could not submit the withdrawal request. Refresh and try again.") };
     }

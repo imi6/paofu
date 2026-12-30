@@ -52,6 +52,10 @@ function fixture(t) {
     CREATE TABLE station_withdrawal_settings (
       station_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
     );
+    CREATE TABLE withdrawal_daily_settings (
+      id INTEGER PRIMARY KEY, daily_limit INTEGER NOT NULL, updated_at TEXT NOT NULL
+    );
+    INSERT INTO withdrawal_daily_settings VALUES (1, 99, '2026-12-01T00:00:00.000Z');
     CREATE TABLE station_settlement_prices (
       station_id TEXT PRIMARY KEY, price_cny TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
     );
@@ -471,4 +475,27 @@ test("管理员可按会员筛选提现申请，并读取按会员/号台汇总�
   assert.equal(history.find(item => item.id === aOther.id).status, "rejected");
   assert.deepEqual(await getWithdrawalHistoryForRecords([]), []);
   await assert.rejects(getWithdrawalHistoryForRecords([{ memberId: "bad id", stationId: "desk" }]), DataValidationError);
+});
+
+test("每日提现次数默认 1 次，按北京时间自然日限制，达到上限后拒绝创建", async (t) => {
+  const db = fixture(t);
+  const { WithdrawalDailyLimitError } = require("../lib/withdrawal-daily-limit.ts");
+  db.exec("DELETE FROM withdrawal_daily_settings");
+  const first = await createWithdrawalRequest("a", "desk", base);
+  assert.equal(first.status, "pending");
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='a'").run();
+  await assert.rejects(createWithdrawalRequest("a", "desk", base), WithdrawalDailyLimitError);
+  // 其他会员不受影响
+  assert.equal((await createWithdrawalRequest("b", "desk", base)).status, "pending");
+
+  db.exec("INSERT INTO withdrawal_daily_settings VALUES (1, 2, '2026-12-01T00:00:00.000Z')");
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='a'").run();
+  assert.equal((await createWithdrawalRequest("a", "desk", base)).status, "pending");
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='a'").run();
+  await assert.rejects(createWithdrawalRequest("a", "desk", base), WithdrawalDailyLimitError);
+
+  // 昨天的申请不计入今天
+  db.prepare("UPDATE member_withdrawal_requests SET created_at=? WHERE member_id='a'")
+    .run(new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString());
+  assert.equal((await createWithdrawalRequest("a", "desk", base)).status, "pending");
 });

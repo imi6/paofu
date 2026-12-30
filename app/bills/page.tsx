@@ -24,6 +24,7 @@ import {
   priceSettlementInterval,
 } from "@/lib/settlement-pricing-math";
 import { getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
+import { getMemberWithdrawalQuota } from "@/lib/withdrawal-daily-limit";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { WithdrawalDialog } from "./withdrawal-dialog";
@@ -108,7 +109,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements, withdrawalSettings] = await Promise.all([
+  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements, withdrawalSettings, quota] = await Promise.all([
     getSettlementProfile(member.id),
     getPayoutMethodSettings(),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
@@ -118,6 +119,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     getMemberWithdrawalRequests(member.id).catch(() => []),
     getMemberSeatSettlements(member.id).catch(() => new Map<string, SeatSettlement>()),
     getStationWithdrawalSettings().catch(() => ({})),
+    getMemberWithdrawalQuota(member.id).catch(() => ({ limit: 1, used: 0, remaining: 1 })),
   ]);
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
   const requestedStation = typeof params.station === "string" ? params.station : "";
@@ -170,6 +172,12 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       return {
         canSubmit: false,
         text: t("该号台已关闭站内提现，请前往该号台自己的系统申请提现。", "Platform-side withdrawals are disabled for this platform. Withdraw through the supplier’s own system instead."),
+      };
+    }
+    if (quota.remaining <= 0) {
+      return {
+        canSubmit: false,
+        text: t(`今日提现申请次数已用完（每天最多 ${quota.limit} 次，按北京时间 00:00–23:59 计算），请明天再试。`, `You have used all withdrawal requests for today (up to ${quota.limit} per day, Beijing time 00:00–23:59). Please try again tomorrow.`),
       };
     }
     const withdrawable = option.withdrawableUsd;
@@ -246,6 +254,8 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                         account={account}
                         statusText={copy.text}
                         canSubmit={copy.canSubmit}
+                        remainingToday={quota.remaining}
+                        dailyLimit={quota.limit}
                         options={payoutOptions}
                         english={locale === "en"}
                       />

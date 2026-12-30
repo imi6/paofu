@@ -294,6 +294,7 @@
 }
 .withdrawPanel h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--sp-slate-900); }
 .withdrawPanel p { margin: 0; }
+.withdrawPanel .withdrawQuota { margin-top: 6px; font-size: 12.5px; color: var(--sp-slate-600); }
 .withdrawAction { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .withdrawPayoutField { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--sp-slate-600); }
 .withdrawPayoutField select {

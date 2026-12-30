@@ -5,6 +5,9 @@ const assert = require("node:assert/strict");
 const Module = require("node:module");
 
 class DataValidationError extends Error {}
+class WithdrawalDailyLimitError extends Error {
+  constructor(limit) { super("withdrawal daily limit reached"); this.limit = limit; }
+}
 
 function fixture(t, overrides = {}) {
   const imageCalls = [];
@@ -41,6 +44,7 @@ function fixture(t, overrides = {}) {
     "@/lib/station-bindings": { memberBindings: async () => overrides.bindings ?? [{
       id: "b-1", stationId: "desk", stationName: "Gemini-Never", accountId: "alice", masked: "xx***26", status: "approved",
     }] },
+    "@/lib/withdrawal-daily-limit": { WithdrawalDailyLimitError },
     "@/lib/withdrawal-requests": {
       createWithdrawalRequest: create,
       getMemberWithdrawalRequests: async () => overrides.requests ?? [],
@@ -157,4 +161,14 @@ test("号台关闭站内提现时拒绝提交申请", async (t) => {
   assert.equal(result.ok, false);
   assert.match(result.error, /站内提现/);
   assert.equal(create.mock.callCount(), 0);
+});
+
+test("达到每日提现次数上限时返回明确提示", async (t) => {
+  const { submit } = fixture(t, {
+    create: async () => { throw new WithdrawalDailyLimitError(2); },
+  });
+  const result = await submit("m-1", "desk", "binance");
+  assert.equal(result.ok, false);
+  assert.match(result.error, /今日提现申请次数已用完/);
+  assert.match(result.error, /2 次/);
 });

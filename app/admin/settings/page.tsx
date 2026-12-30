@@ -13,10 +13,11 @@ import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
 import { saveSettingsAction } from "./actions";
 import { saveAdminSecurityAction } from "./security-actions";
-import { saveRuntimeSettingsAction, savePayoutMethodSettingsAction } from "./runtime-actions";
+import { saveRuntimeSettingsAction, savePayoutMethodSettingsAction, saveWithdrawalDailyLimitAction } from "./runtime-actions";
 import { savePlatformGroupsAction } from "./platform-group-actions";
 import { formatPlatformGroupPresetsText, getPlatformGroups } from "@/lib/platform-groups";
 import { getPayoutMethodSettings } from "@/lib/payout-method-settings";
+import { getWithdrawalDailyLimit, MAX_WITHDRAWAL_DAILY_LIMIT } from "@/lib/withdrawal-daily-limit";
 import { saveYesCaptchaSettingsAction } from "../bykey/settings-actions";
 import { SettingsSubmitButton } from "./submit-button";
 import { IconSettings } from "./icon-settings";
@@ -41,6 +42,8 @@ interface SettingsPageProps {
     runtimeSaved?: string;
     payoutError?: string;
     payoutSaved?: string;
+    withdrawalLimitError?: string;
+    withdrawalLimitSaved?: string;
     platformGroupsError?: string;
     platformGroupsSaved?: string;
     captchaError?: string;
@@ -57,7 +60,7 @@ function resolveSettingsTab(
   if (requested && allowed.includes(requested as SettingsTabId)) return requested as SettingsTabId;
   if (params.securityError || params.securitySaved || params.securityRequired) return "security";
   if (params.platformGroupsError || params.platformGroupsSaved) return "platformGroups";
-  if (params.runtimeError || params.runtimeSaved || params.payoutError || params.payoutSaved) return "runtime";
+  if (params.runtimeError || params.runtimeSaved || params.payoutError || params.payoutSaved || params.withdrawalLimitError || params.withdrawalLimitSaved) return "runtime";
   if (params.captchaError || params.captchaSaved) return "captcha";
   if (params.error || params.saved) return "basics";
   return setupOnly ? "security" : "basics";
@@ -66,9 +69,9 @@ function resolveSettingsTab(
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
   const { locale, t } = await getI18n();
-  const [settings, security, runtime, registration, captcha, payoutMethods, platformGroups, params] = await Promise.all([
+  const [settings, security, runtime, registration, captcha, payoutMethods, platformGroups, withdrawalDailyLimit, params] = await Promise.all([
     getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(),
-    getYesCaptchaSettingsForm(), getPayoutMethodSettings(), getPlatformGroups(), searchParams,
+    getYesCaptchaSettingsForm(), getPayoutMethodSettings(), getPlatformGroups(), getWithdrawalDailyLimit(), searchParams,
   ]);
   const setupOnly = process.env.NODE_ENV === "production" && !security.adminTotpConfigured;
   const allowedTabs: SettingsTabId[] = setupOnly
@@ -282,6 +285,28 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           {t("允许绑定微信收款码", "Allow WeChat Pay QR code binding")}
         </label>
         <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存收款方式设置", "Save payout method settings")}</SettingsSubmitButton>
+      </AdminActionForm>
+
+      <h3>{t("每日提现申请次数", "Daily withdrawal request limit")}</h3>
+      <p className={styles.muted}>
+        {t(
+          `限制每位会员每个自然日（北京时间 00:00–23:59）最多可以提交几次提现申请，默认 1 次，可设置 1–${MAX_WITHDRAWAL_DAILY_LIMIT} 次。达到上限后，会员当天无法再次提交，弹窗会显示今日剩余次数。`,
+          `Limit how many withdrawal requests each member can submit per natural day (Beijing time 00:00–23:59). Default is 1, range 1–${MAX_WITHDRAWAL_DAILY_LIMIT}. Once reached, members cannot submit again that day; the dialog shows the remaining count.`,
+        )}
+      </p>
+      {params.withdrawalLimitError && <FeedbackNotice tone="error" message={t("提现次数限制保存失败，请检查输入后重试。", "Could not save the daily withdrawal limit. Check the value and try again.")} clearParams={["withdrawalLimitError"]} triggerKey={flashKey} />}
+      {params.withdrawalLimitSaved && <FeedbackNotice tone="success" message={t("提现次数限制已保存并立即生效。", "Daily withdrawal limit saved and active immediately.")} clearParams={["withdrawalLimitSaved"]} triggerKey={flashKey} />}
+      <AdminActionForm
+        key={`withdrawal-daily-limit:${withdrawalDailyLimit}`}
+        action={saveWithdrawalDailyLimitAction}
+      >
+        <div className={styles.field}>
+          <label htmlFor="withdrawal-daily-limit">{t("每天可申请次数", "Requests allowed per day")}</label>
+          <input className={styles.input} id="withdrawal-daily-limit" name="dailyLimit" type="number"
+            min={1} max={MAX_WITHDRAWAL_DAILY_LIMIT} step={1} required
+            defaultValue={withdrawalDailyLimit} inputMode="numeric" />
+        </div>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存提现次数限制", "Save daily withdrawal limit")}</SettingsSubmitButton>
       </AdminActionForm>
     </section>
   );

@@ -23,6 +23,12 @@ import {
 } from "./withdrawal-summary";
 import { cnyToUsdAmount } from "./settlement-pricing-math";
 import { resolveRate, type RateTable } from "./market-admin";
+import {
+  beijingDayBounds,
+  DEFAULT_WITHDRAWAL_DAILY_LIMIT,
+  normalizeWithdrawalDailyLimit,
+  WithdrawalDailyLimitError,
+} from "./withdrawal-daily-limit";
 
 export type WithdrawalStatus = "pending" | "approved" | "rejected";
 
@@ -246,6 +252,14 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
     const pending = await db.prepare(`SELECT id FROM member_withdrawal_requests
       WHERE member_id=? AND station_id=? AND status='pending' LIMIT 1 FOR UPDATE`).get(memberId, stationId);
     if (pending) throw new DataValidationError(invalid);
+
+    const limitRow = await db.prepare("SELECT daily_limit AS dailyLimit FROM withdrawal_daily_settings WHERE id=1")
+      .get<{ dailyLimit: number | string }>();
+    const dailyLimit = limitRow ? normalizeWithdrawalDailyLimit(Number(limitRow.dailyLimit)) : DEFAULT_WITHDRAWAL_DAILY_LIMIT;
+    const day = beijingDayBounds();
+    const todayRow = await db.prepare(`SELECT COUNT(*) AS total FROM member_withdrawal_requests
+      WHERE member_id=? AND created_at>=? AND created_at<?`).get<{ total: number | string }>(memberId, day.start, day.end);
+    if (Number(todayRow?.total ?? 0) >= dailyLimit) throw new WithdrawalDailyLimitError(dailyLimit);
 
     const quoteRows = await db.prepare(`SELECT amount, unit_text AS unitText, label, sort_order AS sortOrder, id
       FROM station_quotes WHERE station_id=? ORDER BY sort_order, id`)
