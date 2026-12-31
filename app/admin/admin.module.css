@@ -1305,3 +1305,47 @@
   overflow-wrap: anywhere;
 }
 .table td bdi { overflow-wrap: anywhere; }
+
+.reorderColumn {
+  width: 34px;
+  min-width: 34px;
+  white-space: nowrap;
+}
+
+.dragHandle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sp-slate-400, #94a3b8);
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: -2px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.dragHandle:hover,
+.dragHandle:focus-visible {
+  border-color: var(--color-line-subtle, #e2e8f0);
+  background: var(--sp-slate-100, #f1f5f9);
+  color: var(--sp-slate-700, #334155);
+  outline: none;
+}
+
+.table tbody tr.dragging {
+  position: relative;
+  z-index: 2;
+  background: var(--sp-slate-100, #f1f5f9);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+.table tbody tr.dragging .dragHandle {
+  cursor: grabbing;
+}

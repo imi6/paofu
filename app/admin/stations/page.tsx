@@ -32,6 +32,7 @@ import {
   updateStationPublicationAction,
 } from "./actions";
 import { QuickStatusSelect } from "./quick-status";
+import { StationReorder } from "./station-reorder";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -155,6 +156,7 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
           />
         )}
         {params.archived && <FeedbackNotice tone="success" message={t("号台已归档。", "Platform archived.")} clearParams={["archived"]} triggerKey={Date.now()} />}
+        {params.reordered && <FeedbackNotice tone="success" message={t("号台排序已保存。", "Platform order saved.")} clearParams={["reordered"]} triggerKey={Date.now()} />}
         {params.restored && <FeedbackNotice tone="success" message={t("号台已恢复为草稿，请核对后重新发布。", "Platform restored as a draft. Review it before publishing again.")} clearParams={["restored"]} triggerKey={Date.now()} />}
         {params.deleted && <FeedbackNotice tone="success" message={t(`已删除 ${params.deleted} 个号台及其报价。`, `Deleted ${englishCount(params.deleted, "platform")} and all associated quotes.`)} clearParams={["deleted"]} triggerKey={Date.now()} />}
         {params.copied && <FeedbackNotice tone="success" message={t("已复制为草稿，请检查内容后保存。", "Copied to a draft. Review the content before saving.")} clearParams={["copied"]} triggerKey={Date.now()} />}
@@ -311,9 +313,11 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
             <p className={styles.filterNoResults}>{t("没有符合条件的号台。调整筛选条件后再试。", "No matching platforms. Adjust the filters and try again.")}</p>
           ) : (
             <div className={styles.tableWrap}>
+              <StationReorder containerId="station-rows" />
               <table className={styles.table}>
                 <thead>
                   <tr>
+                    <th className={styles.reorderColumn}>{t("排序", "Order")}</th>
                     <th className={styles.selectionColumn}><SelectAllStations className={styles.selectAllStations} /></th>
                     <th>{t("号台", "Platform")}</th>
                     <th>{t("报价", "Quotes")}</th>
@@ -323,9 +327,18 @@ export default async function StationsPage({ searchParams }: StationsPageProps) 
                     <th>{t("操作", "Actions")}</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody id="station-rows">
                   {visibleStations.map((station) => (
-                    <tr key={station.id}>
+                    <tr key={station.id} data-station-id={station.id}>
+                      <td className={styles.reorderColumn}>
+                        <button
+                          type="button"
+                          className={styles.dragHandle}
+                          data-station-drag-handle
+                          aria-label={t(`拖动调整 ${station.name || "未命名号台"} 的排序（也可用上下方向键）`, `Drag to reorder ${station.name || "unnamed platform"} (or use the up/down arrow keys)`)}
+                          title={t("长按拖动排序", "Hold and drag to reorder")}
+                        >⋮⋮</button>
+                      </td>
                       <td>
                         <input form="bulk-form" aria-label={t(`选择${station.name}`, `Select ${station.name}`)} data-publication-status={station.publicationStatus} type="checkbox" name="ids" value={`${station.id}|${station.version}`} />
                       </td>

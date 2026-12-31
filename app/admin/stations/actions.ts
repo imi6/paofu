@@ -12,6 +12,7 @@ import {
   deleteStations,
   getAdminStations,
   getStation,
+  reorderStations,
   saveStation,
   saveStationAliases,
   updatePublicationStatus,
@@ -469,6 +470,29 @@ export async function quickStationCollectionAction(formData: FormData): Promise<
   }
   revalidateStations();
   return { redirectTo: stationsPath(adminPath, "?updated=1") };
+}
+
+export async function reorderStationsAction(formData: FormData): Promise<AdminActionResult> {
+  const auth = await requireActor();
+  if ("unauthorized" in auth) return auth.unauthorized;
+  const { actor, adminPath } = auth;
+  let ids: unknown;
+  try {
+    ids = JSON.parse(readText(formData, "order"));
+  } catch {
+    return { error: "排序列表无效。", redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent("排序列表无效。")) };
+  }
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string")) {
+    return { error: "排序列表无效。", redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent("排序列表无效。")) };
+  }
+  try {
+    await reorderStations(ids as string[], actor);
+  } catch (error) {
+    const msg = getSafeError(error);
+    return { error: msg, redirectTo: stationsPath(adminPath, "?error=" + encodeURIComponent(msg)) };
+  }
+  revalidateStations();
+  return { redirectTo: stationsPath(adminPath, "?reordered=1") };
 }
 
 export interface StationIconActionResult {

@@ -342,8 +342,8 @@ async function readStations(mode: "public" | "admin" | "locked", id?: string): P
     LEFT JOIN station_aliases a ON a.station_id = s.id
     LEFT JOIN station_icons i ON i.station_id = s.id
     ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
-    ORDER BY CASE s.collection_status
-        WHEN 'collecting' THEN 0 WHEN 'full' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
+    ORDER BY ${mode === "public" ? `CASE s.collection_status
+        WHEN 'collecting' THEN 0 WHEN 'full' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,` : ""}
       s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id, q.sort_order, q.id
     ${mode === "locked" ? "FOR UPDATE" : ""}
   `).all(...(id === undefined ? [] : [id]));
@@ -845,6 +845,37 @@ export async function updateCollectionStatus(
       );
     }
     if (publicChanged) await touchSettings(db);
+  });
+}
+
+export async function reorderStations(orderedIds: string[], actor: string): Promise<void> {
+  if (!Array.isArray(orderedIds) || orderedIds.length < 2 || orderedIds.length > 2000) {
+    throw new DataValidationError("排序列表无效。");
+  }
+  const ids = orderedIds.map((id) => (typeof id === "string" ? id.trim() : ""));
+  if (ids.some((id) => !id) || new Set(ids).size !== ids.length) {
+    throw new DataValidationError("排序列表无效。");
+  }
+  const db = getDatabase();
+  await db.transaction(async () => {
+    // Lock in primary-key order to avoid deadlocks with concurrent station edits.
+    const locked = await lockStations(ids, "部分号台已不存在，请刷新列表后重试。");
+    const byId = new Map(locked.map((station) => [station.id, station]));
+    // Reuse the existing sort_order values of the moved stations so hidden/filtered
+    // stations keep their relative position.
+    const orders = locked.map((station) => station.sortOrder).sort((a, b) => a - b);
+    const now = new Date().toISOString();
+    for (let index = 0; index < ids.length; index += 1) {
+      const station = byId.get(ids[index]);
+      if (!station) throw new DataValidationError("部分号台已不存在，请刷新列表后重试。");
+      const nextOrder = Math.min(100000, Math.max(0, orders[index]));
+      if (station.sortOrder === nextOrder) continue;
+      checkChanges(await db.prepare(
+        "UPDATE stations SET sort_order = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?",
+      ).run(nextOrder, now, station.id, station.version), 1);
+      await recordChange(db, station.id, station.name || "未命名号台", "调整排序", actor,
+        { sortOrder: { oldValue: station.sortOrder, newValue: nextOrder } }, now);
+    }
   });
 }
 
