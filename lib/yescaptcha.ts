@@ -232,24 +232,34 @@ export async function solveYesCaptchaTurnstile(
   const fetcher = deps.fetcher ?? fetch;
   const sleep = deps.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)));
   const base = yesCaptchaBase(config.node);
-  const created = await callApi(fetcher, base, "createTask", {
-    clientKey,
-    task: { type: "TurnstileTaskProxyless", websiteURL, websiteKey },
-  });
-  const taskId = created.taskId;
-  if (typeof taskId !== "string" || taskId.length < 8 || taskId.length > 256 || !/^[\x21-\x7e]+$/.test(taskId)) invalidResponse();
+  const proxy = (config.proxy ?? "").trim() ? validateYesCaptchaProxy(config.proxy ?? "") : "";
+  const tasks: JsonObject[] = [{ type: "TurnstileTaskProxyless", websiteURL, websiteKey }];
+  if (proxy) tasks.push({ type: "TurnstileTask", websiteURL, websiteKey, proxy });
+  let lastError: YesCaptchaError | null = null;
+  for (const task of tasks) {
+    try {
+      const created = await callApi(fetcher, base, "createTask", { clientKey, task });
+      const taskId = created.taskId;
+      if (typeof taskId !== "string" || taskId.length < 8 || taskId.length > 256 || !/^[\x21-\x7e]+$/.test(taskId)) invalidResponse();
 
-  for (let attempt = 0; attempt < maxPolls; attempt++) {
-    await sleep(pollMs);
-    const result = await callApi(fetcher, base, "getTaskResult", { clientKey, taskId });
-    if (result.status === "processing") continue;
-    if (result.status === "ready") {
-      const solution = objectValue(result.solution);
-      const token = solution?.token;
-      if (typeof token !== "string" || token.length < 16 || token.length > 8192 || /[\s\p{Cc}]/u.test(token)) invalidResponse();
-      return token;
+      for (let attempt = 0; attempt < maxPolls; attempt++) {
+        await sleep(pollMs);
+        const result = await callApi(fetcher, base, "getTaskResult", { clientKey, taskId });
+        if (result.status === "processing") continue;
+        if (result.status === "ready") {
+          const solution = objectValue(result.solution);
+          const token = solution?.token;
+          if (typeof token !== "string" || token.length < 16 || token.length > 8192 || /[\s\p{Cc}]/u.test(token)) invalidResponse();
+          return token;
+        }
+        invalidResponse();
+      }
+      throw new YesCaptchaError("timeout");
+    } catch (error) {
+      if (!(error instanceof YesCaptchaError)) throw error;
+      lastError = error;
+      if (error.reason === "balance" || error.reason === "config") throw error;
     }
-    invalidResponse();
   }
-  throw new YesCaptchaError("timeout");
+  throw lastError ?? new YesCaptchaError("unavailable");
 }

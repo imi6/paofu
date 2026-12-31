@@ -243,7 +243,12 @@ async function loginSession(
   fetcher: typeof fetch = fetch,
   captcha?: YesCaptchaConfig | null,
 ): Promise<Session> {
-  const token = await captchaToken(captcha, fetcher);
+  let token = "";
+  let captchaError: XlinkError | null = null;
+  try { token = await captchaToken(captcha, fetcher); } catch (error) {
+    if (error instanceof XlinkError) captchaError = error;
+    else throw error;
+  }
   const response = await request(`${baseUrl()}/api/admin-login`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -254,7 +259,7 @@ async function loginSession(
   if (response.status === 400 || response.status === 422) {
     let text = "";
     try { text = (await response.clone().text()).slice(0, 2048); } catch { /* ignore */ }
-    if (/turnstile|captcha|验证/i.test(text)) throw new XlinkError("captchaRequired");
+    if (/turnstile|captcha|验证/i.test(text)) throw captchaError ?? new XlinkError("captchaRequired");
     throw new XlinkError("rejected");
   }
   if (!response.ok) throw new XlinkError("upstream");
