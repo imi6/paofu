@@ -2,7 +2,8 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { beijingDateKey } from "./member-summary";
-import { getDatabase } from "./mysql";
+import { getDatabase, type Database } from "./mysql";
+import { recordPriceHistory } from "./price-history";
 
 export interface QuoteSchedule {
   id: string;
@@ -88,6 +89,58 @@ export async function createSchedule(input: {
   return id;
 }
 
+function priceUnits(amount: string): bigint | null {
+  const trimmed = amount.trim();
+  if (trimmed.length > 24 || !/^\d+(?:\.\d{1,4})?$/.test(trimmed)) return null;
+  const [whole, fraction = ""] = trimmed.split(".");
+  return BigInt(whole + fraction.padEnd(4, "0"));
+}
+
+async function applyQuoteSchedule(db: Database, row: {
+  id: string; stationId: string; label: string; unitText: string; amount: string;
+}, appliedAt: string): Promise<boolean> {
+  const station = await db.prepare(`SELECT id, publication_status AS publicationStatus
+    FROM stations WHERE id = ? FOR UPDATE`).get<{ id: string; publicationStatus: string }>(row.stationId);
+  if (!station) return false;
+  const quotes = await db.prepare(`SELECT id, label, unit_text AS unitText, amount, price_increased AS priceIncreased
+    FROM station_quotes WHERE station_id = ? ORDER BY sort_order, id FOR UPDATE`).all<{
+      id: string; label: string; unitText: string; amount: string; priceIncreased: number | boolean;
+    }>(row.stationId);
+  const match = quotes.find(quote => quote.label.trim() === row.label.trim() && quote.unitText.trim() === row.unitText.trim());
+  if (!match) return false;
+  const nextAmount = row.amount.trim();
+  if (!priceUnits(nextAmount)) return false;
+  const beforeUnits = priceUnits(match.amount);
+  const afterUnits = priceUnits(nextAmount);
+  const increased = beforeUnits !== null && afterUnits !== null && beforeUnits !== afterUnits
+    ? afterUnits > beforeUnits
+    : Boolean(match.priceIncreased);
+  await db.prepare(`UPDATE station_quotes SET amount = ?, price_increased = ? WHERE id = ?`)
+    .run(nextAmount, increased ? 1 : 0, match.id);
+
+  const beforeQuotes = quotes.map(quote => ({ label: quote.label, unitText: quote.unitText, amount: quote.amount }));
+  const afterQuotes = quotes.map(quote => (quote.id === match.id ? { ...quote, amount: nextAmount } : quote));
+  if (station.publicationStatus === "published") {
+    await db.prepare(`UPDATE stations SET public_updated_at = ?, updated_at = ?, version = version + 1 WHERE id = ?`)
+      .run(appliedAt, appliedAt, row.stationId);
+    await recordPriceHistory(
+      db,
+      { id: row.stationId, publicationStatus: "published", quotes: beforeQuotes },
+      { id: row.stationId, publicationStatus: "published", quotes: afterQuotes },
+      appliedAt,
+    );
+  }
+  const { applyStationManagedSettlementPrice } = await import("./settlement-pricing");
+  await applyStationManagedSettlementPrice(
+    db,
+    row.stationId,
+    afterQuotes.map(quote => ({ id: quote.id, label: quote.label, unitText: quote.unitText, amount: quote.amount })),
+    "定时调价",
+    appliedAt,
+  );
+  return true;
+}
+
 /** Applies every due price preview (effective date <= today in Beijing time) to station_quotes once. */
 export async function applyDueQuoteSchedules(now: Date = new Date()): Promise<void> {
   const today = beijingDateKey(now);
@@ -112,10 +165,11 @@ export async function applyDueQuoteSchedules(now: Date = new Date()): Promise<vo
         "SELECT schedule_id FROM station_quote_schedule_applications WHERE schedule_id = ?",
       ).get(row.id);
       if (applied) continue;
-      await db.prepare(`UPDATE station_quotes SET amount = ?
-        WHERE station_id = ? AND label = ? AND unit_text = ?`).run(row.amount, row.stationId, row.label, row.unitText);
+      const appliedAt = new Date(now).toISOString();
+      const changed = await applyQuoteSchedule(db, row, appliedAt);
+      if (!changed) continue;
       await db.prepare(`INSERT INTO station_quote_schedule_applications (schedule_id, applied_at)
-        VALUES (?, ?)`).run(row.id, now.toISOString());
+        VALUES (?, ?)`).run(row.id, appliedAt);
     }
   });
 }

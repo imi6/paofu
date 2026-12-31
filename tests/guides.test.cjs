@@ -43,7 +43,7 @@ test("教程校验：外链模式要求合法 http/https 链接", () => {
 
   assert.throws(() => guides.validateGuideInput({
     title: "缺少链接", mode: "link", publicationStatus: "published",
-  }), /需要填写教程链接/);
+  }), /外部教程链接/);
   assert.throws(() => guides.validateGuideInput({
     title: "脚本链接", mode: "link", publicationStatus: "published",
     externalUrl: "javascript:alert(1)",

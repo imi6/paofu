@@ -137,6 +137,11 @@ test("价格预告到生效日自动更新对应报价档位，已应用后不�
   });
   await applyDueQuoteSchedules();
   assert.equal((await db.prepare("SELECT amount FROM station_quotes WHERE id = 'test-price'").get()).amount, "2.50");
+  const history = await db.prepare(`SELECT amount, previous_amount AS previous FROM public_price_history
+    WHERE station_id = 'live' ORDER BY id DESC LIMIT 1`).get();
+  assert.equal(history.amount, "2.50");
+  assert.equal(history.previous, "1.90");
+  assert.ok((await db.prepare("SELECT public_updated_at AS updatedAt FROM stations WHERE id = 'live'").get()).updatedAt);
   assert.ok(!(await listUpcomingSchedules()).some(item => item.id === id));
   await db.prepare("UPDATE station_quotes SET amount = '3.00' WHERE id = 'test-price'").run();
   await applyDueQuoteSchedules();

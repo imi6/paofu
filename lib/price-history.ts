@@ -5,6 +5,11 @@ import type { MarketEvent, PriceBasis, PricePoint } from "./portal-types";
 import type { PublicStation, Station, StationQuote } from "./types";
 
 type Quote = Pick<StationQuote, "label" | "unitText" | "amount">;
+type PriceStation = {
+  id: string;
+  publicationStatus: Station["publicationStatus"];
+  quotes: Quote[];
+};
 type Adjustment = Required<Pick<MarketEvent, "stationId" | "stationName" | "label" | "unit" | "before" | "after">> & {
   sequenceId: number | string;
   effectiveMs: number;
@@ -79,7 +84,7 @@ export async function initPriceHistory(db: Database): Promise<void> {
   });
 }
 
-function publicQuotes(station: Station | null) {
+function publicQuotes(station: PriceStation | null) {
   const quotes = new Map<string, Quote>();
   if (station?.publicationStatus !== "published") return quotes;
   for (const quote of station.quotes) {
@@ -94,8 +99,8 @@ function publicQuotes(station: Station | null) {
 /** Called inside the station write transaction. A null amount ends a public interval. */
 export async function recordPriceHistory(
   db: Database,
-  before: Station | null,
-  after: Station | null,
+  before: PriceStation | null,
+  after: PriceStation | null,
   at: string,
 ): Promise<void> {
   if (!after) {

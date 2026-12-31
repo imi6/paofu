@@ -31,6 +31,15 @@ export function GuideForm({ guide, stations, adminPath }: GuideFormProps) {
   const [state, formAction, pending] = useActionState<SaveGuideState, FormData>(saveGuideAction, { error: "" });
   const navPending = useAdminActionRedirect(state);
   const [mode, setMode] = useState<Guide["mode"]>(guide?.mode ?? "native");
+  const [title, setTitle] = useState(guide?.title ?? "");
+  const [platform, setPlatform] = useState(guide?.platform ?? "");
+  const [model, setModel] = useState(guide?.model ?? "");
+  const [summary, setSummary] = useState(guide?.summary ?? "");
+  const [publicationStatus, setPublicationStatus] = useState<Guide["publicationStatus"]>(guide?.publicationStatus ?? "published");
+  const [stationId, setStationId] = useState(guide?.stationId ?? "");
+  const [sortOrder, setSortOrder] = useState(String(guide?.sortOrder ?? 0));
+  const [externalUrl, setExternalUrl] = useState(guide?.externalUrl ?? "");
+  const [content, setContent] = useState(guide?.content ?? "");
   const [steps, setSteps] = useState<StepDraft[]>(
     guide?.steps.length
       ? guide.steps.map(step => ({ title: step.title, body: step.body, imageUrl: step.imageUrl }))
@@ -56,23 +65,23 @@ export function GuideForm({ guide, stations, adminPath }: GuideFormProps) {
     <form action={formAction} className={styles.card}>
       {guide && <input type="hidden" name="id" value={guide.id} />}
       {guide && <input type="hidden" name="version" value={guide.version} />}
-      {state.error && <p className={styles.error}>{state.error}</p>}
+      {state.error && <p className={styles.error} role="alert">{state.error}</p>}
       <div className={styles.grid}>
         <div className={styles.field}>
           <label htmlFor="guide-title">{t("教程标题", "Title")}</label>
-          <input id="guide-title" name="title" className={styles.input} defaultValue={guide?.title ?? ""} maxLength={160} required />
+          <input id="guide-title" name="title" className={styles.input} value={title} onChange={event => setTitle(event.target.value)} maxLength={160} />
         </div>
         <div className={styles.field}>
           <label htmlFor="guide-platform">{t("平台标识（用于分组，如 cloud / g1 / p8088）", "Platform key (for grouping, e.g. cloud / g1 / p8088)")}</label>
-          <input id="guide-platform" name="platform" className={styles.input} defaultValue={guide?.platform ?? ""} maxLength={64} placeholder="p8088" />
+          <input id="guide-platform" name="platform" className={styles.input} value={platform} onChange={event => setPlatform(event.target.value)} maxLength={64} placeholder="p8088" />
         </div>
         <div className={styles.field}>
           <label htmlFor="guide-model">{t("模型名称（可选，如 Gemini / GCP300）", "Model name (optional, e.g. Gemini / GCP300)")}</label>
-          <input id="guide-model" name="model" className={styles.input} defaultValue={guide?.model ?? ""} maxLength={64} />
+          <input id="guide-model" name="model" className={styles.input} value={model} onChange={event => setModel(event.target.value)} maxLength={64} />
         </div>
         <div className={styles.field}>
           <label htmlFor="guide-summary">{t("教程简介", "Summary")}</label>
-          <input id="guide-summary" name="summary" className={styles.input} defaultValue={guide?.summary ?? ""} maxLength={500} />
+          <input id="guide-summary" name="summary" className={styles.input} value={summary} onChange={event => setSummary(event.target.value)} maxLength={500} />
         </div>
         <div className={styles.field}>
           <label htmlFor="guide-mode">{t("教程类型", "Type")}</label>
@@ -83,14 +92,14 @@ export function GuideForm({ guide, stations, adminPath }: GuideFormProps) {
         </div>
         <div className={styles.field}>
           <label htmlFor="guide-status">{t("发布状态", "Status")}</label>
-          <select id="guide-status" name="publicationStatus" className={styles.select} defaultValue={guide?.publicationStatus ?? "published"}>
+          <select id="guide-status" name="publicationStatus" className={styles.select} value={publicationStatus} onChange={event => setPublicationStatus(event.target.value as Guide["publicationStatus"])}>
             <option value="published">{t("已发布", "Published")}</option>
             <option value="draft">{t("草稿", "Draft")}</option>
           </select>
         </div>
         <div className={styles.field}>
           <label htmlFor="guide-station">{t("绑定号台（保存即绑定）", "Bind to platform (saved on submit)")}</label>
-          <select id="guide-station" name="stationId" className={styles.select} defaultValue={guide?.stationId ?? ""}>
+          <select id="guide-station" name="stationId" className={styles.select} value={stationId} onChange={event => setStationId(event.target.value)}>
             <option value="">{t("不绑定号台（公开展示）", "No platform (shown publicly)")}</option>
             {stations.map(station => (
               <option key={station.id} value={station.id}>
@@ -101,19 +110,19 @@ export function GuideForm({ guide, stations, adminPath }: GuideFormProps) {
         </div>
         <div className={styles.field}>
           <label htmlFor="guide-sort">{t("排序（数字越小越靠前）", "Sort order (smaller first)")}</label>
-          <input id="guide-sort" name="sortOrder" className={styles.input} type="number" defaultValue={guide?.sortOrder ?? 0} />
+          <input id="guide-sort" name="sortOrder" className={styles.input} type="number" value={sortOrder} onChange={event => setSortOrder(event.target.value)} />
         </div>
       </div>
 
       {mode === "link" ? (
         <div className={styles.field}>
           <label htmlFor="guide-url">{t("外部教程链接", "External tutorial URL")}</label>
-          <input id="guide-url" name="externalUrl" className={styles.input} type="url" defaultValue={guide?.externalUrl ?? ""} maxLength={1024} placeholder="https://" />
+          <input id="guide-url" name="externalUrl" className={styles.input} type="url" value={externalUrl} onChange={event => setExternalUrl(event.target.value)} maxLength={1024} placeholder="https://" />
         </div>
       ) : (
         <div className={styles.field}>
           <label htmlFor="guide-content">{t("教程正文（可选，显示在步骤前）", "Intro text (optional, shown before steps)")}</label>
-          <textarea id="guide-content" name="content" className={styles.textarea} defaultValue={guide?.content ?? ""} rows={4} maxLength={20000} />
+          <textarea id="guide-content" name="content" className={styles.textarea} value={content} onChange={event => setContent(event.target.value)} rows={4} maxLength={20000} />
         </div>
       )}
 

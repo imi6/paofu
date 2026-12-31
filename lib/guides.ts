@@ -193,7 +193,7 @@ export function validateGuideInput(input: GuideInput): ValidatedGuide {
     throw new DataValidationError("发布状态不正确。");
   }
   const externalUrl = text(input.externalUrl, 1024, "外部链接");
-  if (input.mode === "link" && !externalUrl) throw new DataValidationError("外链教程需要填写教程链接。");
+  if (input.mode === "link" && !externalUrl) throw new DataValidationError("外链教程需要填写外部教程链接。");
   if (externalUrl && !isSafeHttpUrl(externalUrl)) {
     throw new DataValidationError("教程链接必须是有效的 http 或 https 地址。");
   }
@@ -208,10 +208,10 @@ export function validateGuideInput(input: GuideInput): ValidatedGuide {
       throw new DataValidationError(`第 ${index + 1} 步图片地址必须是有效的 http/https 地址或以 / 开头的站内路径。`);
     }
     if (!stepTitle && !body && !imageUrl) return null;
-    if (!body && !imageUrl) throw new DataValidationError(`第 ${index + 1} 步请填写正文或图片。`);
+    if (!body && !imageUrl) throw new DataValidationError(`第 ${index + 1} 步缺少正文或图片，请补充正文或图片。`);
     return { title: stepTitle, body, imageUrl, sortOrder: index };
   }).filter((step): step is NonNullable<typeof step> => step !== null);
-  if (input.mode === "native" && steps.length === 0) throw new DataValidationError("图文教程至少需要填写一个步骤。");
+  if (input.mode === "native" && steps.length === 0) throw new DataValidationError("图文教程至少需要填写一个步骤，请填写第 1 步的正文或图片。");
   const stationId = text(input.stationId, 128, "绑定号台") || null;
   const sortOrder = input.sortOrder == null ? 0 : Number(input.sortOrder);
   if (!Number.isFinite(sortOrder) || Math.abs(sortOrder) > 1_000_000) throw new DataValidationError("排序值不正确。");
