@@ -70,6 +70,7 @@ export async function queryXlinkAction(formData: FormData): Promise<XlinkAdminQu
         case "invalidUsername": return { ok: false, message: t("请填写有效的 Xlink 总供应商账号。", "Enter a valid Xlink supplier account.") };
         case "invalidPassword": return { ok: false, message: t("请填写有效的 Xlink 总供应商密码。", "Enter a valid Xlink supplier password.") };
         case "auth": return { ok: false, message: t("Xlink 总供应商账号或密码不正确。", "The Xlink supplier account or password is incorrect.") };
+        case "session": return { ok: false, message: t("Xlink 登录成功但会话校验失败，请稍后重试。", "Xlink sign-in succeeded but the session check failed. Try again later.") };
         case "timeout": return { ok: false, message: t("Xlink 请求超时，请稍后重试。", "The Xlink request timed out. Try again later.") };
         case "network": return { ok: false, message: t("暂时无法连接 Xlink 平台，请稍后重试。", "Could not reach the Xlink platform. Try again later.") };
         case "unavailable": return { ok: false, message: t("暂时无法从 Xlink 平台获取数据，请稍后重试。", "Could not retrieve data from the Xlink platform. Try again later.") };

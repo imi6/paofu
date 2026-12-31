@@ -9,6 +9,7 @@ export type XlinkErrorCode =
   | "invalidUsername"
   | "invalidPassword"
   | "auth"
+  | "session"
   | "unavailable"
   | "timeout"
   | "network"
@@ -222,7 +223,7 @@ async function captchaToken(
       else config = null;
     }
   }
-  if (!config) return "";
+  if (!config) throw new XlinkError("captcha_not_configured");
   try {
     return await solveYesCaptchaTurnstile(config, {
       websiteURL: `${baseUrl()}/`,
@@ -254,17 +255,23 @@ async function loginSession(
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ username, password, turnstile_token: token }),
   }, fetcher);
-  if (response.status === 401 || response.status === 403) throw new XlinkError("auth");
-  if (response.status === 429) throw new XlinkError("rateLimited");
-  if (response.status === 400 || response.status === 422) {
+  if (response.status === 401 || response.status === 403 || response.status === 400 || response.status === 422) {
     let text = "";
     try { text = (await response.clone().text()).slice(0, 2048); } catch { /* ignore */ }
-    if (/turnstile|captcha|验证/i.test(text)) throw captchaError ?? new XlinkError("captchaRequired");
+    if (/turnstile|captcha|验证|人机/i.test(text)) throw captchaError ?? new XlinkError("captchaRequired");
+    if (captchaError && captchaError.code !== "captcha_not_configured") throw captchaError;
+    if (response.status === 401 || response.status === 403) throw new XlinkError("auth");
     throw new XlinkError("rejected");
   }
+  if (response.status === 429) throw new XlinkError("rateLimited");
   if (!response.ok) throw new XlinkError("upstream");
   const body = await readJson(response);
-  if (!isObject(body) || body.ok !== true) throw new XlinkError("auth");
+  if (!isObject(body) || body.ok !== true) {
+    const detail = JSON.stringify(body).slice(0, 2048);
+    if (/turnstile|captcha|验证|人机/i.test(detail)) throw captchaError ?? new XlinkError("captchaRequired");
+    if (captchaError && captchaError.code !== "captcha_not_configured") throw captchaError;
+    throw new XlinkError("auth");
+  }
   return { cookie: sessionCookie(response), username };
 }
 
@@ -272,7 +279,7 @@ async function getJson(session: Session, path: string, fetcher: typeof fetch): P
   const response = await request(`${baseUrl()}${path}`, {
     headers: { accept: "application/json", cookie: session.cookie },
   }, fetcher);
-  if (response.status === 401 || response.status === 403) throw new XlinkError("auth");
+  if (response.status === 401 || response.status === 403) throw new XlinkError("session");
   if (response.status === 429) throw new XlinkError("rateLimited");
   if (!response.ok) throw new XlinkError("upstream");
   return await readJson(response);

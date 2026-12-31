@@ -285,6 +285,7 @@ function autoStatusText(
     username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
   } : xlink ? {
     auth: ["Xlink 总供应商账号或密码不正确，请到「供应商」页更新。", "The Xlink supplier account or password is incorrect. Update it on the Suppliers page."],
+    session: ["Xlink 登录成功但会话校验失败，稍后会自动重试。", "Xlink sign-in succeeded but the session check failed; it will retry automatically."],
     invalidUsername: ["Xlink 总供应商账号配置无效，请到「供应商」页更新。", "The saved Xlink supplier credentials are invalid. Update them on the Suppliers page."],
     invalidPassword: ["Xlink 总供应商账号配置无效，请到「供应商」页更新。", "The saved Xlink supplier credentials are invalid. Update them on the Suppliers page."],
     forbidden: ["当前 Xlink 账号没有创建下级账号的权限。", "This Xlink account is not allowed to create child accounts."],

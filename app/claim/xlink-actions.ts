@@ -91,6 +91,7 @@ function xlinkErrorMessage(code: XlinkError["code"]): string {
     case "invalidUsername": return "请填写有效的 Xlink 总供应商账号。";
     case "invalidPassword": return "请填写有效的 Xlink 总供应商密码。";
     case "auth": return "Xlink 总供应商账号或密码不正确。";
+    case "session": return "Xlink 登录成功但会话校验失败，请稍后重试。";
     case "unavailable": return "暂时无法从 Xlink 总供应商获取数据，请稍后重试。";
     case "timeout": return "Xlink 总供应商请求超时，请稍后重试。";
     case "network": return "无法连接 Xlink 总供应商服务器，请稍后重试。";
@@ -111,6 +112,7 @@ function englishMessage(code: XlinkError["code"]): string {
     case "invalidUsername": return "Enter a valid Xlink supplier account.";
     case "invalidPassword": return "Enter a valid Xlink supplier password.";
     case "auth": return "The Xlink supplier account or password is incorrect.";
+    case "session": return "Xlink sign-in succeeded but the session check failed. Try again later.";
     case "unavailable": return "Could not retrieve data from the Xlink supplier. Try again later.";
     case "timeout": return "The Xlink supplier request timed out. Try again later.";
     case "network": return "Could not connect to the Xlink supplier server. Try again later.";
