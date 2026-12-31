@@ -126,6 +126,7 @@ test("Xlink creates a child account and reports duplicate usernames as conflicts
   const body = JSON.parse(createCall.init.body);
   assert.equal(body.username, "foo001");
   assert.equal(body.role, "agent");
+  assert.equal(body.custom_customer_rate, 1.8);
 
   mockFetch((url, init) => {
     if (url.endsWith("/api/admin-login")) return login();

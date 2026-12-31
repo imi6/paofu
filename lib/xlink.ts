@@ -236,6 +236,8 @@ async function captchaToken(
   }
 }
 
+const XLINK_DEFAULT_CUSTOMER_RATE = 1.8;
+
 type Session = { cookie: string; username: string };
 
 async function loginSession(
@@ -475,7 +477,7 @@ export async function openXlinkProvisionClient(
             password: valid.password,
             role: "agent",
             max_children: 0,
-            custom_customer_rate: 0,
+            custom_customer_rate: XLINK_DEFAULT_CUSTOMER_RATE,
             note: "",
           }),
         }, fetcher);
