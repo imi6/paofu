@@ -146,14 +146,12 @@ async function applyQuoteSchedule(db: Database, row: {
  * Backfill the missing adjustment row from the application record so 调价动态 shows it.
  */
 async function reconcileAppliedScheduleHistory(db: Database): Promise<void> {
-  await db.transaction(async () => {
   const applied = await db.prepare(`
     SELECT q.station_id AS stationId, q.label, q.unit_text AS unitText, q.amount, a.applied_at AS appliedAt
     FROM station_quote_schedule_applications a
     JOIN station_quote_schedules q ON q.id = a.schedule_id
-    JOIN stations s ON s.id = q.station_id AND s.publication_status = 'published'
-    FOR UPDATE
   `).all<{ stationId: string; label: string; unitText: string; amount: string; appliedAt: string }>();
+  if (!applied.length) return;
   for (const row of applied) {
     const appliedMs = Date.parse(row.appliedAt);
     const label = row.label.trim();
@@ -177,7 +175,6 @@ async function reconcileAppliedScheduleHistory(db: Database): Promise<void> {
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(row.stationId, label, unitText, appliedMs, amount, previous.amount);
   }
-  });
 }
 
 /** Applies every due price preview (effective date <= today in Beijing time) to station_quotes once. */
