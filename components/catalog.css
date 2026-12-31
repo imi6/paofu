@@ -10,6 +10,13 @@
 }
 
 /* ── Open-Canvas Hero Header ──────────────────────────────────────────── */
+.pf-announcement-slot {
+  width: 100%;
+  margin-bottom: 18px;
+}
+.pf-announcement-top {
+  margin-bottom: 22px;
+}
 .pf-hero-header {
   display: flex;
   flex-wrap: wrap;

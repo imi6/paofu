@@ -22,6 +22,7 @@ import type { QuoteSchedule } from "@/lib/quote-schedule";
 import { FollowMenu } from "./follows";
 import { Calculator } from "./market-tools";
 import { NotificationCenter } from "./notification-center";
+import { AnnouncementTicker } from "./announcement-ticker";
 import { OnboardingTour, triggerOnboardingTour } from "./onboarding-tour";
 import { BrandMark, Icon } from "./portal-icons";
 import { SiteIcon } from "./icon-provider";
@@ -210,6 +211,12 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
   const progressDoneTimer = useRef<number | null>(null);
   const [choice, setChoice] = useState<{ stationId?: string; quoteId?: string; revision: number }>({ revision: 0 });
   const { settings, stations, events } = market;
+  const tickerAnnouncements = market.announcements?.length
+    ? market.announcements
+    : settings.announcement
+      ? displayContent(settings.announcement, locale).split("\n").map(line => line.trim()).filter(Boolean)
+        .map((line, index) => ({ id: `legacy-${index}`, title: line, content: line }))
+      : [];
 
   const calculate = useCallback((stationId?: string, quoteId?: string) => {
     setChoice(old => ({ stationId, quoteId, revision: old.revision + 1 }));
@@ -560,6 +567,11 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
           </div>
         </header>
         <main id="pf-main" className="pf-width pf-main">
+          {tickerAnnouncements.length > 0 && (
+            <div className="pf-announcement-slot pf-announcement-top">
+              <AnnouncementTicker announcements={tickerAnnouncements} />
+            </div>
+          )}
           <div key={pathname} className="pf-page-stage" data-navigating={pendingPath ? "true" : "false"}>
             {children}
           </div>
