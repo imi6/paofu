@@ -84,7 +84,7 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
 export function UpdatesFeed({ view }: { view: "changes" | "history" }) {
   const { locale, t } = useI18n();
   const kinds = [["", t("全部", "All")], ["notice", t("公告", "Notices")], ["price", t("调价", "Rate changes")]] as const;
-  const { market: { events, stations }, refresh, pending, failed } = useMarket();
+  const { market: { events, stations }, pending, failed } = useMarket();
   const { ids } = useFollows();
   const filters = readFilters(useSearchParams());
   const history = view === "history";
@@ -95,7 +95,6 @@ export function UpdatesFeed({ view }: { view: "changes" | "history" }) {
   const { visible, counts } = filterEvents(events, filters, ids, locale);
   const search = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(false);
-  const [refreshed, setRefreshed] = useState(false);
   const reading = filters.followed && !ready;
   const noFollows = filters.followed && !stations.some(s => ids.includes(s.id));
   useEffect(() => { setReady(true); }, []);
@@ -129,16 +128,10 @@ export function UpdatesFeed({ view }: { view: "changes" | "history" }) {
         <div>
           <h1>{t("价格记录", "Price history")} <span className={styles.zone}>{t("北京时间", "Beijing time")}</span></h1>
         </div>
-        <button
-          type="button"
-          className="pf-btn pf-secondary"
-          disabled={pending}
-          onClick={async () => setRefreshed(!!(await refresh()))}
-        >
-          <Icon name="refresh" size={14} />{pending ? t("刷新中…", "Refreshing…") : t("刷新", "Refresh")}
-        </button>
+        <div className={styles.headingTabs}>
+          <PriceRecordTabs active={history ? "history" : "changes"} />
+        </div>
       </header>
-      <PriceRecordTabs active={history ? "history" : "changes"} />
       {failed && (
         <p className={styles.warning} role="alert">
           {t("刷新失败，已保留上次的数据。请检查网络后重新刷新。", "Refresh failed. The previous data is still visible. Check your connection and try again.")}
@@ -233,7 +226,6 @@ export function UpdatesFeed({ view }: { view: "changes" | "history" }) {
           <span role="status">
             {reading ? t("正在读取本机关注…", "Loading followed platforms…") : (
               <>
-                {refreshed && !pending && !failed && t("已刷新 · ", "Refreshed · ")}
                 {t(`共 ${visible.length} 条动态`, `${visible.length} ${visible.length === 1 ? "update" : "updates"}`)}
               </>
             )}

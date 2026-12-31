@@ -342,6 +342,8 @@
 
 .zone { font-size: 12px; font-weight: 450; color: var(--sp-slate-500); margin-inline-start: 5px; letter-spacing: 0; }
 .page:has(.views) .heading { padding-bottom: 0; border: 0; margin-bottom: 16px; }
+.headingTabs { margin-left: auto; }
+.headingTabs nav { margin-bottom: 0; }
 .views {
   display: inline-flex;
   max-width: 100%;
