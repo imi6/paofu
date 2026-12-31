@@ -158,11 +158,20 @@ async function reconcileAppliedScheduleHistory(db: Database): Promise<void> {
     const unitText = row.unitText.trim();
     const amount = row.amount.trim();
     if (!Number.isFinite(appliedMs) || !unitText || priceUnits(amount) === null) continue;
+    // Remove earlier duplicate backfills for the same applied schedule, keeping the first row.
+    await db.prepare(`
+      DELETE h1 FROM public_price_history h1
+      JOIN public_price_history h2
+        ON h1.station_id = h2.station_id AND h1.label = h2.label AND h1.unit_text = h2.unit_text
+        AND h1.effective_ms = h2.effective_ms AND h1.amount = h2.amount
+        AND h1.previous_amount = h2.previous_amount AND h1.id > h2.id
+      WHERE h1.station_id = ? AND h1.label = ? AND h1.unit_text = ? AND h1.effective_ms = ?
+    `).run(row.stationId, label, unitText, appliedMs);
     const existing = await db.prepare(`
       SELECT id FROM public_price_history
-      WHERE station_id = ? AND label = ? AND unit_text = ? AND effective_ms = ? AND amount = ?
+      WHERE station_id = ? AND label = ? AND unit_text = ? AND effective_ms = ?
       LIMIT 1
-    `).get(row.stationId, label, unitText, appliedMs, amount);
+    `).get(row.stationId, label, unitText, appliedMs);
     if (existing) continue;
     const previous = await db.prepare(`
       SELECT amount FROM public_price_history
@@ -172,8 +181,13 @@ async function reconcileAppliedScheduleHistory(db: Database): Promise<void> {
     if (!previous || priceUnits(previous.amount) === priceUnits(amount)) continue;
     await db.prepare(`
       INSERT INTO public_price_history (station_id, label, unit_text, effective_ms, amount, previous_amount)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(row.stationId, label, unitText, appliedMs, amount, previous.amount);
+      SELECT ?, ?, ?, ?, ?, ? FROM DUAL
+      WHERE NOT EXISTS (
+        SELECT 1 FROM public_price_history
+        WHERE station_id = ? AND label = ? AND unit_text = ? AND effective_ms = ?
+      )
+    `).run(row.stationId, label, unitText, appliedMs, amount, previous.amount,
+      row.stationId, label, unitText, appliedMs);
   }
 }
 
