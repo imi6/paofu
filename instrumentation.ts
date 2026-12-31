@@ -40,6 +40,8 @@ export async function register() {
     startOaiAutoProvisionWorker();
     const { startGateway8088AutoProvisionWorker } = await import("./lib/8088-auto-provision");
     startGateway8088AutoProvisionWorker();
+    const { startXlinkAutoProvisionWorker } = await import("./lib/xlink-auto-provision");
+    startXlinkAutoProvisionWorker();
     {
       const { flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };

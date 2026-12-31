@@ -11,6 +11,7 @@ import { completeNonoapiClaimSnapshot } from "@/lib/nonoapi-claim-snapshot";
 import { completeBykeyClaimSnapshot } from "@/lib/bykey-claim-snapshot";
 import { completeHotkeyClaimSnapshot } from "@/lib/hotkey-sync";
 import { completeGateway8088ClaimSnapshot } from "@/lib/8088-claim-snapshot";
+import { completeXlinkClaimSnapshot } from "@/lib/xlink-claim-snapshot";
 import { getSettlementProfile, hasPayoutAddress } from "@/lib/settlement-profile";
 import { DataValidationError } from "@/lib/db";
 
@@ -34,6 +35,7 @@ export async function claimAction(station: string, expectedMember: string): Prom
       if (!snapshot) snapshot = await completeBykeyClaimSnapshot(member.id, station, seat.credentials);
       if (!snapshot) snapshot = await completeHotkeyClaimSnapshot(member.id, station, seat.credentials);
       if (!snapshot) snapshot = await completeGateway8088ClaimSnapshot(member.id, station, seat.credentials);
+      if (!snapshot) snapshot = await completeXlinkClaimSnapshot(member.id, station, seat.credentials);
     }
     revalidatePath("/claim");
     revalidatePath("/me");

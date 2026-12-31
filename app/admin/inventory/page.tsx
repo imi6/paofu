@@ -108,6 +108,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, defaultWithdrawalLim
                   { value: "hotkey", label: "Hotkey" },
                   { value: "oai", label: "OAI" },
                   { value: "8088", label: "8088" },
+                  { value: "xlink", label: "Xlink" },
                 ]}
               />
             </div>
@@ -133,7 +134,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, defaultWithdrawalLim
               defaultChecked={station.autoProvision.enabled} />
             <span>{t("自动开号（单批）", "Automatic provisioning (single batch)")}</span>
           </label>
-          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub、袋鼠总供货商、Supper、TMD、NonoAPI、量序、Hotkey、OAI 或 8088 总供货商账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub, Kangaroo, Supper, TMD, NonoAPI, Liangxu, Hotkey, OAI or 8088 supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
+          <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub、袋鼠总供货商、Supper、TMD、NonoAPI、量序、Hotkey、OAI、8088 或 Xlink 总供货商账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub, Kangaroo, Supper, TMD, NonoAPI, Liangxu, Hotkey, OAI, 8088 or Xlink supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
         </div>
         <div className={styles.grid}>
           <div className={styles.field}>
@@ -154,6 +155,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, defaultWithdrawalLim
                 { value: "hotkey", label: t("Hotkey 总供应商", "Hotkey supplier") },
                 { value: "oai", label: t("OAI 总供应商", "OAI supplier") },
                 { value: "8088", label: t("8088 总供货商", "8088 supplier") },
+                { value: "xlink", label: t("Xlink 总供应商", "Xlink supplier") },
               ]}
             />
           </div>
@@ -167,7 +169,7 @@ function InventoryEditor({ station, modeLabels, autoStatus, defaultWithdrawalLim
             <label htmlFor="inventory-auto-prefix">{t("子账号前缀", "Subaccount prefix")}</label>
             <input id="inventory-auto-prefix" className={styles.input} type="text" name="autoPrefix"
               maxLength={16} pattern="[A-Za-z][A-Za-z0-9_-]{0,15}" required
-              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : station.autoProvision.provider === "supper" ? "supper" : station.autoProvision.provider === "tmd" ? "tmd" : station.autoProvision.provider === "nonoapi" ? "nono" : station.autoProvision.provider === "bykey" ? "bykey" : station.autoProvision.provider === "hotkey" ? "hotkey" : station.autoProvision.provider === "oai" ? "oai" : station.autoProvision.provider === "8088" ? "8088" : "xgzzs")}
+              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : station.autoProvision.provider === "supper" ? "supper" : station.autoProvision.provider === "tmd" ? "tmd" : station.autoProvision.provider === "nonoapi" ? "nono" : station.autoProvision.provider === "bykey" ? "bykey" : station.autoProvision.provider === "hotkey" ? "hotkey" : station.autoProvision.provider === "oai" ? "oai" : station.autoProvision.provider === "8088" ? "8088" : station.autoProvision.provider === "xlink" ? "xlink" : "xgzzs")}
               aria-describedby="inventory-auto-prefix-hint" />
           </div>
         </div>
@@ -203,6 +205,7 @@ function autoStatusText(
   const hotkey = auto.provider === "hotkey";
   const oai = auto.provider === "oai";
   const g8088 = auto.provider === "8088";
+  const xlink = auto.provider === "xlink";
   const errorText: Record<string, [string, string]> = apiHub ? {
     auth: ["APIHub 平台账号或密码不正确，请到「供应商」页更新。", "The APIHub platform account or password is incorrect. Update it on the Suppliers page."],
     credentials: ["APIHub 平台账号配置无效，请到「供应商」页更新。", "The saved APIHub credentials are invalid. Update them on the Suppliers page."],
@@ -280,6 +283,22 @@ function autoStatusText(
     unavailable: ["暂时无法连接 8088，稍后会自动重试。", "8088 could not be reached; it will retry automatically."],
     invalidResponse: ["8088 返回的数据不完整，稍后会自动重试。", "8088 returned incomplete data; it will retry automatically."],
     username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
+  } : xlink ? {
+    auth: ["Xlink 总供应商账号或密码不正确，请到「供应商」页更新。", "The Xlink supplier account or password is incorrect. Update it on the Suppliers page."],
+    invalidUsername: ["Xlink 总供应商账号配置无效，请到「供应商」页更新。", "The saved Xlink supplier credentials are invalid. Update them on the Suppliers page."],
+    invalidPassword: ["Xlink 总供应商账号配置无效，请到「供应商」页更新。", "The saved Xlink supplier credentials are invalid. Update them on the Suppliers page."],
+    forbidden: ["当前 Xlink 账号没有创建下级账号的权限。", "This Xlink account is not allowed to create child accounts."],
+    rateLimited: ["Xlink 总供应商请求过于频繁，稍后会自动重试。", "The Xlink supplier is rate-limiting requests. It will retry automatically."],
+    rejected: ["Xlink 总供应商拒绝了本次创建下级账号请求。", "The Xlink supplier rejected the child account creation request."],
+    conflict: ["Xlink 总供应商提示下级账号已存在，稍后会自动重试。", "The Xlink supplier reported the child account already exists; it will retry automatically."],
+    timeout: ["Xlink 请求超时，稍后会自动重试。", "The Xlink request timed out; it will retry automatically."],
+    network: ["无法连接 Xlink 服务器，稍后会自动重试。", "Could not connect to the Xlink server; it will retry automatically."],
+    upstream: ["Xlink 上游接口返回异常，稍后会自动重试。", "Xlink returned an upstream error; it will retry automatically."],
+    unavailable: ["暂时无法连接 Xlink，稍后会自动重试。", "Xlink could not be reached; it will retry automatically."],
+    invalidResponse: ["Xlink 返回的数据不完整，稍后会自动重试。", "Xlink returned incomplete data; it will retry automatically."],
+    captchaRequired: ["Xlink 登录要求人机验证，请先在「供应商」页配置 YesCaptcha。", "Xlink sign-in requires verification. Configure YesCaptcha first."],
+    captcha_not_configured: ["Xlink 登录要求人机验证，请先在「供应商」页配置 YesCaptcha。", "Xlink sign-in requires verification. Configure YesCaptcha first."],
+    username: ["没有可用的子账号序号，请调整前缀后再试。", "No subaccount sequence number is available. Change the prefix and try again."],
   } : oai ? {
     auth: ["OAI 总供应商账号或密码不正确，请到「供应商」页更新。", "The OAI supplier account or password is incorrect. Update it on the Suppliers page."],
     invalidUsername: ["OAI 总供应商账号配置无效，请到「供应商」页更新。", "The saved OAI supplier credentials are invalid. Update them on the Suppliers page."],
@@ -341,6 +360,8 @@ function autoStatusText(
             ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 NonoAPI 总供应商子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and NonoAPI supplier subaccounts are kept.")
             : hotkey
               ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 Hotkey 子账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and Hotkey subaccounts are kept.")
+              : xlink
+              ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 Xlink 下级账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and Xlink child accounts are kept.")
               : g8088
               ? t("当前领取模式不是「开放领取」，暂不自动开号；已有未领取账号和 8088 成员账号保留。", "Claim mode is not Open, so automatic provisioning is paused. Existing unassigned seats and 8088 member accounts are kept.")
               : oai
@@ -385,6 +406,8 @@ function autoStatusText(
                 ? t("请先在「供应商」页保存 NonoAPI 总供应商账号。", "Save the NonoAPI supplier credentials on the Suppliers page first.")
                 : hotkey
                   ? t("请先在「供应商」页保存 Hotkey 总供应商账号。", "Save the Hotkey supplier credentials on the Suppliers page first.")
+                  : xlink
+                  ? t("请先在「供应商」页保存 Xlink 总供应商账号。", "Save the Xlink supplier credentials on the Suppliers page first.")
                   : g8088
                   ? t("请先在「供应商」页保存 8088 总供货商账号。", "Save the 8088 supplier credentials on the Suppliers page first.")
                   : oai

@@ -24,6 +24,7 @@ import { NonoapiQuery } from "./nonoapi-query-form";
 import { HotkeyQuery } from "./hotkey-query-form";
 import { OaiQuery } from "./oai-query-form";
 import { Gateway8088Query } from "./8088-query-form";
+import { XlinkQuery } from "./xlink-query-form";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
@@ -45,8 +46,8 @@ export default async function SuppliersPage({ searchParams }: {
   const activeTab = resolveSupplierProvider(params.tab);
   const selectedAccount = typeof params.account === "string" && /^[0-9a-f]{64}$/.test(params.account) ? params.account : null;
   const [{ locale, t }, adminPath, credentials, captcha, guardCookie,
-    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials, hotkeyCredentials, oaiCredentials, gateway8088Credentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, hotkeyResult, oaiResult, gateway8088Result, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
+    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials, hotkeyCredentials, oaiCredentials, gateway8088Credentials, xlinkCredentials,
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, hotkeyResult, oaiResult, gateway8088Result, xlinkResult, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
     getI18n(),
     getRequestAdminPath(),
     getApiHubCredentialsSummary(),
@@ -62,6 +63,7 @@ export default async function SuppliersPage({ searchParams }: {
     getSupplierCredentialsSummary("hotkey").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("oai").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("8088").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getSupplierCredentialsSummary("xlink").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getAdminSupplierSnapshot("apihub").catch(() => null),
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
@@ -73,6 +75,7 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("hotkey").catch(() => null),
     getAdminSupplierSnapshot("oai").catch(() => null),
     getAdminSupplierSnapshot("8088").catch(() => null),
+    getAdminSupplierSnapshot("xlink").catch(() => null),
     getManualSupplierVolume().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
     getCustomSettlementU().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
     Promise.all(SUPPLIER_PROVIDERS.map(async provider =>
@@ -407,6 +410,21 @@ export default async function SuppliersPage({ searchParams }: {
                   </section>
                   <p className={base.muted}>
                     {t("口径：OAI 平台（k.hotkey.top）管理账号下的成员账号，汇总总跑量、待结算跑量、已付款金额和提现/结算记录（金额保留 4 位小数）。加密保存的账号密码每 20 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: member accounts under an OAI platform (k.hotkey.top) admin account, summarising total usage, pending usage, paid amounts and withdrawal/settlement records (4 decimals). Saved encrypted credentials are queried automatically every 20 minutes and refresh matching member binding summaries; credentials are never logged.")}
+                  </p>
+                </>
+              ),
+            },
+            {
+              id: "xlink",
+              label: t("Xlink 总供应商", "Xlink supplier"),
+              content: (
+                <>
+                  {renderHistory("xlink")}
+                  <section className={base.card}>
+                    <XlinkQuery initialCredentials={xlinkCredentials} initialResult={viewResult(xlinkResult)} />
+                  </section>
+                  <p className={base.muted}>
+                    {t("口径：Xlink 平台（paofu.run）管理账号下的下级账号，汇总下级跑量消耗和提现参考数据（金额保留 4 位小数）。加密保存的账号密码每 20 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: child accounts under an Xlink platform (paofu.run) admin account, summarising child usage and withdrawal reference data (4 decimals). Saved encrypted credentials are queried automatically every 20 minutes and refresh matching member binding summaries; credentials are never logged.")}
                   </p>
                 </>
               ),

@@ -23,5 +23,6 @@ export function stationBindingProvider(station: StationProviderInput): PlatformP
   if (/nonoapi|nonoapi\.vip|nonoai\.ai/.test(text)) return "nonoapi";
   if (/apihub|nicoai/.test(text)) return "apihub";
   if (/(^|[^0-9])8088([^0-9]|$)/.test(text)) return "8088";
+  if (/xlink|paofu\.run/.test(text)) return "xlink";
   return null;
 }

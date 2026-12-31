@@ -26,7 +26,7 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
     if (/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) params.set("station", stationId);
     const revision = field(data, "revision");
     if (!/^\d+$/.test(revision)) throw new DataValidationError("请刷新页面后重新提交。");
-    let autoProvision: { provider: "g1" | "apihub" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey" | "hotkey" | "oai" | "8088"; enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
+    let autoProvision: { provider: "g1" | "apihub" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey" | "hotkey" | "oai" | "8088" | "xlink"; enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
     const autoEnabled = data.get("autoEnabled");
     const autoTarget = data.get("autoTarget");
     const autoPrefix = data.get("autoPrefix");
@@ -43,7 +43,7 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
       const providerText = typeof autoProvider === "string" ? autoProvider.trim() : "g1";
       if (providerText !== "g1" && providerText !== "apihub" && providerText !== "kangaroo" && providerText !== "supper" &&
           providerText !== "tmd" && providerText !== "nonoapi" && providerText !== "bykey" &&
-          providerText !== "hotkey" && providerText !== "oai" && providerText !== "8088") {
+          providerText !== "hotkey" && providerText !== "oai" && providerText !== "8088" && providerText !== "xlink") {
         throw new DataValidationError("请选择有效的自动开号平台。");
       }
       autoProvision = {
@@ -69,7 +69,8 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
       codes: field(data, "codes"),
       credentialProvider: data.get("credentialProvider") === "hotkey" ? "hotkey"
         : data.get("credentialProvider") === "oai" ? "oai"
-          : data.get("credentialProvider") === "8088" ? "8088" : "apihub",
+          : data.get("credentialProvider") === "8088" ? "8088"
+            : data.get("credentialProvider") === "xlink" ? "xlink" : "apihub",
       withdrawalEnabled: data.get("withdrawalEnabled") === "1",
       ...(withdrawalDailyLimit !== undefined ? { withdrawalDailyLimit } : {}),
       ...(autoProvision ? { autoProvision } : {}),

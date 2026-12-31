@@ -213,3 +213,43 @@ export async function solveYesCaptchaCloudflare(
   }
   throw new YesCaptchaError("timeout");
 }
+
+/**
+ * Solves a Cloudflare Turnstile widget with YesCaptcha's proxyless task and
+ * returns the widget token. The token is only sent to the target login API.
+ */
+export async function solveYesCaptchaTurnstile(
+  config: YesCaptchaConfig,
+  input: { websiteURL: string; websiteKey: string },
+  deps: { fetcher?: Fetcher; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<string> {
+  const clientKey = validateYesCaptchaClientKey(config.clientKey);
+  const websiteURL = input.websiteURL.trim();
+  const websiteKey = input.websiteKey.trim();
+  if (!/^https:\/\/[^\s\p{Cc}]+$/u.test(websiteURL) || !/^[\x21-\x7e]{1,256}$/.test(websiteKey)) {
+    invalidResponse();
+  }
+  const fetcher = deps.fetcher ?? fetch;
+  const sleep = deps.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)));
+  const base = yesCaptchaBase(config.node);
+  const created = await callApi(fetcher, base, "createTask", {
+    clientKey,
+    task: { type: "TurnstileTaskProxyless", websiteURL, websiteKey },
+  });
+  const taskId = created.taskId;
+  if (typeof taskId !== "string" || taskId.length < 8 || taskId.length > 256 || !/^[\x21-\x7e]+$/.test(taskId)) invalidResponse();
+
+  for (let attempt = 0; attempt < maxPolls; attempt++) {
+    await sleep(pollMs);
+    const result = await callApi(fetcher, base, "getTaskResult", { clientKey, taskId });
+    if (result.status === "processing") continue;
+    if (result.status === "ready") {
+      const solution = objectValue(result.solution);
+      const token = solution?.token;
+      if (typeof token !== "string" || token.length < 16 || token.length > 8192 || /[\s\p{Cc}]/u.test(token)) invalidResponse();
+      return token;
+    }
+    invalidResponse();
+  }
+  throw new YesCaptchaError("timeout");
+}

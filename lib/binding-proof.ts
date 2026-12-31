@@ -14,6 +14,7 @@ const supperContext = (memberId: string) => JSON.stringify(["supper-binding-proo
 const tmdContext = (memberId: string) => JSON.stringify(["tmd-binding-proof", memberId]);
 const nonoapiContext = (memberId: string) => JSON.stringify(["nonoapi-binding-proof", memberId]);
 const gateway8088Context = (memberId: string) => JSON.stringify(["8088-binding-proof", memberId]);
+const xlinkContext = (memberId: string) => JSON.stringify(["xlink-binding-proof", memberId]);
 const maxOne19ProofLength = 4096;
 
 function wellFormed(value: string) {
@@ -251,6 +252,33 @@ export function verifiedGateway8088Binding(memberId: string, proof: string): Ver
           typeof accountId !== "string" || !accountId || !wellFormed(accountId) || !validPassword(password)) return null;
       const parsed = parseExternalSummary(summary);
       return parsed.provider === "8088" ? { accountId, password, summary: parsed } : null;
+    } finally { bytes.fill(0); }
+  } catch { return null; }
+}
+
+export function xlinkBindingProof(memberId: string, accountId: string, password: string, summary: ExternalSummary): string {
+  if (typeof accountId !== "string" || !accountId || !wellFormed(accountId) || !validPassword(password)) {
+    throw new TypeError("Invalid binding proof input");
+  }
+  const parsed = parseExternalSummary(summary);
+  if (parsed.provider !== "xlink") throw new TypeError("Invalid binding proof input");
+  const proof = seal(JSON.stringify({ accountId, password, summary: parsed, issued: Date.now() }), xlinkContext(memberId))
+    .toString("base64url");
+  if (proof.length > maxOne19ProofLength) throw new RangeError("Binding proof too large");
+  return proof;
+}
+
+export function verifiedXlinkBinding(memberId: string, proof: string): VerifiedOne19Binding | null {
+  if (!proof || proof.length > maxOne19ProofLength || !/^[A-Za-z0-9_-]+$/.test(proof)) return null;
+  try {
+    const bytes = open(Buffer.from(proof, "base64url"), xlinkContext(memberId));
+    try {
+      const { accountId, password, summary, issued } = JSON.parse(bytes.toString("utf8"));
+      const age = Date.now() - issued;
+      if (!(Number.isSafeInteger(issued) && age >= 0 && age < lifetime) ||
+          typeof accountId !== "string" || !accountId || !wellFormed(accountId) || !validPassword(password)) return null;
+      const parsed = parseExternalSummary(summary);
+      return parsed.provider === "xlink" ? { accountId, password, summary: parsed } : null;
     } finally { bytes.fill(0); }
   } catch { return null; }
 }

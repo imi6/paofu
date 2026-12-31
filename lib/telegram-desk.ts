@@ -11,6 +11,7 @@ import { completeTmdClaimSnapshot } from "./tmd-claim-snapshot";
 import { completeNonoapiClaimSnapshot } from "./nonoapi-claim-snapshot";
 import { completeBykeyClaimSnapshot } from "./bykey-claim-snapshot";
 import { completeGateway8088ClaimSnapshot } from "./8088-claim-snapshot";
+import { completeXlinkClaimSnapshot } from "./xlink-claim-snapshot";
 import { getOrCreateTelegramMember, memberByTelegram, pairMemberLink, respondMemberLink } from "./members";
 import { getDatabase } from "./mysql";
 import { formatStationPackage } from "./station-package";
@@ -110,6 +111,7 @@ export async function deskReply(name: string, chatId: number, origin: string | n
         await completeNonoapiClaimSnapshot(memberId, station.id, seat.credentials);
         await completeBykeyClaimSnapshot(memberId, station.id, seat.credentials);
         await completeGateway8088ClaimSnapshot(memberId, station.id, seat.credentials);
+        await completeXlinkClaimSnapshot(memberId, station.id, seat.credentials);
       }
       return reply(t(`领取成功 · ${clean(seat.stationName)}\n账号：${seat.code}\n登录账号可在个人中心查看。`,
         `Seat claimed · ${clean(seat.stationName)}\nSeat: ${seat.code}\nView your seat account in My Account.`),

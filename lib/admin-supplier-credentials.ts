@@ -2,7 +2,7 @@ import "server-only";
 import { getDatabase } from "./mysql";
 import { open, seal } from "./field-vault.cjs";
 
-export type SupplierCredentialProvider = "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "hotkey" | "oai" | "8088";
+export type SupplierCredentialProvider = "bykey" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "hotkey" | "oai" | "8088" | "xlink";
 
 export type SupplierCredentials = { username: string; password: string };
 export type SupplierCredentialsSummary = {
@@ -19,7 +19,7 @@ const passwordContext = (provider: SupplierCredentialProvider) =>
   JSON.stringify(["admin-supplier-credentials", provider, "password"]);
 
 function checkProvider(provider: unknown): asserts provider is SupplierCredentialProvider {
-  if (provider !== "bykey" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper" && provider !== "tmd" && provider !== "nonoapi" && provider !== "hotkey" && provider !== "oai" && provider !== "8088") {
+  if (provider !== "bykey" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper" && provider !== "tmd" && provider !== "nonoapi" && provider !== "hotkey" && provider !== "oai" && provider !== "8088" && provider !== "xlink") {
     throw new TypeError("Invalid supplier provider");
   }
 }
@@ -42,7 +42,7 @@ export function normalizeSupplierCredentials(
         : provider === "tmd" ? "TMD 总供应商"
           : provider === "nonoapi" ? "NonoAPI 总供应商"
             : provider === "hotkey" ? "Hotkey 总供应商"
-              : provider === "oai" ? "OAI 总供应商" : provider === "8088" ? "8088 总供货商" : "量序";
+              : provider === "oai" ? "OAI 总供应商" : provider === "8088" ? "8088 总供货商" : provider === "xlink" ? "Xlink 总供应商" : "量序";
   const accountLabel = `${platformLabel}账号`;
   const passwordLabel = `${platformLabel}密码`;
   if (typeof username !== "string") throw new Error(`请填写有效的${accountLabel}。`);
@@ -136,6 +136,11 @@ export async function saveSupplierCredentials(
   if (provider === "8088") {
     await getDatabase().prepare(
       "UPDATE station_8088_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
+    ).run();
+  }
+  if (provider === "xlink") {
+    await getDatabase().prepare(
+      "UPDATE station_xlink_auto_provision SET next_run_ms = 0 WHERE enabled = 1",
     ).run();
   }
   return { configured: true, usernameMasked: maskUsername(credentials.username), updatedAt: now };

@@ -9,6 +9,7 @@ import type { TmdSummary } from "./tmd";
 import type { NonoapiSummary } from "./nonoapi";
 import type { OaiMember, OaiSettlement, OaiSummary } from "./oai";
 import type { Gateway8088Member, Gateway8088Overview, Gateway8088Summary } from "./8088";
+import type { XlinkMember, XlinkSummary, XlinkWithdrawSummary } from "./xlink";
 import type { One19ChildAccount, One19KnifeSummary } from "./one19";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
@@ -29,7 +30,8 @@ export type AdminSupplierResult =
   | { provider: "nonoapi"; result: NonoapiSummary }
   | { provider: "hotkey"; result: HotkeySummary | HotkeyPrincipalSummary }
   | { provider: "oai"; result: OaiSummary }
-  | { provider: "8088"; result: Gateway8088Summary };
+  | { provider: "8088"; result: Gateway8088Summary }
+  | { provider: "xlink"; result: XlinkSummary };
 
 type SnapshotRow = { provider: string; snapshot_box: Buffer; fetched_at: string };
 
@@ -318,6 +320,83 @@ function validGateway8088(value: unknown): Gateway8088Summary | null {
   };
 }
 
+function validXlinkMember(value: unknown): XlinkMember | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isHotkeyText(row.username, 128) || !optionalText(row.displayName, 128) ||
+      typeof row.role !== "string" || row.role.length > 32 ||
+      typeof row.enabled !== "boolean" || !isCount(row.maxChildren) ||
+      !isCount(row.activeAccounts) || !isCount(row.totalAccounts) ||
+      !isCount(row.requests) || !isCount(row.succeededRequests) || !isCount(row.tokens) ||
+      !isUsd(row.selfUsd) || !isUsd(row.subtreeUsd) ||
+      typeof row.createdAt !== "string" || row.createdAt.length > 64) return null;
+  return {
+    username: row.username,
+    displayName: row.displayName,
+    role: row.role,
+    enabled: row.enabled,
+    maxChildren: row.maxChildren,
+    activeAccounts: row.activeAccounts,
+    totalAccounts: row.totalAccounts,
+    requests: row.requests,
+    succeededRequests: row.succeededRequests,
+    tokens: row.tokens,
+    selfUsd: row.selfUsd,
+    subtreeUsd: row.subtreeUsd,
+    createdAt: row.createdAt,
+  };
+}
+
+function validXlinkWithdraw(value: unknown): XlinkWithdrawSummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isUsd(row.totalUsageUsd) || !isUsd(row.settledUsageUsd) || !isUsd(row.pendingUsageUsd) ||
+      !isUsd(row.availableUsageUsd) || !isUsd(row.availablePayoutUsd) || !isUsd(row.minWithdrawUsd) ||
+      typeof row.withdrawEnabled !== "boolean" || typeof row.hasPendingOrder !== "boolean" ||
+      typeof row.customerRate !== "string" || row.customerRate.length > 32 ||
+      typeof row.fxRate !== "string" || row.fxRate.length > 32) return null;
+  return {
+    totalUsageUsd: row.totalUsageUsd,
+    settledUsageUsd: row.settledUsageUsd,
+    pendingUsageUsd: row.pendingUsageUsd,
+    availableUsageUsd: row.availableUsageUsd,
+    availablePayoutUsd: row.availablePayoutUsd,
+    minWithdrawUsd: row.minWithdrawUsd,
+    withdrawEnabled: row.withdrawEnabled,
+    hasPendingOrder: row.hasPendingOrder,
+    customerRate: row.customerRate,
+    fxRate: row.fxRate,
+  };
+}
+
+function validXlink(value: unknown): XlinkSummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isUsd(row.settledUsd) ||
+      !isUsd(row.unsettledUsd) || !isCount(row.entryCount) || !isCount(row.memberCount) ||
+      !isCount(row.activeCount) || !isFetchedAt(row.fetchedAt) ||
+      !Array.isArray(row.members) || row.members.length > 10_000 ||
+      (row.withdraw !== null && !validXlinkWithdraw(row.withdraw))) return null;
+  const members: XlinkMember[] = [];
+  for (const rawMember of row.members) {
+    const member = validXlinkMember(rawMember);
+    if (!member) return null;
+    members.push(member);
+  }
+  return {
+    username: row.username,
+    totalUsd: row.totalUsd,
+    settledUsd: row.settledUsd,
+    unsettledUsd: row.unsettledUsd,
+    entryCount: row.entryCount,
+    memberCount: row.memberCount,
+    activeCount: row.activeCount,
+    members,
+    withdraw: row.withdraw === null ? null : validXlinkWithdraw(row.withdraw),
+    fetchedAt: row.fetchedAt,
+  };
+}
+
 function validG1(value: unknown): G1Summary | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
@@ -437,7 +516,7 @@ function validOne19(value: unknown): One19KnifeSummary | null {
 
 type AnySupplierResult =
   | BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary
-  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary;
+  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary;
 
 function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, result: unknown): AnySupplierResult | null {
   return provider === "bykey" ? validBykey(result)
@@ -449,6 +528,7 @@ function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, re
               : provider === "tmd" ? validTmd(result)
                 : provider === "oai" ? validOai(result)
                   : provider === "8088" ? validGateway8088(result)
+                    : provider === "xlink" ? validXlink(result)
                     : provider === "hotkey" ? (validHotkey(result) ?? validHotkeyPrincipal(result)) : validNonoapi(result);
 }
 
@@ -463,9 +543,10 @@ export async function saveAdminSupplierSnapshot(provider: "nonoapi", result: Non
 export async function saveAdminSupplierSnapshot(provider: "hotkey", result: HotkeyPrincipalSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "oai", result: OaiSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "8088", result: Gateway8088Summary): Promise<void>;
+export async function saveAdminSupplierSnapshot(provider: "xlink", result: XlinkSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary,
+  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary,
 ): Promise<void> {
   const validated = validateAdminSupplierResult(provider, result);
   if (!validated) throw new TypeError("Invalid admin supplier result");
@@ -498,12 +579,13 @@ export async function getAdminSupplierSnapshot(provider: "nonoapi"): Promise<Non
 export async function getAdminSupplierSnapshot(provider: "hotkey"): Promise<HotkeyPrincipalSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "oai"): Promise<OaiSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "8088"): Promise<Gateway8088Summary | null>;
+export async function getAdminSupplierSnapshot(provider: "xlink"): Promise<XlinkSummary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | null>;
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | null> {
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary | null> {
   const row = await getDatabase().prepare(
     "SELECT provider, snapshot_box, fetched_at FROM admin_supplier_snapshots WHERE provider = ?",
   ).get<SnapshotRow>(provider);

@@ -20,6 +20,7 @@ import { SupperBindingForm } from "../claim/supper-binding-form";
 import { TmdBindingForm } from "../claim/tmd-binding-form";
 import { NonoapiBindingForm } from "../claim/nonoapi-binding-form";
 import { Gateway8088BindingForm } from "../claim/8088-binding-form";
+import { XlinkBindingForm } from "../claim/xlink-binding-form";
 import { ProviderTabs, type ProviderTabId } from "./provider-tabs";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
@@ -54,13 +55,14 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const tmdRequests = requests?.filter(item => bindingProviderOf(item) === "tmd") ?? null;
   const nonoapiRequests = requests?.filter(item => bindingProviderOf(item) === "nonoapi") ?? null;
   const gateway8088Requests = requests?.filter(item => bindingProviderOf(item) === "8088") ?? null;
+  const xlinkRequests = requests?.filter(item => bindingProviderOf(item) === "xlink") ?? null;
   const stationProvider = market.stations.find(s => s.id === station) ? stationBindingProvider(market.stations.find(s => s.id === station)!) : null;
   const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ||
     query.tab === "g1" || query.tab === "kangaroo" || query.tab === "supper" || query.tab === "tmd" ||
-    query.tab === "nonoapi" || query.tab === "8088" ? query.tab
+    query.tab === "nonoapi" || query.tab === "8088" || query.tab === "xlink" ? query.tab
     : stationProvider === "119" || stationProvider === "g1" || stationProvider === "kangaroo" ||
       stationProvider === "supper" || stationProvider === "tmd" || stationProvider === "nonoapi" ||
-      stationProvider === "bykey" || stationProvider === "8088" ? stationProvider
+      stationProvider === "bykey" || stationProvider === "8088" || stationProvider === "xlink" ? stationProvider
     : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
@@ -129,6 +131,12 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
           <h2 id="8088-title">{t("8088 总供货商", "8088 supplier")}</h2>
           <Gateway8088BindingForm key={`8088:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
             requests={gateway8088Requests} initial={history?.find(row => row.provider === "8088") ?? null} />
+        </section> },
+      { id: "xlink", label: t("Xlink 总供应商", "Xlink supplier"), content:
+        <section id="xlink" className={`${seats.panel} ${styles.section}`} aria-labelledby="xlink-title" tabIndex={-1}>
+          <h2 id="xlink-title">{t("Xlink 总供应商", "Xlink supplier")}</h2>
+          <XlinkBindingForm key={`xlink:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={xlinkRequests} initial={history?.find(row => row.provider === "xlink") ?? null} />
         </section> },
     ]} />
   </PortalShell>;
