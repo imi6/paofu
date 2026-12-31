@@ -20,6 +20,7 @@ import { beijing, canClaim, serviceLabel, statusLabel, stockLabel } from "@/lib/
 import { displayContent, displayTier, displayUnit, localizeEvent } from "@/lib/i18n";
 import { dayChange, formatPrice } from "@/lib/price-display";
 import type { MarketStation, PricePoint } from "@/lib/portal-types";
+import type { Guide } from "@/lib/guides";
 
 function stationTone(value: MarketStation["collectionStatus"]): { card: "operational" | "warning" | "neutral"; glyph: StatusTone } {
   if (value === "collecting") return { card: "operational", glyph: "operational" };
@@ -82,7 +83,7 @@ function HistoryPriceCell({ quoteId, label, points, date, onOpen }: {
   );
 }
 
-export function StationDetail({ id }: { id: string }) {
+export function StationDetail({ id, guides = [] }: { id: string; guides?: Guide[] }) {
   const { locale, t } = useI18n();
   const { market: { stations, settings, events, rate } } = useMarket();
   const schedules = useMarketSchedules(id);
@@ -317,6 +318,27 @@ export function StationDetail({ id }: { id: string }) {
 
         <aside className="sd-column">
           <Calculator stations={stations} rate={s.rate ?? rate} stationId={s.id} quoteId={quote?.id} />
+          {guides.length > 0 && (
+            <section className="pf-box sd-panel">
+              <h2>{t("平台图文教程", "Platform tutorials")}</h2>
+              <div className="sd-controls sd-links" style={{ flexDirection: "column", alignItems: "flex-start" }}>
+                {guides.map(guide => (
+                  guide.mode === "link" && guide.externalUrl ? (
+                    <a key={guide.id} className="pf-textlink" href={guide.externalUrl} target="_blank" rel="noopener noreferrer">
+                      <Icon name="question" size={15} />{guide.title}
+                    </a>
+                  ) : (
+                    <Link key={guide.id} className="pf-textlink" href={`/guides/${encodeURIComponent(guide.id)}`}>
+                      <Icon name="question" size={15} />{guide.title}
+                    </Link>
+                  )
+                ))}
+                <Link className="pf-textlink" href="/guides">
+                  {t("全部教程", "All tutorials")} <Icon name="arrow" size={14} />
+                </Link>
+              </div>
+            </section>
+          )}
           <section className="pf-box sd-panel">
             <h2>{t("规则与结算说明", "Rules and settlement")}</h2>
             <p>{t("套餐：", "Plan: ")}{formatStationPackage(s, locale)}</p>

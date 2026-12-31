@@ -78,6 +78,7 @@ const groups = [
     ["admin-stations", "号台管理", "Platforms"],
     ["admin-market", "行情配置", "Market settings"],
     ["admin-announcements", "公告管理", "Announcements"],
+    ["admin-guides", "图文教程", "Tutorials"],
     ["admin-inventory", "号池管理", "Inventory"],
     ["admin-partners", "合作工单", "Partner tickets"],
     ["admin-members", "会员总表", "Members"],
