@@ -11,10 +11,11 @@ import { readHotkeyPrincipalSummary, type HotkeyPrincipalSummary } from "./hotke
 import { readOaiSummary, type OaiMember, type OaiSummary } from "./oai";
 import { readGateway8088Summary, type Gateway8088Member, type Gateway8088Summary } from "./8088";
 import { readXlinkSummary, type XlinkMember, type XlinkSummary } from "./xlink";
+import { readLk999Summary, type Lk999Member, type Lk999Summary } from "./lk999";
 import { saveBykeyUsage } from "./bykey-usage";
 import { readOne19Finance, type One19ChildAccount, type One19KnifeSummary } from "./one19";
 import { memberBykeyStationId } from "./binding-types";
-import { g1AccountHash, gateway8088AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, xlinkAccountHash } from "./apihub-account";
+import { g1AccountHash, gateway8088AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, xlinkAccountHash, lk999AccountHash } from "./apihub-account";
 import { displaySummary, type ExternalSummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { YesCaptchaConfigError } from "./yescaptcha-config";
@@ -31,10 +32,10 @@ export const HOTKEY_SYNC_INTERVAL_MS = 1_200_000;
 const RETRY_INTERVAL_MS = 60_000;
 const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;
-const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "hotkey", "oai", "8088", "xlink"];
+const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "hotkey", "oai", "8088", "xlink", "lk999"];
 
 function supplierSyncIntervalMs(provider: SupplierCredentialProvider): number {
-  return provider === "hotkey" || provider === "oai" || provider === "8088" || provider === "xlink" ? HOTKEY_SYNC_INTERVAL_MS : SUPPLIER_SYNC_INTERVAL_MS;
+  return provider === "hotkey" || provider === "oai" || provider === "8088" || provider === "xlink" || provider === "lk999" ? HOTKEY_SYNC_INTERVAL_MS : SUPPLIER_SYNC_INTERVAL_MS;
 }
 
 export type SupplierSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
@@ -778,6 +779,77 @@ export function planXlinkBindingSnapshots(
   };
 }
 
+export function planLk999BindingSnapshots(
+  members: Lk999Member[],
+  bindings: readonly One19BindingRow[],
+  fetchedAt: string,
+): { bindingSnapshots: PlannedBindingSnapshot[]; memberSnapshots: PlannedMemberSnapshot[] } {
+  const byHash = new Map<string, One19BindingRow[]>();
+  for (const binding of bindings) {
+    if (typeof binding.id !== "string" || typeof binding.memberId !== "string" ||
+        typeof binding.stationId !== "string" || typeof binding.accountHash !== "string") continue;
+    const list = byHash.get(binding.accountHash) ?? [];
+    list.push(binding);
+    byHash.set(binding.accountHash, list);
+  }
+  const bindingSnapshots = new Map<string, PlannedBindingSnapshot>();
+  const newestByMember = new Map<string, { binding: One19BindingRow; summary: ExternalSummary }>();
+  for (const member of members) {
+    if (!member || typeof member.username !== "string") continue;
+    const matches = byHash.get(lk999AccountHash(member.username));
+    if (!matches?.length) continue;
+    let summary: ExternalSummary;
+    try {
+      summary = displaySummary("lk999", {
+        username: member.username,
+        totalUsd: member.totalUsd,
+        settledUsd: "0.0000",
+        unsettledUsd: member.totalUsd,
+        entryCount: 1,
+        fetchedAt,
+      });
+    } catch {
+      continue;
+    }
+    for (const binding of matches) {
+      if (!bindingSnapshots.has(binding.id)) {
+        bindingSnapshots.set(binding.id, {
+          bindingId: binding.id,
+          memberId: binding.memberId,
+          stationId: binding.stationId,
+          summary,
+        });
+      }
+      const current = newestByMember.get(binding.memberId);
+      if (!current || isNewerBinding(binding, current.binding)) {
+        newestByMember.set(binding.memberId, { binding, summary });
+      }
+    }
+  }
+  return {
+    bindingSnapshots: [...bindingSnapshots.values()].sort((left, right) =>
+      left.bindingId < right.bindingId ? -1 : left.bindingId > right.bindingId ? 1 : 0),
+    memberSnapshots: [...newestByMember.entries()]
+      .map(([memberId, value]) => ({ memberId, summary: value.summary }))
+      .sort((left, right) => left.memberId < right.memberId ? -1 : left.memberId > right.memberId ? 1 : 0),
+  };
+}
+
+/** Saves the lk999 supplier result and refreshes every matching member/binding snapshot. */
+export async function persistLk999AdminResult(result: Lk999Summary): Promise<void> {
+  await saveAdminSupplierSnapshot("lk999", result);
+  const db = getDatabase();
+  const bindings = await db.prepare(`SELECT id, member_id AS memberId, station_id AS stationId,
+    account_hash AS accountHash, reviewed_at AS reviewedAt, created_at AS createdAt
+    FROM station_bindings WHERE status='approved'`).all<One19BindingRow>();
+  const planned = planLk999BindingSnapshots(result.members, bindings, result.fetchedAt);
+  const failed = await saveSnapshotWrites([
+    ...planned.bindingSnapshots.map(plan => () => saveBindingSnapshot(plan.bindingId, plan.memberId, plan.stationId, plan.summary)),
+    ...planned.memberSnapshots.map(plan => () => saveSnapshot(plan.memberId, plan.summary)),
+  ]);
+  if (failed) throw new Error("lk999 snapshot save failed");
+}
+
 /** Saves the Xlink supplier result and refreshes every matching member/binding snapshot. */
 export async function persistXlinkAdminResult(result: XlinkSummary): Promise<void> {
   await saveAdminSupplierSnapshot("xlink", result);
@@ -889,6 +961,11 @@ async function refreshProvider(provider: SupplierCredentialProvider): Promise<"s
   if (provider === "xlink") {
     const result = await readXlinkSummary(credentials.username, credentials.password);
     await persistXlinkAdminResult(result);
+    return "synced";
+  }
+  if (provider === "lk999") {
+    const result = await readLk999Summary(credentials.username, credentials.password);
+    await persistLk999AdminResult(result);
     return "synced";
   }
   const result = await readOne19Finance(credentials.username, credentials.password);

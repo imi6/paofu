@@ -10,6 +10,7 @@ import type { NonoapiSummary } from "./nonoapi";
 import type { OaiMember, OaiSettlement, OaiSummary } from "./oai";
 import type { Gateway8088Member, Gateway8088Overview, Gateway8088Summary } from "./8088";
 import type { XlinkMember, XlinkSummary, XlinkWithdrawSummary } from "./xlink";
+import type { Lk999Member, Lk999Summary, Lk999WithdrawSummary } from "./lk999";
 import type { One19ChildAccount, One19KnifeSummary } from "./one19";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
@@ -31,7 +32,8 @@ export type AdminSupplierResult =
   | { provider: "hotkey"; result: HotkeySummary | HotkeyPrincipalSummary }
   | { provider: "oai"; result: OaiSummary }
   | { provider: "8088"; result: Gateway8088Summary }
-  | { provider: "xlink"; result: XlinkSummary };
+  | { provider: "xlink"; result: XlinkSummary }
+  | { provider: "lk999"; result: Lk999Summary };
 
 type SnapshotRow = { provider: string; snapshot_box: Buffer; fetched_at: string };
 
@@ -397,6 +399,66 @@ function validXlink(value: unknown): XlinkSummary | null {
   };
 }
 
+function validLk999Member(value: unknown): Lk999Member | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isHotkeyText(row.username, 128) || typeof row.enabled !== "boolean" ||
+      typeof row.locked !== "boolean" || !isCount(row.status) ||
+      !isUsd(row.balanceUsd) || !isUsd(row.totalUsd) || !isUsd(row.weekUsd) ||
+      !isCount(row.accountTotal) || !isCount(row.accountOnline) || !isCount(row.accountRows) ||
+      typeof row.createdAt !== "string" || row.createdAt.length > 64 ||
+      typeof row.lastLoginAt !== "string" || row.lastLoginAt.length > 64) return null;
+  return {
+    username: row.username,
+    enabled: row.enabled,
+    locked: row.locked,
+    status: row.status,
+    balanceUsd: row.balanceUsd,
+    totalUsd: row.totalUsd,
+    weekUsd: row.weekUsd,
+    accountTotal: row.accountTotal,
+    accountOnline: row.accountOnline,
+    accountRows: row.accountRows,
+    createdAt: row.createdAt,
+    lastLoginAt: row.lastLoginAt,
+  };
+}
+
+function validLk999Withdraw(value: unknown): Lk999WithdrawSummary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isUsd(row.balanceUsd) || !isCount(row.openSettlements)) return null;
+  return { balanceUsd: row.balanceUsd, openSettlements: row.openSettlements };
+}
+
+function validLk999(value: unknown): Lk999Summary | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (!isText(row.username, 128) || !isUsd(row.totalUsd) || !isUsd(row.settledUsd) ||
+      !isUsd(row.unsettledUsd) || !isCount(row.entryCount) || !isCount(row.memberCount) ||
+      !isCount(row.activeCount) || !isFetchedAt(row.fetchedAt) ||
+      !Array.isArray(row.members) || row.members.length > 10_000 ||
+      (row.withdraw !== null && !validLk999Withdraw(row.withdraw))) return null;
+  const members: Lk999Member[] = [];
+  for (const rawMember of row.members) {
+    const member = validLk999Member(rawMember);
+    if (!member) return null;
+    members.push(member);
+  }
+  return {
+    username: row.username,
+    totalUsd: row.totalUsd,
+    settledUsd: row.settledUsd,
+    unsettledUsd: row.unsettledUsd,
+    entryCount: row.entryCount,
+    memberCount: row.memberCount,
+    activeCount: row.activeCount,
+    members,
+    withdraw: row.withdraw === null ? null : validLk999Withdraw(row.withdraw),
+    fetchedAt: row.fetchedAt,
+  };
+}
+
 function validG1(value: unknown): G1Summary | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
@@ -516,7 +578,7 @@ function validOne19(value: unknown): One19KnifeSummary | null {
 
 type AnySupplierResult =
   | BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary
-  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary;
+  | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary | Lk999Summary;
 
 function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, result: unknown): AnySupplierResult | null {
   return provider === "bykey" ? validBykey(result)
@@ -529,6 +591,7 @@ function validateAdminSupplierResult(provider: AdminSupplierSnapshotProvider, re
                 : provider === "oai" ? validOai(result)
                   : provider === "8088" ? validGateway8088(result)
                     : provider === "xlink" ? validXlink(result)
+                      : provider === "lk999" ? validLk999(result)
                     : provider === "hotkey" ? (validHotkey(result) ?? validHotkeyPrincipal(result)) : validNonoapi(result);
 }
 
@@ -544,9 +607,10 @@ export async function saveAdminSupplierSnapshot(provider: "hotkey", result: Hotk
 export async function saveAdminSupplierSnapshot(provider: "oai", result: OaiSummary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "8088", result: Gateway8088Summary): Promise<void>;
 export async function saveAdminSupplierSnapshot(provider: "xlink", result: XlinkSummary): Promise<void>;
+export async function saveAdminSupplierSnapshot(provider: "lk999", result: Lk999Summary): Promise<void>;
 export async function saveAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary,
+  result: BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary | Lk999Summary,
 ): Promise<void> {
   const validated = validateAdminSupplierResult(provider, result);
   if (!validated) throw new TypeError("Invalid admin supplier result");
@@ -580,12 +644,13 @@ export async function getAdminSupplierSnapshot(provider: "hotkey"): Promise<Hotk
 export async function getAdminSupplierSnapshot(provider: "oai"): Promise<OaiSummary | null>;
 export async function getAdminSupplierSnapshot(provider: "8088"): Promise<Gateway8088Summary | null>;
 export async function getAdminSupplierSnapshot(provider: "xlink"): Promise<XlinkSummary | null>;
+export async function getAdminSupplierSnapshot(provider: "lk999"): Promise<Lk999Summary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary | null>;
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary | Lk999Summary | null>;
 export async function getAdminSupplierSnapshot(
   provider: AdminSupplierSnapshotProvider,
-): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary | null> {
+): Promise<BykeyKnifeSummary | One19KnifeSummary | ApiHubKnifeSummary | G1Summary | KangarooSummary | SupperSummary | TmdSummary | NonoapiSummary | HotkeySummary | HotkeyPrincipalSummary | OaiSummary | Gateway8088Summary | XlinkSummary | Lk999Summary | null> {
   const row = await getDatabase().prepare(
     "SELECT provider, snapshot_box, fetched_at FROM admin_supplier_snapshots WHERE provider = ?",
   ).get<SnapshotRow>(provider);

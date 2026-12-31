@@ -21,6 +21,7 @@ import { TmdBindingForm } from "../claim/tmd-binding-form";
 import { NonoapiBindingForm } from "../claim/nonoapi-binding-form";
 import { Gateway8088BindingForm } from "../claim/8088-binding-form";
 import { XlinkBindingForm } from "../claim/xlink-binding-form";
+import { Lk999BindingForm } from "../claim/lk999-binding-form";
 import { ProviderTabs, type ProviderTabId } from "./provider-tabs";
 import styles from "../claim/binding.module.css";
 import seats from "../claim/seats.module.css";
@@ -56,13 +57,14 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
   const nonoapiRequests = requests?.filter(item => bindingProviderOf(item) === "nonoapi") ?? null;
   const gateway8088Requests = requests?.filter(item => bindingProviderOf(item) === "8088") ?? null;
   const xlinkRequests = requests?.filter(item => bindingProviderOf(item) === "xlink") ?? null;
+  const lk999Requests = requests?.filter(item => bindingProviderOf(item) === "lk999") ?? null;
   const stationProvider = market.stations.find(s => s.id === station) ? stationBindingProvider(market.stations.find(s => s.id === station)!) : null;
   const defaultTab: ProviderTabId = query.tab === "apihub" || query.tab === "bykey" || query.tab === "119" ||
     query.tab === "g1" || query.tab === "kangaroo" || query.tab === "supper" || query.tab === "tmd" ||
-    query.tab === "nonoapi" || query.tab === "8088" || query.tab === "xlink" ? query.tab
+    query.tab === "nonoapi" || query.tab === "8088" || query.tab === "xlink" || query.tab === "lk999" ? query.tab
     : stationProvider === "119" || stationProvider === "g1" || stationProvider === "kangaroo" ||
       stationProvider === "supper" || stationProvider === "tmd" || stationProvider === "nonoapi" ||
-      stationProvider === "bykey" || stationProvider === "8088" || stationProvider === "xlink" ? stationProvider
+      stationProvider === "bykey" || stationProvider === "8088" || stationProvider === "xlink" || stationProvider === "lk999" ? stationProvider
     : "apihub";
   return <PortalShell member={member}>
     <div className={seats.heading}>
@@ -137,6 +139,12 @@ export default async function UnsettledPage({ searchParams }: { searchParams: Pr
           <h2 id="xlink-title">{t("Xlink 总供应商", "Xlink supplier")}</h2>
           <XlinkBindingForm key={`xlink:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
             requests={xlinkRequests} initial={history?.find(row => row.provider === "xlink") ?? null} />
+        </section> },
+      { id: "lk999", label: t("lk999 总供应商", "lk999 supplier"), content:
+        <section id="lk999" className={`${seats.panel} ${styles.section}`} aria-labelledby="lk999-title" tabIndex={-1}>
+          <h2 id="lk999-title">{t("lk999 总供应商", "lk999 supplier")}</h2>
+          <Lk999BindingForm key={`lk999:${member.id}`} memberId={member.id} english={english} stations={stations} selected={selected}
+            requests={lk999Requests} initial={history?.find(row => row.provider === "lk999") ?? null} />
         </section> },
     ]} />
   </PortalShell>;

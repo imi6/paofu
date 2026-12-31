@@ -15,6 +15,7 @@ const tmdContext = (memberId: string) => JSON.stringify(["tmd-binding-proof", me
 const nonoapiContext = (memberId: string) => JSON.stringify(["nonoapi-binding-proof", memberId]);
 const gateway8088Context = (memberId: string) => JSON.stringify(["8088-binding-proof", memberId]);
 const xlinkContext = (memberId: string) => JSON.stringify(["xlink-binding-proof", memberId]);
+const lk999Context = (memberId: string) => JSON.stringify(["lk999-binding-proof", memberId]);
 const maxOne19ProofLength = 4096;
 
 function wellFormed(value: string) {
@@ -266,6 +267,33 @@ export function xlinkBindingProof(memberId: string, accountId: string, password:
     .toString("base64url");
   if (proof.length > maxOne19ProofLength) throw new RangeError("Binding proof too large");
   return proof;
+}
+
+export function lk999BindingProof(memberId: string, accountId: string, password: string, summary: ExternalSummary): string {
+  if (typeof accountId !== "string" || !accountId || !wellFormed(accountId) || !validPassword(password)) {
+    throw new TypeError("Invalid binding proof input");
+  }
+  const parsed = parseExternalSummary(summary);
+  if (parsed.provider !== "lk999") throw new TypeError("Invalid binding proof input");
+  const proof = seal(JSON.stringify({ accountId, password, summary: parsed, issued: Date.now() }), lk999Context(memberId))
+    .toString("base64url");
+  if (proof.length > maxOne19ProofLength) throw new RangeError("Binding proof too large");
+  return proof;
+}
+
+export function verifiedLk999Binding(memberId: string, proof: string): VerifiedOne19Binding | null {
+  if (!proof || proof.length > maxOne19ProofLength || !/^[A-Za-z0-9_-]+$/.test(proof)) return null;
+  try {
+    const bytes = open(Buffer.from(proof, "base64url"), lk999Context(memberId));
+    try {
+      const { accountId, password, summary, issued } = JSON.parse(bytes.toString("utf8"));
+      const age = Date.now() - issued;
+      if (!(Number.isSafeInteger(issued) && age >= 0 && age < lifetime) ||
+          typeof accountId !== "string" || !accountId || !wellFormed(accountId) || !validPassword(password)) return null;
+      const parsed = parseExternalSummary(summary);
+      return parsed.provider === "lk999" ? { accountId, password, summary: parsed } : null;
+    } finally { bytes.fill(0); }
+  } catch { return null; }
 }
 
 export function verifiedXlinkBinding(memberId: string, proof: string): VerifiedOne19Binding | null {

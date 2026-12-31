@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { AdminBinding, AdminPlatformRecord, BindingProvider, BindingStatus, BindingView } from "./binding-types";
 import { memberBykeyStationId, rejectionReasons } from "./binding-types";
 import { DataValidationError, getDatabase } from "./db";
-import { apiHubAccountHash, bindingAccountHash, bykeyAccountHash, g1AccountHash, gateway8088AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, xlinkAccountHash } from "./apihub-account";
+import { apiHubAccountHash, bindingAccountHash, bykeyAccountHash, g1AccountHash, gateway8088AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, xlinkAccountHash, lk999AccountHash } from "./apihub-account";
 import { parseExternalSummary, type ExternalSummary } from "./external-summary";
 import { open, seal } from "./field-vault.cjs";
 
@@ -15,8 +15,8 @@ const accountIndex = apiHubAccountHash;
 const context = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const passwordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 
-function checkProvider(provider: unknown): asserts provider is "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "8088" | "xlink" {
-  if (provider !== "apihub" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper" && provider !== "tmd" && provider !== "nonoapi" && provider !== "8088" && provider !== "xlink") {
+function checkProvider(provider: unknown): asserts provider is "apihub" | "119" | "g1" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "8088" | "xlink" | "lk999" {
+  if (provider !== "apihub" && provider !== "119" && provider !== "g1" && provider !== "kangaroo" && provider !== "supper" && provider !== "tmd" && provider !== "nonoapi" && provider !== "8088" && provider !== "xlink" && provider !== "lk999") {
     throw new DataValidationError(invalid);
   }
 }
@@ -30,7 +30,8 @@ function checkPassword(password: string, provider: BindingProvider = "apihub") {
             : provider === "tmd" ? "请填写有效的 TMD 总供应商密码。"
               : provider === "nonoapi" ? "请填写有效的 NonoAPI 总供应商密码。"
                 : provider === "8088" ? "请填写有效的 8088 总供货商密码。"
-                  : provider === "xlink" ? "请填写有效的 Xlink 总供应商密码。" : "请填写有效的 APIHub 密码。");
+                  : provider === "xlink" ? "请填写有效的 Xlink 总供应商密码。"
+                    : provider === "lk999" ? "请填写有效的 lk999 总供应商密码。" : "请填写有效的 APIHub 密码。");
   }
 }
 
@@ -45,7 +46,8 @@ function checkAccountId(accountId: string, provider: BindingProvider = "apihub")
             : provider === "tmd" ? "请填写有效的 TMD 总供应商账号。"
               : provider === "nonoapi" ? "请填写有效的 NonoAPI 总供应商账号。"
                 : provider === "8088" ? "请填写有效的 8088 总供货商账号。"
-                  : provider === "xlink" ? "请填写有效的 Xlink 总供应商账号。" : "请填写有效的 APIHub 账号。");
+                  : provider === "xlink" ? "请填写有效的 Xlink 总供应商账号。"
+                    : provider === "lk999" ? "请填写有效的 lk999 总供应商账号。" : "请填写有效的 APIHub 账号。");
   }
 }
 
@@ -274,6 +276,7 @@ function memberView(row: Row, account: string): BindingView {
   else if (accountHash === nonoapiAccountHash(account)) view.provider = "nonoapi";
   else if (accountHash === gateway8088AccountHash(account)) view.provider = "8088";
   else if (accountHash === xlinkAccountHash(account)) view.provider = "xlink";
+  else if (accountHash === lk999AccountHash(account)) view.provider = "lk999";
   else if (accountHash === bykeyAccountHash(account)) view.provider = "bykey";
   else if (accountHash === hotkeyAccountHash(account)) view.provider = "hotkey";
   return view;

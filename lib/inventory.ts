@@ -2,13 +2,13 @@ import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { DataValidationError, type AdminStation } from "./db";
-import { apiHubAccountHash, bykeyAccountHash, g1AccountHash, gateway8088AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, xlinkAccountHash } from "./apihub-account";
+import { apiHubAccountHash, bykeyAccountHash, g1AccountHash, gateway8088AccountHash, hotkeyAccountHash, kangarooAccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, xlinkAccountHash, lk999AccountHash } from "./apihub-account";
 import { memberBykeyStationId } from "./binding-types";
 import { open, seal } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 import type { Assignment, AvailableSeat, Stock } from "./portal-types";
 
-export type AutoProvisionProvider = "g1" | "apihub" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey" | "hotkey" | "oai" | "8088" | "xlink";
+export type AutoProvisionProvider = "g1" | "apihub" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey" | "hotkey" | "oai" | "8088" | "xlink" | "lk999";
 
 export interface InventoryAutoProvision {
   provider: AutoProvisionProvider;
@@ -37,7 +37,7 @@ export interface InventoryInput {
   mode: string;
   message: string;
   codes: string;
-  credentialProvider?: "apihub" | "hotkey" | "oai" | "8088" | "xlink";
+  credentialProvider?: "apihub" | "hotkey" | "oai" | "8088" | "xlink" | "lk999";
   withdrawalEnabled?: boolean;
   withdrawalDailyLimit?: number | null;
   autoProvision?: { provider?: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix?: string };
@@ -70,7 +70,7 @@ const credentialContext = (seatId: string, stationId: string) => JSON.stringify(
 const bindingContext = (id: string, memberId: string, stationId: string) => JSON.stringify(["station-binding", id, memberId, stationId]);
 const bindingPasswordContext = (id: string) => JSON.stringify(["station-binding-password", id]);
 const accountHash = apiHubAccountHash;
-const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, nonoapiAccountHash, bykeyAccountHash, hotkeyAccountHash, oaiAccountHash, gateway8088AccountHash, xlinkAccountHash];
+const allowedAccountHashes = [apiHubAccountHash, g1AccountHash, kangarooAccountHash, one19AccountHash, supperAccountHash, tmdAccountHash, nonoapiAccountHash, bykeyAccountHash, hotkeyAccountHash, oaiAccountHash, gateway8088AccountHash, xlinkAccountHash, lk999AccountHash];
 
 interface AllocationRecord extends Assignment {
   memberId: string;
@@ -178,7 +178,12 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
       COALESCE(m.target_stock, 0) AS xlinkTargetStock,
       COALESCE(m.username_prefix, 'xlink') AS xlinkUsernamePrefix,
       COALESCE(m.last_status, '') AS xlinkStatus, COALESCE(m.last_error, '') AS xlinkError,
-      m.last_run_at AS xlinkLastRunAt, m.last_created_at AS xlinkLastCreatedAt, m.updated_at AS xlinkUpdatedAt
+      m.last_run_at AS xlinkLastRunAt, m.last_created_at AS xlinkLastCreatedAt, m.updated_at AS xlinkUpdatedAt,
+      n.station_id AS lk999ConfigStationId, COALESCE(n.enabled, 0) AS lk999Enabled,
+      COALESCE(n.target_stock, 0) AS lk999TargetStock,
+      COALESCE(n.username_prefix, 'lk999') AS lk999UsernamePrefix,
+      COALESCE(n.last_status, '') AS lk999Status, COALESCE(n.last_error, '') AS lk999Error,
+      n.last_run_at AS lk999LastRunAt, n.last_created_at AS lk999LastCreatedAt, n.updated_at AS lk999UpdatedAt
     FROM stations s LEFT JOIN station_inventory i ON i.station_id = s.id
     LEFT JOIN station_withdrawal_settings w ON w.station_id = s.id
     LEFT JOIN station_withdrawal_limits l ON l.station_id = s.id
@@ -193,6 +198,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     LEFT JOIN station_oai_auto_provision j ON j.station_id = s.id
     LEFT JOIN station_8088_auto_provision k ON k.station_id = s.id
     LEFT JOIN station_xlink_auto_provision m ON m.station_id = s.id
+    LEFT JOIN station_lk999_auto_provision n ON n.station_id = s.id
     ORDER BY s.is_pinned DESC, s.sort_order, s.name COLLATE utf8mb4_unicode_ci, s.id
   `).all<Omit<InventoryStation, "withdrawalEnabled" | "withdrawalDailyLimit"> & {
     withdrawalEnabled: number | boolean;
@@ -296,6 +302,15 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     xlinkLastRunAt: string | null;
     xlinkLastCreatedAt: string | null;
     xlinkUpdatedAt: string | null;
+    lk999ConfigStationId: string | null;
+    lk999Enabled: number | boolean;
+    lk999TargetStock: number;
+    lk999UsernamePrefix: string;
+    lk999Status: string;
+    lk999Error: string;
+    lk999LastRunAt: string | null;
+    lk999LastCreatedAt: string | null;
+    lk999UpdatedAt: string | null;
   }>();
   return rows.map(({
     withdrawalEnabled, withdrawalDailyLimit,
@@ -321,6 +336,8 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     g8088Status, g8088Error, g8088LastRunAt, g8088LastCreatedAt, g8088UpdatedAt,
     xlinkConfigStationId, xlinkEnabled, xlinkTargetStock, xlinkUsernamePrefix,
     xlinkStatus, xlinkError, xlinkLastRunAt, xlinkLastCreatedAt, xlinkUpdatedAt,
+    lk999ConfigStationId, lk999Enabled, lk999TargetStock, lk999UsernamePrefix,
+    lk999Status, lk999Error, lk999LastRunAt, lk999LastCreatedAt, lk999UpdatedAt,
     ...station
   }) => {
     type ProvisionChoice = {
@@ -419,6 +436,14 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
         lastRunAt: xlinkLastRunAt, lastCreatedAt: xlinkLastCreatedAt, updatedAt: String(xlinkUpdatedAt ?? ""),
       };
     }
+    if (lk999ConfigStationId !== null &&
+        (!chosen || String(lk999UpdatedAt ?? "") > chosen.updatedAt)) {
+      chosen = {
+        provider: "lk999" as const, enabled: Boolean(lk999Enabled), targetStock: Number(lk999TargetStock),
+        usernamePrefix: lk999UsernamePrefix, status: lk999Status, error: lk999Error,
+        lastRunAt: lk999LastRunAt, lastCreatedAt: lk999LastCreatedAt, updatedAt: String(lk999UpdatedAt ?? ""),
+      };
+    }
     if (!chosen) {
       chosen = {
         provider: "g1" as const, enabled: Boolean(g1Enabled), targetStock: Number(g1TargetStock),
@@ -458,9 +483,9 @@ function isSeatCode(code: string): boolean {
   return typeof code === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(code) && /[A-Za-z0-9]/.test(code);
 }
 
-function parseCredentials(text: string, provider: "apihub" | "hotkey" | "oai" | "8088" | "xlink" = "apihub"): ParsedCredential[] {
-  const label = provider === "hotkey" ? "Hotkey" : provider === "oai" ? "OAI" : provider === "8088" ? "8088" : provider === "xlink" ? "Xlink" : "APIHub";
-  const hashOf = provider === "hotkey" ? hotkeyAccountHash : provider === "oai" ? oaiAccountHash : provider === "8088" ? gateway8088AccountHash : provider === "xlink" ? xlinkAccountHash : apiHubAccountHash;
+function parseCredentials(text: string, provider: "apihub" | "hotkey" | "oai" | "8088" | "xlink" | "lk999" = "apihub"): ParsedCredential[] {
+  const label = provider === "hotkey" ? "Hotkey" : provider === "oai" ? "OAI" : provider === "8088" ? "8088" : provider === "xlink" ? "Xlink" : provider === "lk999" ? "lk999" : "APIHub";
+  const hashOf = provider === "hotkey" ? hotkeyAccountHash : provider === "oai" ? oaiAccountHash : provider === "8088" ? gateway8088AccountHash : provider === "xlink" ? xlinkAccountHash : provider === "lk999" ? lk999AccountHash : apiHubAccountHash;
   if (typeof text !== "string" || text.length > 200000) {
     throw new DataValidationError("账号列表过长，请分批录入。");
   }
@@ -591,7 +616,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     throw new DataValidationError("每日提现申请次数必须是 1–99 的整数，留空则使用全局默认。");
   }
   const credentialProvider = input.credentialProvider === undefined ? "apihub" : input.credentialProvider;
-  if (credentialProvider !== "apihub" && credentialProvider !== "hotkey" && credentialProvider !== "oai" && credentialProvider !== "8088" && credentialProvider !== "xlink") {
+  if (credentialProvider !== "apihub" && credentialProvider !== "hotkey" && credentialProvider !== "oai" && credentialProvider !== "8088" && credentialProvider !== "xlink" && credentialProvider !== "lk999") {
     throw new DataValidationError("请选择有效的子账号平台。");
   }
   const credentials = parseCredentials(input.codes, credentialProvider);
@@ -607,13 +632,13 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     }
     const provider = candidate.provider === undefined ? "g1" : candidate.provider;
     if (provider !== "g1" && provider !== "apihub" && provider !== "kangaroo" && provider !== "supper" &&
-        provider !== "tmd" && provider !== "nonoapi" && provider !== "bykey" && provider !== "hotkey" && provider !== "oai" && provider !== "8088" && provider !== "xlink") {
+        provider !== "tmd" && provider !== "nonoapi" && provider !== "bykey" && provider !== "hotkey" && provider !== "oai" && provider !== "8088" && provider !== "xlink" && provider !== "lk999") {
       throw new DataValidationError("请选择有效的自动开号平台。");
     }
     const defaultPrefix = provider === "apihub" ? "apihub" : provider === "kangaroo" ? "dsmt"
       : provider === "supper" ? "supper" : provider === "tmd" ? "tmd"
         : provider === "nonoapi" ? "nono" : provider === "bykey" ? "bykey"
-          : provider === "hotkey" ? "hotkey" : provider === "oai" ? "oai" : provider === "8088" ? "8088" : provider === "xlink" ? "xlink" : "xgzzs";
+          : provider === "hotkey" ? "hotkey" : provider === "oai" ? "oai" : provider === "8088" ? "8088" : provider === "xlink" ? "xlink" : provider === "lk999" ? "lk999" : "xgzzs";
     const prefix = candidate.usernamePrefix === undefined ? defaultPrefix
       : typeof candidate.usernamePrefix === "string" ? candidate.usernamePrefix.trim() : "";
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) {
@@ -665,6 +690,10 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
       await db.prepare(`INSERT INTO admin_supplier_sync_state (provider, next_sync_ms, leased_until)
         VALUES ('xlink', 0, 0) ON DUPLICATE KEY UPDATE next_sync_ms = 0`).run();
     }
+    if (credentialProvider === "lk999" && credentials.some(item => item.accountHash)) {
+      await db.prepare(`INSERT INTO admin_supplier_sync_state (provider, next_sync_ms, leased_until)
+        VALUES ('lk999', 0, 0) ON DUPLICATE KEY UPDATE next_sync_ms = 0`).run();
+    }
     if (autoProvision) {
       const allOtherJobs: Array<[AutoProvisionProvider, string, string]> = [
         ["g1", "inventory_auto_provision_jobs", "G1"],
@@ -678,6 +707,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         ["oai", "inventory_oai_auto_provision_jobs", "OAI 总供应商"],
         ["8088", "inventory_8088_auto_provision_jobs", "8088 总供货商"],
         ["xlink", "inventory_xlink_auto_provision_jobs", "Xlink 总供应商"],
+        ["lk999", "inventory_lk999_auto_provision_jobs", "lk999 总供应商"],
       ];
       const otherJobs = allOtherJobs
         .filter(([provider]) => provider !== autoProvision.provider)
@@ -704,6 +734,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         oai: "station_oai_auto_provision",
         "8088": "station_8088_auto_provision",
         xlink: "station_xlink_auto_provision",
+        lk999: "station_lk999_auto_provision",
       };
       for (const [provider, table] of Object.entries(tables) as Array<[AutoProvisionProvider, string]>) {
         if (provider === autoProvision.provider) continue;
@@ -1269,7 +1300,7 @@ export async function saveAutoProvisionedSeat(
           : provider === "nonoapi" ? nonoapiAccountHash(username)
             : provider === "bykey" ? bykeyAccountHash(username)
               : provider === "hotkey" ? hotkeyAccountHash(username)
-                : provider === "oai" ? oaiAccountHash(username) : provider === "8088" ? gateway8088AccountHash(username) : provider === "xlink" ? xlinkAccountHash(username) : g1AccountHash(username);
+                : provider === "oai" ? oaiAccountHash(username) : provider === "8088" ? gateway8088AccountHash(username) : provider === "xlink" ? xlinkAccountHash(username) : provider === "lk999" ? lk999AccountHash(username) : g1AccountHash(username);
   const db = getDatabase();
   return await db.transaction(async () => {
     const station = await db.prepare("SELECT id FROM stations WHERE id = ? FOR UPDATE").get<{ id: string }>(stationId);

@@ -3,7 +3,7 @@ import { fingerprint } from "./field-vault.cjs";
 import { getDatabase } from "./mysql";
 
 export const SUPPLIER_VOLUME_PROVIDERS = [
-  "apihub", "bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "8088", "xlink",
+  "apihub", "bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "8088", "xlink", "lk999",
 ] as const;
 
 export type SupplierVolumeProvider = (typeof SUPPLIER_VOLUME_PROVIDERS)[number];

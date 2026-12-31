@@ -23,18 +23,18 @@ test("checks every provider hash and pending job table with matching SQL paramet
   assert.equal(await autoProvisionUsernameIsFree("bykey001"), true);
   const questionCount = (sql.match(/\?/g) || []).length;
   assert.equal(params.length, questionCount);
-  assert.equal(params.length, 35);
+  assert.equal(params.length, 38);
   const expected = [
     hashes.apiHubAccountHash, hashes.g1AccountHash, hashes.kangarooAccountHash, hashes.one19AccountHash,
     hashes.supperAccountHash, hashes.tmdAccountHash, hashes.nonoapiAccountHash, hashes.bykeyAccountHash,
-    hashes.hotkeyAccountHash, hashes.oaiAccountHash, hashes.gateway8088AccountHash, hashes.xlinkAccountHash,
+    hashes.hotkeyAccountHash, hashes.oaiAccountHash, hashes.gateway8088AccountHash, hashes.xlinkAccountHash, hashes.lk999AccountHash,
   ].map(hash => hash("bykey001"));
-  assert.deepEqual(params.slice(0, 12), expected);
-  assert.deepEqual(params.slice(12, 24), expected);
-  assert.deepEqual(params.slice(24), [
+  assert.deepEqual(params.slice(0, 13), expected);
+  assert.deepEqual(params.slice(13, 26), expected);
+  assert.deepEqual(params.slice(26), [
     hashes.g1AccountHash, hashes.apiHubAccountHash, hashes.kangarooAccountHash, hashes.supperAccountHash,
     hashes.tmdAccountHash, hashes.nonoapiAccountHash, hashes.bykeyAccountHash,
-    hashes.hotkeyAccountHash, hashes.oaiAccountHash, hashes.gateway8088AccountHash, hashes.xlinkAccountHash,
+    hashes.hotkeyAccountHash, hashes.oaiAccountHash, hashes.gateway8088AccountHash, hashes.xlinkAccountHash, hashes.lk999AccountHash,
   ].map(hash => hash("bykey001")));
   for (const table of [
     "inventory_auto_provision_jobs", "inventory_apihub_auto_provision_jobs",
@@ -42,7 +42,7 @@ test("checks every provider hash and pending job table with matching SQL paramet
     "inventory_tmd_auto_provision_jobs", "inventory_nonoapi_auto_provision_jobs",
     "inventory_bykey_auto_provision_jobs", "inventory_hotkey_auto_provision_jobs",
     "inventory_oai_auto_provision_jobs", "inventory_8088_auto_provision_jobs",
-    "inventory_xlink_auto_provision_jobs",
+    "inventory_xlink_auto_provision_jobs", "inventory_lk999_auto_provision_jobs",
   ]) assert.match(sql, new RegExp(table));
 });
 

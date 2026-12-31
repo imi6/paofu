@@ -19,6 +19,7 @@ export const hotkeyAccountHash = (accountId: string) => fingerprint("station-bin
 export const oaiAccountHash = (accountId: string) => fingerprint("station-binding:oai", accountId.toLowerCase());
 export const gateway8088AccountHash = (accountId: string) => fingerprint("station-binding:8088", accountId.toLowerCase());
 export const xlinkAccountHash = (accountId: string) => fingerprint("station-binding:xlink", accountId.toLowerCase());
+export const lk999AccountHash = (accountId: string) => fingerprint("station-binding:lk999", accountId.toLowerCase());
 
 export const bindingAccountHash = (provider: BindingProvider, accountId: string) =>
   provider === "119" ? one19AccountHash(accountId)
@@ -28,4 +29,5 @@ export const bindingAccountHash = (provider: BindingProvider, accountId: string)
           : provider === "tmd" ? tmdAccountHash(accountId)
             : provider === "nonoapi" ? nonoapiAccountHash(accountId)
               : provider === "8088" ? gateway8088AccountHash(accountId)
-                : provider === "xlink" ? xlinkAccountHash(accountId) : apiHubAccountHash(accountId);
+                : provider === "xlink" ? xlinkAccountHash(accountId)
+                  : provider === "lk999" ? lk999AccountHash(accountId) : apiHubAccountHash(accountId);

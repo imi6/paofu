@@ -25,6 +25,7 @@ import { HotkeyQuery } from "./hotkey-query-form";
 import { OaiQuery } from "./oai-query-form";
 import { Gateway8088Query } from "./8088-query-form";
 import { XlinkQuery } from "./xlink-query-form";
+import { Lk999Query } from "./lk999-query-form";
 import { saveApiHubGuardCookieAction } from "../apihub/cookie-actions";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
@@ -46,8 +47,8 @@ export default async function SuppliersPage({ searchParams }: {
   const activeTab = resolveSupplierProvider(params.tab);
   const selectedAccount = typeof params.account === "string" && /^[0-9a-f]{64}$/.test(params.account) ? params.account : null;
   const [{ locale, t }, adminPath, credentials, captcha, guardCookie,
-    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials, hotkeyCredentials, oaiCredentials, gateway8088Credentials, xlinkCredentials,
-    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, hotkeyResult, oaiResult, gateway8088Result, xlinkResult, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
+    bykeyCredentials, one19Credentials, g1Credentials, kangarooCredentials, supperCredentials, tmdCredentials, nonoapiCredentials, hotkeyCredentials, oaiCredentials, gateway8088Credentials, xlinkCredentials, lk999Credentials,
+    apihubResult, bykeyResult, one19Result, g1Result, kangarooResult, supperResult, tmdResult, nonoapiResult, hotkeyResult, oaiResult, gateway8088Result, xlinkResult, lk999Result, manualVolume, customSettlementU, accountsByProvider, selectedSnapshot] = await Promise.all([
     getI18n(),
     getRequestAdminPath(),
     getApiHubCredentialsSummary(),
@@ -64,6 +65,7 @@ export default async function SuppliersPage({ searchParams }: {
     getSupplierCredentialsSummary("oai").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("8088").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getSupplierCredentialsSummary("xlink").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
+    getSupplierCredentialsSummary("lk999").catch(() => ({ configured: false, usernameMasked: "", updatedAt: null })),
     getAdminSupplierSnapshot("apihub").catch(() => null),
     getAdminSupplierSnapshot("bykey").catch(() => null),
     getAdminSupplierSnapshot("119").catch(() => null),
@@ -76,6 +78,7 @@ export default async function SuppliersPage({ searchParams }: {
     getAdminSupplierSnapshot("oai").catch(() => null),
     getAdminSupplierSnapshot("8088").catch(() => null),
     getAdminSupplierSnapshot("xlink").catch(() => null),
+    getAdminSupplierSnapshot("lk999").catch(() => null),
     getManualSupplierVolume().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
     getCustomSettlementU().catch(() => ({ totalUsd: "0.0000", updatedAt: null })),
     Promise.all(SUPPLIER_PROVIDERS.map(async provider =>
@@ -425,6 +428,21 @@ export default async function SuppliersPage({ searchParams }: {
                   </section>
                   <p className={base.muted}>
                     {t("口径：Xlink 平台（paofu.run）管理账号下的下级账号，汇总下级跑量消耗和提现参考数据（金额保留 4 位小数）。加密保存的账号密码每 20 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: child accounts under an Xlink platform (paofu.run) admin account, summarising child usage and withdrawal reference data (4 decimals). Saved encrypted credentials are queried automatically every 20 minutes and refresh matching member binding summaries; credentials are never logged.")}
+                  </p>
+                </>
+              ),
+            },
+            {
+              id: "lk999",
+              label: t("lk999 总供应商", "lk999 supplier"),
+              content: (
+                <>
+                  {renderHistory("lk999")}
+                  <section className={base.card}>
+                    <Lk999Query initialCredentials={lk999Credentials} initialResult={viewResult(lk999Result)} />
+                  </section>
+                  <p className={base.muted}>
+                    {t("口径：lk999 平台（token.lk999.ai）管理账号下的下级账号，汇总下级余额、近 7 天与累计消耗以及提现余额（金额保留 4 位小数）。加密保存的账号密码每 20 分钟由后台自动查询并刷新匹配的会员绑定账号摘要；不写日志。", "Scope: sub-accounts under an lk999 platform (token.lk999.ai) admin account, summarising sub-account balances, 7-day and lifetime usage, and withdrawal balance (4 decimals). Saved encrypted credentials are queried automatically every 20 minutes and refresh matching member binding summaries; credentials are never logged.")}
                   </p>
                 </>
               ),

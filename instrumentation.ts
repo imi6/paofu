@@ -42,6 +42,8 @@ export async function register() {
     startGateway8088AutoProvisionWorker();
     const { startXlinkAutoProvisionWorker } = await import("./lib/xlink-auto-provision");
     startXlinkAutoProvisionWorker();
+    const { startLk999AutoProvisionWorker } = await import("./lib/lk999-auto-provision");
+    startLk999AutoProvisionWorker();
     {
       const { flushTelegramNotifications } = await import("./lib/telegram-notifications");
       const runtime = globalThis as typeof globalThis & { paofuTelegramWorker?: NodeJS.Timeout };

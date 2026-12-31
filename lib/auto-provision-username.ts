@@ -10,6 +10,7 @@ import {
   oaiAccountHash,
   gateway8088AccountHash,
   xlinkAccountHash,
+  lk999AccountHash,
   one19AccountHash,
   supperAccountHash,
   tmdAccountHash,
@@ -29,6 +30,7 @@ const hashFunctions = [
   oaiAccountHash,
   gateway8088AccountHash,
   xlinkAccountHash,
+  lk999AccountHash,
 ];
 
 const jobChecks = [
@@ -43,6 +45,7 @@ const jobChecks = [
   ["inventory_oai_auto_provision_jobs", oaiAccountHash],
   ["inventory_8088_auto_provision_jobs", gateway8088AccountHash],
   ["inventory_xlink_auto_provision_jobs", xlinkAccountHash],
+  ["inventory_lk999_auto_provision_jobs", lk999AccountHash],
 ] as const;
 
 /** Checks every provider's hashed seats, bindings and pending jobs for a username collision. */
