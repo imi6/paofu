@@ -18,6 +18,7 @@ import type {
   SiteSettings,
   Station,
   StationQuote,
+  PublicAnnouncement,
 } from "./types";
 
 export { getDatabase, type Database };
@@ -1027,6 +1028,7 @@ export async function saveSiteAnnouncement(announcement: string, updatedAt: stri
 
 export interface SiteAnnouncement {
   id: string;
+  title: string;
   content: string;
   sortOrder: number;
   createdAt: string;
@@ -1035,10 +1037,18 @@ export interface SiteAnnouncement {
 
 export const LEGACY_ANNOUNCEMENT_ID = "__legacy__";
 
+function fallbackAnnouncementTitle(content: string): string {
+  const first = content.split("\n")[0]?.trim() || content.trim();
+  return first.slice(0, 80);
+}
+
 function mapSiteAnnouncement(row: Record<string, unknown>): SiteAnnouncement {
+  const content = String(row.content);
+  const rawTitle = typeof row.title === "string" ? row.title.trim() : "";
   return {
     id: String(row.id),
-    content: String(row.content),
+    title: rawTitle || fallbackAnnouncementTitle(content),
+    content,
     sortOrder: Number(row.sort_order),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -1047,8 +1057,10 @@ function mapSiteAnnouncement(row: Record<string, unknown>): SiteAnnouncement {
 
 async function readSiteAnnouncementRows(db: Database): Promise<SiteAnnouncement[]> {
   const rows = await db.prepare(`
-    SELECT id, content, sort_order, created_at, updated_at
-    FROM site_announcements ORDER BY sort_order ASC, created_at ASC, id ASC
+    SELECT a.id, COALESCE(t.title, '') AS title, a.content, a.sort_order, a.created_at, a.updated_at
+    FROM site_announcements a
+    LEFT JOIN site_announcement_titles t ON t.announcement_id = a.id
+    ORDER BY a.sort_order ASC, a.created_at ASC, a.id ASC
   `).all();
   return rows.map(mapSiteAnnouncement);
 }
@@ -1062,11 +1074,17 @@ export async function getSiteAnnouncements(): Promise<SiteAnnouncement[]> {
   if (!legacy) return [];
   return [{
     id: LEGACY_ANNOUNCEMENT_ID,
+    title: fallbackAnnouncementTitle(legacy),
     content: legacy,
     sortOrder: 0,
     createdAt: settings.updatedAt,
     updatedAt: settings.updatedAt,
   }];
+}
+
+export async function getPublicAnnouncements(): Promise<PublicAnnouncement[]> {
+  const rows = await getSiteAnnouncements();
+  return rows.map(({ id, title, content }) => ({ id, title, content }));
 }
 
 async function syncSiteAnnouncementSetting(db: Database, now: string): Promise<void> {
@@ -1082,14 +1100,28 @@ async function importLegacyAnnouncement(db: Database, now: string): Promise<void
   const settings = await readSettings(db, false);
   const legacy = settings.announcement.trim();
   if (!legacy) return;
+  const legacyId = `announcement-${randomUUID()}`;
   await db.prepare(`
     INSERT INTO site_announcements (id, content, sort_order, created_at, updated_at)
     VALUES (?, ?, 0, ?, ?)
-  `).run(`announcement-${randomUUID()}`, legacy.slice(0, 300), now, now);
+  `).run(legacyId, legacy.slice(0, 300), now, now);
+  await db.prepare(`
+    INSERT INTO site_announcement_titles (announcement_id, title, updated_at) VALUES (?, ?, ?)
+    ON DUPLICATE KEY UPDATE title = VALUES(title), updated_at = VALUES(updated_at)
+  `).run(legacyId, fallbackAnnouncementTitle(legacy), now);
 }
 
-export async function saveSiteAnnouncementRow(id: string | null, content: string, actor: string): Promise<SiteAnnouncement> {
-  const cleaned = cleanString(content, "公告", 300);
+async function upsertAnnouncementTitle(db: Database, id: string, title: string, now: string): Promise<void> {
+  await db.prepare(`
+    INSERT INTO site_announcement_titles (announcement_id, title, updated_at) VALUES (?, ?, ?)
+    ON DUPLICATE KEY UPDATE title = VALUES(title), updated_at = VALUES(updated_at)
+  `).run(id, title, now);
+}
+
+export async function saveSiteAnnouncementRow(id: string | null, title: string, content: string, actor: string): Promise<SiteAnnouncement> {
+  const cleanedTitle = cleanString(title, "公告标题", 80);
+  if (!cleanedTitle) throw new DataValidationError("请填写公告标题。");
+  const cleaned = cleanString(content, "公告内容", 300);
   if (!cleaned) throw new DataValidationError("请填写公告内容。");
   const db = getDatabase();
   const now = new Date().toISOString();
@@ -1102,23 +1134,43 @@ export async function saveSiteAnnouncementRow(id: string | null, content: string
         INSERT INTO site_announcements (id, content, sort_order, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?)
       `).run(nextId, cleaned, Number(order?.next_order ?? 1), now, now);
+      await upsertAnnouncementTitle(db, nextId, cleanedTitle, now);
       await syncSiteAnnouncementSetting(db, now);
       await recordChange(db, null, "站点设置", "新增首页公告", actor,
-        { announcement: { oldValue: "", newValue: cleaned } }, now);
-      const saved = await db.prepare(`SELECT id, content, sort_order, created_at, updated_at FROM site_announcements WHERE id = ?`).get(nextId);
+        { announcement: { oldValue: "", newValue: `${cleanedTitle}\n${cleaned}` } }, now);
+      const saved = await db.prepare(`
+        SELECT a.id, COALESCE(t.title, '') AS title, a.content, a.sort_order, a.created_at, a.updated_at
+        FROM site_announcements a LEFT JOIN site_announcement_titles t ON t.announcement_id = a.id
+        WHERE a.id = ?
+      `).get(nextId);
       if (!saved) throw new DataValidationError("公告保存失败。");
       return mapSiteAnnouncement(saved);
     }
-    const current = await db.prepare(`SELECT id, content FROM site_announcements WHERE id = ? FOR UPDATE`).get<{ id: string; content: string }>(id);
+    const current = await db.prepare(`
+      SELECT a.id, a.content, COALESCE(t.title, '') AS title
+      FROM site_announcements a LEFT JOIN site_announcement_titles t ON t.announcement_id = a.id
+      WHERE a.id = ? FOR UPDATE
+    `).get<{ id: string; content: string; title: string }>(id);
     if (!current) throw new DataValidationError("公告不存在，请刷新页面。");
-    if (current.content === cleaned) return mapSiteAnnouncement(await db.prepare(`
-      SELECT id, content, sort_order, created_at, updated_at FROM site_announcements WHERE id = ?
-    `).get(id) as Record<string, unknown>);
+    const currentTitle = current.title.trim() || fallbackAnnouncementTitle(current.content);
+    if (current.content === cleaned && currentTitle === cleanedTitle) {
+      const saved = await db.prepare(`
+        SELECT a.id, COALESCE(t.title, '') AS title, a.content, a.sort_order, a.created_at, a.updated_at
+        FROM site_announcements a LEFT JOIN site_announcement_titles t ON t.announcement_id = a.id
+        WHERE a.id = ?
+      `).get(id);
+      return mapSiteAnnouncement(saved as Record<string, unknown>);
+    }
     await db.prepare(`UPDATE site_announcements SET content = ?, updated_at = ? WHERE id = ?`).run(cleaned, now, id);
+    await upsertAnnouncementTitle(db, id, cleanedTitle, now);
     await syncSiteAnnouncementSetting(db, now);
     await recordChange(db, null, "站点设置", "更新首页公告", actor,
-      { announcement: { oldValue: current.content, newValue: cleaned } }, now);
-    const saved = await db.prepare(`SELECT id, content, sort_order, created_at, updated_at FROM site_announcements WHERE id = ?`).get(id);
+      { announcement: { oldValue: `${currentTitle}\n${current.content}`, newValue: `${cleanedTitle}\n${cleaned}` } }, now);
+    const saved = await db.prepare(`
+      SELECT a.id, COALESCE(t.title, '') AS title, a.content, a.sort_order, a.created_at, a.updated_at
+      FROM site_announcements a LEFT JOIN site_announcement_titles t ON t.announcement_id = a.id
+      WHERE a.id = ?
+    `).get(id);
     if (!saved) throw new DataValidationError("公告保存失败。");
     return mapSiteAnnouncement(saved);
   });

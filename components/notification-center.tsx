@@ -60,9 +60,10 @@ function eventDotTone(event: MarketEvent): "notice" | "up" | "down" | "price" {
 interface NotificationCenterProps {
   settings: Market["settings"];
   events: MarketEvent[];
+  announcements?: Market["announcements"];
 }
 
-export function NotificationCenter({ settings, events }: NotificationCenterProps) {
+export function NotificationCenter({ settings, events, announcements = [] }: NotificationCenterProps) {
   const { locale, t } = useI18n();
   const { ids: followedIds } = useFollows();
   const panelId = useId();
@@ -83,6 +84,9 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
   const noticeKey = announcementKey(settings.announcement, settings.updatedAt);
   const bulletin = noticeKey ? displayContent(settings.announcement, locale).trim() : "";
   const bulletinLines = bulletin ? bulletin.split("\n").map(line => line.trim()).filter(Boolean) : [];
+  const noticeItems = announcements.length
+    ? announcements.map(item => ({ id: item.id, title: item.title, content: item.content }))
+    : bulletinLines.map((line, index) => ({ id: `line-${index}`, title: line, content: line }));
   const noticeOpen = !!noticeKey && expandedNotice === noticeKey;
 
   const defaultTab: NotificationTab = bulletin ? "notice" : "timeline";
@@ -393,40 +397,39 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
 
           <div key={activeTab} className={styles.body} role="tabpanel" id={`${panelId}-content`} aria-labelledby={`${panelId}-${activeTab}`}>
             {activeTab === "notice" && (
-              bulletin ? (
+              noticeItems.length > 0 ? (
                 <div className={styles.scrollArea}>
-                  <div className={styles.noticeCard}>
-                    <button
-                      type="button"
-                      className={styles.noticeTop}
-                      aria-expanded={noticeOpen}
-                      aria-controls={`${panelId}-bulletin`}
-                      onClick={() => {
-                        if (!noticeOpen) markOneRead(noticeKey);
-                        setExpandedNotice(noticeOpen ? "" : noticeKey);
-                      }}
-                    >
-                      <span className={styles.pinnedBadge}>
-                        {unread.notice && <span className={styles.dot} data-tone="notice" aria-hidden="true" />}
-                        {t("置顶公告", "Pinned notice")}
-                      </span>
-                      {unread.notice && <span className={styles.newPill}>{t("未读", "Unread")}</span>}
-                      {settings.updatedAt && (
-                        <span className={styles.itemTime}>
-                          {nowMs && relativeTimeLabel(settings.updatedAt, locale, nowMs)
-                            ? `${relativeTimeLabel(settings.updatedAt, locale, nowMs)} · `
-                            : ""}
-                          {beijing(settings.updatedAt, locale)}
-                        </span>
-                      )}
-                      <span className={styles.noticeAction}>
-                        {noticeOpen ? t("收起公告", "Collapse notice") : t("查看公告", "Open notice")}
-                      </span>
-                    </button>
-                    <div id={`${panelId}-bulletin`} hidden={!noticeOpen} className={styles.noticeContent}>
-                      {bulletinLines.map((line, index) => <p key={index}>{line}</p>)}
-                    </div>
-                  </div>
+                  {noticeItems.map((item, index) => {
+                    const itemKey = `${noticeKey}:${item.id}`;
+                    const open = expandedNotice === itemKey;
+                    return (
+                      <div key={item.id} className={styles.noticeCard}>
+                        <button
+                          type="button"
+                          className={styles.noticeTop}
+                          aria-expanded={open}
+                          aria-controls={`${panelId}-bulletin-${index}`}
+                          onClick={() => {
+                            markOneRead(noticeKey);
+                            setExpandedNotice(open ? "" : itemKey);
+                          }}
+                        >
+                          <span className={styles.pinnedBadge}>
+                            {unread.notice && index === 0 && <span className={styles.dot} data-tone="notice" aria-hidden="true" />}
+                            {t("置顶公告", "Pinned notice")}
+                          </span>
+                          {unread.notice && index === 0 && <span className={styles.newPill}>{t("未读", "Unread")}</span>}
+                          <strong className={styles.noticeTitle}>{item.title}</strong>
+                          <span className={styles.noticeAction}>
+                            {open ? t("收起公告", "Collapse notice") : t("查看公告", "Open notice")}
+                          </span>
+                        </button>
+                        <div id={`${panelId}-bulletin-${index}`} hidden={!open} className={styles.noticeContent}>
+                          <p>{item.content}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className={styles.empty} role="status">

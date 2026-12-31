@@ -1,4 +1,4 @@
-import type { PlatformGroupPreset, PublicStation, SiteSettings } from "./types";
+import type { PlatformGroupPreset, PublicAnnouncement, PublicStation, SiteSettings } from "./types";
 
 export interface MarketEvent {
   id: string;
@@ -53,6 +53,7 @@ export interface Market {
   stations: MarketStation[];
   events: MarketEvent[];
   settings: SiteSettings;
+  announcements: PublicAnnouncement[];
   rate: string;
   todayVisitorCount: number;
 }

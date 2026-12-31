@@ -542,3 +542,14 @@
 
 .noticeContent p { margin: 0 0 8px; }
 .noticeContent p:last-child { margin-bottom: 0; }
+
+.noticeTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sp-slate-800);
+}

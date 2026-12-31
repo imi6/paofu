@@ -15,6 +15,7 @@ import { formatStationPackage, getStationPackageInfo } from "@/lib/station-packa
 import { mergePlatformGroupOrder } from "@/lib/platform-groups-core";
 import { GLOBAL_SEARCH_EVENT, useMarket, useMarketSchedules } from "./portal-frame";
 import { Icon, InlineIcon, StatusGlyph, type StatusTone } from "./portal-icons";
+import { AnnouncementTicker } from "./announcement-ticker";
 import { PlatformIcon } from "./platform-icon";
 import { StationMark } from "./station-mark";
 import { FollowButton, useFollows } from "./follows";
@@ -947,9 +948,11 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
     }));
   const lastUpdate = [settings.updatedAt, ...stations.flatMap(s => [s.publicUpdatedAt, s.stock.updatedAt])].filter(Boolean).sort().at(-1);
   const updatedAt = lastUpdate && beijing(lastUpdate, locale);
-  const bulletins = settings.announcement
-    ? displayContent(settings.announcement, locale).split("\n").map(line => line.trim()).filter(Boolean)
-    : [];
+  const announcements = (market.announcements?.length
+    ? market.announcements
+    : (settings.announcement
+      ? displayContent(settings.announcement, locale).split("\n").map(line => line.trim()).filter(Boolean).map((line, index) => ({ id: `legacy-${index}`, title: line, content: line }))
+      : []));
   const searchLabel = t("搜号台名称、别名、模型…", "Search name, alias, model…");
   const models = useMemo(() => stations.flatMap(s => [...s.modelTags, ...s.models.map(m => m.name)]), [stations]);
   const active = Object.values(filters).some(Boolean);
@@ -1198,21 +1201,7 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
           <SyncWarnings missingStock={missingStock} />
           <VisitPanel changes={changes} dismiss={dismiss} />
 
-          {bulletins.length > 0 && (
-            <details className="pf-bulletin">
-              <summary>
-                <SiteIcon iconKey="info" size={15} className="pf-icon">
-                  <span className="pf-bulletin-bar" aria-hidden="true" />
-                </SiteIcon>
-                <strong>{t("平台公告", "Site notice")}</strong>
-                <span className="pf-bulletin-preview">{bulletins[0]}</span>
-                <Icon name="chevronDown" size={15} />
-              </summary>
-              <div className="pf-bulletin-list">
-                {bulletins.map((line, index) => <p key={index}>{line}</p>)}
-              </div>
-            </details>
-          )}
+          {announcements.length > 0 && <AnnouncementTicker announcements={announcements} />}
 
           {schedules.length > 0 && (
             <section className="pf-box pf-schedule-preview">

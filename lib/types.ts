@@ -73,6 +73,12 @@ export type PublicStation = Pick<
   | "publicUpdatedAt"
 >;
 
+export interface PublicAnnouncement {
+  id: string;
+  title: string;
+  content: string;
+}
+
 export interface SiteSettings {
   siteName: string;
   introduction: string;

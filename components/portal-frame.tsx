@@ -467,7 +467,7 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
                 </Link>
               )}
 
-              <NotificationCenter settings={settings} events={events} />
+              <NotificationCenter settings={settings} events={events} announcements={market.announcements} />
               <span className="pf-mobile-only-tools">
                 <FollowMenu stations={stations} events={events} compact />
                 <ThemeToggle />

@@ -53,9 +53,11 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
   const allEvents = (marketCtx?.market.events ?? []).map(e => localizeEvent(e, locale));
   const priceEvents = allEvents.filter(e => e.kind === "price" && e.before && e.after).slice(0, 3);
   const noticeEvents = allEvents.filter(e => !(e.kind === "price" && e.before && e.after)).slice(0, 3);
-  const announcements = marketCtx?.market.settings.announcement
-    ? displayContent(marketCtx.market.settings.announcement, locale).split("\n").map(line => line.trim()).filter(Boolean)
-    : [];
+  const announcements = (marketCtx?.market.announcements?.length
+    ? marketCtx.market.announcements.map(item => item.title)
+    : (marketCtx?.market.settings.announcement
+      ? displayContent(marketCtx.market.settings.announcement, locale).split("\n").map(line => line.trim()).filter(Boolean)
+      : []));
   const channelUrl = marketCtx?.market.settings.channelUrl;
 
   const volume = stats ? formatKnifeUsd(stats.volumeTotalUsd) : "—";

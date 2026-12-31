@@ -81,17 +81,21 @@ test('首页公告支持多条并逐条保存，删除后同步公开内容', as
     getSiteAnnouncements, saveSiteAnnouncementRow, deleteSiteAnnouncement,
   } = require('../lib/db.ts');
   const initial = await getSiteSettings();
-  const first = await saveSiteAnnouncementRow(null, '第一条公告', 'rows');
-  const second = await saveSiteAnnouncementRow(null, '第二条公告', 'rows');
+  const first = await saveSiteAnnouncementRow(null, '第一条标题', '第一条公告', 'rows');
+  const second = await saveSiteAnnouncementRow(null, '第二条标题', '第二条公告', 'rows');
+  assert.equal(first.title, '第一条标题');
   assert.equal(first.content, '第一条公告');
   assert.equal(second.content, '第二条公告');
   let rows = await getSiteAnnouncements();
+  assert.deepEqual(rows.map(row => row.title), ['第一条标题', '第二条标题']);
   assert.deepEqual(rows.map(row => row.content), ['第一条公告', '第二条公告']);
   assert.equal((await getSiteSettings()).announcement, '第一条公告\n第二条公告');
 
-  const edited = await saveSiteAnnouncementRow(first.id, '第一条已修改', 'rows');
+  const edited = await saveSiteAnnouncementRow(first.id, '新标题', '第一条已修改', 'rows');
+  assert.equal(edited.title, '新标题');
   assert.equal(edited.content, '第一条已修改');
   rows = await getSiteAnnouncements();
+  assert.deepEqual(rows.map(row => row.title), ['新标题', '第二条标题']);
   assert.deepEqual(rows.map(row => row.content), ['第一条已修改', '第二条公告']);
   assert.equal((await getSiteSettings()).announcement, '第一条已修改\n第二条公告');
 
@@ -100,7 +104,8 @@ test('首页公告支持多条并逐条保存，删除后同步公开内容', as
   assert.deepEqual(rows.map(row => row.content), ['第二条公告']);
   assert.equal((await getSiteSettings()).announcement, '第二条公告');
 
-  await assert.rejects(saveSiteAnnouncementRow(null, '   ', 'rows'), DataValidationError);
-  await assert.rejects(saveSiteAnnouncementRow('missing', '内容', 'rows'), DataValidationError);
+  await assert.rejects(saveSiteAnnouncementRow(null, '标题', '   ', 'rows'), DataValidationError);
+  await assert.rejects(saveSiteAnnouncementRow(null, '   ', '内容', 'rows'), DataValidationError);
+  await assert.rejects(saveSiteAnnouncementRow('missing', '标题', '内容', 'rows'), DataValidationError);
   assert.ok(initial.updatedAt <= (await getSiteSettings()).updatedAt);
 });
