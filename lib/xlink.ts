@@ -170,9 +170,9 @@ function optionalText(value: unknown, max = 256): string {
   return readText(value, max);
 }
 
-function safeCount(value: unknown): number {
+function safeCount(value: unknown, max = 10_000_000): number {
   if (value === undefined || value === null) return 0;
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 10_000_000) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > max) {
     throw new XlinkError("invalidResponse");
   }
   return value;
@@ -299,9 +299,9 @@ function parseMember(raw: unknown): XlinkMember {
     maxChildren: safeCount(raw.max_children),
     activeAccounts: safeCount(raw.active_accounts),
     totalAccounts: safeCount(raw.total_accounts),
-    requests: safeCount(raw.requests),
-    succeededRequests: safeCount(raw.succeeded_requests),
-    tokens: safeCount(raw.tokens),
+    requests: safeCount(raw.requests, 1_000_000_000_000),
+    succeededRequests: safeCount(raw.succeeded_requests, 1_000_000_000_000),
+    tokens: safeCount(raw.tokens, Number.MAX_SAFE_INTEGER),
     selfUsd: toFour(raw.self_amount),
     subtreeUsd: toFour(raw.subtree_amount),
     createdAt: typeof raw.created_at === "string" && raw.created_at.length <= 64 ? raw.created_at : "",
@@ -309,7 +309,14 @@ function parseMember(raw: unknown): XlinkMember {
 }
 
 async function fetchChildren(session: Session, fetcher: typeof fetch): Promise<XlinkMember[]> {
-  const body = await getJson(session, "/api/relay-hierarchy/overview", fetcher);
+  let body: unknown;
+  try {
+    // Ask for the all-time window so saved member usage stays cumulative.
+    body = await getJson(session, "/api/relay-hierarchy/overview?window=all", fetcher);
+  } catch (error) {
+    if (!(error instanceof XlinkError) || error.code !== "upstream") throw error;
+    body = await getJson(session, "/api/relay-hierarchy/overview", fetcher);
+  }
   if (!isObject(body)) throw new XlinkError("invalidResponse");
   if (body.children === null || body.children === undefined) return [];
   if (!Array.isArray(body.children) || body.children.length > MAX_MEMBERS) throw new XlinkError("invalidResponse");

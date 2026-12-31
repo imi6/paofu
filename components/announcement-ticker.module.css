@@ -34,12 +34,13 @@
 }
 .track {
   display: flex;
+  flex: none;
   width: max-content;
   animation-name: tickerScroll;
+  animation-duration: var(--ticker-duration, 18s);
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
-.viewport:hover .track { animation-play-state: paused; }
 .group { display: flex; align-items: center; flex: none; }
 .staticGroup { display: flex; align-items: center; min-width: 0; }
 .title {
@@ -65,8 +66,15 @@
   to { transform: translateX(-50%); }
 }
 
+/* Keep the announcement ticker moving even when the system reduces motion;
+   global reduced-motion rules would otherwise collapse its duration. */
 @media (prefers-reduced-motion: reduce) {
-  .track { animation: none; }
+  .track {
+    animation-name: tickerScroll;
+    animation-duration: var(--ticker-duration, 18s) !important;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
 }
 
 .backdrop {

@@ -71,7 +71,7 @@ function withdraw(overrides = {}) {
 test("Xlink logs in with a session cookie and reads children plus withdrawal summary", async () => {
   const calls = mockFetch((url) => {
     if (url.endsWith("/api/admin-login")) return login();
-    if (url.endsWith("/api/relay-hierarchy/overview")) {
+    if (url.includes("/api/relay-hierarchy/overview")) {
       return response({ children: [child(), child({ username: "sub-02", enabled: false, subtree_amount: 0 })] });
     }
     if (url.endsWith("/api/relay-withdraw/overview")) return response(withdraw());
@@ -116,7 +116,7 @@ test("Xlink creates a child account and reports duplicate usernames as conflicts
     if (url.endsWith("/api/relay-hierarchy/children") && init.method === "POST") {
       return response({ ok: true, node: { username: "foo001" } });
     }
-    if (url.endsWith("/api/relay-hierarchy/overview")) return response({ children: [child()] });
+    if (url.includes("/api/relay-hierarchy/overview")) return response({ children: [child()] });
     throw new Error(`unexpected URL ${url}`);
   });
   const client = await openXlinkProvisionClient("admin-01", "fixture-pass", fetch, null);
@@ -160,4 +160,38 @@ test("Xlink maps a rejected sign-in and missing session cookie to safe errors", 
     assert.equal(error.code, "invalidResponse");
     return true;
   });
+});
+
+test("Xlink accepts large token counters and requests the all-time window", async () => {
+  const calls = mockFetch((url) => {
+    if (url.endsWith("/api/admin-login")) return login();
+    if (url.includes("/api/relay-hierarchy/overview")) {
+      return response({
+        window: "all",
+        children: [child({ tokens: 358628117, requests: 63345, subtree_amount: 1276.83 })],
+      });
+    }
+    if (url.endsWith("/api/relay-withdraw/overview")) return response(withdraw());
+    throw new Error(`unexpected URL ${url}`);
+  });
+  const result = await readXlinkSummary("admin-01", "fixture-pass", fetch, null);
+  assert.equal(result.members[0].tokens, 358628117);
+  assert.equal(result.members[0].subtreeUsd, "1276.8300");
+  const overviewCall = calls.find(call => call.url.includes("/api/relay-hierarchy/overview"));
+  assert.ok(overviewCall.url.endsWith("/api/relay-hierarchy/overview?window=all"));
+});
+
+test("Xlink falls back to the plain overview URL when the all-time window is rejected", async () => {
+  const calls = mockFetch((url) => {
+    if (url.endsWith("/api/admin-login")) return login();
+    if (url.includes("/api/relay-hierarchy/overview")) {
+      if (url.includes("window=all")) return new Response("bad window", { status: 400 });
+      return response({ children: [child()] });
+    }
+    if (url.endsWith("/api/relay-withdraw/overview")) return response(withdraw());
+    throw new Error(`unexpected URL ${url}`);
+  });
+  const result = await readXlinkSummary("admin-01", "fixture-pass", fetch, null);
+  assert.equal(result.memberCount, 1);
+  assert.equal(calls.filter(call => call.url.includes("/api/relay-hierarchy/overview")).length, 2);
 });

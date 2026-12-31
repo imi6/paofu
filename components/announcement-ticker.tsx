@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useI18n } from "./i18n";
 import { Icon } from "./portal-icons";
 import type { PublicAnnouncement } from "@/lib/types";
@@ -22,6 +22,7 @@ export function AnnouncementTicker({ announcements }: { announcements: PublicAnn
   if (!announcements.length) return null;
   const scrolling = announcements.length > 1;
   const duration = `${Math.max(12, announcements.length * 7)}s`;
+  const trackStyle = { "--ticker-duration": duration } as CSSProperties;
   const titles = (duplicate: boolean) => announcements.map(item => (
     <button
       key={`${duplicate ? "dup" : "src"}-${item.id}`}
@@ -45,7 +46,7 @@ export function AnnouncementTicker({ announcements }: { announcements: PublicAnn
         </span>
         <div className={styles.viewport}>
           {scrolling ? (
-            <div className={styles.track} style={{ animationDuration: duration }}>
+            <div className={styles.track} style={trackStyle}>
               <div className={styles.group}>{titles(false)}</div>
               <div className={styles.group}>{titles(true)}</div>
             </div>
