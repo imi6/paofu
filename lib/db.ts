@@ -1025,6 +1025,129 @@ export async function saveSiteAnnouncement(announcement: string, updatedAt: stri
   return saveSettingsFields(updatedAt, siteAnnouncementFields(announcement), actor);
 }
 
+export interface SiteAnnouncement {
+  id: string;
+  content: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const LEGACY_ANNOUNCEMENT_ID = "__legacy__";
+
+function mapSiteAnnouncement(row: Record<string, unknown>): SiteAnnouncement {
+  return {
+    id: String(row.id),
+    content: String(row.content),
+    sortOrder: Number(row.sort_order),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+async function readSiteAnnouncementRows(db: Database): Promise<SiteAnnouncement[]> {
+  const rows = await db.prepare(`
+    SELECT id, content, sort_order, created_at, updated_at
+    FROM site_announcements ORDER BY sort_order ASC, created_at ASC, id ASC
+  `).all();
+  return rows.map(mapSiteAnnouncement);
+}
+
+export async function getSiteAnnouncements(): Promise<SiteAnnouncement[]> {
+  const db = getDatabase();
+  const rows = await readSiteAnnouncementRows(db);
+  if (rows.length) return rows;
+  const settings = await readSettings(db, false);
+  const legacy = settings.announcement.trim();
+  if (!legacy) return [];
+  return [{
+    id: LEGACY_ANNOUNCEMENT_ID,
+    content: legacy,
+    sortOrder: 0,
+    createdAt: settings.updatedAt,
+    updatedAt: settings.updatedAt,
+  }];
+}
+
+async function syncSiteAnnouncementSetting(db: Database, now: string): Promise<void> {
+  await readSettings(db, true);
+  const rows = await readSiteAnnouncementRows(db);
+  const combined = rows.map(row => row.content.trim()).filter(Boolean).join("\n");
+  await db.prepare(`UPDATE site_settings SET announcement = ?, updated_at = ? WHERE id = 1`).run(combined, now);
+}
+
+async function importLegacyAnnouncement(db: Database, now: string): Promise<void> {
+  const existing = await db.prepare(`SELECT COUNT(*) AS total FROM site_announcements`).get<{ total: number | string }>();
+  if (Number(existing?.total ?? 0) > 0) return;
+  const settings = await readSettings(db, false);
+  const legacy = settings.announcement.trim();
+  if (!legacy) return;
+  await db.prepare(`
+    INSERT INTO site_announcements (id, content, sort_order, created_at, updated_at)
+    VALUES (?, ?, 0, ?, ?)
+  `).run(`announcement-${randomUUID()}`, legacy.slice(0, 300), now, now);
+}
+
+export async function saveSiteAnnouncementRow(id: string | null, content: string, actor: string): Promise<SiteAnnouncement> {
+  const cleaned = cleanString(content, "公告", 300);
+  if (!cleaned) throw new DataValidationError("请填写公告内容。");
+  const db = getDatabase();
+  const now = new Date().toISOString();
+  return db.transaction(async () => {
+    if (!id || id === LEGACY_ANNOUNCEMENT_ID) {
+      await importLegacyAnnouncement(db, now);
+      const nextId = `announcement-${randomUUID()}`;
+      const order = await db.prepare(`SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_order FROM site_announcements`).get<{ next_order: number | string }>();
+      await db.prepare(`
+        INSERT INTO site_announcements (id, content, sort_order, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(nextId, cleaned, Number(order?.next_order ?? 1), now, now);
+      await syncSiteAnnouncementSetting(db, now);
+      await recordChange(db, null, "站点设置", "新增首页公告", actor,
+        { announcement: { oldValue: "", newValue: cleaned } }, now);
+      const saved = await db.prepare(`SELECT id, content, sort_order, created_at, updated_at FROM site_announcements WHERE id = ?`).get(nextId);
+      if (!saved) throw new DataValidationError("公告保存失败。");
+      return mapSiteAnnouncement(saved);
+    }
+    const current = await db.prepare(`SELECT id, content FROM site_announcements WHERE id = ? FOR UPDATE`).get<{ id: string; content: string }>(id);
+    if (!current) throw new DataValidationError("公告不存在，请刷新页面。");
+    if (current.content === cleaned) return mapSiteAnnouncement(await db.prepare(`
+      SELECT id, content, sort_order, created_at, updated_at FROM site_announcements WHERE id = ?
+    `).get(id) as Record<string, unknown>);
+    await db.prepare(`UPDATE site_announcements SET content = ?, updated_at = ? WHERE id = ?`).run(cleaned, now, id);
+    await syncSiteAnnouncementSetting(db, now);
+    await recordChange(db, null, "站点设置", "更新首页公告", actor,
+      { announcement: { oldValue: current.content, newValue: cleaned } }, now);
+    const saved = await db.prepare(`SELECT id, content, sort_order, created_at, updated_at FROM site_announcements WHERE id = ?`).get(id);
+    if (!saved) throw new DataValidationError("公告保存失败。");
+    return mapSiteAnnouncement(saved);
+  });
+}
+
+export async function deleteSiteAnnouncement(id: string, actor: string): Promise<void> {
+  if (typeof id !== "string" || !id) throw new DataValidationError("公告不存在，请刷新页面。");
+  const db = getDatabase();
+  const now = new Date().toISOString();
+  await db.transaction(async () => {
+    if (id === LEGACY_ANNOUNCEMENT_ID) {
+      await readSettings(db, true);
+      const settings = await readSettings(db, false);
+      await db.prepare(`UPDATE site_settings SET announcement = '', updated_at = ? WHERE id = 1`).run(now);
+      if (settings.announcement) {
+        await recordChange(db, null, "站点设置", "删除首页公告", actor,
+          { announcement: { oldValue: settings.announcement, newValue: "" } }, now);
+      }
+      return;
+    }
+    const current = await db.prepare(`SELECT id, content FROM site_announcements WHERE id = ? FOR UPDATE`).get<{ id: string; content: string }>(id);
+    if (!current) throw new DataValidationError("公告不存在，请刷新页面。");
+    await db.prepare(`DELETE FROM site_announcements WHERE id = ?`).run(id);
+    await syncSiteAnnouncementSetting(db, now);
+    await recordChange(db, null, "站点设置", "删除首页公告", actor,
+      { announcement: { oldValue: current.content, newValue: "" } }, now);
+  });
+}
+
 async function saveSettingsFields(
   expected: string,
   fields: Partial<Omit<SiteSettings, "updatedAt">>,

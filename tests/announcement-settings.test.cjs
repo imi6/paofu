@@ -75,3 +75,32 @@ test('空库并发首次保存基础设置和公告仅提交一次', async () =>
   assert.deepEqual(await getSiteSettings(), successes[0].value);
   assert.equal((await getRecentChanges()).length, 1);
 });
+
+test('首页公告支持多条并逐条保存，删除后同步公开内容', async () => {
+  const {
+    getSiteAnnouncements, saveSiteAnnouncementRow, deleteSiteAnnouncement,
+  } = require('../lib/db.ts');
+  const initial = await getSiteSettings();
+  const first = await saveSiteAnnouncementRow(null, '第一条公告', 'rows');
+  const second = await saveSiteAnnouncementRow(null, '第二条公告', 'rows');
+  assert.equal(first.content, '第一条公告');
+  assert.equal(second.content, '第二条公告');
+  let rows = await getSiteAnnouncements();
+  assert.deepEqual(rows.map(row => row.content), ['第一条公告', '第二条公告']);
+  assert.equal((await getSiteSettings()).announcement, '第一条公告\n第二条公告');
+
+  const edited = await saveSiteAnnouncementRow(first.id, '第一条已修改', 'rows');
+  assert.equal(edited.content, '第一条已修改');
+  rows = await getSiteAnnouncements();
+  assert.deepEqual(rows.map(row => row.content), ['第一条已修改', '第二条公告']);
+  assert.equal((await getSiteSettings()).announcement, '第一条已修改\n第二条公告');
+
+  await deleteSiteAnnouncement(first.id, 'rows');
+  rows = await getSiteAnnouncements();
+  assert.deepEqual(rows.map(row => row.content), ['第二条公告']);
+  assert.equal((await getSiteSettings()).announcement, '第二条公告');
+
+  await assert.rejects(saveSiteAnnouncementRow(null, '   ', 'rows'), DataValidationError);
+  await assert.rejects(saveSiteAnnouncementRow('missing', '内容', 'rows'), DataValidationError);
+  assert.ok(initial.updatedAt <= (await getSiteSettings()).updatedAt);
+});

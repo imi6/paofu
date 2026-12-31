@@ -82,6 +82,7 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
 
   const noticeKey = announcementKey(settings.announcement, settings.updatedAt);
   const bulletin = noticeKey ? displayContent(settings.announcement, locale).trim() : "";
+  const bulletinLines = bulletin ? bulletin.split("\n").map(line => line.trim()).filter(Boolean) : [];
   const noticeOpen = !!noticeKey && expandedNotice === noticeKey;
 
   const defaultTab: NotificationTab = bulletin ? "notice" : "timeline";
@@ -422,7 +423,9 @@ export function NotificationCenter({ settings, events }: NotificationCenterProps
                         {noticeOpen ? t("收起公告", "Collapse notice") : t("查看公告", "Open notice")}
                       </span>
                     </button>
-                    <div id={`${panelId}-bulletin`} hidden={!noticeOpen} className={styles.noticeContent}>{bulletin}</div>
+                    <div id={`${panelId}-bulletin`} hidden={!noticeOpen} className={styles.noticeContent}>
+                      {bulletinLines.map((line, index) => <p key={index}>{line}</p>)}
+                    </div>
                   </div>
                 </div>
               ) : (

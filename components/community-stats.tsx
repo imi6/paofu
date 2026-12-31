@@ -53,9 +53,9 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
   const allEvents = (marketCtx?.market.events ?? []).map(e => localizeEvent(e, locale));
   const priceEvents = allEvents.filter(e => e.kind === "price" && e.before && e.after).slice(0, 3);
   const noticeEvents = allEvents.filter(e => !(e.kind === "price" && e.before && e.after)).slice(0, 3);
-  const announcement = marketCtx?.market.settings.announcement
-    ? displayContent(marketCtx.market.settings.announcement, locale).split("\n")[0]
-    : "";
+  const announcements = marketCtx?.market.settings.announcement
+    ? displayContent(marketCtx.market.settings.announcement, locale).split("\n").map(line => line.trim()).filter(Boolean)
+    : [];
   const channelUrl = marketCtx?.market.settings.channelUrl;
 
   const volume = stats ? formatKnifeUsd(stats.volumeTotalUsd) : "—";
@@ -95,7 +95,7 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
         ))}
       </dl>
 
-      {(noticeEvents.length > 0 || announcement) && (
+      {(noticeEvents.length > 0 || announcements.length > 0) && (
         <ul className={styles.bullets} aria-label={t("近期公告", "Recent announcements")}>
           {noticeEvents.map(e => (
             <li key={e.id}>
@@ -105,14 +105,14 @@ export function CommunityStats({ compact = false }: { compact?: boolean }) {
               </Link>
             </li>
           ))}
-          {!noticeEvents.length && announcement && (
-            <li>
+          {!noticeEvents.length && announcements.map((line, index) => (
+            <li key={index}>
               <Link href="/updates">
                 <span className={styles.dot} data-kind="notice" aria-hidden="true" />
-                <span className={styles.bulletText}>{announcement}</span>
+                <span className={styles.bulletText}>{line}</span>
               </Link>
             </li>
-          )}
+          ))}
         </ul>
       )}
 
