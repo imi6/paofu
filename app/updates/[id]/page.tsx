@@ -55,7 +55,7 @@ export default async function UpdatePage({ params, searchParams }: Props) {
         <nav className={styles.breadcrumb} aria-label={t("面包屑导航", "Breadcrumb")}>
           <Link href="/">{t("行情首页", "Status")}</Link>
           <span aria-hidden="true">/</span>
-          <Link href={`/updates${filterSuffix(filters)}`}>{t("价格记录", "Price history")}</Link>
+          <Link href={filters.view === "history" ? `/updates/history${filterSuffix({ ...filters, view: undefined })}` : `/updates/changes${filterSuffix({ ...filters, view: undefined })}`}>{t("价格记录", "Price history")}</Link>
           <span aria-hidden="true">/</span>
           <span>{event.stationName}</span>
         </nav>
@@ -66,7 +66,7 @@ export default async function UpdatePage({ params, searchParams }: Props) {
               <StatusGlyph tone={event.kind === "notice" ? "degraded" : "operational"} size={17} />
               <span>{event.title}</span>
             </h1>
-            <Link className="pf-btn pf-secondary" href={`/updates${filterSuffix(filters)}`}>
+            <Link className="pf-btn pf-secondary" href={filters.view === "history" ? `/updates/history${filterSuffix({ ...filters, view: undefined })}` : `/updates/changes${filterSuffix({ ...filters, view: undefined })}`}>
               {t("返回列表", "All history")}
             </Link>
           </div>

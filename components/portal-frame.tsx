@@ -41,14 +41,26 @@ const mobilePages = [
   ["/tools", "工具箱", "工具箱", "calculator", "Toolbox", "Toolbox"],
 ] as const;
 
-const desktopPages = [
-  ["/", "行情首页", "home", "Status"],
-  ["/platforms", "号台大厅", "grid", "Platforms"],
-  ["/updates", "价格记录", "pulse", "Price history"],
-  ["/claim", "自助领号", "ticket", "Claim a seat"],
-  ["/bills", "我的账单", "bill", "My bills"],
-  ["/tools", "工具箱", "calculator", "Toolbox"],
-] as const;
+type DesktopNavChild = { href: string; title: string; enTitle: string };
+type DesktopNavItem = { path: string; title: string; icon: "home" | "grid" | "pulse" | "ticket" | "bill" | "calculator"; enTitle: string; children?: DesktopNavChild[] };
+
+const desktopPages: DesktopNavItem[] = [
+  { path: "/", title: "行情首页", icon: "home", enTitle: "Status" },
+  { path: "/platforms", title: "号台大厅", icon: "grid", enTitle: "Platforms" },
+  { path: "/updates", title: "价格记录", icon: "pulse", enTitle: "Price history", children: [
+    { href: "/updates/changes", title: "调价动态", enTitle: "Updates" },
+    { href: "/updates/history", title: "历史价格", enTitle: "Historical prices" },
+    { href: "/withdrawals", title: "提现记录", enTitle: "Withdrawal records" },
+  ] },
+  { path: "/claim", title: "自助领号", icon: "ticket", enTitle: "Claim a seat" },
+  { path: "/bills", title: "我的账单", icon: "bill", enTitle: "My bills" },
+  { path: "/tools", title: "工具箱", icon: "calculator", enTitle: "Toolbox", children: [
+    { href: "/tools/rt", title: "RT 工具", enTitle: "RT tools" },
+    { href: "/tools/calc", title: "回本测算", enTitle: "Break-even" },
+    { href: "/tools/guide", title: "新手指南", enTitle: "Getting started" },
+    { href: "/tools/guides", title: "平台图文教程", enTitle: "Platform tutorials" },
+  ] },
+];
 
 function extractBrandDomain(siteUrl: string): string {
   const trimmed = siteUrl?.trim();
@@ -134,8 +146,10 @@ function useSlidingPill(
         setPill(prev => (prev.visible ? { ...prev, visible: false } : prev));
         return;
       }
-      const left = current.offsetLeft;
-      const width = current.offsetWidth;
+      const navRect = nav.getBoundingClientRect();
+      const currentRect = current.getBoundingClientRect();
+      const left = currentRect.left - navRect.left;
+      const width = currentRect.width;
       const animate = hasMeasuredRef.current;
       hasMeasuredRef.current = true;
       setPill(prev => {
@@ -165,7 +179,8 @@ function matchesPath(currentPath: string, tabPath: string): boolean {
     currentPath === tabPath ||
     (tabPath !== "/" && currentPath.startsWith(`${tabPath}/`)) ||
     (tabPath === "/bills" && currentPath === "/unsettled") ||
-    (tabPath === "/platforms" && currentPath.startsWith("/stations/"))
+    (tabPath === "/platforms" && currentPath.startsWith("/stations/")) ||
+    (tabPath === "/updates" && currentPath === "/withdrawals")
   );
 }
 
@@ -185,6 +200,7 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
   const [pendingPath, setPendingPath] = useState<string | null>(null);
   const [progressState, setProgressState] = useState<"idle" | "loading" | "done">("idle");
   const [calcOpen, setCalcOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
   const headerRef = useRef<HTMLElement>(null);
   const desktopNavRef = useRef<HTMLElement>(null);
@@ -221,6 +237,22 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
     window.addEventListener("scroll", syncScroll, { passive: true });
     return () => window.removeEventListener("scroll", syncScroll);
   }, []);
+
+  useEffect(() => { setOpenMenu(null); }, [pathname]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest(".pf-nav-group")) setOpenMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpenMenu(null); };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [openMenu]);
 
   // Complete navigation feedback immediately when the new route commits.
   useEffect(() => {
@@ -408,20 +440,61 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
                   style={desktopPillStyle}
                   aria-hidden="true"
                 />
-                {desktopPages.map(([path, title, icon, enTitle]) => {
+                {desktopPages.map(({ path, title, icon, enTitle, children }) => {
                   const label = t(title, enTitle);
-                  const active = matchesPath(effectivePath, path);
+                  const active = matchesPath(effectivePath, path) || !!children?.some(child => matchesPath(effectivePath, child.href));
+                  if (!children) {
+                    return (
+                      <Link
+                        key={path}
+                        href={navHref(path)}
+                        aria-current={active ? "page" : undefined}
+                        onPointerEnter={() => prefetchRoute(navHref(path))}
+                        onFocus={() => prefetchRoute(navHref(path))}
+                      >
+                        <Icon name={icon} size={15} />
+                        <span>{label}</span>
+                      </Link>
+                    );
+                  }
+                  const open = openMenu === path;
                   return (
-                    <Link
-                      key={path}
-                      href={navHref(path)}
-                      aria-current={active ? "page" : undefined}
-                      onPointerEnter={() => prefetchRoute(navHref(path))}
-                      onFocus={() => prefetchRoute(navHref(path))}
-                    >
-                      <Icon name={icon} size={15} />
-                      <span>{label}</span>
-                    </Link>
+                    <div key={path} className="pf-nav-group" data-open={open ? "true" : undefined}>
+                      <Link
+                        href={navHref(path)}
+                        aria-current={active ? "page" : undefined}
+                        onPointerEnter={() => prefetchRoute(navHref(path))}
+                        onFocus={() => prefetchRoute(navHref(path))}
+                      >
+                        <Icon name={icon} size={15} />
+                        <span>{label}</span>
+                      </Link>
+                      <button
+                        type="button"
+                        className="pf-nav-caret"
+                        aria-label={t(`展开${label}子栏目`, `Show ${t(title, enTitle)} sections`)}
+                        aria-haspopup="true"
+                        aria-expanded={open}
+                        onClick={() => setOpenMenu(open ? null : path)}
+                      >
+                        <Icon name="chevronDown" size={12} />
+                      </button>
+                      <div className="pf-nav-menu" role="menu" aria-label={t(`${label}子栏目`, `${t(title, enTitle)} sections`)}>
+                        {children.map(child => (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            role="menuitem"
+                            aria-current={effectivePath === child.href || (child.href !== "/updates/changes" && matchesPath(effectivePath, child.href)) ? "page" : undefined}
+                            onPointerEnter={() => prefetchRoute(child.href)}
+                            onFocus={() => prefetchRoute(child.href)}
+                            onClick={() => setOpenMenu(null)}
+                          >
+                            {t(child.title, child.enTitle)}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
                   );
                 })}
               </nav>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PortalShell } from "@/components/portal-shell";
+import { PriceRecordTabs } from "@/components/price-record-tabs";
 import { getI18n } from "@/lib/i18n-server";
 import { readRateTable, type RateTable } from "@/lib/market-admin";
 import { formatKnifeUsd } from "@/lib/knife-usd";
@@ -35,6 +36,7 @@ export default async function PublicWithdrawalsPage({ searchParams }: {
   return (
     <PortalShell>
       <section className={styles.page}>
+        <PriceRecordTabs active="withdrawals" />
         <header className={styles.head}>
           <h1>{t("提现记录", "Withdrawal records")}</h1>
           <p>

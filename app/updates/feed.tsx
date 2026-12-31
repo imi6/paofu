@@ -8,11 +8,11 @@ import { FollowButton, useFollows } from "@/components/follows";
 import { useI18n } from "@/components/i18n";
 import { useMarket } from "@/components/portal-frame";
 import { Icon } from "@/components/portal-icons";
-import { SiteIcon } from "@/components/icon-provider";
 import { StationMark } from "@/components/station-mark";
 import { SelectDropdown } from "@/components/select-dropdown";
 import { displayContent, type Locale } from "@/lib/i18n";
 import type { MarketEvent } from "@/lib/portal-types";
+import { PriceRecordTabs } from "@/components/price-record-tabs";
 import { BillingNote, KindBadge, PriceChange } from "./event";
 import { emptyFilters, filterEvents, filterHistory, filterSuffix, readFilters, type Filters } from "./filters";
 import { PriceHistory } from "./price-history";
@@ -81,14 +81,15 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
   );
 }
 
-export function UpdatesFeed() {
+export function UpdatesFeed({ view }: { view: "changes" | "history" }) {
   const { locale, t } = useI18n();
   const kinds = [["", t("全部", "All")], ["notice", t("公告", "Notices")], ["price", t("调价", "Rate changes")]] as const;
   const { market: { events, stations }, refresh, pending, failed } = useMarket();
   const { ids } = useFollows();
   const filters = readFilters(useSearchParams());
-  const suffix = filterSuffix(filters);
-  const history = filters.view === "history";
+  const history = view === "history";
+  const suffix = filterSuffix({ ...filters, view: history ? "history" : undefined });
+  const querySuffix = filterSuffix({ ...filters, view: undefined });
   const rows = history ? filterHistory(stations, filters, ids, locale) : [];
   const activeFilters = !!(filters.q || filters.followed || filters.station);
   const { visible, counts } = filterEvents(events, filters, ids, locale);
@@ -105,7 +106,7 @@ export function UpdatesFeed() {
 
   function update(changes: Partial<Filters>) {
     const current = readFilters(new URLSearchParams(window.location.search));
-    const next = filterSuffix({ ...current, ...changes });
+    const next = filterSuffix({ ...current, view: history ? "history" : undefined, ...changes });
     if (next !== window.location.search) window.history.replaceState(null, "", window.location.pathname + next);
   }
 
@@ -137,14 +138,7 @@ export function UpdatesFeed() {
           <Icon name="refresh" size={14} />{pending ? t("刷新中…", "Refreshing…") : t("刷新", "Refresh")}
         </button>
       </header>
-      <nav className={styles.views} aria-label={t("记录类型", "History view")}>
-        <Link href={`/updates${filterSuffix({ ...filters, view: undefined })}`} scroll={false} aria-current={!history ? "page" : undefined}>
-          <SiteIcon iconKey="tab-changes" size={15} />{t("调价动态", "Updates")}
-        </Link>
-        <Link href={`/updates${filterSuffix({ ...filters, view: "history", kind: "" })}`} scroll={false} aria-current={history ? "page" : undefined}>
-          <SiteIcon iconKey="tab-prices" size={15} />{t("历史价格", "Historical prices")}
-        </Link>
-      </nav>
+      <PriceRecordTabs active={history ? "history" : "changes"} />
       {failed && (
         <p className={styles.warning} role="alert">
           {t("刷新失败，已保留上次的数据。请检查网络后重新刷新。", "Refresh failed. The previous data is still visible. Check your connection and try again.")}
@@ -233,7 +227,7 @@ export function UpdatesFeed() {
           <button type="button" className={styles.followed} aria-pressed={filters.followed} onClick={() => update({ followed: !filters.followed })}>
             <Icon name="star" size={14} />{t("只看已关注", "Following")}
           </button>
-          <button type="button" className={`pf-textlink ${styles.clear}`} disabled={!suffix} onClick={clear}>{t("清空筛选", "Clear")}</button>
+          <button type="button" className={`pf-textlink ${styles.clear}`} disabled={!querySuffix} onClick={clear}>{t("清空筛选", "Clear")}</button>
         </div>
         <div className={styles.summary}>
           <span role="status">
@@ -255,15 +249,15 @@ export function UpdatesFeed() {
             <Icon name={noFollows ? "star" : "pulse"} size={26} />
             <h2>
               {noFollows ? t("还没有关注号台", "You’re not following any platforms yet")
-                : suffix && events.length ? t("没有符合条件的动态", "No matching updates") : t("暂无行情动态", "No market updates reported")}
+                : querySuffix && events.length ? t("没有符合条件的动态", "No matching updates") : t("暂无行情动态", "No market updates reported")}
             </h2>
             <p>
               {noFollows ? t("在号台旁点亮星标，就能在这里查看它的公告和调价。", "Select the star next to a platform to see its notices and price changes here.")
-                : suffix && events.length ? t("试试其他关键词，或清空筛选查看全部动态。", "Try different keywords or clear the filters to see all updates.")
+                : querySuffix && events.length ? t("试试其他关键词，或清空筛选查看全部动态。", "Try different keywords or clear the filters to see all updates.")
                   : t("有新的公告或调价时，会显示在这里。", "New notices and price changes will appear here.")}
             </p>
             <div>
-              {suffix && <button type="button" className="pf-btn pf-secondary" onClick={clear}>{t("查看全部动态", "View all updates")}</button>}
+              {querySuffix && <button type="button" className="pf-btn pf-secondary" onClick={clear}>{t("查看全部动态", "View all updates")}</button>}
               <Link className="pf-btn" href="/platforms">{t("号台大厅", "Platforms")} <Icon name="arrow" size={14} /></Link>
             </div>
           </div>
