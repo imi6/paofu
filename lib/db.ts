@@ -1060,7 +1060,7 @@ async function readSiteAnnouncementRows(db: Database): Promise<SiteAnnouncement[
     SELECT a.id, COALESCE(t.title, '') AS title, a.content, a.sort_order, a.created_at, a.updated_at
     FROM site_announcements a
     LEFT JOIN site_announcement_titles t ON t.announcement_id = a.id
-    ORDER BY a.sort_order ASC, a.created_at ASC, a.id ASC
+    ORDER BY a.sort_order DESC, a.created_at DESC, a.id DESC
   `).all();
   return rows.map(mapSiteAnnouncement);
 }

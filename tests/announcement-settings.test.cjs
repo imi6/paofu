@@ -87,17 +87,17 @@ test('首页公告支持多条并逐条保存，删除后同步公开内容', as
   assert.equal(first.content, '第一条公告');
   assert.equal(second.content, '第二条公告');
   let rows = await getSiteAnnouncements();
-  assert.deepEqual(rows.map(row => row.title), ['第一条标题', '第二条标题']);
-  assert.deepEqual(rows.map(row => row.content), ['第一条公告', '第二条公告']);
-  assert.equal((await getSiteSettings()).announcement, '第一条公告\n第二条公告');
+  assert.deepEqual(rows.map(row => row.title), ['第二条标题', '第一条标题']);
+  assert.deepEqual(rows.map(row => row.content), ['第二条公告', '第一条公告']);
+  assert.equal((await getSiteSettings()).announcement, '第二条公告\n第一条公告');
 
   const edited = await saveSiteAnnouncementRow(first.id, '新标题', '第一条已修改', 'rows');
   assert.equal(edited.title, '新标题');
   assert.equal(edited.content, '第一条已修改');
   rows = await getSiteAnnouncements();
-  assert.deepEqual(rows.map(row => row.title), ['新标题', '第二条标题']);
-  assert.deepEqual(rows.map(row => row.content), ['第一条已修改', '第二条公告']);
-  assert.equal((await getSiteSettings()).announcement, '第一条已修改\n第二条公告');
+  assert.deepEqual(rows.map(row => row.title), ['第二条标题', '新标题']);
+  assert.deepEqual(rows.map(row => row.content), ['第二条公告', '第一条已修改']);
+  assert.equal((await getSiteSettings()).announcement, '第二条公告\n第一条已修改');
 
   await deleteSiteAnnouncement(first.id, 'rows');
   rows = await getSiteAnnouncements();
