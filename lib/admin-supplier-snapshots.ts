@@ -329,7 +329,6 @@ function validXlinkMember(value: unknown): XlinkMember | null {
       typeof row.role !== "string" || row.role.length > 32 ||
       typeof row.enabled !== "boolean" || !isCount(row.maxChildren) ||
       !isCount(row.activeAccounts) || !isCount(row.totalAccounts) ||
-      !isCount(row.requests) || !isCount(row.succeededRequests) || !isCount(row.tokens) ||
       !isUsd(row.selfUsd) || !isUsd(row.subtreeUsd) ||
       typeof row.createdAt !== "string" || row.createdAt.length > 64) return null;
   return {
@@ -340,9 +339,6 @@ function validXlinkMember(value: unknown): XlinkMember | null {
     maxChildren: row.maxChildren,
     activeAccounts: row.activeAccounts,
     totalAccounts: row.totalAccounts,
-    requests: row.requests,
-    succeededRequests: row.succeededRequests,
-    tokens: row.tokens,
     selfUsd: row.selfUsd,
     subtreeUsd: row.subtreeUsd,
     createdAt: row.createdAt,

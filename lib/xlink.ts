@@ -39,9 +39,6 @@ export type XlinkMember = {
   maxChildren: number;
   activeAccounts: number;
   totalAccounts: number;
-  requests: number;
-  succeededRequests: number;
-  tokens: number;
   selfUsd: string;
   subtreeUsd: string;
   createdAt: string;
@@ -299,9 +296,6 @@ function parseMember(raw: unknown): XlinkMember {
     maxChildren: safeCount(raw.max_children),
     activeAccounts: safeCount(raw.active_accounts),
     totalAccounts: safeCount(raw.total_accounts),
-    requests: safeCount(raw.requests, 1_000_000_000_000),
-    succeededRequests: safeCount(raw.succeeded_requests, 1_000_000_000_000),
-    tokens: safeCount(raw.tokens, Number.MAX_SAFE_INTEGER),
     selfUsd: toFour(raw.self_amount),
     subtreeUsd: toFour(raw.subtree_amount),
     createdAt: typeof raw.created_at === "string" && raw.created_at.length <= 64 ? raw.created_at : "",

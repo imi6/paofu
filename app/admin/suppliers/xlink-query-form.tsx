@@ -14,8 +14,7 @@ import local from "../apihub/apihub.module.css";
 type SavedCredentials = { configured: boolean; usernameMasked: string; updatedAt?: string | null };
 type XlinkMember = {
   username: string; displayName: string; role: string; enabled: boolean; maxChildren: number;
-  activeAccounts: number; totalAccounts: number; requests: number; succeededRequests: number;
-  tokens: number; selfUsd: string; subtreeUsd: string; createdAt: string;
+  activeAccounts: number; totalAccounts: number; selfUsd: string; subtreeUsd: string; createdAt: string;
 };
 type XlinkWithdraw = {
   totalUsageUsd: string; settledUsageUsd: string; pendingUsageUsd: string;
@@ -252,9 +251,8 @@ export function XlinkQuery({ initialCredentials, initialResult }: {
                     <th>{t("显示名", "Display name")}</th>
                     <th>{t("角色", "Role")}</th>
                     <th>{t("账号数", "Accounts")}</th>
-                    <th>{t("请求数", "Requests")}</th>
                     <th>{t("自身消耗", "Own usage")}</th>
-                    <th>{t("累计消耗", "Total usage")}</th>
+                    <th>{t("含下级原价", "Subtree total")}</th>
                     <th>{t("状态", "Status")}</th>
                   </tr>
                 </thead>
@@ -265,7 +263,6 @@ export function XlinkQuery({ initialCredentials, initialResult }: {
                       <td><bdi>{member.displayName || "—"}</bdi></td>
                       <td>{member.role || "—"}</td>
                       <td className={local.numberCell}>{member.totalAccounts}</td>
-                      <td className={local.numberCell}>{member.requests}</td>
                       <td className={local.numberCell}>{formatKnifeUsd(member.selfUsd)}</td>
                       <td className={local.numberCell}>{formatKnifeUsd(member.subtreeUsd)}</td>
                       <td>{member.enabled ? t("正常", "Active") : t("已停用", "Disabled")}</td>

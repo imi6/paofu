@@ -39,9 +39,6 @@ function child(overrides = {}) {
     max_children: 0,
     active_accounts: 1,
     total_accounts: 2,
-    requests: 10,
-    succeeded_requests: 9,
-    tokens: 1000,
     self_amount: 1.25,
     subtree_amount: 3.75,
     created_at: "2026-12-01T00:00:00.000Z",
@@ -162,7 +159,7 @@ test("Xlink maps a rejected sign-in and missing session cookie to safe errors", 
   });
 });
 
-test("Xlink accepts large token counters and requests the all-time window", async () => {
+test("Xlink ignores removed request/token counters and requests the all-time window", async () => {
   const calls = mockFetch((url) => {
     if (url.endsWith("/api/admin-login")) return login();
     if (url.includes("/api/relay-hierarchy/overview")) {
@@ -175,8 +172,9 @@ test("Xlink accepts large token counters and requests the all-time window", asyn
     throw new Error(`unexpected URL ${url}`);
   });
   const result = await readXlinkSummary("admin-01", "fixture-pass", fetch, null);
-  assert.equal(result.members[0].tokens, 358628117);
   assert.equal(result.members[0].subtreeUsd, "1276.8300");
+  assert.equal("tokens" in result.members[0], false);
+  assert.equal("requests" in result.members[0], false);
   const overviewCall = calls.find(call => call.url.includes("/api/relay-hierarchy/overview"));
   assert.ok(overviewCall.url.endsWith("/api/relay-hierarchy/overview?window=all"));
 });
