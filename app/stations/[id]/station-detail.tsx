@@ -333,7 +333,7 @@ export function StationDetail({ id, guides = [] }: { id: string; guides?: Guide[
                     </Link>
                   )
                 ))}
-                <Link className="pf-textlink" href="/guides">
+                <Link className="pf-textlink" href="/tools/guides">
                   {t("全部教程", "All tutorials")} <Icon name="arrow" size={14} />
                 </Link>
               </div>

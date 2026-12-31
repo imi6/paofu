@@ -21,7 +21,7 @@ function platformLabel(platform: string): string {
   return known[platform] ?? platform.toUpperCase();
 }
 
-export function GuideDirectory({ guides }: { guides: Guide[] }) {
+export function GuideDirectory({ guides, embedded = false }: { guides: Guide[]; embedded?: boolean }) {
   const { t } = useI18n();
   const platforms = [...new Set(guides.map(guide => guide.platform).filter(Boolean))];
   const [selected, setSelected] = useState<string>("all");
@@ -29,24 +29,42 @@ export function GuideDirectory({ guides }: { guides: Guide[] }) {
 
   return (
     <div className={styles.page}>
-      <header className={styles.heading}>
-        <div>
-          <h1>{t("平台图文教程", "Platform tutorials")}</h1>
+      {embedded ? (
+        <div className={styles.filterBar}>
           <p>{t("按平台查看开号、领取与使用教程，也可从号台详情页进入对应教程。", "Browse setup, claiming and usage tutorials by platform, or open them from a platform detail page.")}</p>
-        </div>
-        {platforms.length > 0 && (
-          <div className={styles.tabs} role="tablist" aria-label={t("按平台筛选", "Filter by platform")}>
-            <button type="button" role="tab" aria-selected={selected === "all"} onClick={() => setSelected("all")}>
-              {t("全部", "All")}
-            </button>
-            {platforms.map(platform => (
-              <button key={platform} type="button" role="tab" aria-selected={selected === platform} onClick={() => setSelected(platform)}>
-                {platformLabel(platform)}
+          {platforms.length > 0 && (
+            <div className={styles.tabs} role="tablist" aria-label={t("按平台筛选", "Filter by platform")}>
+              <button type="button" role="tab" aria-selected={selected === "all"} onClick={() => setSelected("all")}>
+                {t("全部", "All")}
               </button>
-            ))}
+              {platforms.map(platform => (
+                <button key={platform} type="button" role="tab" aria-selected={selected === platform} onClick={() => setSelected(platform)}>
+                  {platformLabel(platform)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <header className={styles.heading}>
+          <div>
+            <h1>{t("平台图文教程", "Platform tutorials")}</h1>
+            <p>{t("按平台查看开号、领取与使用教程，也可从号台详情页进入对应教程。", "Browse setup, claiming and usage tutorials by platform, or open them from a platform detail page.")}</p>
           </div>
-        )}
-      </header>
+          {platforms.length > 0 && (
+            <div className={styles.tabs} role="tablist" aria-label={t("按平台筛选", "Filter by platform")}>
+              <button type="button" role="tab" aria-selected={selected === "all"} onClick={() => setSelected("all")}>
+                {t("全部", "All")}
+              </button>
+              {platforms.map(platform => (
+                <button key={platform} type="button" role="tab" aria-selected={selected === platform} onClick={() => setSelected(platform)}>
+                  {platformLabel(platform)}
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+      )}
 
       {!visible.length ? (
         <p className={styles.empty}>{t("暂无公开教程，敬请期待。", "No public tutorials yet. Stay tuned.")}</p>

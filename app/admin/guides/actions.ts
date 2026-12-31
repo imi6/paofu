@@ -26,6 +26,7 @@ function safeError(error: unknown): string {
 
 function revalidateGuides() {
   revalidatePath("/", "layout");
+  revalidatePath("/tools/guides");
   revalidatePath("/guides");
   revalidatePath("/stations", "layout");
   revalidatePath("/admin/guides");

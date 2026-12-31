@@ -25,7 +25,7 @@ export default async function GuideDetailPage({ params }: { params: Promise<{ id
         <nav className={styles.breadcrumb} aria-label={t("面包屑导航", "Breadcrumb")}>
           <Link href="/">{t("行情首页", "Status")}</Link>
           <span aria-hidden="true">/</span>
-          <Link href="/guides">{t("平台图文教程", "Platform tutorials")}</Link>
+          <Link href="/tools/guides">{t("平台图文教程", "Platform tutorials")}</Link>
           <span aria-hidden="true">/</span>
           <span>{guide.title}</span>
         </nav>
@@ -46,7 +46,7 @@ export default async function GuideDetailPage({ params }: { params: Promise<{ id
             {guide.mode === "link" && guide.externalUrl ? (
               <a href={guide.externalUrl} target="_blank" rel="noopener noreferrer">{t("打开图文教程 ↗", "Open tutorial ↗")}</a>
             ) : null}
-            <Link className={styles.secondary} href="/guides">{t("全部教程", "All tutorials")}</Link>
+            <Link className={styles.secondary} href="/tools/guides">{t("全部教程", "All tutorials")}</Link>
           </div>
         </section>
 

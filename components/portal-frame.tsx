@@ -46,7 +46,6 @@ const desktopPages = [
   ["/platforms", "号台大厅", "grid", "Platforms"],
   ["/updates", "价格记录", "pulse", "Price history"],
   ["/claim", "自助领号", "ticket", "Claim a seat"],
-  ["/guides", "平台图文教程", "question", "Tutorials"],
   ["/bills", "我的账单", "bill", "My bills"],
   ["/tools", "工具箱", "calculator", "Toolbox"],
 ] as const;
@@ -504,7 +503,6 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
                     <Link href="/updates">{t("价格记录", "Price history")}</Link>
                     <Link href="/claim">{t("自助领号", "Claim a seat")}</Link>
                     <Link href="/me?tab=seats">{t("我的账号", "My account")}</Link>
-                    <Link href="/guides">{t("平台图文教程", "Tutorials")}</Link>
                     <Link href="/tools">{t("工具箱", "Toolbox")}</Link>
                   </div>
                 </div>

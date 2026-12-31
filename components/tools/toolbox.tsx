@@ -1,56 +1,38 @@
 "use client";
 
-import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { useI18n } from "@/components/i18n";
-import { Breakeven } from "./breakeven";
-import { Guide } from "./guide";
-import { RtTool } from "./rt-tool";
 import styles from "./toolbox.module.css";
 
-const tabs = ["rt", "calc", "guide"] as const;
-type Tab = (typeof tabs)[number];
+export const TOOL_TABS = [
+  { key: "rt", href: "/tools/rt", title: "RT 工具", enTitle: "RT tools" },
+  { key: "calc", href: "/tools/calc", title: "回本测算", enTitle: "Break-even" },
+  { key: "guide", href: "/tools/guide", title: "新手指南", enTitle: "Getting started" },
+  { key: "guides", href: "/tools/guides", title: "平台图文教程", enTitle: "Platform tutorials" },
+] as const;
 
-export function Toolbox() {
+export type ToolTabKey = (typeof TOOL_TABS)[number]["key"];
+
+export function Toolbox({ active, children }: { active: ToolTabKey; children: ReactNode }) {
   const { t } = useI18n();
-  const search = useSearchParams();
-  const [current, setCurrent] = useState<Tab>(() => tabs.find(tab => tab === search.get("tab")) ?? "rt");
-  const labels = {
-    rt: t("RT 工具", "RT tools"),
-    calc: t("回本测算", "Break-even"),
-    guide: t("新手指南", "Getting started"),
-  };
-
-  function select(tab: Tab) {
-    if (current === tab) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("tab", tab);
-    window.history.replaceState(null, "", url);
-    setCurrent(tab);
-  }
 
   return <div className={styles.toolbox}>
     <header className={styles.heading}>
       <div>
         <h1>{t("工具箱", "Toolbox")}</h1>
-        <p>{t("Google 授权提取 RT 与本地批量转换 · 整组成本回本测算 & 实时比价 · 新手指南", "Google authorization RT extraction and local batch conversion · group break-even calculator and live comparison · getting started guide")}</p>
+        <p>{t("Google 授权提取 RT 与本地批量转换 · 整组成本回本测算 & 实时比价 · 新手指南 · 平台图文教程", "Google authorization RT extraction and local batch conversion · group break-even calculator and live comparison · getting started guide · platform tutorials")}</p>
       </div>
-      <div role="tablist" className={styles.tabs} aria-label={t("选择工具", "Select a tool")}>
-        {tabs.map((tab, i) => <button type="button" role="tab" key={tab} id={`tool-${tab}`}
-          aria-controls={`panel-${tab}`} aria-selected={tab === current} tabIndex={tab === current ? 0 : -1}
-          onClick={() => select(tab)} onKeyDown={event => {
-            const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 };
-            if (!Object.hasOwn(to, event.key)) return;
-            event.preventDefault();
-            const next = tabs[(to[event.key as keyof typeof to] + tabs.length) % tabs.length];
-            select(next);
-            document.getElementById(`tool-${next}`)?.focus();
-          }}>{labels[tab]}</button>)}
-      </div>
+      <nav className={styles.tabs} aria-label={t("工具箱栏目", "Toolbox sections")}>
+        {TOOL_TABS.map(tab => (
+          <Link key={tab.key} href={tab.href} aria-current={tab.key === active ? "page" : undefined}>
+            {t(tab.title, tab.enTitle)}
+          </Link>
+        ))}
+      </nav>
     </header>
-    {tabs.map(tab => <section key={tab} role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tool-${tab}`}
-      hidden={tab !== current} tabIndex={0}>
-      {tab === current && (tab === "calc" ? <Breakeven /> : tab === "guide" ? <Guide /> : <RtTool />)}
-    </section>)}
+    <section className={styles.panel}>
+      {children}
+    </section>
   </div>;
 }
