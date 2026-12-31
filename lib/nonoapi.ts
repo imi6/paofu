@@ -216,6 +216,9 @@ function findSelf(items: readonly TreeItem[], username: string): TreeItem | null
 
 const defaultChildRateSpread = 4;
 const minimumSettlementRate = 0.01;
+// Every new child account must be able to use Google AI Studio at 76%.
+const googleAiStudioProductKey = "google_ai_studio:default";
+const googleAiStudioChildRate = 76;
 
 function roundRate(value: number): number {
   return Math.round(value * 1_000_000) / 1_000_000;
@@ -241,15 +244,28 @@ function existingDescendantRate(
 
 function buildChildConfig(rootConfig: RootConfig, items: readonly TreeItem[], self: TreeItem | null): RootConfig {
   if (!self) return rootConfig;
+  const productAccess = rootConfig.productAccess.map(item => {
+    if (!item.enabled) return item;
+    const inherited = existingDescendantRate(items, self, item.productKey, item.settlementRate);
+    const settlementRate = inherited
+      ?? Math.max(minimumSettlementRate, roundRate(item.settlementRate - defaultChildRateSpread));
+    return settlementRate < item.settlementRate ? { ...item, settlementRate } : item;
+  });
+  const parentGoogleAiStudio = rootConfig.productAccess.find(item => item.productKey === googleAiStudioProductKey);
+  const googleAiStudioRate = parentGoogleAiStudio && parentGoogleAiStudio.enabled
+    ? Math.min(googleAiStudioChildRate, parentGoogleAiStudio.settlementRate)
+    : googleAiStudioChildRate;
+  const googleAiStudioAccess: ProductAccess = {
+    productKey: googleAiStudioProductKey,
+    enabled: true,
+    settlementRate: googleAiStudioRate,
+  };
+  const existingGoogleAiStudio = productAccess.findIndex(item => item.productKey === googleAiStudioProductKey);
+  if (existingGoogleAiStudio >= 0) productAccess[existingGoogleAiStudio] = googleAiStudioAccess;
+  else productAccess.push(googleAiStudioAccess);
   return {
     defaultSettlementRate: rootConfig.defaultSettlementRate,
-    productAccess: rootConfig.productAccess.map(item => {
-      if (!item.enabled) return item;
-      const inherited = existingDescendantRate(items, self, item.productKey, item.settlementRate);
-      const settlementRate = inherited
-        ?? Math.max(minimumSettlementRate, roundRate(item.settlementRate - defaultChildRateSpread));
-      return settlementRate < item.settlementRate ? { ...item, settlementRate } : item;
-    }),
+    productAccess,
   };
 }
 

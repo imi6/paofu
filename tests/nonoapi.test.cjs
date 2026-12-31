@@ -167,6 +167,7 @@ test("lists and creates NonoAPI children using the existing child settlement rat
         product_access: [
           { product_key: "vertex:series3", enabled: true, settlement_rate: 34 },
           { product_key: "vertex:series2", enabled: false, settlement_rate: 100 },
+          { product_key: "google_ai_studio:default", enabled: true, settlement_rate: 76 },
         ],
         can_create_subsite: true,
         is_active: true,
@@ -193,6 +194,8 @@ test("falls back to a 4-point child spread when there is no existing child rate"
       const body = JSON.parse(init.body);
       assert.equal(body.product_access[0].settlement_rate, 34);
       assert.equal(body.product_access[1].settlement_rate, 100);
+      assert.deepEqual(body.product_access[2],
+        { product_key: "google_ai_studio:default", enabled: true, settlement_rate: 76 });
       return Response.json({ id: 4, username: "nono003" });
     }
     assert.fail(`Unexpected URL ${url}`);
