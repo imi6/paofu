@@ -391,7 +391,7 @@ html[data-theme="dark"] .accentBar[data-direction="down"] { background: #4ade80;
 }
 .quickFilters button { flex: 1; justify-content: center; }
 .quickFilters svg, .stationFilters svg { flex: none; }
-.stationFilters { min-width: 0; overflow: auto; border-top: 1px solid var(--color-line-subtle); padding-top: 8px; scrollbar-width: thin; }
+.stationFilters { min-width: 0; overflow: visible; border-top: 1px solid var(--color-line-subtle); padding-top: 8px; }
 .stationFilters button { flex: none; max-width: 100%; }
 .stationFilters span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .filters button:enabled:hover { background: var(--color-surface-subtle); }
@@ -423,6 +423,5 @@ html[data-theme="dark"] .accentBar[data-direction="down"] { background: #4ade80;
   .historyList { grid-column: 1; grid-row: 1; }
   .quickFilters, .stationFilters { flex-direction: column; }
   .quickFilters button, .stationFilters button { min-height: 37px; justify-content: start; }
-  .stationFilters { max-height: min(460px, 44vh); }
 }
 @media (min-width: 980px) and (max-height: 620px) { .filters { position: static; } }
