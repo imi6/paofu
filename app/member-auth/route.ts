@@ -2,6 +2,7 @@ import { clientAddress, readLimitedText } from "@/lib/request-body";
 import { DataValidationError } from "@/lib/db";
 import { guardRequest } from "@/lib/honeypot";
 import { requestRegistrationCode } from "@/lib/registration";
+import { requestPasswordResetCode, resetPasswordWithCode } from "@/lib/password-reset";
 import { cancelMfa, checkMemberMfa, checkTelegram, localAccess, logoutMember, startTelegram } from "@/lib/members";
 import { securityEvent } from "@/lib/security-events";
 import { verifyTurnstile } from "@/lib/turnstile";
@@ -41,9 +42,10 @@ export async function POST(request: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return badRequest();
   const { action, name, password, ref, code, turnstileToken, email, emailRef, emailCode } = body;
   const ip = clientAddress(headers);
-  if (action === "register" || action === "login" || action === "start" || action === "emailCode") {
-    if (action === "emailCode" && typeof email !== "string") return badRequest();
-    if ((action === "register" || action === "emailCode") &&
+  if (action === "register" || action === "login" || action === "start" || action === "emailCode" ||
+      action === "passwordResetCode" || action === "passwordReset") {
+    if ((action === "emailCode" || action === "passwordResetCode" || action === "passwordReset") && typeof email !== "string") return badRequest();
+    if ((action === "register" || action === "emailCode" || action === "passwordResetCode" || action === "passwordReset") &&
         [email, emailRef, emailCode].some(field => field !== undefined && typeof field !== "string")) return badRequest();
     if (!await verifyTurnstile(turnstileToken, "member_auth", ip).catch(() => false)) {
       await securityEvent("cf.reject", "member_auth");
@@ -62,6 +64,26 @@ export async function POST(request: Request) {
       } catch (error) {
         if (error instanceof DataValidationError) return json({ error: error.message }, 400);
         return json({ error: "邮箱验证暂不可用，请稍后再试。" }, 503);
+      }
+    }
+    if (action === "passwordResetCode") {
+      try {
+        const result = await requestPasswordResetCode(email, ip);
+        if ("error" in result) return json({ error: result.error }, result.status);
+        return json(result);
+      } catch (error) {
+        if (error instanceof DataValidationError) return json({ error: error.message }, 400);
+        return json({ error: "邮箱验证暂不可用，请稍后再试。" }, 503);
+      }
+    }
+    if (action === "passwordReset") {
+      if (typeof password !== "string" || typeof emailRef !== "string" || typeof emailCode !== "string") return badRequest();
+      try {
+        await resetPasswordWithCode(email, emailRef, emailCode, password);
+        return json({ state: "passwordReset" });
+      } catch (error) {
+        if (error instanceof DataValidationError) return json({ error: error.message }, 400);
+        return json({ error: "密码重置暂不可用，请稍后再试。" }, 503);
       }
     }
     if (typeof name !== "string" || typeof password !== "string") return badRequest();

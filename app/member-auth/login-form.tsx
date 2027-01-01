@@ -8,6 +8,7 @@ import { Turnstile } from "@/components/turnstile";
 import { localizeMessage } from "@/lib/i18n";
 import type { PublicRegistration } from "@/lib/registration-types";
 import styles from "@/components/member-login.module.css";
+import { PasswordResetForm } from "./password-reset-form";
 import { emailView, recordSend, type EmailProgress } from "./email-progress";
 
 const steps = [
@@ -77,6 +78,7 @@ export function LoginForm({
   const { locale, t } = useI18n();
   const canRegister = local && !!registration?.localEnabled && registration.registrationOpen;
   const [wantsRegister, setRegister] = useState(canRegister && initialRegister);
+  const [resetMode, setResetMode] = useState(false);
   const register = canRegister && wantsRegister;
   const verifyEmail = register && registration.emailMode === "verified";
   const emailInput = useRef<HTMLInputElement>(null);
@@ -391,7 +393,7 @@ export function LoginForm({
         </header>
       )}
 
-      {canRegister && !factor && !challenge && (
+      {canRegister && !factor && !challenge && !resetMode && (
         <div className={styles.modes} role="group" aria-label={t("会员账号模式", "Account mode")}>
           <button type="button" aria-pressed={!register} disabled={!!busy} onClick={() => switchMode(false)}>
             <Icon name="user" size={14} />
@@ -404,7 +406,9 @@ export function LoginForm({
         </div>
       )}
 
-      {factor ? (
+      {resetMode && !factor && !challenge ? (
+        <PasswordResetForm siteKey={siteKey} onBack={() => { setResetMode(false); setError(""); setRetry(false); }} onDone={() => { setResetMode(false); setError(""); setRetry(false); }} />
+      ) : factor ? (
         <form
           className={styles.stack}
           action="/member-auth"
@@ -654,6 +658,16 @@ export function LoginForm({
                   `Use a dedicated site password (${minPasswordLength}–128 characters), never reuse external passwords.`,
                 )}
               </p>
+              {!register && (
+                <button
+                  type="button"
+                  className={styles.link}
+                  disabled={!!busy}
+                  onClick={() => { setResetMode(true); setError(""); setRetry(false); }}
+                >
+                  {t("忘记密码？", "Forgot password?")}
+                </button>
+              )}
 
               {register && (
                 <div className={styles.email}>

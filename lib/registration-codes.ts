@@ -30,7 +30,10 @@ async function revoke(emailHash: string, refHash: string) {
   return result.changes === 1;
 }
 
-export async function issueRegistrationCode(email: EmailIdentity): Promise<string> {
+export async function issueEmailCode(
+  email: EmailIdentity,
+  deliver: (address: string, code: string) => Promise<void>,
+): Promise<string> {
   const db = getDatabase();
   if (db.inTransaction) throw new Error("Registration mail must be sent outside a transaction");
 
@@ -48,12 +51,16 @@ export async function issueRegistrationCode(email: EmailIdentity): Promise<strin
       attempts = 0, expires_at = VALUES(expires_at)
   `).run(emailHash, refHash, hashCode(address, ref, code), Date.now() + lifetimeMs);
   try {
-    await sendRegistrationCode(address, code);
+    await deliver(address, code);
   } catch (error) {
     await revoke(emailHash, refHash);
     throw error;
   }
   return ref;
+}
+
+export function issueRegistrationCode(email: EmailIdentity): Promise<string> {
+  return issueEmailCode(email, sendRegistrationCode);
 }
 
 // The caller commits failed attempts or consumes the code atomically with registration.

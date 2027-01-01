@@ -317,7 +317,7 @@
 }
 .withdrawDetailList li {
   display: grid;
-  grid-template-columns: minmax(160px, 2fr) repeat(3, minmax(110px, 1fr));
+  grid-template-columns: minmax(160px, 2fr) repeat(4, minmax(100px, 1fr));
   gap: 10px 16px;
   align-items: center;
   padding: 12px 14px;
@@ -397,4 +397,15 @@
   background: rgba(245, 158, 11, 0.12);
   color: #b45309;
   font-size: 13px;
+}
+
+.withdrawDetailList .withdrawPayable {
+  color: #1d4ed8;
+  font-size: 15px;
+  font-weight: 700;
+}
+@media (max-width: 720px) {
+  .withdrawDetailList li {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

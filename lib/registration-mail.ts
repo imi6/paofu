@@ -52,7 +52,7 @@ export function registrationMailReady(): boolean {
   return smtpConfig() !== null;
 }
 
-export async function sendRegistrationCode(address: string, code: string): Promise<void> {
+async function deliverMail(address: string, code: string, subject: string, text: string): Promise<void> {
   const config = smtpConfig();
   if (!config) throw new Error("Registration mail is not configured.");
   if (!isMailbox(address) || typeof code !== "string" || !/^\d{6}$/.test(code)) {
@@ -63,10 +63,8 @@ export async function sendRegistrationCode(address: string, code: string): Promi
     const info = await nodemailer.createTransport(config.transport).sendMail({
       from: config.from,
       to: address,
-      subject: "跑付注册验证码 / Registration verification code",
-      text: `跑付注册验证码 / Registration verification code: ${code}\n\n` +
-        "验证码在 10 分钟内有效，请勿与他人分享。\n" +
-        "This code expires in 10 minutes. Do not share it with anyone.",
+      subject,
+      text,
     });
     if (
       !info.rejected?.length &&
@@ -77,4 +75,24 @@ export async function sendRegistrationCode(address: string, code: string): Promi
     // SMTP errors and replies can contain private message or account data.
   }
   throw new Error("Registration mail delivery failed.");
+}
+
+export function sendRegistrationCode(address: string, code: string): Promise<void> {
+  return deliverMail(
+    address, code,
+    "跑付注册验证码 / Registration verification code",
+    `跑付注册验证码 / Registration verification code: ${code}\n\n` +
+      "验证码在 10 分钟内有效，请勿与他人分享。\n" +
+      "This code expires in 10 minutes. Do not share it with anyone.",
+  );
+}
+
+export function sendPasswordResetCode(address: string, code: string): Promise<void> {
+  return deliverMail(
+    address, code,
+    "跑付找回密码验证码 / Password reset code",
+    `跑付找回密码验证码 / Password reset code: ${code}\n\n` +
+      "验证码在 10 分钟内有效，请勿与他人分享。如非本人操作，请忽略此邮件。\n" +
+      "This code expires in 10 minutes. Do not share it with anyone. If you did not request a reset, ignore this email.",
+  );
 }

@@ -345,7 +345,12 @@ export async function getMemberWithdrawalRequests(memberId: string): Promise<Wit
   if (!checkId(memberId)) throw new DataValidationError(invalid);
   const rows = await getDatabase().prepare(`${columnsFrom}
     WHERE r.member_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT 100`).all<Row>(memberId);
-  return rows.map(toRecord);
+  const records = rows.map(toRecord);
+  if (!records.some(record => record.payableCny && !record.payableRate)) return records;
+  const [rateTable, method] = await Promise.all([readRateTable(), getMemberSettlementMethod(memberId)]);
+  return records.map(record => record.payableRate || !record.payableCny
+    ? record
+    : { ...record, payableRate: resolveRate(rateTable, record.stationId, method) });
 }
 
 async function legacyBindingAccount(memberId: string, stationId: string): Promise<string | null> {

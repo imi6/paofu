@@ -269,7 +269,7 @@ async function admit(buckets: [string, number][]) {
   });
 }
 
-function passwordKey(password: string, salt: string): Promise<Buffer> {
+export function passwordKey(password: string, salt: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     scrypt(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }, (err, key) => {
       if (err) reject(err);

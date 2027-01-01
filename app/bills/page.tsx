@@ -408,9 +408,24 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                 {item.payout && <span>{t("收款方式：", "Payout: ")}{payoutDestinationText(item.payout, locale === "en", true)}</span>}
               </div>
               <div>
-                <span>{t("申请金额", "Requested")}</span>
+                <span>{t("申请金额（刀）", "Requested (knife USD)")}</span>
                 <strong>{formatKnifeUsd(item.amountUsd)}</strong>
-                {item.payableCny && <small>{formatCnyAmount(item.payableCny)}{item.payableRate ? ` · ${t("应结", "Payable")} ${cnyToUsdAmount(item.payableCny, item.payableRate) ?? "—"} U` : ""}</small>}
+                {item.payableCny && (
+                  <small>
+                    {formatCnyAmount(item.payableCny)}
+                    {item.payableRate ? ` · ${t("汇率", "Rate")} ¥${item.payableRate}/U` : ""}
+                  </small>
+                )}
+              </div>
+              <div>
+                <span>{t("应结 U", "Payable U")}</span>
+                {(() => {
+                  const payableUsd = item.payableCny && item.payableRate
+                    ? cnyToUsdAmount(item.payableCny, item.payableRate) : null;
+                  return payableUsd
+                    ? <strong className={styles.withdrawPayable}>{payableUsd} U</strong>
+                    : <small>—</small>;
+                })()}
               </div>
               <div>
                 <span>{t("提交时间", "Submitted")}</span>
