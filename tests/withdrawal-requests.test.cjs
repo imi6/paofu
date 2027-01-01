@@ -15,7 +15,11 @@ function translate(sql) {
   return sql
     .replace(/\s+FOR UPDATE\b/g, "")
     .replace(/ON DUPLICATE KEY UPDATE\s+settled_usd=VALUES\(settled_usd\),\s*updated_at=VALUES\(updated_at\)/i,
-      "ON CONFLICT(member_id, station_id) DO UPDATE SET settled_usd=excluded.settled_usd, updated_at=excluded.updated_at");
+      "ON CONFLICT(member_id, station_id) DO UPDATE SET settled_usd=excluded.settled_usd, updated_at=excluded.updated_at")
+    .replace(/ON DUPLICATE KEY UPDATE\s+method\s*=\s*VALUES\(method\),\s*updated_at=VALUES\(updated_at\)/i,
+      "ON CONFLICT(member_id) DO UPDATE SET method=excluded.method, updated_at=excluded.updated_at")
+    .replace(/ON DUPLICATE KEY UPDATE\s+instant_rate\s*=\s*VALUES\(instant_rate\),\s*daily_rate\s*=\s*VALUES\(daily_rate\),\s*updated_at\s*=\s*VALUES\(updated_at\),\s*updated_by\s*=\s*VALUES\(updated_by\)/i,
+      "ON CONFLICT(id) DO UPDATE SET instant_rate=excluded.instant_rate, daily_rate=excluded.daily_rate, updated_at=excluded.updated_at, updated_by=excluded.updated_by");
 }
 
 function fixture(t) {
@@ -75,6 +79,15 @@ function fixture(t) {
     CREATE TABLE station_exchange_rates (
       station_id TEXT PRIMARY KEY, rate TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
     );
+    CREATE TABLE settlement_method_rates (
+      id INTEGER PRIMARY KEY, instant_rate TEXT NOT NULL, daily_rate TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
+    );
+    CREATE TABLE member_settlement_methods (
+      member_id TEXT PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE, method TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE member_withdrawal_rates (
+      request_id TEXT PRIMARY KEY REFERENCES member_withdrawal_requests(id) ON DELETE CASCADE, rate TEXT NOT NULL, created_at TEXT NOT NULL
+    );
     INSERT INTO withdrawal_daily_settings VALUES (1, 99, '2026-12-01T00:00:00.000Z');
     CREATE TABLE station_settlement_prices (
       station_id TEXT PRIMARY KEY, price_cny TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
@@ -104,6 +117,7 @@ function fixture(t) {
       reason TEXT NOT NULL, created_at TEXT NOT NULL
     );
     INSERT INTO members VALUES ('a', 'Alice', 'alice'), ('b', 'Bob', 'bob');
+    INSERT INTO member_settlement_methods VALUES ('a', 'daily', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), ('b', 'daily', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     INSERT INTO inventory_seats (code, added_at, member_id, claimed_station_id, claimed_station_name, claimed_at)
       VALUES ('SEAT-A1', '2026-12-01T00:00:00.000Z', 'a', 'desk', 'Gemini-Never', '2026-12-01T00:00:00.000Z'),
              ('SEAT-B1', '2026-12-01T00:00:00.000Z', 'b', 'desk', 'Gemini-Never', '2026-12-01T00:00:00.000Z');
@@ -543,4 +557,43 @@ test("每个号台可单独设置每日提现次数，并按号台分别计数",
   // 未单独设置的号台沿用全局默认
   db.exec("INSERT INTO withdrawal_daily_settings VALUES (1, 3, '2026-12-01T00:00:00.000Z')");
   assert.equal((await createWithdrawalRequest("a", "third", base)).status, "pending");
+});
+
+test("提现按会员结算方式取随结/日结汇率并快照，号台专属汇率优先", async (t) => {
+  const db = fixture(t);
+  db.prepare("INSERT INTO settlement_method_rates VALUES (1, '6.75', '6.7', '2026-12-01T00:00:00.000Z', 'admin')").run();
+  // 默认日结 6.7
+  const daily = await createWithdrawalRequest("a", "desk", base);
+  assert.equal(daily.payableRate, "6.7");
+  // 切到随结 6.75
+  db.prepare("UPDATE member_settlement_methods SET method='instant', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE member_id='b'").run();
+  const instant = await createWithdrawalRequest("b", "desk", base);
+  assert.equal(instant.payableRate, "6.75");
+  // 号台专属 6.8 优先于随结/日结
+  db.prepare("INSERT INTO station_exchange_rates VALUES ('desk', '6.8', '2026-12-01T00:00:00.000Z', 'admin')").run();
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='a'").run();
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='b'").run();
+  const overrideDaily = await createWithdrawalRequest("a", "desk", base);
+  assert.equal(overrideDaily.payableRate, "6.8");
+  db.prepare("UPDATE member_withdrawal_requests SET status='rejected' WHERE member_id='a'").run();
+  const overrideInstant = await createWithdrawalRequest("b", "desk", base);
+  assert.equal(overrideInstant.payableRate, "6.8");
+  // 后续改汇率不影响已提交申请的快照
+  db.prepare("UPDATE settlement_method_rates SET daily_rate='6.6', instant_rate='6.9' WHERE id=1").run();
+  db.prepare("DELETE FROM station_exchange_rates").run();
+  const listed = await getMemberWithdrawalRequests("a");
+  assert.equal(listed.find((row) => row.id === daily.id).payableRate, "6.7");
+  assert.equal(listed.find((row) => row.id === overrideDaily.id).payableRate, "6.8");
+});
+
+test("结算方式选择 7 天内有效，过期后需重新选择", async (t) => {
+  const db = fixture(t);
+  db.prepare("INSERT INTO settlement_method_rates VALUES (1, '6.75', '6.7', '2026-12-01T00:00:00.000Z', 'admin')").run();
+  // 超过 7 天：不能提交提现
+  db.prepare("UPDATE member_settlement_methods SET updated_at='2020-01-01T00:00:00.000Z' WHERE member_id='a'").run();
+  await assert.rejects(createWithdrawalRequest("a", "desk", base), /结算方式/);
+  // 重新选择后恢复
+  db.prepare("UPDATE member_settlement_methods SET method='instant', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE member_id='a'").run();
+  const created = await createWithdrawalRequest("a", "desk", base);
+  assert.equal(created.payableRate, "6.75");
 });

@@ -22,7 +22,8 @@ import {
   type WithdrawalTotals,
 } from "./withdrawal-summary";
 import { cnyToUsdAmount } from "./settlement-pricing-math";
-import { resolveRate, type RateTable } from "./market-admin";
+import { readRateTable, resolveRate, type RateTable } from "./market-admin";
+import { getMemberSettlementMethod, getMemberSettlementMethods } from "./settlement-method";
 import {
   beijingDayBounds,
   DEFAULT_WITHDRAWAL_DAILY_LIMIT,
@@ -55,6 +56,8 @@ export type WithdrawalRequest = {
   /** CNY payable snapshotted when the request was created; null when no settlement price applied. */
   payableCny: string | null;
   payableSegments: SettlementSegment[];
+  /** CNY-per-USDT rate snapshotted when the request was created; null for older requests. */
+  payableRate: string | null;
 };
 
 export type WithdrawalInput = {
@@ -86,6 +89,7 @@ type Row = {
   payoutBox?: Buffer | null;
   amountCny?: string | null;
   payableBreakdown?: string | null;
+  payableRate?: string | null;
 };
 
 const invalid = "提现申请无效。";
@@ -96,11 +100,12 @@ const columnsFrom = `SELECT r.id, r.member_id AS memberId, m.name AS memberName,
   r.station_name AS stationName, r.account_masked AS accountMasked, a.account_box AS accountBox,
   r.amount_usd AS amountUsd, r.total_usd AS totalUsd, r.settled_usd AS settledUsd, r.status, r.created_at AS createdAt,
   r.reviewed_at AS reviewedAt, r.reviewed_by AS reviewedBy, rr.reason AS rejectionReason, d.details_box AS payoutBox,
-  p.amount_cny AS amountCny, p.breakdown_json AS payableBreakdown
+  p.amount_cny AS amountCny, p.breakdown_json AS payableBreakdown, wr.rate AS payableRate
   FROM member_withdrawal_requests r JOIN members m ON m.id=r.member_id
   LEFT JOIN member_withdrawal_accounts a ON a.request_id=r.id
   LEFT JOIN member_withdrawal_payouts d ON d.request_id=r.id
   LEFT JOIN member_withdrawal_payables p ON p.request_id=r.id
+  LEFT JOIN member_withdrawal_rates wr ON wr.request_id=r.id
   LEFT JOIN member_withdrawal_rejection_reasons rr ON rr.request_id=r.id`;
 
 function payoutContext(requestId: string, field: "payout" | "qr") {
@@ -207,6 +212,8 @@ function toRecord(row: Row): WithdrawalRequest {
     payout: readPayout(row.id, row.payoutBox),
     payableCny: payable.amountCny,
     payableSegments: payable.segments,
+    payableRate: typeof row.payableRate === "string" && /^\d+(?:\.\d{1,6})?$/.test(row.payableRate) && /[1-9]/.test(row.payableRate)
+      ? row.payableRate : null,
   };
 }
 
@@ -294,6 +301,10 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
       fallbackPrice,
     });
 
+    const method = await getMemberSettlementMethod(memberId);
+    if (!method) throw new DataValidationError("请先在账单页选择结算方式，选择后 7 天内有效。");
+    const rateTable = await readRateTable();
+    const payableRate = resolveRate(rateTable, stationId, method);
     const id = randomUUID();
     const createdAt = new Date().toISOString();
     const payoutBox = seal(JSON.stringify(input.payout), payoutContext(id, "payout"));
@@ -316,6 +327,8 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
           (request_id, member_id, amount_cny, breakdown_json, created_at) VALUES (?, ?, ?, ?, ?)`)
           .run(id, memberId, payable.amountCny, JSON.stringify(payable.segments), createdAt);
       }
+      await db.prepare(`INSERT INTO member_withdrawal_rates (request_id, rate, created_at) VALUES (?, ?, ?)`)
+        .run(id, payableRate, createdAt);
     } catch {
       throw new DataValidationError(invalid);
     }
@@ -323,7 +336,7 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
       id, memberId, memberName: member.name, stationId, stationName: input.stationName,
       accountMasked: input.accountMasked, accountId: input.accountId, amountUsd, totalUsd, settledUsd,
       status: "pending" as const, createdAt, reviewedAt: null, reviewedBy: null, rejectionReason: null, payout: input.payout,
-      payableCny: payable?.amountCny ?? null, payableSegments: payable?.segments ?? [],
+      payableCny: payable?.amountCny ?? null, payableSegments: payable?.segments ?? [], payableRate,
     };
   });
 }
@@ -603,23 +616,26 @@ export async function listPublicApprovedWithdrawals(
   const rows = await getDatabase().prepare(`
     SELECT r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
            r.station_name AS stationName, r.amount_usd AS amountUsd, r.settled_usd AS settledUsd,
-           r.created_at AS createdAt, p.amount_cny AS amountCny
+           r.created_at AS createdAt, p.amount_cny AS amountCny, wr.rate AS payableRate
     FROM member_withdrawal_requests r
     JOIN members m ON m.id = r.member_id
     JOIN member_withdrawal_payables p ON p.request_id = r.id
+    LEFT JOIN member_withdrawal_rates wr ON wr.request_id = r.id
     WHERE r.status = 'approved'
     ORDER BY r.created_at DESC, r.id DESC
   `).all<{
     id: string; memberId: string; memberName: string; stationId: string; stationName: string;
-    amountUsd: string; settledUsd: string; createdAt: string; amountCny: string;
+    amountUsd: string; settledUsd: string; createdAt: string; amountCny: string; payableRate: string | null;
   }>();
+  const methods = await getMemberSettlementMethods(rows.map(row => row.memberId));
   const limitCents = limitUsd * 100n;
   const filtered: Array<{
     id: string; memberId: string; memberName: string; stationId: string; stationName: string;
     amountUsd: string; settledUsd: string; payableUsd: string; createdAt: string;
   }> = [];
   for (const row of rows) {
-    const payableUsd = cnyToUsdAmount(row.amountCny, resolveRate(rates, row.stationId));
+    const rate = row.payableRate || resolveRate(rates, row.stationId, methods.get(row.memberId));
+    const payableUsd = cnyToUsdAmount(row.amountCny, rate);
     if (!payableUsd || !payableBelowLimit(payableUsd, limitCents)) continue;
     filtered.push({
       id: row.id,

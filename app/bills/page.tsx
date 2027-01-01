@@ -19,15 +19,19 @@ import { addKnifeUsd, formatKnifeUsd, remainingKnifeUsd, wholeKnifeUsd } from "@
 import { getMemberSeatSettlements, type SeatSettlement } from "@/lib/seat-settlements";
 import { getMemberSettlementTiers, getStationSettlementPrice } from "@/lib/settlement-pricing";
 import {
+  cnyToUsdAmount,
   formatCnyAmount,
   formatSettlementPrice,
   priceSettlementInterval,
 } from "@/lib/settlement-pricing-math";
+import { readRateTable, resolveRate, type RateTable } from "@/lib/market-admin";
+import { getMemberSettlementMethodState } from "@/lib/settlement-method";
 import { getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
 import { getMemberWithdrawalQuotas, type WithdrawalQuota } from "@/lib/withdrawal-daily-limit";
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { WithdrawalDialog } from "./withdrawal-dialog";
+import { SettlementMethodPicker } from "./settlement-method-picker";
 import { ReadingTime, SegmentDetails } from "./segments";
 import { billStationOptions, linkedAccountSummary, meterDays, selectBillStation, type BillStationOption } from "./statement";
 import styles from "./bills.module.css";
@@ -109,7 +113,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements, withdrawalSettings] = await Promise.all([
+  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements, withdrawalSettings, rates, settlementMethodState] = await Promise.all([
     getSettlementProfile(member.id),
     getPayoutMethodSettings(),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
@@ -119,8 +123,11 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     getMemberWithdrawalRequests(member.id).catch(() => []),
     getMemberSeatSettlements(member.id).catch(() => new Map<string, SeatSettlement>()),
     getStationWithdrawalSettings().catch(() => ({})),
+    readRateTable().catch((): RateTable => ({ global: "6.7", instant: "6.75", daily: "6.7", byStation: new Map() })),
+    getMemberSettlementMethodState(member.id).catch(() => ({ method: null, expiresAt: null })),
   ]);
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
+  const settlementMethod = settlementMethodState.method;
   const requestedStation = typeof params.station === "string" ? params.station : "";
   const stationOptions = billStationOptions({
     assignments,
@@ -189,9 +196,11 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       const retainedNote = retained && retained !== "0.0000" ? formatKnifeUsd(retained) : null;
       const quote = option.id === station ? settlementQuote : null;
       if (quote) {
+        const rate = resolveRate(rates, option.id, settlementMethod);
+        const payableUsd = cnyToUsdAmount(quote.amountCny, rate);
         return {
           canSubmit: true,
-          text: t(`当前可申请结算 ${formatKnifeUsd(withdrawable)}（仅支持整数 USD）${retainedNote ? `，小数点后的 ${retainedNote} 保留在余额` : ""}，按结算单价预计 ${formatCnyAmount(quote.amountCny)}${quote.segments.length > 1 ? "（分段计价）" : ""}。提交后由管理员审核打款，批准后自动登记为已结算。`, `${formatKnifeUsd(withdrawable)} is available to settle (whole USD only)${retainedNote ? `; the fractional ${retainedNote} stays in the balance` : ""}, estimated at ${formatCnyAmount(quote.amountCny)}${quote.segments.length > 1 ? " (segmented pricing)" : ""}. An administrator reviews the request; approval records it as settled.`),
+          text: t(`当前可申请结算 ${formatKnifeUsd(withdrawable)}（仅支持整数 USD）${retainedNote ? `，小数点后的 ${retainedNote} 保留在余额` : ""}，按结算单价预计 ${formatCnyAmount(quote.amountCny)}${quote.segments.length > 1 ? "（分段计价）" : ""}${payableUsd ? `，按汇率 ¥${rate}/U 预计应结 ${payableUsd} U` : ""}。提交后由管理员审核打款，批准后自动登记为已结算。`, `${formatKnifeUsd(withdrawable)} is available to settle (whole USD only)${retainedNote ? `; the fractional ${retainedNote} stays in the balance` : ""}, estimated at ${formatCnyAmount(quote.amountCny)}${quote.segments.length > 1 ? " (segmented pricing)" : ""}${payableUsd ? `, about ${payableUsd} U at ¥${rate}/U` : ""}. An administrator reviews the request; approval records it as settled.`),
         };
       }
       return {
@@ -225,6 +234,21 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             </Link>
           </div>
         </header>
+        <section className={styles.panel} aria-labelledby="settlement-method-heading">
+          <div className={styles.head}>
+            <h2 id="settlement-method-heading">{t("结算方式", "Settlement method")}</h2>
+            <span>{t("选择提现结算使用的汇率，选择后 7 天内有效，到期需重新选择。", "Choose the rate used for withdrawal settlements. Your choice is valid for 7 days, then you choose again.")}</span>
+          </div>
+          {settlementMethod === null && (
+            <p className={styles.settlementPrompt}>{t("尚未选择结算方式或已超过 7 天有效期，请先选择后再提交提现。", "No active choice (or it expired after 7 days). Choose a method before submitting a withdrawal.")}</p>
+          )}
+          <SettlementMethodPicker current={settlementMethod} english={locale === "en"} />
+          <ul className={styles.settlementNotes}>
+            <li>{t(`随结：按随结汇率 ¥${rates.instant} / USDT 结算，适合想尽快拿到结算款。`, `Instant: settled at ¥${rates.instant} per USDT — faster payout.`)}</li>
+            <li>{t(`日结：按日结汇率 ¥${rates.daily} / USDT 结算，每日统一结算一次。`, `Daily: settled at ¥${rates.daily} per USDT, once per day.`)}</li>
+            <li>{t("号台单独设置了汇率的，无论选择随结还是日结，都按该号台专属汇率结算。", "A platform-specific rate always applies, whichever method you choose.")}</li>
+          </ul>
+        </section>
         {stationOptions.length > 0 && (
           <section className={styles.panel} aria-labelledby="station-balance-heading">
             <div className={styles.head}>
@@ -386,7 +410,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
               <div>
                 <span>{t("申请金额", "Requested")}</span>
                 <strong>{formatKnifeUsd(item.amountUsd)}</strong>
-                {item.payableCny && <small>{formatCnyAmount(item.payableCny)}</small>}
+                {item.payableCny && <small>{formatCnyAmount(item.payableCny)}{item.payableRate ? ` · ${t("应结", "Payable")} ${cnyToUsdAmount(item.payableCny, item.payableRate) ?? "—"} U` : ""}</small>}
               </div>
               <div>
                 <span>{t("提交时间", "Submitted")}</span>

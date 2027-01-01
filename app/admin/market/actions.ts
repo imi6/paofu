@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { adminAccessRedirect } from "@/lib/admin-access";
 import { DataValidationError, getPublicStation, VersionConflictError } from "../../../lib/db";
 import { getI18n } from "@/lib/i18n-server";
-import { cancelRateSchedule, clearStationRate, createRateSchedule, publishNotice, saveRate, withdrawNotice } from "../../../lib/market-admin";
+import { cancelRateSchedule, clearStationRate, createRateSchedule, publishNotice, saveRate, saveSettlementMethodRates, withdrawNotice } from "../../../lib/market-admin";
 import { cancelSchedule, createSchedule, ScheduleValidationError } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 
@@ -48,6 +48,12 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
       case "clearRate":
         await clearStationRate(stationId);
         break;
+      case "settlementRates":
+        await saveSettlementMethodRates({
+          instant: text(data.get("instantRate")),
+          daily: text(data.get("dailyRate")),
+        });
+        break;
       case "scheduleRate":
         await createRateSchedule({
           stationId: stationId || null,
@@ -86,10 +92,10 @@ export async function saveMarketAction(_state: SaveMarketState, data: FormData):
   } else {
     revalidatePath("/admin/market");
     const rateScheduleAction = action === "scheduleRate" || action === "cancelRateSchedule";
-    const saved = action === "clearRate" ? "rate" : rateScheduleAction ? "rateSchedules" : action;
+    const saved = action === "clearRate" ? "rate" : action === "settlementRates" ? "settlementRates" : rateScheduleAction ? "rateSchedules" : action;
     const params = new URLSearchParams({ saved });
     if (stationId) params.set("station", stationId);
-    destination = `${adminPath}/market?${params}#${action === "clearRate" || rateScheduleAction ? "rate" : action}`;
+    destination = `${adminPath}/market?${params}#${action === "clearRate" || rateScheduleAction ? "rate" : action === "settlementRates" ? "settlement-rates" : action}`;
   }
   return { error: "", redirectTo: destination, scroll: false, seq: Date.now() };
 }

@@ -3,13 +3,13 @@ import { price } from "@/lib/catalog";
 import { displayTier, displayUnit } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
 import { getAdminStations } from "../../../lib/db";
-import { listUpcomingRateSchedules, readRate, readStationRates } from "../../../lib/market-admin";
+import { listUpcomingRateSchedules, readRate, readSettlementMethodRates, readStationRates } from "../../../lib/market-admin";
 import { listUpcomingSchedules, scheduleDates } from "@/lib/quote-schedule";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { AdminNavigation } from "../nav";
 import { FeedbackNotice } from "@/components/feedback-popup";
 import styles from "../admin.module.css";
-import { CancelRateScheduleForm, CancelScheduleForm, ClearStationRateForm, RateForm, RateScheduleForm, ScheduleForm, StationPicker } from "./market-forms";
+import { CancelRateScheduleForm, CancelScheduleForm, ClearStationRateForm, RateForm, RateScheduleForm, ScheduleForm, SettlementRatesForm, StationPicker } from "./market-forms";
 import market from "./market.module.css";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -26,8 +26,8 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
   const stations = await getAdminStations();
   const station = params.station ? stations.find((item) => item.id === params.station)
     : stations.find((item) => item.publicationStatus === "published") ?? stations[0];
-  const [globalRate, stationRates, schedules, rateSchedules] = await Promise.all([
-    readRate(), readStationRates(), listUpcomingSchedules(), listUpcomingRateSchedules(),
+  const [globalRate, stationRates, schedules, rateSchedules, methodRates] = await Promise.all([
+    readRate(), readStationRates(), listUpcomingSchedules(), listUpcomingRateSchedules(), readSettlementMethodRates(),
   ]);
   const stationRate = station ? stationRates.get(station.id) ?? null : null;
   const effectiveRate = stationRate ?? globalRate;
@@ -141,6 +141,15 @@ export default async function MarketPage({ searchParams }: MarketPageProps) {
             <p className={styles.muted}>{t("以下配置对所有未单独设置汇率的号台生效，与上方选择的号台无关。仅供换算参考，不会从外部自动获取。", "These settings apply to every platform without its own rate and are not tied to the platform selected above. For reference only; it is not updated automatically from external sources.")}</p>
             <RateForm key={`global-rate:${globalRate}`} stationId="" rate={globalRate} inputId="reference-rate"
               label={t("全局默认汇率（1 USDT 折合人民币，仅对未单独设置汇率的号台生效）", "Global default rate (CNY per USDT, only for platforms without their own rate)")} />
+            <div id="settlement-rates">
+              <h3>{t("结算方式汇率", "Settlement method rates")}</h3>
+              <p className={styles.muted}>{t("会员在「我的账单」选择随结或日结后，提现结算按对应汇率换算应结 U。号台单独设置汇率时（上方号台专属汇率），无论随结还是日结都优先使用号台专属汇率。", "Members choose instant or daily settlement in My Bills; withdrawal payouts convert to USDT with the matching rate. A platform-specific rate above always overrides both methods.")}</p>
+              {params.saved === "settlementRates" && (
+                <FeedbackNotice tone="success" message={t("结算方式汇率已保存。", "Settlement rates saved.")} clearParams={["saved"]} triggerKey={flashKey} />
+              )}
+              <SettlementRatesForm key={`settlement-rates:${methodRates.instant}:${methodRates.daily}`}
+                instant={methodRates.instant} daily={methodRates.daily} />
+            </div>
             <h3>{t("全局汇率预告", "Global rate schedule")}</h3>
             <RateScheduleForm key={`global-rate-schedule:${dates[0]}:${rateSchedules.length}:${globalNextSchedule?.rate ?? ""}:${globalNextSchedule?.effectiveDate ?? ""}`}
               stationId="" dates={dates} inputPrefix="global-rate-schedule"

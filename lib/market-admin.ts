@@ -90,10 +90,49 @@ async function storedRate(): Promise<string | null> {
   return row?.reference_rate ?? null;
 }
 
+export type SettlementMethod = "instant" | "daily";
+
+export const DEFAULT_INSTANT_RATE = "6.75";
+export const DEFAULT_DAILY_RATE = "6.7";
+
 export type RateTable = {
   global: string;
+  instant: string;
+  daily: string;
   byStation: Map<string, string>;
 };
+
+export function normalizeSettlementMethod(value: unknown): SettlementMethod | null {
+  return value === "instant" || value === "daily" ? value : null;
+}
+
+export async function readSettlementMethodRates(): Promise<{ instant: string; daily: string }> {
+  const row = await getDatabase().prepare(
+    "SELECT instant_rate AS instant, daily_rate AS daily FROM settlement_method_rates WHERE id = 1",
+  ).get<{ instant: string | null; daily: string | null }>();
+  return {
+    instant: row?.instant && validRate(row.instant) ? row.instant : DEFAULT_INSTANT_RATE,
+    daily: row?.daily && validRate(row.daily) ? row.daily : DEFAULT_DAILY_RATE,
+  };
+}
+
+export async function saveSettlementMethodRates(input: { instant: string; daily: string }, actor = "管理员"): Promise<void> {
+  const instant = input.instant.trim();
+  const daily = input.daily.trim();
+  if (!validRate(instant) || instant.length > 32) {
+    throw new DataValidationError("随结汇率必须是正数，最多保留6位小数。");
+  }
+  if (!validRate(daily) || daily.length > 32) {
+    throw new DataValidationError("日结汇率必须是正数，最多保留6位小数。");
+  }
+  const who = actor.trim().slice(0, 128) || "管理员";
+  await getDatabase().prepare(`
+    INSERT INTO settlement_method_rates (id, instant_rate, daily_rate, updated_at, updated_by)
+    VALUES (1, ?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE instant_rate = VALUES(instant_rate), daily_rate = VALUES(daily_rate),
+      updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)
+  `).run(instant, daily, new Date().toISOString(), who);
+}
 
 export interface RateSchedule {
   id: string;
@@ -213,22 +252,33 @@ export async function readStationRates(): Promise<Map<string, string>> {
 }
 
 export async function readRateTable(): Promise<RateTable> {
-  const [global, byStation] = await Promise.all([readGlobalRate(), readStationRates()]);
-  return { global, byStation };
+  const [global, byStation, methods] = await Promise.all([readGlobalRate(), readStationRates(), readSettlementMethodRates()]);
+  return { global, instant: methods.instant, daily: methods.daily, byStation };
 }
 
-/** Effective rate for one station, falling back to the global reference rate. */
-export function resolveRate(table: RateTable, stationId?: string | null): string {
-  return stationId ? table.byStation.get(stationId) ?? table.global : table.global;
+/**
+ * Effective rate for one station: a station-specific rate always wins; otherwise the
+ * settlement method rate (instant / daily) applies, falling back to the global rate.
+ */
+export function resolveRate(table: RateTable, stationId?: string | null, method?: SettlementMethod | null): string {
+  const stationRate = stationId ? table.byStation.get(stationId) : undefined;
+  if (stationRate) return stationRate;
+  const methodRate = method === "instant" ? table.instant : method === "daily" ? table.daily : undefined;
+  return methodRate && validRate(methodRate) ? methodRate : table.global;
 }
 
-export async function readRate(stationId?: string | null): Promise<string> {
+export async function readRate(stationId?: string | null, method?: SettlementMethod | null): Promise<string> {
   await applyDueRateSchedules();
-  if (!stationId) return readGlobalRate();
-  const row = await getDatabase().prepare(
-    "SELECT rate FROM station_exchange_rates WHERE station_id = ?",
-  ).get<{ rate: string }>(stationId);
-  return row && validRate(row.rate) ? row.rate : readGlobalRate();
+  if (stationId) {
+    const row = await getDatabase().prepare(
+      "SELECT rate FROM station_exchange_rates WHERE station_id = ?",
+    ).get<{ rate: string }>(stationId);
+    if (row && validRate(row.rate)) return row.rate;
+  }
+  if (!method) return readGlobalRate();
+  const methods = await readSettlementMethodRates();
+  const chosen = method === "instant" ? methods.instant : methods.daily;
+  return chosen && validRate(chosen) ? chosen : readGlobalRate();
 }
 
 export async function saveRate(value: string, stationId?: string | null, actor = "管理员"): Promise<void> {

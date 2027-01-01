@@ -7,6 +7,7 @@ import { getWithdrawalDailyLimit } from "@/lib/withdrawal-daily-limit";
 import { listMembers } from "../../../lib/members";
 import { getRequestAdminPath } from "../../../lib/request-admin-path";
 import { SelectDropdown } from "@/components/select-dropdown";
+import { AutoProvisionFields } from "./auto-provision-fields";
 import { AdminActionForm } from "../admin-action-form";
 import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
@@ -138,56 +139,18 @@ function InventoryEditor({ station, modeLabels, autoStatus, defaultWithdrawalLim
           <span className={local.hint}>{t("仅在该号台领取模式为「开放领取」时运行。按所选平台使用「供应商」页保存的 G1、APIHub、袋鼠总供货商、Supper、TMD、NonoAPI、量序、Hotkey、OAI、8088、Xlink 或 lk999 总供货商账号，自动创建子账号直到可领取账号达到设定数量，本批随即自动停止；之后会员领取不会再次自动补号。需要再开一批时可重新勾选并保存。", "Runs only when this platform’s claim mode is Open. Uses the saved G1, APIHub, Kangaroo, Supper, TMD, NonoAPI, Liangxu, Hotkey, OAI, 8088, Xlink or lk999 supplier credentials on the Suppliers page to create subaccounts until claimable stock reaches the target, then stops this batch. Later claims do not trigger more accounts. Re-enable and save to start another batch.")}</span>
         </div>
         <div className={styles.grid}>
-          <div className={styles.field}>
-            <label htmlFor="inventory-auto-provider">{t("自动开号平台", "Provisioning platform")}</label>
-            <SelectDropdown
-              id="inventory-auto-provider"
-              name="autoProvider"
-              ariaLabel={t("自动开号平台", "Provisioning platform")}
-              defaultValue={station.autoProvision.provider}
-              options={[
-                { value: "g1", label: t("G1 平台", "G1 platform") },
-                { value: "apihub", label: "APIHub" },
-                { value: "kangaroo", label: t("袋鼠总供货商", "Kangaroo supplier") },
-                { value: "supper", label: t("Supper 总供应商", "Supper supplier") },
-                { value: "tmd", label: t("TMD 总供应商", "TMD supplier") },
-                { value: "nonoapi", label: t("NonoAPI 总供应商", "NonoAPI supplier") },
-                { value: "bykey", label: t("量序云", "Liangxu") },
-                { value: "hotkey", label: t("Hotkey 总供应商", "Hotkey supplier") },
-                { value: "oai", label: t("OAI 总供应商", "OAI supplier") },
-                { value: "8088", label: t("8088 总供货商", "8088 supplier") },
-                { value: "xlink", label: t("Xlink 总供应商", "Xlink supplier") },
-                { value: "lk999", label: t("lk999 总供应商", "lk999 supplier") },
-              ]}
-            />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="inventory-auto-target">{t("本批目标可领取账号数", "Target claimable accounts for this batch")}</label>
-            <input id="inventory-auto-target" className={styles.input} type="number" name="autoTarget"
-              min={0} max={500} step={1} inputMode="numeric" defaultValue={station.autoProvision.targetStock}
-              aria-describedby="inventory-auto-status inventory-auto-prefix" />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="inventory-auto-prefix">{t("子账号前缀", "Subaccount prefix")}</label>
-            <input id="inventory-auto-prefix" className={styles.input} type="text" name="autoPrefix"
-              maxLength={16} pattern="[A-Za-z][A-Za-z0-9_-]{0,15}" required
-              defaultValue={station.autoProvision.usernamePrefix || (station.autoProvision.provider === "apihub" ? "apihub" : station.autoProvision.provider === "kangaroo" ? "dsmt" : station.autoProvision.provider === "supper" ? "supper" : station.autoProvision.provider === "tmd" ? "tmd" : station.autoProvision.provider === "nonoapi" ? "nono" : station.autoProvision.provider === "bykey" ? "bykey" : station.autoProvision.provider === "hotkey" ? "hotkey" : station.autoProvision.provider === "oai" ? "oai" : station.autoProvision.provider === "8088" ? "8088" : station.autoProvision.provider === "xlink" ? "xlink" : station.autoProvision.provider === "lk999" ? "lk999" : "xgzzs")}
-              aria-describedby="inventory-auto-prefix-hint" />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="inventory-auto-gas-rate">{t("AS（Google AI Studio）结算比例 %", "AS (Google AI Studio) settlement rate %")}</label>
-            <input id="inventory-auto-gas-rate" className={styles.input} type="number" name="autoGasRate"
-              min={0} max={100} step={1} inputMode="numeric" defaultValue={station.autoProvision.gasRate}
-              aria-describedby="inventory-auto-rate-hint" />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="inventory-auto-gcp-rate">{t("GCP（Vertex 3系）结算比例 %", "GCP (Vertex series 3) settlement rate %")}</label>
-            <input id="inventory-auto-gcp-rate" className={styles.input} type="number" name="autoGcpRate"
-              min={0} max={100} step={1} inputMode="numeric" defaultValue={station.autoProvision.gcpRate}
-              aria-describedby="inventory-auto-rate-hint" />
-          </div>
+          <AutoProvisionFields
+            provider={station.autoProvision.provider}
+            targetStock={station.autoProvision.targetStock}
+            usernamePrefix={station.autoProvision.usernamePrefix}
+            gasRate={station.autoProvision.gasRate}
+            gcpRate={station.autoProvision.gcpRate}
+            english={t("中文", "English") === "English"}
+          />
         </div>
-        <p id="inventory-auto-rate-hint" className={local.hint}>{t("仅 NonoAPI 自动开号使用：新创建的子账号会启用 Google AI Studio 与 GCP Vertex 3系权限，并按这里的比例设置结算比例（默认 76% 和 34%）。", "Used only by NonoAPI provisioning: new subaccounts get Google AI Studio and GCP Vertex series 3 access with the settlement rates set here (defaults 76% and 34%).")}</p>
+        {station.autoProvision.provider === "nonoapi" && (
+          <p id="inventory-auto-rate-hint" className={local.hint}>{t("仅 NonoAPI 自动开号使用：新创建的子账号会启用 Google AI Studio 与 GCP Vertex 3系权限，并按这里的比例设置结算比例（默认 76% 和 34%）。", "Used only by NonoAPI provisioning: new subaccounts get Google AI Studio and GCP Vertex series 3 access with the settlement rates set here (defaults 76% and 34%).")}</p>
+        )}
         <p id="inventory-auto-prefix-hint" className={local.hint}>{t("子账号按「前缀 + 001」开始顺序递增（例如 xgzzs001、xgzzs002）；密码由系统随机生成（量序为 16 位，其余平台为 12 位）。", "Subaccounts are numbered sequentially from prefix + 001 (for example xgzzs001, xgzzs002). Passwords are randomly generated (16 characters for Liangxu, 12 for other platforms).")}</p>
         <p id="inventory-auto-status" className={local.hint}>{autoStatus}</p>
       </div>

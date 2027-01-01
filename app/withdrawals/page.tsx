@@ -25,7 +25,7 @@ export default async function PublicWithdrawalsPage({ searchParams }: {
   const [{ t }, params, rates] = await Promise.all([
     getI18n(),
     searchParams,
-    readRateTable().catch((): RateTable => ({ global: "6.7", byStation: new Map() })),
+    readRateTable().catch((): RateTable => ({ global: "6.7", instant: "6.75", daily: "6.7", byStation: new Map() })),
   ]);
   const page = parsePage(params.page);
   const result = await listPublicApprovedWithdrawals(page, rates).catch(() => ({

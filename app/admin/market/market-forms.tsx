@@ -140,6 +140,35 @@ export function RateForm({ stationId, rate, inputId = "reference-rate", label }:
   );
 }
 
+export function SettlementRatesForm({ instant, daily }: { instant: string; daily: string }) {
+  const { locale, t } = useI18n();
+  const [state, action, pending] = useActionState(saveMarketAction, initialMarketState);
+  const navPending = useAdminActionRedirect(state);
+  const busy = pending || navPending;
+  const [instantValue, setInstantValue] = useState(instant);
+  const [dailyValue, setDailyValue] = useState(daily);
+  return (
+    <form action={action}>
+      <input type="hidden" name="action" value="settlementRates" />
+      <input type="hidden" name="stationId" value="" />
+      <div className={market.inline}>
+        <div className={styles.field}>
+          <label htmlFor="settlement-instant-rate">{t("随结汇率（元 / USDT，正数，最多6位小数）", "Instant settlement rate (CNY per USDT, up to 6 decimals)")}</label>
+          <input className={styles.input} id="settlement-instant-rate" name="instantRate" inputMode="decimal" required
+            maxLength={32} value={instantValue} onChange={event => setInstantValue(event.target.value)} />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="settlement-daily-rate">{t("日结汇率（元 / USDT，正数，最多6位小数）", "Daily settlement rate (CNY per USDT, up to 6 decimals)")}</label>
+          <input className={styles.input} id="settlement-daily-rate" name="dailyRate" inputMode="decimal" required
+            maxLength={32} value={dailyValue} onChange={event => setDailyValue(event.target.value)} />
+        </div>
+        <button className={styles.button} type="submit" disabled={busy} aria-busy={busy}>{busy ? t("保存中…", "Saving…") : t("保存结算汇率", "Save settlement rates")}</button>
+      </div>
+      {state.error && <FeedbackNotice tone="error" message={localizeMessage(state.error, locale)} triggerKey={state.seq} />}
+    </form>
+  );
+}
+
 export function RateScheduleForm({ stationId, dates, inputPrefix, scheduled }: {
   stationId: string;
   dates: string[];

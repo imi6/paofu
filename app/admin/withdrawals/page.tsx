@@ -63,7 +63,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
   const path = adminPath + "/withdrawals";
   const [stationOptions, rates, memberProfile] = await Promise.all([
     listWithdrawalStations(),
-    readRateTable().catch((): RateTable => ({ global: "6.7", byStation: new Map() })),
+    readRateTable().catch((): RateTable => ({ global: "6.7", instant: "6.75", daily: "6.7", byStation: new Map() })),
     member ? memberById(member).catch(() => null) : Promise.resolve(null),
   ]);
   // Default to every platform; a specific platform is only used when requested.
@@ -215,7 +215,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                 </thead>
                 <tbody>
                   {records.map(record => {
-                    const rate = resolveRate(rates, record.stationId);
+                    const rate = record.payableRate ?? resolveRate(rates, record.stationId);
                     const payableUsd = record.payableCny ? cnyToUsdAmount(record.payableCny, rate) : null;
                     const memberTotals = totals.byMember.get(record.memberId);
                     const seatTotals = totals.bySeat.get(seatTotalsKey(record.memberId, record.stationId));

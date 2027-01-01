@@ -8,8 +8,8 @@ import { getPriceHistory } from "./price-history";
 import { scheduleMissingStationIcons } from "./station-icons";
 import type { Market, MarketStation } from "./portal-types";
 
-export async function getRate(stationId?: string | null): Promise<string> {
-  return readRate(stationId);
+export async function getRate(stationId?: string | null, method?: "instant" | "daily" | null): Promise<string> {
+  return readRate(stationId, method);
 }
 
 // One public snapshot per server render. No admin log, raw inventory or member data enters it.
