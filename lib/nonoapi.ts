@@ -216,9 +216,22 @@ function findSelf(items: readonly TreeItem[], username: string): TreeItem | null
 
 const defaultChildRateSpread = 4;
 const minimumSettlementRate = 0.01;
-// Every new child account must be able to use Google AI Studio at 76%.
+// Every new child account must be able to use Google AI Studio and GCP Vertex.
+export const NONOAPI_DEFAULT_GAS_RATE = 76;
+export const NONOAPI_DEFAULT_GCP_RATE = 34;
 const googleAiStudioProductKey = "google_ai_studio:default";
-const googleAiStudioChildRate = 76;
+const gcpVertexProductKey = "vertex:series3";
+
+export interface NonoapiProvisionRates {
+  gasRate: number;
+  gcpRate: number;
+}
+
+function validRate(value: unknown, fallback: number): number {
+  const number = typeof value === "number" ? value : Number.NaN;
+  if (!Number.isFinite(number) || number < 0 || number > 100) return fallback;
+  return Math.round(number * 1000) / 1000;
+}
 
 function roundRate(value: number): number {
   return Math.round(value * 1_000_000) / 1_000_000;
@@ -242,8 +255,15 @@ function existingDescendantRate(
   return best;
 }
 
-function buildChildConfig(rootConfig: RootConfig, items: readonly TreeItem[], self: TreeItem | null): RootConfig {
+function buildChildConfig(
+  rootConfig: RootConfig,
+  items: readonly TreeItem[],
+  self: TreeItem | null,
+  rates?: Partial<NonoapiProvisionRates>,
+): RootConfig {
   if (!self) return rootConfig;
+  const gasRate = validRate(rates?.gasRate, NONOAPI_DEFAULT_GAS_RATE);
+  const gcpRate = validRate(rates?.gcpRate, NONOAPI_DEFAULT_GCP_RATE);
   const productAccess = rootConfig.productAccess.map(item => {
     if (!item.enabled) return item;
     const inherited = existingDescendantRate(items, self, item.productKey, item.settlementRate);
@@ -251,18 +271,16 @@ function buildChildConfig(rootConfig: RootConfig, items: readonly TreeItem[], se
       ?? Math.max(minimumSettlementRate, roundRate(item.settlementRate - defaultChildRateSpread));
     return settlementRate < item.settlementRate ? { ...item, settlementRate } : item;
   });
-  const parentGoogleAiStudio = rootConfig.productAccess.find(item => item.productKey === googleAiStudioProductKey);
-  const googleAiStudioRate = parentGoogleAiStudio && parentGoogleAiStudio.enabled
-    ? Math.min(googleAiStudioChildRate, parentGoogleAiStudio.settlementRate)
-    : googleAiStudioChildRate;
-  const googleAiStudioAccess: ProductAccess = {
-    productKey: googleAiStudioProductKey,
-    enabled: true,
-    settlementRate: googleAiStudioRate,
+  const applyRate = (productKey: string, configured: number) => {
+    const parent = rootConfig.productAccess.find(item => item.productKey === productKey);
+    const settlementRate = parent && parent.enabled ? Math.min(configured, parent.settlementRate) : configured;
+    const access: ProductAccess = { productKey, enabled: true, settlementRate };
+    const existing = productAccess.findIndex(item => item.productKey === productKey);
+    if (existing >= 0) productAccess[existing] = access;
+    else productAccess.push(access);
   };
-  const existingGoogleAiStudio = productAccess.findIndex(item => item.productKey === googleAiStudioProductKey);
-  if (existingGoogleAiStudio >= 0) productAccess[existingGoogleAiStudio] = googleAiStudioAccess;
-  else productAccess.push(googleAiStudioAccess);
+  applyRate(googleAiStudioProductKey, gasRate);
+  applyRate(gcpVertexProductKey, gcpRate);
   return {
     defaultSettlementRate: rootConfig.defaultSettlementRate,
     productAccess,
@@ -413,6 +431,7 @@ export async function openNonoapiProvisionClient(
   username: unknown,
   password: unknown,
   fetcher: typeof fetch = fetch,
+  rates?: Partial<NonoapiProvisionRates>,
 ): Promise<NonoapiProvisionClient> {
   const credentials = readCredentials(username, password);
   try {
@@ -428,7 +447,7 @@ export async function openNonoapiProvisionClient(
           productAccess: self.productAccess,
         };
       }
-      if (rootConfig) childConfig = buildChildConfig(rootConfig, items, self);
+      if (rootConfig) childConfig = buildChildConfig(rootConfig, items, self, rates);
       return items;
     };
     return {

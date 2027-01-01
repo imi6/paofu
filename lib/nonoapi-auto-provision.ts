@@ -39,6 +39,8 @@ export interface NonoapiAutoProvisionConfigRow {
   lastError: string;
   lastRunAt: string | null;
   lastCreatedAt: string | null;
+  gasRate: number;
+  gcpRate: number;
 }
 
 type RawConfigRow = {
@@ -54,6 +56,8 @@ type RawConfigRow = {
   lastError: string;
   lastRunAt: string | null;
   lastCreatedAt: string | null;
+  gasRate: number;
+  gcpRate: number;
 };
 
 type PendingJob = {
@@ -82,6 +86,8 @@ function readRawConfig(row: RawConfigRow | undefined): NonoapiAutoProvisionConfi
     lastError: row.lastError,
     lastRunAt: row.lastRunAt,
     lastCreatedAt: row.lastCreatedAt,
+    gasRate: Number(row.gasRate ?? 76),
+    gcpRate: Number(row.gcpRate ?? 34),
   };
 }
 
@@ -91,9 +97,11 @@ async function readConfig(stationId: string): Promise<NonoapiAutoProvisionConfig
       a.username_prefix AS usernamePrefix, COALESCE(i.mode, 'paused') AS mode,
       a.next_run_ms AS nextRunMs, a.leased_until AS leasedUntil, a.lease_token AS leaseToken,
       a.last_status AS lastStatus, a.last_error AS lastError,
-      a.last_run_at AS lastRunAt, a.last_created_at AS lastCreatedAt
+      a.last_run_at AS lastRunAt, a.last_created_at AS lastCreatedAt,
+      COALESCE(r.gas_rate, 76) AS gasRate, COALESCE(r.gcp_rate, 34) AS gcpRate
     FROM station_nonoapi_auto_provision a
     LEFT JOIN station_inventory i ON i.station_id = a.station_id
+    LEFT JOIN station_nonoapi_provision_rates r ON r.station_id = a.station_id
     WHERE a.station_id = ?
   `).get<RawConfigRow>(stationId);
   return readRawConfig(row);
@@ -276,7 +284,12 @@ export async function provisionNonoapiStation(stationId: string): Promise<Nonoap
 
     let client: NonoapiProvisionClient | null = null;
     const getClient = async () => {
-      if (!client) client = await openNonoapiProvisionClient(credentials.username, credentials.password);
+      if (!client) {
+        client = await openNonoapiProvisionClient(credentials.username, credentials.password, fetch, {
+          gasRate: config.gasRate,
+          gcpRate: config.gcpRate,
+        });
+      }
       return client;
     };
     const existingNames = new Set((await (await getClient()).listChildren()).children.map(child => child.username.toLowerCase()));

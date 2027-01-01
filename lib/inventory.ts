@@ -15,6 +15,8 @@ export interface InventoryAutoProvision {
   enabled: boolean;
   targetStock: number;
   usernamePrefix: string;
+  gasRate: number;
+  gcpRate: number;
   status: string;
   error: string;
   lastRunAt: string | null;
@@ -40,7 +42,7 @@ export interface InventoryInput {
   credentialProvider?: "apihub" | "hotkey" | "oai" | "8088" | "xlink" | "lk999";
   withdrawalEnabled?: boolean;
   withdrawalDailyLimit?: number | null;
-  autoProvision?: { provider?: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix?: string };
+  autoProvision?: { provider?: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix?: string; gasRate?: number; gcpRate?: number };
 }
 
 export interface SeatAccount {
@@ -154,6 +156,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
       COALESCE(f.username_prefix, 'nono') AS nonoapiUsernamePrefix,
       COALESCE(f.last_status, '') AS nonoapiStatus, COALESCE(f.last_error, '') AS nonoapiError,
       f.last_run_at AS nonoapiLastRunAt, f.last_created_at AS nonoapiLastCreatedAt, f.updated_at AS nonoapiUpdatedAt,
+      COALESCE(r.gas_rate, 76) AS nonoapiGasRate, COALESCE(r.gcp_rate, 34) AS nonoapiGcpRate,
       g.station_id AS bykeyConfigStationId, COALESCE(g.enabled, 0) AS bykeyEnabled,
       COALESCE(g.target_stock, 0) AS bykeyTargetStock,
       COALESCE(g.username_prefix, 'bykey') AS bykeyUsernamePrefix,
@@ -193,6 +196,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     LEFT JOIN station_supper_auto_provision d ON d.station_id = s.id
     LEFT JOIN station_tmd_auto_provision e ON e.station_id = s.id
     LEFT JOIN station_nonoapi_auto_provision f ON f.station_id = s.id
+    LEFT JOIN station_nonoapi_provision_rates r ON r.station_id = s.id
     LEFT JOIN station_bykey_auto_provision g ON g.station_id = s.id
     LEFT JOIN station_hotkey_auto_provision h ON h.station_id = s.id
     LEFT JOIN station_oai_auto_provision j ON j.station_id = s.id
@@ -257,6 +261,8 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     nonoapiLastRunAt: string | null;
     nonoapiLastCreatedAt: string | null;
     nonoapiUpdatedAt: string | null;
+    nonoapiGasRate: number;
+    nonoapiGcpRate: number;
     bykeyConfigStationId: string | null;
     bykeyEnabled: number | boolean;
     bykeyTargetStock: number;
@@ -326,6 +332,7 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
     tmdStatus, tmdError, tmdLastRunAt, tmdLastCreatedAt, tmdUpdatedAt,
     nonoapiConfigStationId, nonoapiEnabled, nonoapiTargetStock, nonoapiUsernamePrefix,
     nonoapiStatus, nonoapiError, nonoapiLastRunAt, nonoapiLastCreatedAt, nonoapiUpdatedAt,
+    nonoapiGasRate, nonoapiGcpRate,
     bykeyConfigStationId, bykeyEnabled, bykeyTargetStock, bykeyUsernamePrefix,
     bykeyStatus, bykeyError, bykeyLastRunAt, bykeyLastCreatedAt, bykeyUpdatedAt,
     hotkeyConfigStationId, hotkeyEnabled, hotkeyTargetStock, hotkeyUsernamePrefix,
@@ -461,6 +468,8 @@ export async function getAdminInventory(): Promise<InventoryStation[]> {
         enabled: chosen.enabled,
         targetStock: chosen.targetStock,
         usernamePrefix: chosen.usernamePrefix,
+        gasRate: Number(nonoapiGasRate ?? 76),
+        gcpRate: Number(nonoapiGcpRate ?? 34),
         status: chosen.status,
         error: chosen.error,
         lastRunAt: chosen.lastRunAt,
@@ -620,7 +629,7 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     throw new DataValidationError("请选择有效的子账号平台。");
   }
   const credentials = parseCredentials(input.codes, credentialProvider);
-  let autoProvision: { provider: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
+  let autoProvision: { provider: AutoProvisionProvider; enabled: boolean; targetStock: number; usernamePrefix: string; gasRate: number; gcpRate: number } | undefined;
   if (input.autoProvision !== undefined) {
     const candidate = input.autoProvision;
     if (!candidate || typeof candidate.enabled !== "boolean" ||
@@ -644,7 +653,15 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,15}$/.test(prefix)) {
       throw new DataValidationError("子账号前缀必须为 1–16 位英文字母、数字、连字符或下划线，且以字母开头。");
     }
-    autoProvision = { provider, enabled: candidate.enabled, targetStock: candidate.targetStock, usernamePrefix: prefix };
+    const gasRate = candidate.gasRate === undefined ? 76 : candidate.gasRate;
+    const gcpRate = candidate.gcpRate === undefined ? 34 : candidate.gcpRate;
+    if (!Number.isInteger(gasRate) || gasRate < 0 || gasRate > 100) {
+      throw new DataValidationError("Google AI Studio (AS) 结算比例必须为 0–100 的整数。");
+    }
+    if (!Number.isInteger(gcpRate) || gcpRate < 0 || gcpRate > 100) {
+      throw new DataValidationError("GCP 结算比例必须为 0–100 的整数。");
+    }
+    autoProvision = { provider, enabled: candidate.enabled, targetStock: candidate.targetStock, usernamePrefix: prefix, gasRate, gcpRate };
   }
   const db = getDatabase();
   const save = async () => {
@@ -695,6 +712,11 @@ export async function saveInventory(input: InventoryInput): Promise<number> {
         VALUES ('lk999', 0, 0) ON DUPLICATE KEY UPDATE next_sync_ms = 0`).run();
     }
     if (autoProvision) {
+      await db.prepare(`
+        INSERT INTO station_nonoapi_provision_rates (station_id, gas_rate, gcp_rate, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE gas_rate = VALUES(gas_rate), gcp_rate = VALUES(gcp_rate), updated_at = VALUES(updated_at)
+      `).run(stationId, autoProvision.gasRate, autoProvision.gcpRate, now);
       const allOtherJobs: Array<[AutoProvisionProvider, string, string]> = [
         ["g1", "inventory_auto_provision_jobs", "G1"],
         ["apihub", "inventory_apihub_auto_provision_jobs", "APIHub"],

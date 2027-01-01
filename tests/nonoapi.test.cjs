@@ -249,3 +249,41 @@ test("rejects mismatched created username from NonoAPI", async t => {
   const client = await openNonoapiProvisionClient(username, password, fetch);
   await assert.rejects(client.createChild({ username: "nono003", password: "fixture-child-pass" }), { code: "invalidResponse" });
 });
+
+test("applies configured AS and GCP settlement rates to new NonoAPI children", async t => {
+  const fetch = t.mock.fn(async (url, init) => {
+    if (url === loginUrl) return loginResponse();
+    if (url === treeUrl && init.method === "GET") return Response.json(treePayload());
+    if (url === usersUrl && init.method === "POST") {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.product_access, [
+        { product_key: "vertex:series3", enabled: true, settlement_rate: 30 },
+        { product_key: "vertex:series2", enabled: false, settlement_rate: 100 },
+        { product_key: "google_ai_studio:default", enabled: true, settlement_rate: 70 },
+      ]);
+      return Response.json({ id: 4, username: "nono003" });
+    }
+    assert.fail(`Unexpected URL ${url}`);
+  });
+  const client = await openNonoapiProvisionClient(username, password, fetch, { gasRate: 70, gcpRate: 30 });
+  await client.createChild({ username: "nono003", password: "fixture-child-pass" });
+});
+
+test("caps configured rates at the parent rate and keeps defaults when unset", async t => {
+  const fetch = t.mock.fn(async (url, init) => {
+    if (url === loginUrl) return loginResponse();
+    if (url === treeUrl && init.method === "GET") return Response.json(treePayload());
+    if (url === usersUrl && init.method === "POST") {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.product_access, [
+        { product_key: "vertex:series3", enabled: true, settlement_rate: 38 },
+        { product_key: "vertex:series2", enabled: false, settlement_rate: 100 },
+        { product_key: "google_ai_studio:default", enabled: true, settlement_rate: 76 },
+      ]);
+      return Response.json({ id: 4, username: "nono003" });
+    }
+    assert.fail(`Unexpected URL ${url}`);
+  });
+  const client = await openNonoapiProvisionClient(username, password, fetch, { gcpRate: 50 });
+  await client.createChild({ username: "nono003", password: "fixture-child-pass" });
+});

@@ -26,7 +26,7 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
     if (/^[A-Za-z0-9_-]{1,128}$/.test(stationId)) params.set("station", stationId);
     const revision = field(data, "revision");
     if (!/^\d+$/.test(revision)) throw new DataValidationError("请刷新页面后重新提交。");
-    let autoProvision: { provider: "g1" | "apihub" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey" | "hotkey" | "oai" | "8088" | "xlink" | "lk999"; enabled: boolean; targetStock: number; usernamePrefix: string } | undefined;
+    let autoProvision: { provider: "g1" | "apihub" | "kangaroo" | "supper" | "tmd" | "nonoapi" | "bykey" | "hotkey" | "oai" | "8088" | "xlink" | "lk999"; enabled: boolean; targetStock: number; usernamePrefix: string; gasRate?: number; gcpRate?: number } | undefined;
     const autoEnabled = data.get("autoEnabled");
     const autoTarget = data.get("autoTarget");
     const autoPrefix = data.get("autoPrefix");
@@ -46,11 +46,29 @@ export async function saveInventoryAction(data: FormData): Promise<AdminActionRe
           providerText !== "hotkey" && providerText !== "oai" && providerText !== "8088" && providerText !== "xlink" && providerText !== "lk999") {
         throw new DataValidationError("请选择有效的自动开号平台。");
       }
+      const gasText = data.get("autoGasRate");
+      const gcpText = data.get("autoGcpRate");
+      let gasRate: number | undefined;
+      let gcpRate: number | undefined;
+      if (gasText !== null || gcpText !== null) {
+        const gas = typeof gasText === "string" ? gasText.trim() : "";
+        const gcp = typeof gcpText === "string" ? gcpText.trim() : "";
+        if (!/^\d{1,3}$/.test(gas) || Number(gas) > 100) {
+          throw new DataValidationError("Google AI Studio (AS) 结算比例必须为 0–100 的整数。");
+        }
+        if (!/^\d{1,3}$/.test(gcp) || Number(gcp) > 100) {
+          throw new DataValidationError("GCP 结算比例必须为 0–100 的整数。");
+        }
+        gasRate = Number(gas);
+        gcpRate = Number(gcp);
+      }
       autoProvision = {
         provider: providerText,
         enabled: autoEnabled === "1",
         targetStock: Number(targetText),
         usernamePrefix: prefixText,
+        ...(gasRate !== undefined ? { gasRate } : {}),
+        ...(gcpRate !== undefined ? { gcpRate } : {}),
       };
     }
     let withdrawalDailyLimit: number | null | undefined;
