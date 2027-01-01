@@ -132,3 +132,20 @@
     justify-content: flex-start;
   }
 }
+
+/* 应结 U 是实际打款金额，单独高亮，避免与申请金额看混。 */
+.payableCell {
+  background: color-mix(in srgb, var(--sp-degraded-soft, #fef6e0) 75%, transparent);
+  box-shadow: inset 3px 0 0 var(--sp-degraded, #e59a16);
+  white-space: nowrap;
+}
+.payableValue {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--sp-degraded-soft, #fef6e0);
+  color: var(--sp-degraded-ink, #b47409);
+  font-size: 15px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}

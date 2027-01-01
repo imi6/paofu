@@ -252,9 +252,9 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     </td>
                     <td data-label={t("申请金额", "Requested")}><strong>{formatKnifeUsd(record.amountUsd)}</strong></td>
                     <td data-label={t("单价", "Unit price")}>{unitPriceLabel(record.payableSegments, locale === "en")}</td>
-                    <td data-label={t("应结 U", "Payable (USDT)")}>
+                    <td data-label={t("应结 U", "Payable (USDT)")} className={pageStyles.payableCell}>
                       {payableUsd ? <>
-                        <strong>{payableUsd} U</strong>
+                        <strong className={pageStyles.payableValue}>{payableUsd} U</strong>
                         <small className={pageStyles.rateHint}>{t(`汇率 ¥${rate}/U`, `Rate ¥${rate}/U`)}</small>
                       </> : "—"}
                     </td>
