@@ -11,6 +11,7 @@ export function WithdrawalDialog({
   stationName,
   account,
   statusText,
+  summary,
   canSubmit,
   remainingToday,
   dailyLimit,
@@ -22,6 +23,7 @@ export function WithdrawalDialog({
   stationName: string;
   account: string | null;
   statusText: string;
+  summary: { amountText: string; payableUsd: string | null; rate: string; cnyText: string } | null;
   canSubmit: boolean;
   remainingToday: number;
   dailyLimit: number;
@@ -66,16 +68,29 @@ export function WithdrawalDialog({
             {account && <p>{account}</p>}
           </header>
           <div className={styles.withdrawPanel}>
-            <div>
-              <h3>{t("提现申请", "Withdrawal request")}</h3>
+            <h3>{t("提现申请", "Withdrawal request")}</h3>
+            {canSubmit && summary ? (
+              <div className={styles.withdrawSummary}>
+                <div className={styles.withdrawSummaryCell}>
+                  <span>{t("本次申请额度", "Amount to settle")}</span>
+                  <strong>{summary.amountText}</strong>
+                </div>
+                <div className={`${styles.withdrawSummaryCell} ${styles.withdrawSummaryPayable}`}>
+                  <span>{t("应结 U", "Payable U")}</span>
+                  <strong>{summary.payableUsd ? `${summary.payableUsd} U` : "—"}</strong>
+                  <small>{t(`汇率 ¥${summary.rate}/U`, `Rate ¥${summary.rate}/U`)}</small>
+                </div>
+              </div>
+            ) : (
               <p>{statusText}</p>
-              <p className={styles.withdrawQuota} lang={english ? "en" : "zh-CN"}>
-                {t(`今日剩余提现次数：${remainingToday} / ${dailyLimit}`, `Withdrawal requests remaining today: ${remainingToday} / ${dailyLimit}`)}
-              </p>
-            </div>
+            )}
             {canSubmit && (
               <WithdrawalForm memberId={memberId} stationId={stationId} options={options} english={english} />
             )}
+            {canSubmit && summary && <p className={styles.withdrawFine}>{statusText}</p>}
+            <p className={styles.withdrawQuota} lang={english ? "en" : "zh-CN"}>
+              {t(`今日剩余提现次数：${remainingToday} / ${dailyLimit}`, `Withdrawal requests remaining today: ${remainingToday} / ${dailyLimit}`)}
+            </p>
           </div>
         </div>
       </dialog>

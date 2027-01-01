@@ -312,11 +312,8 @@
   font-variant-numeric: tabular-nums;
 }
 .withdrawPanel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 18px;
+  display: grid;
+  gap: 10px;
   padding: 14px;
   border: 1px solid var(--color-line-subtle);
   border-radius: var(--radius-control);
@@ -324,7 +321,78 @@
 }
 .withdrawPanel h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--sp-slate-900); }
 .withdrawPanel p { margin: 0; }
-.withdrawPanel .withdrawQuota { margin-top: 6px; font-size: 12.5px; color: var(--sp-slate-600); }
+.withdrawPanel .withdrawQuota { font-size: 12.5px; color: var(--sp-slate-600); }
+.withdrawSummary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.withdrawSummaryCell {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+.withdrawSummaryCell span { font-size: 12px; color: var(--sp-slate-500); }
+.withdrawSummaryCell strong { font-size: 20px; font-weight: 700; color: var(--sp-slate-900); font-variant-numeric: tabular-nums; }
+.withdrawSummaryCell small { font-size: 11.5px; color: var(--sp-slate-500); }
+.withdrawSummaryPayable strong { color: #1d4ed8; }
+.withdrawFine { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--sp-slate-500); }
+.withdrawForm { display: grid; gap: 10px; }
+.withdrawPayoutTitle { font-size: 13px; color: var(--sp-slate-600); }
+.payoutOptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.payoutOption {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--sp-slate-800);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.payoutOption[data-active="true"] {
+  border-color: var(--brand-forest);
+  background: rgba(22, 101, 52, 0.06);
+  box-shadow: 0 0 0 2px rgba(22, 101, 52, 0.12);
+}
+.payoutOption:disabled { opacity: 0.6; cursor: not-allowed; }
+.payoutOptionLabel { min-width: 0; overflow-wrap: anywhere; }
+.payoutOptionCheck {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  color: var(--brand-forest);
+  font-size: 12px;
+  font-weight: 700;
+}
+.payoutTileGlyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 9px;
+  background: #1677ff;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+.withdrawSubmit { justify-self: start; }
+.withdrawNotice { margin: 0; font-size: 12.5px; color: var(--sp-slate-600); }
+.withdrawNotice[data-error="true"] { color: var(--sp-outage-ink); }
 .withdrawAction { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .withdrawPayoutField { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--sp-slate-600); }
 .withdrawPayoutField select {

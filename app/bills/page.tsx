@@ -198,9 +198,16 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       if (quote) {
         const rate = resolveRate(rates, option.id, settlementMethod);
         const payableUsd = cnyToUsdAmount(quote.amountCny, rate);
+        const segmented = quote.segments.length > 1;
         return {
           canSubmit: true,
-          text: t(`当前可申请结算 ${formatKnifeUsd(withdrawable)}（仅支持整数 USD）${retainedNote ? `，小数点后的 ${retainedNote} 保留在余额` : ""}，按结算单价预计 ${formatCnyAmount(quote.amountCny)}${quote.segments.length > 1 ? "（分段计价）" : ""}${payableUsd ? `，按汇率 ¥${rate}/U 预计应结 ${payableUsd} U` : ""}。提交后由管理员审核打款，批准后自动登记为已结算。`, `${formatKnifeUsd(withdrawable)} is available to settle (whole USD only)${retainedNote ? `; the fractional ${retainedNote} stays in the balance` : ""}, estimated at ${formatCnyAmount(quote.amountCny)}${quote.segments.length > 1 ? " (segmented pricing)" : ""}${payableUsd ? `, about ${payableUsd} U at ¥${rate}/U` : ""}. An administrator reviews the request; approval records it as settled.`),
+          text: t(`仅支持整数 USD${retainedNote ? `，小数点后的 ${retainedNote} 保留在余额` : ""}；按结算单价预计 ${formatCnyAmount(quote.amountCny)}${segmented ? "（分段计价）" : ""}${payableUsd ? `；按汇率 ¥${rate}/U 预计应结 ${payableUsd} U` : ""}。提交后由管理员审核打款，批准后自动登记为已结算。`, `Whole USD only${retainedNote ? `; the fractional ${retainedNote} stays in the balance` : ""}; estimated at ${formatCnyAmount(quote.amountCny)}${segmented ? " (segmented pricing)" : ""}${payableUsd ? `; about ${payableUsd} U at ¥${rate}/U` : ""}. An administrator reviews the request; approval records it as settled.`),
+          summary: {
+            amountText: formatKnifeUsd(withdrawable),
+            payableUsd,
+            rate,
+            cnyText: formatCnyAmount(quote.amountCny),
+          },
         };
       }
       return {
@@ -272,6 +279,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                         stationName={displayContent(option.name, locale)}
                         account={account}
                         statusText={copy.text}
+                        summary={copy.summary ?? null}
                         canSubmit={copy.canSubmit}
                         remainingToday={quotaFor(option.id).remaining}
                         dailyLimit={quotaFor(option.id).limit}

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { showFeedback } from "@/components/feedback-popup";
+import { BinanceIcon, OkxIcon, WalletIcon } from "@/components/payout-guides";
 import { requestWithdrawalAction } from "./withdrawal-actions";
 import styles from "./bills.module.css";
 
@@ -50,25 +51,48 @@ export function WithdrawalForm({ memberId, stationId, options, english }: {
     });
   }
 
+  function methodIcon(method: string) {
+    if (method === "binance") return <BinanceIcon size={34} />;
+    if (method === "okx") return <OkxIcon size={34} />;
+    if (method === "wallet") return <WalletIcon size={34} />;
+    return (
+      <span className={styles.payoutTileGlyph} aria-hidden="true">
+        {method === "alipay" ? "支" : method === "wechat" ? "微" : "¥"}
+      </span>
+    );
+  }
+
   return (
-    <form className={styles.withdrawAction} onSubmit={submit}>
-      <label className={styles.withdrawPayoutField}>
-        <span>{t("提现到", "Pay out to")}</span>
-        <select
-          name="payoutMethod"
-          value={payoutMethod}
-          onChange={(event) => setPayoutMethod(event.target.value)}
-          disabled={pending}
-          required
-          lang={english ? "en" : "zh-CN"}
-        >
-          <option value="">{t("请选择已绑定的收款方式", "Choose a linked payout method")}</option>
-          {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>
-      <button type="submit" className={styles.primary} disabled={pending} aria-busy={pending} lang={english ? "en" : "zh-CN"}>
+    <form className={styles.withdrawForm} onSubmit={submit}>
+      <span className={styles.withdrawPayoutTitle}>{t("提现到", "Pay out to")}</span>
+      <div className={styles.payoutOptions} role="radiogroup" aria-label={t("选择收款方式", "Choose payout method")}>
+        {options.map(option => {
+          const active = payoutMethod === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={styles.payoutOption}
+              data-active={active ? "true" : "false"}
+              disabled={pending}
+              onClick={() => setPayoutMethod(option.value)}
+            >
+              {methodIcon(option.value)}
+              <span className={styles.payoutOptionLabel}>{option.label}</span>
+              {active && <span className={styles.payoutOptionCheck} aria-hidden="true">✓</span>}
+            </button>
+          );
+        })}
+      </div>
+      {options.length === 0 && (
+        <p className={styles.withdrawNotice}>{t("尚未绑定收款方式，请先在「我的」页面绑定。", "No payout method linked yet. Link one on the account page first.")}</p>
+      )}
+      <button type="submit" className={`${styles.primary} ${styles.withdrawSubmit}`} disabled={pending || options.length === 0} aria-busy={pending} lang={english ? "en" : "zh-CN"}>
         {pending ? t("提交中…", "Submitting…") : t("申请结算", "Apply to settle")}
       </button>
+      {notice && <p className={styles.withdrawNotice} role="status" data-error={notice.error ? "true" : "false"}>{notice.text}</p>}
     </form>
   );
 }
