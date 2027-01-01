@@ -341,16 +341,39 @@ export async function createWithdrawalRequest(memberId: string, stationId: strin
   });
 }
 
+/**
+ * Older withdrawal requests predate rate snapshots. Freeze the rate they currently resolve to
+ * once, so later rate changes never alter historical 应结 U.
+ */
+export async function freezeMissingWithdrawalRates(): Promise<void> {
+  const db = getDatabase();
+  const missing = await db.prepare(`
+    SELECT r.id, r.member_id AS memberId, r.station_id AS stationId, r.created_at AS createdAt
+    FROM member_withdrawal_requests r
+    JOIN member_withdrawal_payables p ON p.request_id = r.id
+    LEFT JOIN member_withdrawal_rates wr ON wr.request_id = r.id
+    WHERE wr.request_id IS NULL AND p.amount_cny IS NOT NULL
+    ORDER BY r.created_at ASC, r.id ASC
+    LIMIT 500
+  `).all<{ id: string; memberId: string; stationId: string; createdAt: string }>();
+  if (!missing.length) return;
+  const [rateTable, methods] = await Promise.all([
+    readRateTable(),
+    getMemberSettlementMethods(missing.map(row => row.memberId)),
+  ]);
+  for (const row of missing) {
+    const rate = resolveRate(rateTable, row.stationId, methods.get(row.memberId));
+    await db.prepare(`INSERT IGNORE INTO member_withdrawal_rates (request_id, rate, created_at) VALUES (?, ?, ?)`)
+      .run(row.id, rate, row.createdAt || new Date().toISOString());
+  }
+}
+
 export async function getMemberWithdrawalRequests(memberId: string): Promise<WithdrawalRequest[]> {
   if (!checkId(memberId)) throw new DataValidationError(invalid);
+  await freezeMissingWithdrawalRates();
   const rows = await getDatabase().prepare(`${columnsFrom}
     WHERE r.member_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT 100`).all<Row>(memberId);
-  const records = rows.map(toRecord);
-  if (!records.some(record => record.payableCny && !record.payableRate)) return records;
-  const [rateTable, method] = await Promise.all([readRateTable(), getMemberSettlementMethod(memberId)]);
-  return records.map(record => record.payableRate || !record.payableCny
-    ? record
-    : { ...record, payableRate: resolveRate(rateTable, record.stationId, method) });
+  return rows.map(toRecord);
 }
 
 async function legacyBindingAccount(memberId: string, stationId: string): Promise<string | null> {
@@ -389,6 +412,7 @@ export async function listWithdrawalRequests(status: string, page: number, stati
   const stationId = normalizeWithdrawalStation(station);
   const memberId = normalizeWithdrawalMember(member);
   if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
+  await freezeMissingWithdrawalRates();
   const db = getDatabase();
   const conditions: string[] = [];
   const params: string[] = [];
@@ -618,6 +642,7 @@ export async function listPublicApprovedWithdrawals(
   pageCount: number;
 }> {
   if (!Number.isSafeInteger(page) || page < 1 || page > 99_999_999) throw new DataValidationError(invalid);
+  await freezeMissingWithdrawalRates();
   const rows = await getDatabase().prepare(`
     SELECT r.id, r.member_id AS memberId, m.name AS memberName, r.station_id AS stationId,
            r.station_name AS stationName, r.amount_usd AS amountUsd, r.settled_usd AS settledUsd,

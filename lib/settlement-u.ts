@@ -3,6 +3,7 @@ import { cnyToUsdAmount } from "./settlement-pricing-math";
 import { getDatabase } from "./mysql";
 import { readRateTable, resolveRate, type RateTable } from "./market-admin";
 import { getMemberSettlementMethods } from "./settlement-method";
+import { freezeMissingWithdrawalRates } from "./withdrawal-requests";
 import {
   formatSupplierVolumeUnits,
   normalizeSupplierVolumeInput,
@@ -43,6 +44,7 @@ export async function setCustomSettlementU(value: string): Promise<string> {
 
 /** Total 应结 U cents across all approved withdrawal requests, using each record's station rate. */
 async function getApprovedWithdrawalSettlementCents(rates: RateTable): Promise<bigint> {
+  await freezeMissingWithdrawalRates();
   const rows = await getDatabase().prepare(`
     SELECT r.member_id AS memberId, r.station_id AS stationId, p.amount_cny AS amountCny, wr.rate AS payableRate
     FROM member_withdrawal_requests r

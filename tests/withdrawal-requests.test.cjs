@@ -14,6 +14,7 @@ const { open, seal } = require("../lib/field-vault.cjs");
 function translate(sql) {
   return sql
     .replace(/\s+FOR UPDATE\b/g, "")
+    .replace(/INSERT IGNORE INTO/gi, "INSERT OR IGNORE INTO")
     .replace(/ON DUPLICATE KEY UPDATE\s+settled_usd=VALUES\(settled_usd\),\s*updated_at=VALUES\(updated_at\)/i,
       "ON CONFLICT(member_id, station_id) DO UPDATE SET settled_usd=excluded.settled_usd, updated_at=excluded.updated_at")
     .replace(/ON DUPLICATE KEY UPDATE\s+method\s*=\s*VALUES\(method\),\s*updated_at=VALUES\(updated_at\)/i,
