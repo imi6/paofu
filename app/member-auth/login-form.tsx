@@ -632,9 +632,20 @@ export function LoginForm({
               <label className={styles.fieldLabel}>
                 <span className={styles.labelLine}>
                   <span>{register ? t("设置登录密码", "Create site password") : t("本站登录密码", "Site password")}</span>
-                  <em className={styles.fieldHintBadge}>
-                    {t(`${minPasswordLength}–128 位`, `${minPasswordLength}–128 chars`)}
-                  </em>
+                  {register ? (
+                    <em className={styles.fieldHintBadge}>
+                      {t(`${minPasswordLength}–128 位`, `${minPasswordLength}–128 chars`)}
+                    </em>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.forgotLink}
+                      disabled={!!busy}
+                      onClick={() => { setResetMode(true); setError(""); setRetry(false); }}
+                    >
+                      {t("忘记密码？", "Forgot password?")}
+                    </button>
+                  )}
                 </span>
                 <input
                   type="password"
@@ -658,17 +669,6 @@ export function LoginForm({
                   `Use a dedicated site password (${minPasswordLength}–128 characters), never reuse external passwords.`,
                 )}
               </p>
-              {!register && (
-                <button
-                  type="button"
-                  className={styles.link}
-                  disabled={!!busy}
-                  onClick={() => { setResetMode(true); setError(""); setRetry(false); }}
-                >
-                  {t("忘记密码？", "Forgot password?")}
-                </button>
-              )}
-
               {register && (
                 <div className={styles.email}>
                   <label className={styles.fieldLabel}>

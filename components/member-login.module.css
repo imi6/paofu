@@ -780,3 +780,18 @@
     flex-wrap: wrap;
   }
 }
+
+.forgotLink {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #b45309;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.forgotLink:hover { color: #92400e; }

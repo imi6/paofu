@@ -17,7 +17,6 @@ const email = "alice@example.test";
 beforeEach(async (t) => {
   await resetDatabase();
   process.env.MEMBER_REGISTRATION = "true";
-  t.mock.method(Date, "now", () => Date.now());
   t.mock.method(mail, "registrationMailReady", () => true);
   t.mock.method(turnstile, "verifyTurnstile", async () => true);
   const jar = new Map();
