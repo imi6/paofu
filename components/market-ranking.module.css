@@ -1,0 +1,97 @@
+.section {
+  margin-top: 22px;
+  padding: clamp(16px, 2.2vw, 24px);
+  border: 1px solid var(--color-border, rgba(148, 163, 184, 0.28));
+  border-radius: 18px;
+  background: var(--color-surface, #fff);
+  display: grid;
+  gap: 14px;
+  color: var(--sp-slate-900);
+}
+
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
+.titleGroup { display: grid; gap: 4px; }
+.kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; letter-spacing: 0.06em; color: var(--sp-operational-ink); }
+.titleGroup h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 720; letter-spacing: -0.01em; }
+
+.tabs, .groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button, .groups button {
+  border: 1px solid var(--color-border, rgba(148, 163, 184, 0.3));
+  background: transparent;
+  color: var(--sp-slate-600);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.tabs button:hover, .groups button:hover { color: var(--sp-slate-900); border-color: var(--sp-slate-300); }
+.tabs button[aria-pressed="true"], .groups button[aria-pressed="true"] {
+  background: var(--sp-operational-soft);
+  border-color: var(--sp-operational);
+  color: var(--sp-operational-ink);
+}
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+
+.card {
+  border: 1px solid var(--color-border, rgba(148, 163, 184, 0.24));
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+}
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cardHead h3 { margin: 0; font-size: 13px; font-weight: 650; color: var(--sp-slate-700, var(--sp-slate-600)); }
+.cardLink { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--sp-operational-ink); text-decoration: none; white-space: nowrap; }
+.cardLink:hover { text-decoration: underline; }
+
+.list, .eventList { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rankRow, .eventRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 9px;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+}
+.rankRow:hover, .eventRow:hover { background: var(--color-surface-subtle, rgba(148, 163, 184, 0.1)); }
+
+.rank {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sp-slate-500);
+  background: var(--color-surface-subtle, rgba(148, 163, 184, 0.14));
+}
+.rank[data-top="true"] { background: var(--sp-operational-soft); color: var(--sp-operational-ink); }
+
+.rankName { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.rankName strong { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rankName small { font-size: 11.5px; color: var(--sp-slate-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rankValue { flex: none; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--sp-slate-900); white-space: nowrap; }
+.rankValue small { font-size: 11px; font-weight: 500; color: var(--sp-slate-500); }
+
+.eventRow { justify-content: space-between; }
+.eventName { display: grid; gap: 1px; min-width: 0; }
+.eventName strong { font-size: 13px; font-weight: 600; }
+.eventName small { font-size: 11.5px; color: var(--sp-slate-500); }
+.eventPrice { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--sp-slate-500); white-space: nowrap; }
+.eventPrice svg { color: var(--sp-slate-400); }
+.eventRow[data-direction="up"] .eventPrice strong { color: #e11d48; }
+.eventRow[data-direction="down"] .eventPrice strong { color: #16a34a; }
+:global(html[data-theme="dark"]) .eventRow[data-direction="up"] .eventPrice strong { color: #fb7185; }
+:global(html[data-theme="dark"]) .eventRow[data-direction="down"] .eventPrice strong { color: #4ade80; }
+
+.empty { margin: 0; padding: 10px 2px; font-size: 12.5px; color: var(--sp-slate-500); }

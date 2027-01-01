@@ -20,6 +20,7 @@ import { StationMark } from "./station-mark";
 import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
 import { MarketPosterModal, beijingDateParts } from "./market-poster";
+import { MarketRanking } from "./market-ranking";
 import { CatalogAside, Questions } from "./catalog-aside";
 import { MemberSummary, type MemberSummaryData } from "./member-summary";
 import { SchedulePreview } from "./schedule-preview";
@@ -1464,6 +1465,8 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
           ) : null}
         />
       </div>
+
+      {!directory && <MarketRanking />}
 
       <dialog
         ref={previewDialog}
