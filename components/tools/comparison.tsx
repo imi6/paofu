@@ -7,7 +7,7 @@ import { useMarket } from "@/components/portal-frame";
 import { StationMark } from "@/components/station-mark";
 import { price, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayTier, displayUnit } from "@/lib/i18n";
-import { groupTierQuotes } from "@/lib/quote-groups";
+import { groupStationQuotes } from "@/lib/quote-groups";
 import type { PublicStation } from "@/lib/types";
 import { knownStock, validRate } from "@/lib/visit-changes";
 import { money, revenue, unitPrice } from "./calculation";
@@ -77,34 +77,39 @@ export function useQuotes() {
       station, quote, stock: stocks.get(station.id), tier: displayTier(quote.label?.trim()),
     })));
   }, [stations, market.stations]);
-  const tiers = Array.from(new Set(rows.map(row => row.tier)));
-  return { rows, tiers, updated, state: failed ? "failed" as const : state };
+  const platforms = useMemo(() => {
+    const seen = new Map<string, { id: string; name: string }>();
+    for (const row of rows) if (!seen.has(row.station.id)) seen.set(row.station.id, { id: row.station.id, name: row.station.name });
+    return Array.from(seen.values());
+  }, [rows]);
+  return { rows, platforms, updated, state: failed ? "failed" as const : state };
 }
 
 interface ComparisonProps {
   data: ReturnType<typeof useQuotes>;
-  tier: string;
+  stationId: string;
   usage: Parameters<typeof revenue>[0];
   onApply: (amount: string) => void;
 }
 
-export function Comparison({ data, tier, usage, onApply }: ComparisonProps) {
+export function Comparison({ data, stationId, usage, onApply }: ComparisonProps) {
   const { locale, t } = useI18n();
-  const { rows, state, updated } = data;
-  const groups = useMemo(() => groupTierQuotes(rows, tier), [rows, tier]);
+  const { rows, platforms, state, updated } = data;
+  const stationName = platforms.find(item => item.id === stationId)?.name ?? "";
+  const groups = useMemo(() => groupStationQuotes(rows, stationId), [rows, stationId]);
   const notices = {
     loading: t("正在同步报价与库存…", "Loading rates and availability…"),
     stale: t("数据已过期，刷新后才能代入报价。", "Data is stale. Wait for a refresh to apply a rate."),
     failed: t("行情同步失败，已暂停代入报价。将在一分钟内重试。", "Sync failed. Applying rates is paused until the next update within a minute."),
-    fresh: t("每分钟刷新，仅在相同计价单位内按单价降序排名。", "Updated every minute. Rates are ranked highest first within each billing unit."),
+    fresh: t("每分钟刷新，同一号台内按计价单位分组并按单价降序排名。", "Updated every minute. Quotes are grouped by billing unit and ranked highest first within this platform."),
   };
   return <section className={styles.card}>
     <div className={styles.row}>
-      <h2>{t("实时同档报价与库存比对", "Live rates and availability")}</h2>
-      {tier && <span className={styles.badge}>{displayTier(tier, locale)}</span>}
+      <h2>{t("实时报价与库存比对", "Live rates and availability")}</h2>
+      {stationName && <span className={styles.badge}>{stationName}</span>}
     </div>
     <p role="status" className={state === "stale" || state === "failed" ? styles.warning : undefined}>{notices[state]}</p>
-    {!groups.length && state !== "loading" && <p>{t("该档位暂无报价，仍可手动输入单价。", "No rates for this tier. You can still enter a unit price manually.")}</p>}
+    {!groups.length && state !== "loading" && <p>{t("该号台暂无报价，仍可手动输入单价。", "No rates for this platform. You can still enter a unit price manually.")}</p>}
     {groups.map(({ unit, offers }) => {
       const usd = unit === "USD";
       const translated = displayUnit(unit, locale);

@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n";
-import { displayTier } from "@/lib/i18n";
 import { calculate, money, percent, type Values } from "./calculation";
 import { Comparison, useQuotes } from "./comparison";
 import styles from "./toolbox.module.css";
 
-const draftKey = "pf.calc.draft.v1";
+const draftKey = "pf.calc.draft.v2";
 const fields = ["price", "cost", "accounts", "extra", "usage"] as const;
 const example = { tier: "", price: "1", cost: "300", accounts: "5", extra: "0", usage: "300", confirmed: false };
 
@@ -36,7 +35,7 @@ export function Breakeven() {
   const [draft, setDraft] = useDraft();
   const quotes = useQuotes();
   const panel = useRef<HTMLElement>(null);
-  const tier = draft.tier || quotes.tiers[0] || "";
+  const stationId = quotes.platforms.some(item => item.id === draft.tier) ? draft.tier : quotes.platforms[0]?.id ?? "";
   const { invalid, usage, result } = calculate(draft);
   const defaults = (["cost", "accounts", "usage"] as const).filter(key =>
     draft[key].replace(/^0+/, "").replace(/\.0*$/, "") === example[key]
@@ -64,31 +63,30 @@ export function Breakeven() {
           <span className={styles.badge} data-example={sample}>{status}</span>
         </div>
         <div className={styles.fields}>
-          <label>{t("模型档位", "Model tier")}
-            <select value={tier} onChange={event => setDraft({ ...draft, tier: event.target.value })}>
-              {!tier && <option value="">{t("暂无档位", "No tiers available")}</option>}
-              {tier && !quotes.tiers.includes(tier) && <option value={tier}>{displayTier(tier, locale)}</option>}
-              {quotes.tiers.map(value => <option key={value} value={value}>{displayTier(value, locale)}</option>)}
+          <label>{t("号台", "Platform")}
+            <select value={stationId} onChange={event => setDraft({ ...draft, tier: event.target.value })}>
+              {!stationId && <option value="">{t("暂无号台", "No platforms available")}</option>}
+              {quotes.platforms.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
           {fields.map(key => <label key={key}>{labels[key]}
             <input name={key} inputMode={key === "accounts" ? "numeric" : "decimal"} maxLength={32}
               value={draft[key]} aria-invalid={invalid[key]} required={key !== "usage"}
-              onChange={event => setDraft({ ...draft, tier, [key]: event.target.value,
+              onChange={event => setDraft({ ...draft, tier: stationId, [key]: event.target.value,
                 confirmed: (key === "price" || key === "extra") && draft.confirmed })} />
             {invalid[key] && <small className={styles.loss}>{error(key)}</small>}
           </label>)}
         </div>
         <div className={styles.actions}>
           {sample && <button type="button" className={styles.primary} disabled={!result}
-            onClick={() => setDraft({ ...draft, tier, confirmed: true })}>{t("确认当前参数", "Confirm inputs")}</button>}
+            onClick={() => setDraft({ ...draft, tier: stationId, confirmed: true })}>{t("确认当前参数", "Confirm inputs")}</button>}
           <button type="button" className={styles.secondary} onClick={() => setDraft(example)}>{t("重置示例", "Reset example")}</button>
         </div>
       </section>
       <Results result={result} />
     </div>
-    <Comparison data={quotes} tier={tier} usage={usage} onApply={price => {
-      setDraft({ ...draft, tier, price });
+    <Comparison data={quotes} stationId={stationId} usage={usage} onApply={price => {
+      setDraft({ ...draft, tier: stationId, price });
       panel.current?.scrollIntoView({ block: "start" });
     }} />
   </div>;

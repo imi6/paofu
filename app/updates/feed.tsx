@@ -35,13 +35,17 @@ function UpdateRow({ event, suffix }: { event: MarketEvent; suffix: string }) {
   const body = Array.from(event.body.trim());
   const showPrice = event.kind === "price" && !!event.before && !!event.after;
   const showPoster = event.kind === "price" && !!event.after;
+  const before = Number(event.before);
+  const after = Number(event.after);
+  const direction = event.kind === "price" && event.before && event.after && Number.isFinite(before) && Number.isFinite(after) && after !== before
+    ? after > before ? "up" : "down" : undefined;
   return (
     <li className={styles.row}>
       <time dateTime={event.publishedAt} className={styles.timestamp}>
         <strong>{monthDay.format(published)}</strong>
         <span>{weekday.format(published)} · {clock.format(published)}</span>
       </time>
-      <span className={styles.accentBar} data-kind={event.kind} aria-hidden="true" />
+      <span className={styles.accentBar} data-kind={event.kind} data-direction={direction} aria-hidden="true" />
       <div className={styles.bodyCol}>
         <div className={styles.bodyMain}>
           <div className={styles.meta}>

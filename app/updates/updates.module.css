@@ -168,6 +168,10 @@
   min-height: 44px;
 }
 .accentBar[data-kind="notice"] { background: var(--major-game); }
+.accentBar[data-direction="up"] { background: #e11d48; }
+.accentBar[data-direction="down"] { background: #16a34a; }
+html[data-theme="dark"] .accentBar[data-direction="up"] { background: #fb7185; }
+html[data-theme="dark"] .accentBar[data-direction="down"] { background: #4ade80; }
 
 .bodyCol { min-width: 0; display: grid; gap: 4px; position: relative; padding-right: 30px; }
 .rowArrow {
