@@ -558,3 +558,47 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+.withdrawStatusLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.withdrawRejectIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.withdrawRejectIcon:hover { background: #b91c1c; }
+.rejectDialog {
+  width: min(420px, calc(100vw - 32px));
+}
+.rejectDialogSheet {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  padding-right: 44px;
+}
+.rejectDialogSheet h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--sp-slate-900);
+}
+.rejectDialogSheet p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--sp-slate-700);
+  overflow-wrap: anywhere;
+}

@@ -31,6 +31,7 @@ import { getMemberWithdrawalQuotas, type WithdrawalQuota } from "@/lib/withdrawa
 import type { MeterView } from "@/lib/usage-types";
 import { BillsAutoRefresh } from "./auto-refresh";
 import { WithdrawalDialog } from "./withdrawal-dialog";
+import { WithdrawalRejectReason } from "./withdrawal-reject-reason";
 import { SettlementMethodPicker } from "./settlement-method-picker";
 import { ReadingTime, SegmentDetails } from "./segments";
 import { billStationOptions, linkedAccountSummary, meterDays, selectBillStation, type BillStationOption } from "./statement";
@@ -433,15 +434,15 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
               </div>
               <div>
                 <span>{t("状态", "Status")}</span>
-                <span className={styles.withdrawStatus} data-status={item.status}>
-                  {withdrawalStatus(item.status)}
+                <span className={styles.withdrawStatusLine}>
+                  <span className={styles.withdrawStatus} data-status={item.status}>
+                    {withdrawalStatus(item.status)}
+                  </span>
+                  {item.status === "rejected" && item.rejectionReason && (
+                    <WithdrawalRejectReason reason={item.rejectionReason} english={locale === "en"} />
+                  )}
                 </span>
                 {item.reviewedAt && <small>{billTime(item.reviewedAt, locale)}</small>}
-                {item.status === "rejected" && item.rejectionReason && (
-                  <small className={styles.withdrawReason}>
-                    {t("拒绝原因：", "Reason: ")}<bdi>{item.rejectionReason}</bdi>
-                  </small>
-                )}
               </div>
             </li>)}
           </ul> : <p className={styles.empty}>{t("暂无提现申请。", "No withdrawal requests yet.")}</p>}
