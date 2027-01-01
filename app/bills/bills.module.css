@@ -30,6 +30,36 @@
 
 .intro { flex: 1 1 300px; min-width: 0; }
 .lookup { max-width: 260px; }
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: none;
+}
+.settlementTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #d97706;
+  border-radius: var(--radius-control);
+  background: #f59e0b;
+  color: #1f2937;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.settlementTrigger:hover { background: #fbbf24; }
+.settlementTriggerWarn {
+  background: #f97316;
+  border-color: #c2410c;
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2);
+}
+.settlementTriggerWarn:hover { background: #fb923c; }
 .lookup p { margin-top: 5px; font-size: 12px; }
 
 .panel .head {
@@ -408,4 +438,55 @@
   .withdrawDetailList li {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.settlementLocked {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--sp-slate-500);
+}
+.settlementDialog {
+  width: min(520px, calc(100vw - 32px));
+}
+.settlementDialogSheet {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+}
+.settlementDialogHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settlementClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sp-slate-500);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.settlementClose:hover { background: var(--color-surface-subtle); }
+.settlementDialogSheet h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--sp-slate-900);
+}
+.settlementDialogSheet p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--sp-slate-600);
+}
+.settlementDialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

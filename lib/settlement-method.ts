@@ -48,10 +48,19 @@ export async function getMemberSettlementMethods(memberIds: readonly string[]): 
 export async function setMemberSettlementMethod(memberId: string, value: unknown): Promise<SettlementMethod> {
   const method = normalizeSettlementMethod(value);
   if (!memberId || !method) throw new DataValidationError("结算方式无效。");
-  await getDatabase().prepare(`
-    INSERT INTO member_settlement_methods (member_id, method, updated_at)
-    VALUES (?, ?, ?)
-    ON DUPLICATE KEY UPDATE method = VALUES(method), updated_at = VALUES(updated_at)
-  `).run(memberId, method, new Date().toISOString());
+  const db = getDatabase();
+  await db.transaction(async () => {
+    const row = await db.prepare(
+      "SELECT method, updated_at AS updatedAt FROM member_settlement_methods WHERE member_id = ? FOR UPDATE",
+    ).get<{ method: string; updatedAt: string }>(memberId);
+    if (activeChoice(row?.method, row?.updatedAt)) {
+      throw new DataValidationError("结算方式选择后 7 天内不可修改，到期后可重新选择。");
+    }
+    await db.prepare(`
+      INSERT INTO member_settlement_methods (member_id, method, updated_at)
+      VALUES (?, ?, ?)
+      ON DUPLICATE KEY UPDATE method = VALUES(method), updated_at = VALUES(updated_at)
+    `).run(memberId, method, new Date().toISOString());
+  });
   return method;
 }

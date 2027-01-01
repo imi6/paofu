@@ -228,27 +228,19 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <h1>{t("我的账单", "My Bills")}</h1>
             <p>{member.name} · {t("只显示你的提现记录和绑定账号结算。", "Only your withdrawal requests and linked account settlements are shown.")}</p>
           </div>
-          <div className={styles.lookup}>
+          <div className={`${styles.lookup} ${styles.headerActions}`}>
+            <SettlementMethodPicker
+              current={settlementMethod}
+              expiresAt={settlementMethodState.expiresAt}
+              instantRate={rates.instant}
+              dailyRate={rates.daily}
+              english={locale === "en"}
+            />
             <Link href="/unsettled" prefetch={false} className={`${styles.secondary} ${styles.actionBtn}`}>
               <Icon name="search" size={14} />{t("账号绑定", "Account linking")}
             </Link>
           </div>
         </header>
-        <section className={styles.panel} aria-labelledby="settlement-method-heading">
-          <div className={styles.head}>
-            <h2 id="settlement-method-heading">{t("结算方式", "Settlement method")}</h2>
-            <span>{t("选择提现结算使用的汇率，选择后 7 天内有效，到期需重新选择。", "Choose the rate used for withdrawal settlements. Your choice is valid for 7 days, then you choose again.")}</span>
-          </div>
-          {settlementMethod === null && (
-            <p className={styles.settlementPrompt}>{t("尚未选择结算方式或已超过 7 天有效期，请先选择后再提交提现。", "No active choice (or it expired after 7 days). Choose a method before submitting a withdrawal.")}</p>
-          )}
-          <SettlementMethodPicker current={settlementMethod} english={locale === "en"} />
-          <ul className={styles.settlementNotes}>
-            <li>{t(`随结：按随结汇率 ¥${rates.instant} / USDT 结算，适合想尽快拿到结算款。`, `Instant: settled at ¥${rates.instant} per USDT — faster payout.`)}</li>
-            <li>{t(`日结：按日结汇率 ¥${rates.daily} / USDT 结算，每日统一结算一次。`, `Daily: settled at ¥${rates.daily} per USDT, once per day.`)}</li>
-            <li>{t("号台单独设置了汇率的，无论选择随结还是日结，都按该号台专属汇率结算。", "A platform-specific rate always applies, whichever method you choose.")}</li>
-          </ul>
-        </section>
         {stationOptions.length > 0 && (
           <section className={styles.panel} aria-labelledby="station-balance-heading">
             <div className={styles.head}>
