@@ -302,19 +302,40 @@ function parseMember(raw: unknown): XlinkMember {
   };
 }
 
-async function fetchChildren(session: Session, fetcher: typeof fetch): Promise<XlinkMember[]> {
+function collectChildren(raw: unknown, out: XlinkMember[], seen: Set<string>): void {
+  if (raw === null || raw === undefined) return;
+  if (!Array.isArray(raw) || raw.length > MAX_MEMBERS) throw new XlinkError("invalidResponse");
+  for (const item of raw) {
+    const member = parseMember(item);
+    const key = member.username.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(member);
+    if (out.length > MAX_MEMBERS) throw new XlinkError("invalidResponse");
+    if (isObject(item)) collectChildren(item.children, out, seen);
+  }
+}
+
+type XlinkChildren = { members: XlinkMember[]; topLevel: XlinkMember[] };
+
+async function fetchChildren(session: Session, fetcher: typeof fetch): Promise<XlinkChildren> {
   let body: unknown;
   try {
-    // Ask for the all-time window so saved member usage stays cumulative.
-    body = await getJson(session, "/api/relay-hierarchy/overview?window=all", fetcher);
+    // The upstream only supports fixed windows such as today / 7d / 30d.
+    body = await getJson(session, "/api/relay-hierarchy/overview?window=30d", fetcher);
   } catch (error) {
     if (!(error instanceof XlinkError) || error.code !== "upstream") throw error;
     body = await getJson(session, "/api/relay-hierarchy/overview", fetcher);
   }
   if (!isObject(body)) throw new XlinkError("invalidResponse");
-  if (body.children === null || body.children === undefined) return [];
-  if (!Array.isArray(body.children) || body.children.length > MAX_MEMBERS) throw new XlinkError("invalidResponse");
-  return body.children.map(parseMember);
+  const members: XlinkMember[] = [];
+  collectChildren(body.children, members, new Set());
+  const topLevel: XlinkMember[] = [];
+  if (body.children !== null && body.children !== undefined) {
+    if (!Array.isArray(body.children) || body.children.length > MAX_MEMBERS) throw new XlinkError("invalidResponse");
+    for (const item of body.children) topLevel.push(parseMember(item));
+  }
+  return { members, topLevel };
 }
 
 function parseWithdraw(raw: unknown): XlinkWithdrawSummary | null {
@@ -363,11 +384,13 @@ export async function readXlinkSummary(
 ): Promise<XlinkSummary> {
   const { username, password } = readCredentials(usernameInput, passwordInput);
   const session = await loginSession(username, password, fetcher, captcha);
-  const [members, withdraw] = await Promise.all([
+  const [children, withdraw] = await Promise.all([
     fetchChildren(session, fetcher),
     fetchWithdraw(session, fetcher),
   ]);
-  const totalUsd = withdraw?.totalUsageUsd ?? sumUsd(members.map(member => member.subtreeUsd));
+  const members = children.members;
+  // Only top-level subtree amounts are summed; nested descendants are already included in their parent's subtree.
+  const totalUsd = withdraw?.totalUsageUsd ?? sumUsd(children.topLevel.map(member => member.subtreeUsd));
   const settledUsd = withdraw?.settledUsageUsd ?? "0.0000";
   const unsettledUsd = remainingKnifeUsd(totalUsd, settledUsd) ?? "0.0000";
   return {
@@ -464,7 +487,7 @@ export async function openXlinkProvisionClient(
     const headers = { accept: "application/json", cookie: session.cookie };
     return {
       async listMembers() {
-        const members = await fetchChildren(session, fetcher);
+        const { members } = await fetchChildren(session, fetcher);
         return { usernames: members.map(member => member.username) };
       },
       async createMember(input: XlinkProvisionMemberInput) {

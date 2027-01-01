@@ -159,12 +159,12 @@ test("Xlink maps a rejected sign-in and missing session cookie to safe errors", 
   });
 });
 
-test("Xlink ignores removed request/token counters and requests the all-time window", async () => {
+test("Xlink ignores removed request/token counters and requests the 30-day window", async () => {
   const calls = mockFetch((url) => {
     if (url.endsWith("/api/admin-login")) return login();
     if (url.includes("/api/relay-hierarchy/overview")) {
       return response({
-        window: "all",
+        window: "30d",
         children: [child({ tokens: 358628117, requests: 63345, subtree_amount: 1276.83 })],
       });
     }
@@ -176,14 +176,14 @@ test("Xlink ignores removed request/token counters and requests the all-time win
   assert.equal("tokens" in result.members[0], false);
   assert.equal("requests" in result.members[0], false);
   const overviewCall = calls.find(call => call.url.includes("/api/relay-hierarchy/overview"));
-  assert.ok(overviewCall.url.endsWith("/api/relay-hierarchy/overview?window=all"));
+  assert.ok(overviewCall.url.endsWith("/api/relay-hierarchy/overview?window=30d"));
 });
 
-test("Xlink falls back to the plain overview URL when the all-time window is rejected", async () => {
+test("Xlink falls back to the plain overview URL when the 30-day window is rejected", async () => {
   const calls = mockFetch((url) => {
     if (url.endsWith("/api/admin-login")) return login();
     if (url.includes("/api/relay-hierarchy/overview")) {
-      if (url.includes("window=all")) return new Response("bad window", { status: 400 });
+      if (url.includes("window=30d")) return new Response("bad window", { status: 400 });
       return response({ children: [child()] });
     }
     if (url.endsWith("/api/relay-withdraw/overview")) return response(withdraw());
@@ -192,4 +192,34 @@ test("Xlink falls back to the plain overview URL when the all-time window is rej
   const result = await readXlinkSummary("admin-01", "fixture-pass", fetch, null);
   assert.equal(result.memberCount, 1);
   assert.equal(calls.filter(call => call.url.includes("/api/relay-hierarchy/overview")).length, 2);
+});
+
+test("Xlink flattens nested sub accounts without double-counting subtree totals", async () => {
+  mockFetch((url) => {
+    if (url.endsWith("/api/admin-login")) return login();
+    if (url.includes("/api/relay-hierarchy/overview")) {
+      return response({
+        window: "30d",
+        children: [
+          child({
+            username: "agent-01",
+            subtree_amount: 5,
+            children: [
+              child({ username: "sub-a", role: "sub", subtree_amount: 3, children: [
+                child({ username: "sub-deep", role: "sub", subtree_amount: 1 }),
+              ] }),
+              child({ username: "sub-b", role: "sub", subtree_amount: 2 }),
+            ],
+          }),
+          child({ username: "agent-02", subtree_amount: 4 }),
+        ],
+      });
+    }
+    if (url.endsWith("/api/relay-withdraw/overview")) return new Response("down", { status: 500 });
+    throw new Error(`unexpected URL ${url}`);
+  });
+  const result = await readXlinkSummary("admin-01", "fixture-pass", fetch, null);
+  assert.deepEqual(result.members.map(member => member.username), ["agent-01", "sub-a", "sub-deep", "sub-b", "agent-02"]);
+  assert.equal(result.memberCount, 5);
+  assert.equal(result.totalUsd, "9.0000");
 });
