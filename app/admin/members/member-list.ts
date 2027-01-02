@@ -2,6 +2,14 @@ import "server-only";
 
 import { translate, type Locale } from "@/lib/i18n";
 import { listMembers, membersWithLocalLogin } from "@/lib/members";
+import { getDatabase } from "@/lib/mysql";
+import { parseEmail } from "@/lib/email-policy";
+import { emailHash } from "@/lib/member-email";
+import {
+  apiHubAccountHash, bykeyAccountHash, g1AccountHash, gateway8088AccountHash, hotkeyAccountHash,
+  kangarooAccountHash, lk999AccountHash, nonoapiAccountHash, oaiAccountHash, one19AccountHash,
+  supperAccountHash, tmdAccountHash, xlinkAccountHash,
+} from "@/lib/apihub-account";
 import { membersWithSettlementProfile } from "@/lib/settlement-profile";
 import type { Member } from "@/lib/portal-types";
 
@@ -52,17 +60,44 @@ function displayMember(member: Member, filled: boolean, hasLocalLogin: boolean) 
   };
 }
 
+async function memberIdsByContact(term: string): Promise<Set<string>> {
+  const ids = new Set<string>();
+  const db = getDatabase();
+  try {
+    const email = parseEmail(term);
+    const row = await db.prepare("SELECT member_id AS memberId FROM member_emails WHERE email_hash = ?")
+      .get<{ memberId: string }>(emailHash(email));
+    if (row) ids.add(row.memberId);
+  } catch {
+    // Not an email address; continue with bound account usernames.
+  }
+  const hashes = [...new Set([
+    apiHubAccountHash(term), one19AccountHash(term), g1AccountHash(term), kangarooAccountHash(term),
+    supperAccountHash(term), tmdAccountHash(term), nonoapiAccountHash(term), bykeyAccountHash(term),
+    hotkeyAccountHash(term), oaiAccountHash(term), gateway8088AccountHash(term), xlinkAccountHash(term),
+    lk999AccountHash(term),
+  ])];
+  const rows = await db.prepare(`
+    SELECT DISTINCT member_id AS memberId FROM station_bindings
+    WHERE account_hash IN (${hashes.map(() => "?").join(",")})
+  `).all<{ memberId: string }>(...hashes);
+  for (const row of rows) ids.add(row.memberId);
+  return ids;
+}
+
 export async function memberList(filters: ReturnType<typeof memberFilters>) {
-  const [all, profiles, localLogins] = await Promise.all([
+  const [all, profiles, localLogins, matchedIds] = await Promise.all([
     listMembers(),
     membersWithSettlementProfile(),
     membersWithLocalLogin().catch(() => new Set<string>()),
+    filters.q ? memberIdsByContact(filters.q).catch(() => new Set<string>()) : Promise.resolve(new Set<string>()),
   ]);
   const term = filters.q.toLowerCase();
   const rows = all.filter((member) => {
     if (filters.binding !== "all" && (filters.binding === "bound") !== !!member.telegramId) return false;
     if (filters.profile !== "all" && (filters.profile === "filled") !== profiles.has(member.id)) return false;
-    return !term || [member.name, member.id, member.telegramId].some((value) => value?.toLowerCase().includes(term));
+    if (!term) return true;
+    return matchedIds.has(member.id) || [member.name, member.id, member.telegramId].some((value) => value?.toLowerCase().includes(term));
   }).map((member) => displayMember(member, profiles.has(member.id), localLogins.has(member.id)));
   return { total: all.length, rows };
 }

@@ -149,7 +149,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           <form className={`${styles.stationFilters} ${local.filters}`} method="get" action={path}>
             <label className={styles.filterSearch}>
               {t("搜索会员", "Search members")}
-              <input className={styles.input} type="search" name="q" placeholder={t("名称、会员编号或 Telegram ID", "Name, member ID or Telegram ID")} maxLength={80} autoComplete="off" defaultValue={filters.q} />
+              <input className={styles.input} type="search" name="q" placeholder={t("名称、会员编号、Telegram ID、邮箱或绑定号台用户名", "Name, member ID, Telegram ID, email or bound platform username")} maxLength={80} autoComplete="off" defaultValue={filters.q} />
             </label>
             <label className={styles.filterField}>
               {labels.telegram}
