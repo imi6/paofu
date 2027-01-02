@@ -409,9 +409,6 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
         ) : (
           <span className="pf-package-text">{pkg || displayContent("全模型", locale)}</span>
         )}
-        {accountList.length > 0 && pkg && pkg !== displayContent("全模型", locale) && (
-          <span className="pf-package-text">{pkg}</span>
-        )}
       </div>
 
       {/* 6. 状态 */}
