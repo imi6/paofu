@@ -316,12 +316,6 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
   const { calculate } = useMarket();
   const { locale, t } = useI18n();
   const primary = primaryQuote(s, filters) ?? s.quotes[0];
-  const secondaryQuotes = useMemo(
-    () => (primary ? s.quotes.filter(q => q.id !== primary.id) : []),
-    [s.quotes, primary],
-  );
-  const tierQuote = secondaryQuotes[0];
-  const extraTiers = secondaryQuotes.length > 1 ? secondaryQuotes.length - 1 : 0;
 
   const path = `/stations/${encodeURIComponent(s.id)}`;
   const platform = s.platformTags[0];
@@ -364,60 +358,30 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
         </div>
       </div>
 
-      {/* 2. 基础单价 */}
-      <div className="pf-col-base">
-        {primary ? (
-          <button
-            type="button"
-            className={`pf-quote-btn${flashClass(flash?.rates.get(primary.label || "统一价"))}`}
-            title={t("点击按此报价试算收益", "Click to estimate earnings at this rate")}
-            aria-label={t(`${s.name} ${displayTier(primary.label || "统一价", locale)} ${primary.amount} 元每${displayUnit(primary.unitText, locale)}，收益试算`, `${s.name}, ${price(primary.amount, locale)} CNY, Earnings calculator`)}
-            onClick={() => calculate(s.id, primary.id)}
-          >
-            <span className="pf-quote-num">
-              <b>¥{price(primary.amount, locale)}</b>
-              <small>/ {displayUnit(primary.unitText, locale)}</small>
-              {primary.priceIncreased && <em className="pf-up" title={t("价格上涨", "Price increased")}> ↑</em>}
-            </span>
-          </button>
-        ) : (
-          <span className="pf-quote-empty">—</span>
-        )}
-      </div>
-
-      {/* 3. 保量单价 / 档位报价 */}
-      <div className="pf-col-tier">
-        {tierQuote ? (
-          <button
-            type="button"
-            className={`pf-quote-btn${flashClass(flash?.rates.get(tierQuote.label || "统一价"))}`}
-            title={t("点击按此档位试算收益", "Click to estimate earnings at this tier")}
-            onClick={() => calculate(s.id, tierQuote.id)}
-          >
-            <span className="pf-tier-kicker">
-              {displayTier(tierQuote.label || "档位价", locale)}
-              {extraTiers > 0 && <i> +{extraTiers}</i>}
-            </span>
-            <span className="pf-quote-num">
-              <b>¥{price(tierQuote.amount, locale)}</b>
-              <small>/ {displayUnit(tierQuote.unitText, locale)}</small>
-              {tierQuote.priceIncreased && <em className="pf-up"> ↑</em>}
-            </span>
-          </button>
-        ) : primary ? (
-          <button
-            type="button"
-            className="pf-quote-btn"
-            onClick={() => calculate(s.id, primary.id)}
-          >
-            <span className="pf-tier-kicker">
-              {displayTier(primary.label || (s.instantSettlement ? "实时保量" : "统一单价"), locale)}
-            </span>
-            <span className="pf-quote-num">
-              <b>¥{price(primary.amount, locale)}</b>
-              <small>/ {displayUnit(primary.unitText, locale)}</small>
-            </span>
-          </button>
+      {/* 2. 报价（基础单价 / 保量单价合并，上下展示） */}
+      <div className="pf-col-quotes">
+        {s.quotes.length > 0 ? (
+          <div className="pf-quote-list">
+            {s.quotes.map((quote) => (
+              <button
+                key={quote.id}
+                type="button"
+                className={`pf-quote-btn${flashClass(flash?.rates.get(quote.label || "统一价"))}`}
+                title={t("点击按此报价试算收益", "Click to estimate earnings at this rate")}
+                aria-label={t(`${s.name} ${displayTier(quote.label || "统一价", locale)} ${quote.amount} 元每${displayUnit(quote.unitText, locale)}，收益试算`, `${s.name}, ${displayTier(quote.label || "统一价", locale)} ${price(quote.amount, locale)} CNY, Earnings calculator`)}
+                onClick={() => calculate(s.id, quote.id)}
+              >
+                <span className="pf-base-kicker">
+                  {displayTier(quote.label || "统一价", locale)}
+                </span>
+                <span className="pf-quote-num">
+                  <b>¥{price(quote.amount, locale)}</b>
+                  <small>/ {displayUnit(quote.unitText, locale)}</small>
+                  {quote.priceIncreased && <em className="pf-up" title={t("价格上涨", "Price increased")}> ↑</em>}
+                </span>
+              </button>
+            ))}
+          </div>
         ) : (
           <span className="pf-quote-empty">—</span>
         )}
@@ -434,29 +398,19 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
         )}
       </div>
 
-      {/* 5. 支持模型 / 标签 */}
+      {/* 5. 支持的账号套餐 */}
       <div className="pf-col-tags">
-        {serviceChip && <span className="pf-tag-pill pf-tag-indigo">{serviceChip}</span>}
-        {modelList.length > 0 && (
-          <div className="pf-tag-group">
-            {modelList.map(model => (
-              <button key={model} type="button" className="pf-tag-pill pf-tag-btn" onClick={onExpand} title={t("展开号台详细说明", "Toggle platform details")}>
-                {model}
-              </button>
-            ))}
-          </div>
-        )}
-        {(accountList.length > 0 || s.instantSettlement || s.settlementCycle) && (
+        {accountList.length > 0 ? (
           <div className="pf-tag-group">
             {accountList.map(tag => (
               <span key={tag} className="pf-tag-pill pf-tag-emerald">{tag}</span>
             ))}
-            {s.settlementCycle ? (
-              <span className="pf-tag-pill pf-tag-emerald">{settlementCycleLabel(s.settlementCycle, locale)}</span>
-            ) : s.instantSettlement && (
-              <span className="pf-tag-pill pf-tag-emerald">{t("随时结算", "Settle anytime")}</span>
-            )}
           </div>
+        ) : (
+          <span className="pf-package-text">{pkg || displayContent("全模型", locale)}</span>
+        )}
+        {accountList.length > 0 && pkg && pkg !== displayContent("全模型", locale) && (
+          <span className="pf-package-text">{pkg}</span>
         )}
       </div>
 
@@ -466,6 +420,11 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
           <span className="pf-intake-dot" aria-hidden="true" />
           <span>{s.collectionStatus === "collecting" ? t("正常收量", "Operational") : statusLabel(s.collectionStatus, locale)}</span>
         </span>
+        {(s.settlementCycle || s.instantSettlement) && (
+          <span className="pf-cycle-note">
+            {s.settlementCycle ? settlementCycleLabel(s.settlementCycle, locale) : t("随时结算", "Settle anytime")}
+          </span>
+        )}
         <div className="pf-row-actions">
           <button
             type="button"
@@ -1384,10 +1343,9 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
                 <div className="pf-desktop-rows">
                   <div className="pf-row pf-row-head" aria-hidden="true">
                     <span>{t("号台名称", "Platform")}</span>
-                    <span>{t("基础单价", "Base rate")}</span>
-                    <span>{t("保量单价", "Volume rate")}</span>
+                    <span>{t("报价", "Rates")}</span>
                     <span>{t("7天价格走势", "7-day trend")}</span>
-                    <span>{t("支持模型 / 标签", "Models / tags")}</span>
+                    <span>{t("支持的账号套餐", "Account plans")}</span>
                     <span>{t("状态", "Status")}</span>
                     <span>{t("可领名额", "Available")}</span>
                   </div>

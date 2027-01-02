@@ -755,8 +755,9 @@ article.pf-row:focus-within .pf-station-follow {
 .pf-expand-toggle svg { transition: transform 180ms var(--ease-spring); transform: rotate(-90deg); }
 .pf-expand-toggle[aria-expanded=true] svg { transform: rotate(0deg); }
 
-.pf-col-base { grid-area: base; min-width: 0; }
-.pf-col-tier { grid-area: tier; min-width: 0; }
+.pf-col-quotes { grid-area: quotes; min-width: 0; }
+.pf-quote-list { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.pf-quote-list .pf-quote-btn { margin: 0; padding: 4px 7px; }
 .pf-col-trend { grid-area: trend; display: flex; align-items: center; justify-content: center; min-width: 0; }
 .pf-col-tags {
   grid-area: tags;
@@ -852,6 +853,20 @@ article.pf-row:focus-within .pf-station-follow {
 .pf-quote-empty {
   color: var(--sp-slate-400);
   font-size: 13px;
+}
+
+.pf-package-text {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--sp-slate-600);
+  word-break: break-word;
+}
+.pf-cycle-note {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sp-operational-ink);
+  white-space: nowrap;
 }
 
 .pf-trend {
@@ -1961,15 +1976,14 @@ article.pf-row:focus-within .pf-row-actions {
   .pf-row {
     grid-template-columns:
       minmax(170px, 1.4fr)
-      minmax(80px, 0.76fr)
-      minmax(86px, 0.82fr)
+      minmax(120px, 1.02fr)
       minmax(108px, 0.96fr)
       minmax(116px, 1.04fr)
       minmax(88px, 0.76fr)
       minmax(86px, 0.74fr);
     grid-template-areas:
-      "station base tier trend tags status seats"
-      "meta meta meta meta meta meta meta";
+      "station quotes trend tags status seats"
+      "meta meta meta meta meta meta";
   }
 
   .pf-row-head {
@@ -1982,7 +1996,7 @@ article.pf-row:focus-within .pf-row-actions {
     border-radius: 9px;
     border: 0;
   }
-  .pf-row-head span:nth-child(4) {
+  .pf-row-head span:nth-child(3) {
     text-align: center;
   }
   .pf-row-head span:nth-last-child(-n+2) {
