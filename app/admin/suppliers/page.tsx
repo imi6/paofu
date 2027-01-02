@@ -35,12 +35,14 @@ import styles from "./suppliers.module.css";
 import { ProviderTabs } from "./provider-tabs";
 import { resolveSupplierProvider, SUPPLIER_PROVIDERS, type SupplierProviderId } from "./providers";
 import { saveSettlementUAction, saveSupplierManualVolumeAction } from "./volume-actions";
+import { saveSupplierSyncIntervalsAction } from "./sync-actions";
+import { defaultSyncIntervalSeconds, readSupplierSyncIntervals } from "@/lib/supplier-sync-intervals";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 
 export default async function SuppliersPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string; volumeSaved?: string; volumeError?: string; settlementSaved?: string; settlementError?: string; account?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; page?: string | string[]; cookieSaved?: string; cookieError?: string; volumeSaved?: string; volumeError?: string; settlementSaved?: string; settlementError?: string; syncSaved?: string; syncError?: string; account?: string }>;
 }) {
   await requireAdminPage();
   const params = await searchParams;
@@ -86,6 +88,8 @@ export default async function SuppliersPage({ searchParams }: {
     )).then(entries => Object.fromEntries(entries) as Record<SupplierProviderId, AdminSupplierAccountSummary[]>),
     selectedAccount ? getAdminSupplierAccountSnapshot(activeTab, selectedAccount).catch(() => null) : Promise.resolve(null),
   ]);
+  const syncIntervals = await readSupplierSyncIntervals().catch(() => ({} as Record<string, number>));
+  const syncMinutes = (provider: string) => Math.round((syncIntervals[provider] ?? defaultSyncIntervalSeconds(provider)) / 60);
   const activeAccounts = accountsByProvider[activeTab] ?? [];
   const activeSelectedAccount = selectedAccount && activeAccounts.some(account => account.accountHash === selectedAccount)
     ? selectedAccount : null;
@@ -203,6 +207,44 @@ export default async function SuppliersPage({ searchParams }: {
           </AdminActionForm>
         </section>
         </div>
+
+        <section className={base.card} id="supplier-sync-interval">
+          <div className={base.tableHeading}>
+            <div>
+              <h2>{t("自动同步间隔", "Automatic sync interval")}</h2>
+              <p className={base.muted}>
+                {t("为每个供应商总账号设置后台自动查询的间隔（分钟）。需要打码验证的供应商可调长间隔，减少打码消耗；留空使用默认值（5 分钟或 20 分钟）。保存后下一次同步起生效。", "Set how often each supplier account is queried automatically (minutes). Providers that require captcha solving can use a longer interval to reduce captcha usage; leave blank for the default (5 or 20 minutes). Takes effect from the next sync.")}
+              </p>
+            </div>
+          </div>
+          {params.syncError && <FeedbackNotice tone="error" message={localizeMessage(params.syncError, locale)} clearParams={["syncError"]} triggerKey={Date.now()} />}
+          {params.syncSaved && <FeedbackNotice tone="success" message={t("同步间隔已保存。", "Sync intervals saved.")} clearParams={["syncSaved"]} triggerKey={Date.now()} />}
+          <AdminActionForm key={`supplier-sync-interval:${JSON.stringify(syncIntervals)}`} action={saveSupplierSyncIntervalsAction}>
+            <div className={styles.syncGrid}>
+              {SUPPLIER_PROVIDERS.map(provider => (
+                <div className={base.field} key={provider.id}>
+                  <label htmlFor={`supplier-sync-${provider.id}`}>{t(provider.zh, provider.en)}</label>
+                  <input
+                    className={base.input}
+                    id={`supplier-sync-${provider.id}`}
+                    name={`interval_${provider.id}`}
+                    type="number"
+                    min={1}
+                    max={1440}
+                    step={1}
+                    inputMode="numeric"
+                    defaultValue={syncMinutes(provider.id)}
+                    aria-describedby={`supplier-sync-${provider.id}-hint`}
+                  />
+                  <span id={`supplier-sync-${provider.id}-hint`} className={base.muted}>
+                    {t(`分钟（默认 ${Math.round(defaultSyncIntervalSeconds(provider.id) / 60)}）`, `min (default ${Math.round(defaultSyncIntervalSeconds(provider.id) / 60)})`)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存同步间隔", "Save sync intervals")}</SettingsSubmitButton>
+          </AdminActionForm>
+        </section>
 
         <ProviderTabs
           ariaLabel={t("供应商平台", "Supplier platforms")}

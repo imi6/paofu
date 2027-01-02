@@ -9,6 +9,7 @@ import { memberBykeyStationId } from "./binding-types";
 import { displaySummary, type ExternalSummary } from "./external-summary";
 import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { getDatabase, type Database } from "./mysql";
+import { getSupplierSyncIntervalMs } from "./supplier-sync-intervals";
 
 // Every five minutes one worker pulls the org_admin downstream statement and refreshes
 // each mapped member's sealed APIHub snapshot. The single state row holds the next due
@@ -202,7 +203,11 @@ export async function syncApiHubSnapshots(): Promise<ApiHubSyncOutcome> {
   try {
     outcome = await refreshSnapshots(db);
     // Failures and missing credentials retry sooner so a fix takes effect within a minute.
-    nextSyncMs = now + (outcome === "synced" ? APAIHUB_SYNC_INTERVAL_MS : RETRY_INTERVAL_MS);
+    let interval = APAIHUB_SYNC_INTERVAL_MS;
+    if (outcome === "synced") {
+      try { interval = await getSupplierSyncIntervalMs("apihub"); } catch { /* keep default */ }
+    }
+    nextSyncMs = now + (outcome === "synced" ? interval : RETRY_INTERVAL_MS);
   } catch {
     // Never log error details: they may belong to credentials, upstream or the supplier list.
     outcome = "deferred";

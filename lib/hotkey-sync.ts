@@ -5,6 +5,7 @@ import { saveBindingSnapshot, saveSnapshot } from "./external-snapshots";
 import { open } from "./field-vault.cjs";
 import { readHotkeySummary, type HotkeySummary } from "./hotkey";
 import { getDatabase } from "./mysql";
+import { getSupplierSyncIntervalMs } from "./supplier-sync-intervals";
 
 const SYNC_INTERVAL_MS = 1_200_000;
 const RETRY_INTERVAL_MS = 60_000;
@@ -163,7 +164,11 @@ export async function syncHotkeySnapshots(): Promise<"synced" | "deferred" | "id
         }
       }
       outcome = succeeded > 0 ? "synced" : "deferred";
-      nextSyncMs = now + (outcome === "synced" ? SYNC_INTERVAL_MS : RETRY_INTERVAL_MS);
+      let interval = SYNC_INTERVAL_MS;
+      if (outcome === "synced") {
+        try { interval = await getSupplierSyncIntervalMs(SYNC_STATE_PROVIDER); } catch { /* keep default */ }
+      }
+      nextSyncMs = now + (outcome === "synced" ? interval : RETRY_INTERVAL_MS);
     }
   } catch {
     outcome = "deferred";

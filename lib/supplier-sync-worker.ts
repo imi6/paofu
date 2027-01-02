@@ -22,6 +22,7 @@ import { YesCaptchaConfigError } from "./yescaptcha-config";
 import { getYesCaptchaConfig } from "./yescaptcha-settings";
 import { getDatabase } from "./mysql";
 import { knifeUnitsToFour } from "./knife-usd";
+import { getSupplierSyncIntervalMs } from "./supplier-sync-intervals";
 
 // Every five minutes one worker queries each saved supplier account (Liangxu and
 // 119) and stores the latest encrypted result; Hotkey and OAI are queried every
@@ -34,8 +35,16 @@ const SYNC_LEASE_MS = 300_000;
 const TICK_MS = 5_000;
 const providers: readonly SupplierCredentialProvider[] = ["bykey", "119", "g1", "kangaroo", "supper", "tmd", "nonoapi", "hotkey", "oai", "8088", "xlink", "lk999"];
 
-function supplierSyncIntervalMs(provider: SupplierCredentialProvider): number {
+function defaultSupplierSyncIntervalMs(provider: SupplierCredentialProvider): number {
   return provider === "hotkey" || provider === "oai" || provider === "8088" || provider === "xlink" || provider === "lk999" ? HOTKEY_SYNC_INTERVAL_MS : SUPPLIER_SYNC_INTERVAL_MS;
+}
+
+async function supplierSyncIntervalMs(provider: SupplierCredentialProvider): Promise<number> {
+  try {
+    return await getSupplierSyncIntervalMs(provider);
+  } catch {
+    return defaultSupplierSyncIntervalMs(provider);
+  }
 }
 
 export type SupplierSyncOutcome = "synced" | "unconfigured" | "deferred" | "idle";
@@ -988,7 +997,7 @@ export async function syncSupplierSnapshots(provider: SupplierCredentialProvider
   let nextSyncMs: number;
   try {
     outcome = await refreshProvider(provider);
-    nextSyncMs = now + (outcome === "synced" ? supplierSyncIntervalMs(provider) : RETRY_INTERVAL_MS);
+    nextSyncMs = now + (outcome === "synced" ? await supplierSyncIntervalMs(provider) : RETRY_INTERVAL_MS);
   } catch {
     // Never log error details: they may belong to credentials or upstream responses.
     outcome = "deferred";
