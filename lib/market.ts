@@ -5,6 +5,7 @@ import { getPlatformGroups } from "./platform-groups";
 import { getStocks } from "./inventory";
 import { getNotices, readRate, readRateTable, resolveRate } from "./market-admin";
 import { getPriceHistory } from "./price-history";
+import { getSiteContactLinks } from "./site-contact-links";
 import { scheduleMissingStationIcons } from "./station-icons";
 import type { Market, MarketStation } from "./portal-types";
 
@@ -16,9 +17,10 @@ export async function getRate(stationId?: string | null, method?: "instant" | "d
 export const getMarket = cache(async function getMarket(): Promise<Market> {
   const stations = await getPublicStations();
   scheduleMissingStationIcons(stations);
-  const [history, notices, stocks, settings, todayVisitorCount, rates, platformGroups, announcements] = await Promise.all([
+  const [history, notices, stocks, settings, todayVisitorCount, rates, platformGroups, announcements, contactLinks] = await Promise.all([
     getPriceHistory(getDatabase(), stations), getNotices(), getStocks(),
     getSiteSettings(), getTodayPublicVisitorCount(), readRateTable(), getPlatformGroups(), getPublicAnnouncements(),
+    getSiteContactLinks(),
   ]);
   const publicIds = new Set(stations.map(station => station.id));
   const events = [...history.events, ...notices]
@@ -26,6 +28,7 @@ export const getMarket = cache(async function getMarket(): Promise<Market> {
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   return {
     settings,
+    contactLinks,
     announcements,
     todayVisitorCount,
     rate: rates.global,

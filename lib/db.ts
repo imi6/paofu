@@ -1014,7 +1014,7 @@ export async function deleteStations(
   });
 }
 
-function normalizeUrl(value: unknown, field: string): string {
+export function normalizeUrl(value: unknown, field: string): string {
   const urlText = cleanString(value, field, 500);
   if (!urlText) return "";
   try {

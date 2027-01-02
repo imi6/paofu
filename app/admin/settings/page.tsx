@@ -11,7 +11,8 @@ import { AdminActionForm } from "../admin-action-form";
 import { FeedbackNotice } from "@/components/feedback-popup";
 import { AdminNavigation } from "../nav";
 import styles from "../admin.module.css";
-import { saveSettingsAction } from "./actions";
+import { saveSettingsAction, saveContactLinksAction } from "./actions";
+import { getSiteContactLinks } from "@/lib/site-contact-links";
 import { saveAdminSecurityAction } from "./security-actions";
 import { saveRuntimeSettingsAction, savePayoutMethodSettingsAction, saveWithdrawalDailyLimitAction } from "./runtime-actions";
 import { savePlatformGroupsAction } from "./platform-group-actions";
@@ -48,6 +49,8 @@ interface SettingsPageProps {
     platformGroupsSaved?: string;
     captchaError?: string;
     captchaSaved?: string;
+    contactError?: string;
+    contactSaved?: string;
   }>;
 }
 
@@ -62,16 +65,16 @@ function resolveSettingsTab(
   if (params.platformGroupsError || params.platformGroupsSaved) return "platformGroups";
   if (params.runtimeError || params.runtimeSaved || params.payoutError || params.payoutSaved || params.withdrawalLimitError || params.withdrawalLimitSaved) return "runtime";
   if (params.captchaError || params.captchaSaved) return "captcha";
-  if (params.error || params.saved) return "basics";
+  if (params.error || params.saved || params.contactError || params.contactSaved) return "basics";
   return setupOnly ? "security" : "basics";
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   if (!(await hasAdminSession())) redirect((await getRequestAdminPath()) + "/login");
   const { locale, t } = await getI18n();
-  const [settings, security, runtime, registration, captcha, payoutMethods, platformGroups, withdrawalDailyLimit, params] = await Promise.all([
+  const [settings, security, runtime, registration, captcha, payoutMethods, platformGroups, withdrawalDailyLimit, contactLinks, params] = await Promise.all([
     getSiteSettings(), getAdminSecuritySummary(), getRuntimeSettingsForm(), getRegistrationPolicy(),
-    getYesCaptchaSettingsForm(), getPayoutMethodSettings(), getPlatformGroups(), getWithdrawalDailyLimit(), searchParams,
+    getYesCaptchaSettingsForm(), getPayoutMethodSettings(), getPlatformGroups(), getWithdrawalDailyLimit(), getSiteContactLinks(), searchParams,
   ]);
   const setupOnly = process.env.NODE_ENV === "production" && !security.adminTotpConfigured;
   const allowedTabs: SettingsTabId[] = setupOnly
@@ -101,12 +104,12 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           <textarea className={styles.textarea} id="cooperation" name="cooperationText" maxLength={1000} defaultValue={settings.cooperationText} />
         </div>
         <div className={styles.field}>
-          <label htmlFor="channel-url">{t("频道链接", "Channel URL")}</label>
+          <label htmlFor="channel-url">{t("官方社群链接", "Official community URL")}</label>
           <input className={styles.input} id="channel-url" name="channelUrl" type="url" maxLength={500} defaultValue={settings.channelUrl} placeholder="https://t.me/..." />
-          <span className={styles.muted}>{t("频道入口与独立联系地址分开维护。", "Manage the channel URL separately from the direct contact URL.")}</span>
+          <span className={styles.muted}>{t("展示在页脚和全站右侧悬浮联系栏。", "Shown in the footer and the floating contact bar.")}</span>
         </div>
         <div className={styles.field}>
-          <label htmlFor="contact-url">{t("联系入口", "Contact URL")}</label>
+          <label htmlFor="contact-url">{t("联系咨询链接", "Contact URL")}</label>
           <input className={styles.input} id="contact-url" name="contactUrl" type="url" maxLength={500} defaultValue={settings.contactUrl} placeholder={t("没有联系人时留空", "Leave blank if there is no contact person")} />
         </div>
         <div className={styles.field}>
@@ -114,6 +117,27 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           <input className={styles.input} id="site-url" name="siteUrl" type="url" maxLength={500} defaultValue={settings.siteUrl} placeholder={t("上线后填写，例如 https://example.com", "Enter the URL after launch, e.g. https://example.com")} />
         </div>
         <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存设置", "Save settings")}</SettingsSubmitButton>
+      </AdminActionForm>
+
+      <h3>{t("右侧悬浮联系栏", "Floating contact bar")}</h3>
+      <p className={styles.muted}>
+        {t(
+          "整站右侧固定展示的联系入口。官方社群和联系咨询使用上方保存的链接；TG 频道和在线客服在此单独设置，留空则不显示对应按钮。",
+          "Fixed contact shortcuts shown on the right side of every page. Community and contact use the URLs saved above; set the TG channel and live support links here. Leave a field blank to hide that button.",
+        )}
+      </p>
+      {params.contactError && <FeedbackNotice tone="error" message={localizeMessage(params.contactError, locale)} clearParams={["contactError"]} triggerKey={flashKey} />}
+      {params.contactSaved && <FeedbackNotice tone="success" message={t("联系栏设置已保存。", "Contact bar settings saved.")} clearParams={["contactSaved"]} triggerKey={flashKey} />}
+      <AdminActionForm key={`contact-links:${contactLinks.telegramUrl}:${contactLinks.serviceUrl}`} action={saveContactLinksAction}>
+        <div className={styles.field}>
+          <label htmlFor="telegram-url">{t("TG 频道链接", "TG channel URL")}</label>
+          <input className={styles.input} id="telegram-url" name="telegramUrl" type="url" maxLength={500} defaultValue={contactLinks.telegramUrl} placeholder="https://t.me/..." />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="service-url">{t("在线客服链接", "Live support URL")}</label>
+          <input className={styles.input} id="service-url" name="serviceUrl" type="url" maxLength={500} defaultValue={contactLinks.serviceUrl} placeholder={t("没有在线客服时留空", "Leave blank if there is no live support")} />
+        </div>
+        <SettingsSubmitButton pendingLabel={t("保存中…", "Saving…")}>{t("保存联系栏设置", "Save contact bar")}</SettingsSubmitButton>
       </AdminActionForm>
     </section>
   );

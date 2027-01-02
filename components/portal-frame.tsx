@@ -23,6 +23,7 @@ import { FollowMenu } from "./follows";
 import { Calculator } from "./market-tools";
 import { NotificationCenter } from "./notification-center";
 import { AnnouncementTicker } from "./announcement-ticker";
+import { ContactRail } from "./contact-rail";
 import { OnboardingTour, triggerOnboardingTour } from "./onboarding-tour";
 import { BrandMark, Icon } from "./portal-icons";
 import { SiteIcon } from "./icon-provider";
@@ -210,7 +211,7 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
   const prefetchedRef = useRef<Map<string, number>>(new Map());
   const progressDoneTimer = useRef<number | null>(null);
   const [choice, setChoice] = useState<{ stationId?: string; quoteId?: string; revision: number }>({ revision: 0 });
-  const { settings, stations, events } = market;
+  const { settings, stations, events, contactLinks } = market;
   const tickerAnnouncements = market.announcements?.length
     ? market.announcements
     : settings.announcement
@@ -648,6 +649,12 @@ export function PortalFrame({ children, initial, initialStats = null, memberName
             </footer>
           </div>
         </div>
+        <ContactRail
+          telegramUrl={contactLinks?.telegramUrl ?? ""}
+          serviceUrl={contactLinks?.serviceUrl ?? ""}
+          communityUrl={settings.channelUrl}
+          contactUrl={settings.contactUrl}
+        />
         <OnboardingTour />
         <nav
           ref={mobileDockRef}

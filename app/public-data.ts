@@ -20,9 +20,14 @@ export function publicStation(station: PublicStation): PublicStation {
   };
 }
 
-export function publicMarket({ stations, settings, events, rate, todayVisitorCount, platformGroups, announcements }: Market): Market {
+export function publicMarket({ stations, settings, contactLinks, events, rate, todayVisitorCount, platformGroups, announcements }: Market): Market {
   return {
-    settings: publicSettings(settings), rate, todayVisitorCount,
+    settings: publicSettings(settings),
+    contactLinks: {
+      telegramUrl: contactLinks?.telegramUrl ?? "",
+      serviceUrl: contactLinks?.serviceUrl ?? "",
+    },
+    rate, todayVisitorCount,
     announcements: (announcements ?? []).map(({ id, title, content }) => ({ id, title, content })),
     platformGroups: (platformGroups ?? []).map(({ name, tags }) => ({ name, tags: [...tags] })),
     stations: stations.map(station => {

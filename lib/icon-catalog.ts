@@ -74,6 +74,11 @@ const groups = [
     ["eyeOff", "隐藏金额", "Hide amount"],
     ["users", "社区数据", "Community"],
   ]),
+  group("联系入口", "Contact shortcuts", [
+    ["telegram", "TG 频道", "TG channel"],
+    ["headset", "在线客服", "Live support"],
+    ["chat", "联系咨询", "Contact"],
+  ]),
   group("后台导航", "Admin navigation", [
     ["admin-stations", "号台管理", "Platforms"],
     ["admin-market", "行情配置", "Market settings"],

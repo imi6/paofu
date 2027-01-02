@@ -89,3 +89,9 @@ export interface SiteSettings {
   siteUrl: string;
   updatedAt: string;
 }
+
+/** 全站右侧悬浮联系栏的额外链接；官方社群/联系咨询沿用 SiteSettings。 */
+export interface SiteContactLinks {
+  telegramUrl: string;
+  serviceUrl: string;
+}

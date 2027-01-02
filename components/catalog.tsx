@@ -1184,7 +1184,7 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
                     </div>
                     <p className="pf-kpi-caption">
                       {t("号台可单独配置 · ", "Per-platform rates · ")}
-                      <em className="pf-kpi-positive">{t("点击精准试算", "Tap to estimate")}</em>
+                      <em className="pf-kpi-positive">{t("精准试算", "Tap to estimate")}</em>
                     </p>
                   </div>
                   <FxSparkline />

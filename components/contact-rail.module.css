@@ -1,0 +1,108 @@
+.rail {
+  position: fixed;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--sp-slate-800);
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgb(15 23 42 / 12%);
+  transition: transform 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui), background-color 150ms var(--ease-ui), color 150ms var(--ease-ui);
+}
+
+.item:hover,
+.item:focus-visible {
+  transform: translateX(-3px);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 10px 24px rgb(15 23 42 / 20%);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--brand-forest);
+  outline-offset: 2px;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.label {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%) translateX(4px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--sp-slate-900);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms var(--ease-ui), transform 140ms var(--ease-ui);
+}
+
+.item:hover .label,
+.item:focus-visible .label {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+.item[data-tone="telegram"]:hover,
+.item[data-tone="telegram"]:focus-visible {
+  background: #229ed9;
+}
+
+.item[data-tone="service"]:hover,
+.item[data-tone="service"]:focus-visible {
+  background: var(--brand-forest);
+}
+
+.item[data-tone="community"]:hover,
+.item[data-tone="community"]:focus-visible {
+  background: #2f6fed;
+}
+
+.item[data-tone="contact"]:hover,
+.item[data-tone="contact"]:focus-visible {
+  background: var(--major-design);
+}
+
+@media (max-width: 720px) {
+  .rail {
+    right: 10px;
+    top: auto;
+    bottom: 78px;
+    transform: none;
+    gap: 8px;
+  }
+
+  .item {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .label {
+    display: none;
+  }
+}

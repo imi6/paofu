@@ -221,33 +221,37 @@
 }
 
 .noticeCard {
-  padding: 14px 16px;
+  padding: 11px 13px;
   border-radius: var(--radius-panel);
   border: 1px solid color-mix(in srgb, var(--sp-degraded) 32%, var(--color-line));
   background: var(--sp-degraded-soft);
   display: grid;
-  gap: 10px;
+  gap: 8px;
+}
+
+.noticeCard + .noticeCard {
+  margin-top: 8px;
 }
 
 .noticeTop {
   width: 100%;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0;
   background: transparent;
   border: 0;
   text-align: start;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
 
 .noticeAction {
-  flex-basis: 100%;
-  color: var(--sp-slate-900);
-  font-size: 13px;
+  flex: none;
+  color: var(--sp-slate-700);
+  font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .pinnedBadge {
@@ -552,4 +556,9 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--sp-slate-800);
+}
+
+.noticeAction {
+  color: var(--sp-slate-600);
+  font-weight: 600;
 }
