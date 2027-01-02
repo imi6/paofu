@@ -26,6 +26,8 @@ import {
 } from "@/lib/settlement-pricing-math";
 import { readRateTable, resolveRate, type RateTable } from "@/lib/market-admin";
 import { getMemberSettlementMethodState } from "@/lib/settlement-method";
+import { getPublicStations } from "@/lib/db";
+import { effectiveSettlementMethod, settlementCycleLabel } from "@/lib/catalog";
 import { getMemberWithdrawalRequests } from "@/lib/withdrawal-requests";
 import { getMemberWithdrawalQuotas, type WithdrawalQuota } from "@/lib/withdrawal-daily-limit";
 import type { MeterView } from "@/lib/usage-types";
@@ -114,7 +116,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       </PortalShell>
     );
   }
-  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements, withdrawalSettings, rates, settlementMethodState] = await Promise.all([
+  const [profile, payoutMethods, meters, assignments, snapshots, bindings, withdrawals, settlements, withdrawalSettings, rates, settlementMethodState, publicStations] = await Promise.all([
     getSettlementProfile(member.id),
     getPayoutMethodSettings(),
     listMeters(member.id).then((items) => items.filter((meter) => meter.memberId === member.id)).catch(() => null),
@@ -126,7 +128,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     getStationWithdrawalSettings().catch(() => ({})),
     readRateTable().catch((): RateTable => ({ global: "6.7", instant: "6.75", daily: "6.7", byStation: new Map() })),
     getMemberSettlementMethodState(member.id).catch(() => ({ method: null, expiresAt: null })),
+    getPublicStations().catch(() => []),
   ]);
+  const stationCycles = Object.fromEntries(publicStations.map(item => [item.id, item.settlementCycle])) as Record<string, "d0" | "t1">;
   if (!hasPayoutAddress(profile)) redirect("/me?next=/bills");
   const settlementMethod = settlementMethodState.method;
   const requestedStation = typeof params.station === "string" ? params.station : "";
@@ -136,6 +140,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     snapshots: snapshots ?? [],
     settlements,
     withdrawalSettings,
+    stationCycles,
   });
   const station = selectBillStation(stationOptions, requestedStation);
   const quotas = await getMemberWithdrawalQuotas(member.id, stationOptions.map(option => option.id))
@@ -197,7 +202,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       const retainedNote = retained && retained !== "0.0000" ? formatKnifeUsd(retained) : null;
       const quote = option.id === station ? settlementQuote : null;
       if (quote) {
-        const rate = resolveRate(rates, option.id, settlementMethod);
+        const rate = resolveRate(rates, option.id, effectiveSettlementMethod(option.settlementCycle, settlementMethod));
         const payableUsd = cnyToUsdAmount(quote.amountCny, rate);
         const segmented = quote.segments.length > 1;
         return {
@@ -253,7 +258,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
           <section className={styles.panel} aria-labelledby="station-balance-heading">
             <div className={styles.head}>
               <h2 id="station-balance-heading">{t("我的号台额度", "My platform balances")}</h2>
-              <span>{t("选择号台查看对应账号的额度、结算和提现申请。", "Choose a platform to view its account balance, settlement and withdrawal request.")}</span>
+              <span>{t("选择号台查看对应账号的额度、结算和提现申请。号台结算周期优先于上方账单结算方式。", "Choose a platform to view its account balance, settlement and withdrawal request. Each platform’s settlement cycle takes priority over the bill settlement method above.")}</span>
             </div>
             <nav className={styles.stationTabs} aria-label={t("选择号台", "Choose a platform")}>
               {stationOptions.map((option) => {
@@ -270,6 +275,9 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                         <strong>{displayContent(option.name, locale)}</strong>
                       </span>
                       <small>{account ?? t("未绑定账号", "No linked account")}</small>
+                      {option.settlementCycle && (
+                        <small className={styles.stationTabLabel}>{t("结算周期：", "Cycle: ")}{settlementCycleLabel(option.settlementCycle, locale)}</small>
+                      )}
                       <strong className={styles.stationTabAmount}>{option.availableUsd ? formatKnifeUsd(option.availableUsd) : "—"}</strong>
                       <span className={styles.stationTabLabel}>{t("可用额度（USD）", "Available (USD)")}</span>
                     </Link>
@@ -299,7 +307,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <div className={styles.head}>
               <h2 id="linked-bill-heading">
                 {t("绑定账号账单", "Linked account bill")}
-                <span>{displayContent(selectedStation?.name ?? "", locale)}{linked?.accountId || linked?.masked ? ` · ${linked.accountId ?? linked.masked}` : ` · ${t("未绑定账号", "No linked account")}`}</span>
+                <span>{displayContent(selectedStation?.name ?? "", locale)}{linked?.accountId || linked?.masked ? ` · ${linked.accountId ?? linked.masked}` : ` · ${t("未绑定账号", "No linked account")}`}{selectedStation?.settlementCycle ? ` · ${settlementCycleLabel(selectedStation.settlementCycle, locale)}` : ""}</span>
               </h2>
             </div>
             {linked?.summary ? <>

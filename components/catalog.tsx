@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { announcement, beijing, canClaim, defaults, filterStations, price, service, serviceLabel, status, statusLabel, stockLabel, type Filters } from "@/lib/catalog";
+import { announcement, beijing, canClaim, defaults, filterStations, price, service, serviceLabel, settlementCycleLabel, status, statusLabel, stockLabel, type Filters } from "@/lib/catalog";
 import { catalogUrl, hasCatalogParams, primaryQuote, readCatalogPreferences, serializeCatalogPreferences, sortStations, type CatalogPreferences, type SortKey } from "@/lib/catalog-preferences";
 import { displayContent, displayTier, displayUnit, TIER_CATEGORIES, tierCategoryLabel, type TierCategory } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
@@ -446,12 +446,14 @@ const StationRow = memo(function StationRow({ station: s, filters, comparing, ch
             ))}
           </div>
         )}
-        {(accountList.length > 0 || s.instantSettlement) && (
+        {(accountList.length > 0 || s.instantSettlement || s.settlementCycle) && (
           <div className="pf-tag-group">
             {accountList.map(tag => (
               <span key={tag} className="pf-tag-pill pf-tag-emerald">{tag}</span>
             ))}
-            {s.instantSettlement && (
+            {s.settlementCycle ? (
+              <span className="pf-tag-pill pf-tag-emerald">{settlementCycleLabel(s.settlementCycle, locale)}</span>
+            ) : s.instantSettlement && (
               <span className="pf-tag-pill pf-tag-emerald">{t("随时结算", "Settle anytime")}</span>
             )}
           </div>
@@ -667,7 +669,7 @@ function StationPreviewBrief({ station: s, filters, copied, onClose, onCopy, onC
               <StatusGlyph tone={tone} size={16} />
               {[
                 statusLabel(s.collectionStatus, locale),
-                s.instantSettlement ? t("随时结算", "Settle anytime") : "",
+                s.settlementCycle ? settlementCycleLabel(s.settlementCycle, locale) : s.instantSettlement ? t("随时结算", "Settle anytime") : "",
                 s.serviceTypes.length > 0 ? s.serviceTypes.map(type => serviceLabel(type, locale)).join(" / ") : "",
               ].filter(Boolean).join(" · ")}
             </p>
@@ -786,7 +788,7 @@ function CompareTable({ stations, flashes, restocks, claimed }: { stations: Mark
     [t("类型", "Services"), (s: MarketStation) => s.serviceTypes.map(type => serviceLabel(type, locale)).join(t("、", ", "))],
     [t("模型", "Models"), (s: MarketStation) => s.models.map(model => model.name).join(t("、", ", "))],
     [t("要求", "Requirements"), (s: MarketStation) => formatStationPackage(s, locale)],
-    [t("备注", "Notes"), (s: MarketStation) => [s.instantSettlement && t("随时结算", "Settle anytime"), s.publicNote && displayContent(s.publicNote, locale)].filter(Boolean).join(" · ") || "—"],
+    [t("备注", "Notes"), (s: MarketStation) => [s.settlementCycle ? settlementCycleLabel(s.settlementCycle, locale) : s.instantSettlement && t("随时结算", "Settle anytime"), s.publicNote && displayContent(s.publicNote, locale)].filter(Boolean).join(" · ") || "—"],
   ] as const;
   return (
     <div className="pf-tablewrap" tabIndex={0} aria-label={t("号台对比表，窄屏可左右滑动", "Platform comparison. Scroll horizontally on narrow screens.")}>

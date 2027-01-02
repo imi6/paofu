@@ -32,6 +32,7 @@ const changeFieldLabels: Record<string, [string, string]> = {
   sourceText: ["原始材料", "Source material"],
   isPinned: ["置顶", "Pinned"],
   instantSettlement: ["随时结算", "Instant settlement"],
+  settlementCycle: ["结算周期", "Settlement cycle"],
   sortOrder: ["排序", "Sort order"],
   quotes: ["报价", "Quotes"],
   siteName: ["站点名称", "Site name"],

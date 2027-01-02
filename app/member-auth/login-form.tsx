@@ -382,7 +382,7 @@ export function LoginForm({
               <p>
                 {register
                   ? t("创建本站专属账号，绑定收款方式后即可领号与结算", "Create your site account to claim seats and settle payouts")
-                  : t("登录后查看已领号台、维护收款方式并申请 T+0 提现", "Sign in to manage claimed seats, payout settings and T+0 bills")}
+                  : t("登录后查看已领号台、维护收款方式并申请 D+0 提现", "Sign in to manage claimed seats, payout settings and D+0 bills")}
               </p>
             </div>
           </div>

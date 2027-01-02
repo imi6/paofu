@@ -7,7 +7,7 @@ import { PortalShell } from "@/components/portal-shell";
 import { getMarket } from "@/lib/market";
 import { getAssignments } from "@/lib/inventory";
 import { currentMember, memberDestination } from "@/lib/members";
-import { canClaim, beijing, price, serviceLabel } from "@/lib/catalog";
+import { canClaim, beijing, price, serviceLabel, settlementCycleLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit } from "@/lib/i18n";
 import type { MarketStation } from "@/lib/portal-types";
 import { formatStationPackage } from "@/lib/station-package";
@@ -96,7 +96,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
             <p>
               {[
                 ...s.platformTags,
-                s.instantSettlement ? t("实时结算", "Instant settle") : t("稳定核算", "Verified billing"),
+                s.settlementCycle ? settlementCycleLabel(s.settlementCycle, locale) : s.instantSettlement ? t("实时结算", "Instant settle") : t("稳定核算", "Verified billing"),
               ].filter(Boolean).join(" · ")}
             </p>
           </div>
@@ -128,7 +128,7 @@ export default async function ClaimPage({ searchParams }: { searchParams: Promis
           {accountTags.map(tag => (
             <span key={tag} className={css.tagEmerald}>{tag}</span>
           ))}
-          {s.instantSettlement && <span className={css.tagEmerald}>{t("随时结算", "Instant")}</span>}
+          {s.settlementCycle ? <span className={css.tagEmerald}>{settlementCycleLabel(s.settlementCycle, locale)}</span> : s.instantSettlement && <span className={css.tagEmerald}>{t("随时结算", "Instant")}</span>}
         </div>
 
         {(reqText || s.publicNote || s.stock.message) && (

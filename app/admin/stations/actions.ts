@@ -20,7 +20,7 @@ import {
   VersionConflictError,
   type StationInput,
 } from "../../../lib/db";
-import type { CollectionStatus, PublicationStatus, ServiceType } from "../../../lib/types";
+import type { CollectionStatus, PublicationStatus, ServiceType, SettlementCycle } from "../../../lib/types";
 import type { AdminActionResult } from "../admin-action-form";
 
 async function requireActor(): Promise<{ actor: string; adminPath: string } | { unauthorized: AdminActionResult }> {
@@ -78,6 +78,10 @@ export async function saveStationAction(
   );
   const collectionStatus = readText(formData, "collectionStatus") as CollectionStatus;
   const publicationStatus = readText(formData, "publicationStatus") as PublicationStatus;
+  const settlementCycle = readText(formData, "settlementCycle");
+  if (settlementCycle !== "d0" && settlementCycle !== "t1") {
+    return { error: "请选择结算周期（D+0 或 T+1）。", seq: Date.now() };
+  }
   const quoteAmounts = formData.getAll("quoteAmount");
   const quoteIds = formData.getAll("quoteId");
   const quoteLabels = formData.getAll("quoteLabel");
@@ -107,6 +111,7 @@ export async function saveStationAction(
     internalNote: currentStation?.internalNote ?? "",
     isPinned: formData.get("isPinned") === "on",
     instantSettlement: formData.get("instantSettlement") === "on",
+    settlementCycle: settlementCycle as SettlementCycle,
     sortOrder: Number(readText(formData, "sortOrder")),
     quotes: Array.from({ length: quoteCount }, (_, index) => ({
       id: existing.get(String(quoteIds[index]))?.id,

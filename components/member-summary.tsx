@@ -126,7 +126,7 @@ export function MemberSummary({
       >
         <Icon name="calendar" size={15} />
         <span className="pf-settlement-pill-text">
-          <span>{t("T+0 · 随时申请提现，不冻结用量", "T+0 · Withdraw anytime, no usage freeze")}</span>
+          <span>{t("D+0 · 随时申请提现，不冻结用量", "D+0 · Withdraw anytime, no usage freeze")}</span>
           <em className="pf-settlement-payout-red">{t("每天中午开始打款 12-16 期间均在打款", "Payouts run daily 12:00–16:00 (Beijing time)")}</em>
         </span>
         <Icon name="chevronDown" size={15} />
@@ -150,7 +150,7 @@ export function MemberSummary({
           <header className="pf-settlement-head">
             <span className="pf-settlement-badge" aria-hidden="true"><Icon name="calendar" size={19} /></span>
             <div>
-              <h2 id="pf-settlement-title">{t("T+0 提现结算机制说明", "How T+0 withdrawals work")}</h2>
+              <h2 id="pf-settlement-title">{t("D+0 提现结算机制说明", "How D+0 withdrawals work")}</h2>
               <p>{t("不冻结用量 · 不设 T+1 批次 · 会员后台手动申请", "No usage freeze · No T+1 batch · Request manually from your dashboard")}</p>
             </div>
           </header>

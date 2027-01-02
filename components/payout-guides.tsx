@@ -153,8 +153,8 @@ export function PayoutFaqCard() {
     {
       q: t("之前上传过支付宝或微信收款码，还需要重新设置吗？", "I uploaded an Alipay or WeChat QR code before. Do I need to set this up again?"),
       a: t(
-        "建议绑定一项 USDT 收款方式（币安 UID、欧易 UID 或链上钱包地址）。本站现支持 T+0 随时提现并以 USDT 高效结算，绑定后在「我的账单」申请提现时可直接选择，到账更稳定；已保存的原有资料不会被清空。",
-        "We recommend linking a USDT payout option (Binance UID, OKX UID, or on-chain wallet address) for fast, reliable T+0 settlement in My Bills. Any previously saved QR codes remain intact if still enabled.",
+        "建议绑定一项 USDT 收款方式（币安 UID、欧易 UID 或链上钱包地址）。本站现支持 D+0 随时提现并以 USDT 高效结算，绑定后在「我的账单」申请提现时可直接选择，到账更稳定；已保存的原有资料不会被清空。",
+        "We recommend linking a USDT payout option (Binance UID, OKX UID, or on-chain wallet address) for fast, reliable D+0 settlement in My Bills. Any previously saved QR codes remain intact if still enabled.",
       ),
     },
     {

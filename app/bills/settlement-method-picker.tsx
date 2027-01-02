@@ -146,6 +146,7 @@ export function SettlementMethodPicker({ current, expiresAt, instantRate, dailyR
                 <li>{t(`随结：按随结汇率 ¥${instantRate} / USDT 结算，适合想尽快拿到结算款。`, `Instant: settled at ¥${instantRate} per USDT — faster payout.`)}</li>
                 <li>{t(`日结：按日结汇率 ¥${dailyRate} / USDT 结算，每日统一结算一次。`, `Daily: settled at ¥${dailyRate} per USDT, once per day.`)}</li>
                 <li>{t("号台单独设置了汇率的，无论选择随结还是日结，都按该号台专属汇率结算。", "A platform-specific rate always applies, whichever method you choose.")}</li>
+                <li>{t("号台设置的结算周期（D+0 / T+1）优先于此处的随结 / 日结选择。", "A platform’s settlement cycle (D+0 / T+1) takes priority over the instant / daily choice here.")}</li>
               </ul>
               {locked && expiryText && (
                 <p className={styles.settlementLocked}>

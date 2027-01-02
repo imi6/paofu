@@ -16,7 +16,7 @@ import { StationMark } from "@/components/station-mark";
 import { bindingProviderLabel } from "@/lib/binding-types";
 import { formatStationPackage } from "@/lib/station-package";
 import { stationBindingProvider } from "@/lib/station-provider";
-import { beijing, canClaim, serviceLabel, statusLabel, stockLabel } from "@/lib/catalog";
+import { beijing, canClaim, serviceLabel, settlementCycleLabel, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit, localizeEvent } from "@/lib/i18n";
 import { dayChange, formatPrice } from "@/lib/price-display";
 import type { MarketStation, PricePoint } from "@/lib/portal-types";
@@ -157,7 +157,7 @@ export function StationDetail({ id, guides = [] }: { id: string; guides?: Guide[
         <div className="pf-status-body">
           <div>
             <p className="sd-hero-meta">
-              {[...s.platformTags, ...s.serviceTypes.map(type => serviceLabel(type, locale)), s.instantSettlement && t("随时结算", "Settle anytime")].filter(Boolean).join(" · ")}
+              {[...s.platformTags, ...s.serviceTypes.map(type => serviceLabel(type, locale)), s.settlementCycle ? settlementCycleLabel(s.settlementCycle, locale) : s.instantSettlement && t("随时结算", "Settle anytime")].filter(Boolean).join(" · ")}
             </p>
             {updatedAt && <span className="sd-hero-time">{t(`${updatedAt} 更新 · 北京时间`, `Updated ${updatedAt} · Beijing time`)}</span>}
           </div>

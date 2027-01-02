@@ -15,6 +15,7 @@ import type {
   PublicStation,
   PlatformGroup,
   ServiceType,
+  SettlementCycle,
   SiteSettings,
   Station,
   StationQuote,
@@ -41,6 +42,7 @@ export interface StationInput {
   internalNote: string;
   isPinned: boolean;
   instantSettlement?: boolean;
+  settlementCycle?: SettlementCycle;
   sortOrder: number;
   quotes: Array<Partial<StationQuote> & Pick<StationQuote, "amount">>;
 }
@@ -299,6 +301,7 @@ function mapPublicStation(row: Record<string, unknown>): PublicStation {
     publicNote: String(row.public_note ?? ""),
     isPinned: Number(row.is_pinned) === 1,
     instantSettlement: Number(row.instant_settlement ?? 0) === 1,
+    settlementCycle: row.settlement_cycle === "t1" ? "t1" : "d0",
     sortOrder: Number(row.sort_order ?? 0),
     quotes: [],
     publicUpdatedAt: row.public_updated_at ? String(row.public_updated_at) : null,
@@ -336,11 +339,13 @@ async function readStations(mode: "public" | "admin" | "locked", id?: string): P
   const rows = await getDatabase().prepare(`
     SELECT ${mode === "public" ? publicColumns : "s.*, a.revision AS aliases_revision"},
       a.aliases_json, i.version AS icon_version, i.source AS icon_source, i.source_url AS icon_source_url,
+      sc.cycle AS settlement_cycle,
       q.id AS quote_id, q.label, q.amount,
       q.price_increased, q.unit_text, q.note, q.sort_order AS quote_sort_order
     FROM stations s LEFT JOIN station_quotes q ON q.station_id = s.id
     LEFT JOIN station_aliases a ON a.station_id = s.id
     LEFT JOIN station_icons i ON i.station_id = s.id
+    LEFT JOIN station_settlement_cycles sc ON sc.station_id = s.id
     ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
     ORDER BY ${mode === "public" ? `CASE s.collection_status
         WHEN 'collecting' THEN 0 WHEN 'full' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,` : ""}
@@ -513,6 +518,10 @@ function normalizeStation(input: StationInput, allowedPlatformGroups: readonly s
   if (!publicationStatuses.includes(input.publicationStatus)) {
     throw new DataValidationError("发布状态无效。");
   }
+  const settlementCycle: SettlementCycle = input.settlementCycle ?? "d0";
+  if (settlementCycle !== "d0" && settlementCycle !== "t1") {
+    throw new DataValidationError("结算周期无效，请选择 D+0 或 T+1。");
+  }
   if (!Array.isArray(input.quotes) || input.quotes.length > 20) {
     throw new DataValidationError("报价数量无效。");
   }
@@ -559,6 +568,7 @@ function normalizeStation(input: StationInput, allowedPlatformGroups: readonly s
     sourceText: cleanString(input.sourceText ?? "", "原始材料", 2000),
     isPinned: Boolean(input.isPinned),
     instantSettlement: Boolean(input.instantSettlement),
+    settlementCycle,
     sortOrder,
     quotes,
   };
@@ -590,6 +600,7 @@ function toComparable(station: StationInput): Record<string, unknown> {
     sourceText: station.sourceText ?? "",
     isPinned: station.isPinned,
     instantSettlement: station.instantSettlement ?? false,
+    settlementCycle: station.settlementCycle ?? "d0",
     sortOrder: station.sortOrder,
     quotes: station.quotes?.map(({ label, amount, unitText, note, sortOrder }) => ({
       label,
@@ -693,6 +704,13 @@ async function saveLockedStation(
     checkChanges(await db.prepare(`
       INSERT INTO stations SET ${stationAssignments}, id = ?, created_at = ?
     `).run(...values, id, now));
+  }
+
+  if (!current || changes.settlementCycle) {
+    checkChanges(await db.prepare(`
+      INSERT INTO station_settlement_cycles (station_id, cycle, updated_at) VALUES (?, ?, ?)
+      ON DUPLICATE KEY UPDATE cycle = VALUES(cycle), updated_at = VALUES(updated_at)
+    `).run(id, normalized.settlementCycle, now));
   }
 
   if (!current || changes.quotes || changes.publicationStatus) {

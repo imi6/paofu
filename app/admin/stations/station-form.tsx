@@ -523,6 +523,27 @@ export function StationForm({ station, meters, platformGroupPresets, error, admi
           </label>
         </div>
 
+        <fieldset className={`${styles.field} ${styles.choiceField}`}>
+          <legend className={styles.label}>{t("结算周期（必填）", "Settlement cycle (required)")}</legend>
+          <div className={styles.choiceGroup}>
+            {([
+              ["d0", t("D+0（当日结算）", "D+0 (same day)")],
+              ["t1", t("T+1（次日结算）", "T+1 (next day)")],
+            ] as const).map(([value, label]) => (
+              <label className={styles.choiceOption} key={value}>
+                <input
+                  type="radio"
+                  name="settlementCycle"
+                  value={value}
+                  required
+                  defaultChecked={(station?.settlementCycle ?? "d0") === value}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <div className={styles.grid}>
           <fieldset className={`${styles.field} ${styles.choiceField}`}>
             <legend className={styles.label}>{t("当前收量状态", "Current intake status")}</legend>

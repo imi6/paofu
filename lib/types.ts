@@ -8,6 +8,8 @@ export type CollectionStatus =
 
 export type PublicationStatus = "draft" | "published" | "archived";
 
+export type SettlementCycle = "d0" | "t1";
+
 export type PlatformGroup = "Claude" | "Gemini" | "OpenAI" | "ChatGPT" | "GCP300" | (string & {});
 
 export interface PlatformGroupPreset {
@@ -43,6 +45,7 @@ export interface Station {
   internalNote: string;
   isPinned: boolean;
   instantSettlement: boolean;
+  settlementCycle: SettlementCycle;
   sortOrder: number;
   version: number;
   quotes: StationQuote[];
@@ -68,6 +71,7 @@ export type PublicStation = Pick<
   | "publicNote"
   | "isPinned"
   | "instantSettlement"
+  | "settlementCycle"
   | "sortOrder"
   | "quotes"
   | "publicUpdatedAt"

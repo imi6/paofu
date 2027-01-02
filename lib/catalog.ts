@@ -1,5 +1,5 @@
 import type { MarketStation, Stock } from "./portal-types";
-import type { PublicStation, SiteSettings } from "./types";
+import type { PublicStation, SettlementCycle, SiteSettings } from "./types";
 import { formatStationPackage } from "./station-package";
 import { displayContent, displayTier, displayUnit, i18n, TIER_CATEGORIES, tierCategory, type Locale } from "./i18n";
 
@@ -10,6 +10,19 @@ const statusEn: typeof status = { collecting: "Accepting", full: "Full", paused:
 const serviceEn: typeof service = { coding: "Coding", distillation: "Distillation" };
 export const statusLabel = (value: keyof typeof status, locale: Locale = "zh-CN") => (locale === "en" ? statusEn : status)[value];
 export const serviceLabel = (value: keyof typeof service, locale: Locale = "zh-CN") => (locale === "en" ? serviceEn : service)[value];
+export function settlementCycleLabel(cycle: SettlementCycle | undefined, locale: Locale = "zh-CN") {
+  const {t} = i18n(locale);
+  return cycle === "t1" ? t("T+1 次日结算", "T+1 next-day settlement") : t("D+0 当日结算", "D+0 same-day settlement");
+}
+/** 号台结算周期优先于会员账单里选择的随结/日结。 */
+export function effectiveSettlementMethod(
+  cycle: SettlementCycle | undefined,
+  memberMethod: "instant" | "daily" | null,
+): "instant" | "daily" | null {
+  if (cycle === "d0") return "instant";
+  if (cycle === "t1") return "daily";
+  return memberMethod;
+}
 export function stockLabel(stock: Stock, locale: Locale = "zh-CN") {
   const {t} = i18n(locale);
   if (stock.mode === "legacy") return t("沿用旧号", "Existing only");
@@ -65,7 +78,7 @@ export function announcement(stations: PublicStation[], settings: SiteSettings, 
   const url = (settings.siteUrl || origin).replace(/\/$/, "");
   const separator = t("、", ", ");
   return [displayContent(settings.siteName, locale), displayContent(settings.introduction, locale), ...stations.map(s => [
-    `${s.name}${t("｜", " | ")}${statusLabel(s.collectionStatus, locale)}${s.instantSettlement ? t(" · 随时结算", " · On-demand settlement") : ""}`,
+    `${s.name}${t("｜", " | ")}${statusLabel(s.collectionStatus, locale)}${s.settlementCycle ? t(` · ${settlementCycleLabel(s.settlementCycle, locale)}`, ` · ${settlementCycleLabel(s.settlementCycle, locale)}`) : s.instantSettlement ? t(" · 随时结算", " · On-demand settlement") : ""}`,
     t("结算价：", "Rates: ") + s.quotes.map(q => {
       const tier = q.label ? `${displayTier(q.label, locale)} ` : "";
       const note = q.note ? t(`（${q.note}）`, ` (${q.note})`) : "";

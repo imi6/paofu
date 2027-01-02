@@ -63,8 +63,8 @@ export async function SettlementProfile({
               </strong>
               <p className={styles.onboardingSub}>
                 {memberLabel
-                  ? t(`当前账号：${memberLabel} · 绑定后即可自助领号、绑定平台账号并申请 T+0 结算提现。`, `Signed in as ${memberLabel} · Complete payout setup to claim seats and request T+0 withdrawals.`)
-                  : t("完成收款绑定后即可解锁自助领号、账号绑定与 T+0 账单提现。", "Complete payout setup to unlock seat claims, account linking and T+0 withdrawals.")}
+                  ? t(`当前账号：${memberLabel} · 绑定后即可自助领号、绑定平台账号并申请 D+0 结算提现。`, `Signed in as ${memberLabel} · Complete payout setup to claim seats and request D+0 withdrawals.`)
+                  : t("完成收款绑定后即可解锁自助领号、账号绑定与 D+0 账单提现。", "Complete payout setup to unlock seat claims, account linking and D+0 withdrawals.")}
               </p>
             </div>
             {headerAction && <div className={styles.onboardingAction}>{headerAction}</div>}

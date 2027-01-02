@@ -32,7 +32,7 @@ export function BillsAutoRefresh({ signedIn, children }: { signedIn: boolean; ch
       <p role="status">
         {hadSession
           ? t("登录已过期，请重新登录查看提现明细与结算额度。", "Your session has expired. Please sign in again.")
-          : t("登录或注册后即可查看绑定号台的未结算额度、提交 T+0 提现申请并追踪打款状态。", "Sign in or register to view unsettled balances, submit T+0 withdrawals and track payouts.")}
+          : t("登录或注册后即可查看绑定号台的未结算额度、提交 D+0 提现申请并追踪打款状态。", "Sign in or register to view unsettled balances, submit D+0 withdrawals and track payouts.")}
       </p>
       <div className={styles.guestActions}>
         <Link className={styles.primary} href="/me?next=/bills">

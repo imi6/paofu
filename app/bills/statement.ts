@@ -4,6 +4,7 @@ import { translate, type Locale } from "@/lib/i18n";
 import { addKnifeUsd, remainingKnifeUsd, wholeKnifeUsd } from "@/lib/knife-usd";
 import type { MemberUnsettledSummary } from "@/lib/member-summary";
 import type { MeterView } from "@/lib/usage-types";
+import type { SettlementCycle } from "@/lib/types";
 
 export function meterDays(meter: MeterView) {
   return {
@@ -69,6 +70,7 @@ export type BillStationOption = {
   availableUsd: string | null;
   withdrawableUsd: string | null;
   withdrawalEnabled: boolean;
+  settlementCycle?: SettlementCycle;
 };
 
 type BillStationInput = {
@@ -85,6 +87,7 @@ type BillStationInput = {
   snapshots: readonly LinkedBindingSnapshot[];
   settlements: ReadonlyMap<string, { settledUsd: string }>;
   withdrawalSettings?: Readonly<Record<string, boolean>>;
+  stationCycles?: Readonly<Record<string, SettlementCycle>>;
 };
 
 /** Per-platform balances shown as switchable tabs on My Bills. */
@@ -114,6 +117,7 @@ export function billStationOptions(input: BillStationInput): BillStationOption[]
       availableUsd,
       withdrawableUsd,
       withdrawalEnabled: input.withdrawalSettings?.[station.id] ?? true,
+      ...(input.stationCycles?.[station.id] ? { settlementCycle: input.stationCycles[station.id] } : {}),
     };
   });
 }

@@ -49,7 +49,7 @@ export async function MemberLogin({
     },
     {
       num: "03",
-      title: t("自助领号 · T+0 随时结算提现", "Claim seats · T+0 payouts"),
+      title: t("自助领号 · D+0 随时结算提现", "Claim seats · D+0 payouts"),
       desc: t(
         "开放号池即领即跑，累计用量实时同步不冻结；可随时提交提现申请，每天中午 12:00–16:00 集中审核打款。",
         "Claim open seats immediately with live usage tracking and zero freeze. Request withdrawals anytime; payouts run daily 12:00–16:00.",

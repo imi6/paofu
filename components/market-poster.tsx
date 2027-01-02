@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { canClaim, price, serviceLabel, statusLabel, stockLabel } from "@/lib/catalog";
+import { canClaim, price, serviceLabel, settlementCycleLabel, statusLabel, stockLabel } from "@/lib/catalog";
 import { displayContent, displayTier, displayUnit, type Locale } from "@/lib/i18n";
 import { useI18n } from "@/components/i18n";
 import { useSiteIcons } from "@/components/icon-provider";
@@ -875,7 +875,7 @@ function renderPosterCanvas(params: {
 
         const metaParts = [
           statusLabel(s.collectionStatus, locale),
-          s.instantSettlement ? (en ? "Instant" : "随时结算") : "",
+          s.settlementCycle ? settlementCycleLabel(s.settlementCycle, locale) : s.instantSettlement ? (en ? "Instant" : "随时结算") : "",
           ...s.serviceTypes.map(type => serviceLabel(type, locale)),
         ].filter(Boolean);
         const metaStr = metaParts.join(" · ");
@@ -1130,7 +1130,7 @@ function posterFingerprint(market: Market, stations: MarketStation[]) {
   return JSON.stringify([
     market.settings.siteName, market.settings.siteUrl, market.settings.updatedAt, market.rate,
     stations.map(s => [
-      s.id, s.name, s.iconUrl ?? "", s.platformTags, s.publicUpdatedAt, s.collectionStatus, s.isPinned, s.instantSettlement,
+      s.id, s.name, s.iconUrl ?? "", s.platformTags, s.publicUpdatedAt, s.collectionStatus, s.isPinned, s.instantSettlement, s.settlementCycle,
       s.serviceTypes, s.stock.mode, s.stock.available,
       s.quotes.map(q => [q.id, q.label, q.unitText, q.amount, q.priceIncreased, s.trends[q.id]]),
     ]),
