@@ -1,6 +1,6 @@
 import "server-only";
 
-const baseUrl = "https://web.agentdata.vip";
+const baseUrl = "https://web.ghskg.shop";
 const loginUrl = `${baseUrl}/api/auth/login`;
 const subSuppliersUrl = `${baseUrl}/api/supplier/sub-suppliers`;
 const meUrl = `${baseUrl}/api/me`;

@@ -12,9 +12,9 @@ const {
 const username = "fixture_g1_supplier";
 const password = "fixture-g1-password-only";
 const token = "sess_fixture_token_not_real";
-const loginUrl = "https://web.agentdata.vip/api/auth/login";
-const childrenUrl = "https://web.agentdata.vip/api/supplier/children";
-const scopeUrl = "https://web.agentdata.vip/api/supplier/scope";
+const loginUrl = "https://web.ghskg.shop/api/auth/login";
+const childrenUrl = "https://web.ghskg.shop/api/supplier/children";
+const scopeUrl = "https://web.ghskg.shop/api/supplier/scope";
 
 const scopePayload = {
   blocked: "",

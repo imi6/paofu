@@ -8,9 +8,9 @@ const fetchedAt = "2026-12-23T09:52:34.000Z";
 const username = "fixture_g1_account";
 const password = "fixture-g1-password-only";
 const token = "sess_fixture_token_not_real";
-const loginUrl = "https://web.agentdata.vip/api/auth/login";
-const subSuppliersUrl = "https://web.agentdata.vip/api/supplier/sub-suppliers";
-const meUrl = "https://web.agentdata.vip/api/me";
+const loginUrl = "https://web.ghskg.shop/api/auth/login";
+const subSuppliersUrl = "https://web.ghskg.shop/api/supplier/sub-suppliers";
+const meUrl = "https://web.ghskg.shop/api/me";
 
 function payload() {
   return {

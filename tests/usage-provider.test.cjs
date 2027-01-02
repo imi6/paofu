@@ -47,7 +47,7 @@ test('only GETs the selected account today with a timeout, no redirects or cachi
   assert.deepEqual(await readUsage(account), { day: '2026-01-02', at, units: 123401 });
   assert.equal(fetch.mock.callCount(), 1);
   const [url, init] = fetch.mock.calls[0].arguments;
-  assert.equal(url, `https://web.agentdata.vip/api/supplier/accounts/${account}/usage?range=today`);
+  assert.equal(url, `https://web.ghskg.shop/api/supplier/accounts/${account}/usage?range=today`);
   assert.equal(init.method, 'GET');
   assert.equal(init.body, undefined);
   assert.equal(init.redirect, 'error');

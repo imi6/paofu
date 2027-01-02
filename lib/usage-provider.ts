@@ -80,7 +80,7 @@ export async function readUsage(
   }
   try {
     const start = Date.now();
-    const url = `https://web.agentdata.vip/api/supplier/accounts/${accountId}/usage?range=today`;
+    const url = `https://web.ghskg.shop/api/supplier/accounts/${accountId}/usage?range=today`;
     const response = await fetcher(url, {
       method: "GET", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5_000),
       headers: { Authorization: `Bearer ${config.token}`, Accept: "application/json" },
