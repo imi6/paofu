@@ -232,7 +232,8 @@ export async function runBykeyUsageTransport(
     proxy: input.proxy ?? "",
     ...clearanceFields(input),
   });
-  const result = await spawnTransport(payload, options);
+  // Per-member refresh adds one request per member, so allow a longer overall budget.
+  const result = await spawnTransport(payload, { timeoutMs: 600_000, ...options });
   if (result.mode !== "usage" || !isPlainObject(result.usage)) {
     throw new BykeyTransportError("invalid");
   }

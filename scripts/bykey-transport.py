@@ -4,6 +4,7 @@ import json
 import re
 import sys
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
 ROOT = "https://agy.bykey.ai"
@@ -86,6 +87,14 @@ def usage_totals(value):
     return counts
 
 
+def usage_customer_id(value):
+    if value is None:
+        return ""
+    if not isinstance(value, str) or len(value) > 64 or not re.match(r"^[A-Za-z0-9_-]+$", value):
+        return ""
+    return value
+
+
 def usage_person(value):
     if not isinstance(value, dict):
         fail("invalid")
@@ -130,6 +139,33 @@ def usage_person(value):
         "usd": value["usd"],
         "cny": value["cny"],
         "hasData": has_data,
+    }, usage_customer_id(value.get("customerId"))
+
+
+def sum_usage_total(people, template):
+    """Recomputes the aggregate row from refreshed per-person rows."""
+    if template is None:
+        return None
+    accounts = 0
+    requests = 0
+    tokens = 0
+    usd = Decimal(0)
+    cny = Decimal(0)
+    try:
+        for person in people:
+            accounts += person["accounts"]
+            requests += person["requests"]
+            tokens += person["tokens"]
+            usd += Decimal(person["usd"])
+            cny += Decimal(person["cny"])
+    except (InvalidOperation, KeyError):
+        fail("invalid")
+    return {
+        "accounts": accounts,
+        "requests": requests,
+        "tokens": tokens,
+        "usd": format(usd, "f"),
+        "cny": format(cny, "f"),
     }
 
 
@@ -434,6 +470,7 @@ def main():
     if mode == "usage":
         product, from_date, to_date = extra
         people = []
+        customer_ids = []
         seen = set()
         person_rows = None
         total = None
@@ -466,11 +503,12 @@ def main():
             if not isinstance(page_people, list) or len(page_people) > MAX_USAGE_PAGE_ROWS:
                 fail("invalid")
             for item in page_people:
-                person = usage_person(item)
+                person, customer_id = usage_person(item)
                 if person["username"] in seen:
                     fail("invalid")
                 seen.add(person["username"])
                 people.append(person)
+                customer_ids.append(customer_id)
             if len(people) > person_rows:
                 fail("invalid")
             if len(people) == person_rows:
@@ -480,6 +518,45 @@ def main():
             page += 1
         if page > MAX_USAGE_PAGES or person_rows is None or len(people) != person_rows:
             fail("invalid")
+
+        # The list endpoint can keep returning stale per-person amounts. Query each member
+        # individually with customerId + mode=self (same as the upstream UI) and use that
+        # row when available; keep the list row as fallback for members that reject it.
+        refreshed = False
+        for index, customer_id in enumerate(customer_ids):
+            if not customer_id:
+                continue
+            path = (f"/api/me/usage?view=stations&product={quote(product)}"
+                    f"&from={from_date}&to={to_date}"
+                    f"&customerId={quote(customer_id)}&mode=self&page=1")
+            response, content_type = request("GET", path, headers={"Accept": "application/json"})
+            if response.status_code in (401, 403):
+                fail("challenge")
+            if response.status_code == 429:
+                fail("rate_limit", 429)
+            if response.status_code in (400, 404, 422):
+                continue
+            if response.status_code != 200:
+                fail("upstream", response.status_code)
+            single = read_json(response, content_type)
+            if single.get("product") != product:
+                fail("invalid")
+            if single.get("personRows") != 1:
+                fail("invalid")
+            single_people = single.get("people")
+            if not isinstance(single_people, list) or len(single_people) != 1:
+                fail("invalid")
+            person, returned_id = usage_person(single_people[0])
+            if returned_id and returned_id != customer_id:
+                fail("invalid")
+            if person["username"] in seen and person["username"] != people[index]["username"]:
+                fail("invalid")
+            people[index] = person
+            refreshed = True
+
+        if refreshed:
+            total = sum_usage_total(people, total)
+
         emit({
             "ok": True, "mode": "usage",
             "usage": {
