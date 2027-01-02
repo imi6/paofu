@@ -21,6 +21,7 @@ import { FollowButton, useFollows } from "./follows";
 import { TrendChart } from "./market-tools";
 import { MarketPosterModal, beijingDateParts } from "./market-poster";
 import { MarketRanking } from "./market-ranking";
+import { HomeBanner } from "./home-banner";
 import { CatalogAside, Questions } from "./catalog-aside";
 import { MemberSummary, type MemberSummaryData } from "./member-summary";
 import { SchedulePreview } from "./schedule-preview";
@@ -1057,6 +1058,7 @@ export default function Catalog({ directory = false, claimedStationIds, memberSu
 
   return (
     <div className="pf-catalog" lang={locale}>
+      {!directory && <HomeBanner siteName={settings.siteName} introduction={settings.introduction} />}
       {/* Open-Canvas Hero Header */}
       <header className="pf-hero-header" data-tour="hero" aria-label={t("系统行情概览", "Platform status overview")}>
         <div className="pf-hero-lead">
