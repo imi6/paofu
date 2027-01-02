@@ -707,10 +707,11 @@ async function saveLockedStation(
   }
 
   if (!current || changes.settlementCycle) {
-    checkChanges(await db.prepare(`
+    // MySQL reports 2 affected rows for ON DUPLICATE KEY UPDATE and 0 for an unchanged row.
+    await db.prepare(`
       INSERT INTO station_settlement_cycles (station_id, cycle, updated_at) VALUES (?, ?, ?)
       ON DUPLICATE KEY UPDATE cycle = VALUES(cycle), updated_at = VALUES(updated_at)
-    `).run(id, normalized.settlementCycle, now));
+    `).run(id, normalized.settlementCycle, now);
   }
 
   if (!current || changes.quotes || changes.publicationStatus) {
