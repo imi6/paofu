@@ -63,17 +63,13 @@
   letter-spacing: -0.04em;
 }
 
-.title {
+.banner .title {
   margin: 0;
   font-family: var(--font-display);
   font-size: clamp(26px, 3vw, 38px);
   font-weight: 800;
   line-height: 1.18;
   letter-spacing: -0.02em;
-  color: #ffffff;
-}
-
-.title::first-letter {
   color: #ffffff;
 }
 
