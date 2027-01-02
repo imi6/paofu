@@ -3,6 +3,8 @@
 import json
 import re
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
@@ -15,6 +17,7 @@ MAX_USAGE_PAGES = 40
 MAX_USAGE_PEOPLE = 1000
 MAX_USAGE_PAGE_ROWS = 100
 MAX_USAGE_DAYS = 31
+MAX_USAGE_WORKERS = 8
 FORBIDDEN_HEADERS = {
     "host", "cookie", "content-length", "connection", "accept-encoding",
     "content-type", "user-agent", "origin", "referer",
@@ -295,21 +298,26 @@ def main():
     # CURLOPT_PROXYTYPE so libcurl does not silently pick up http_proxy/https_proxy/ALL_PROXY.
     proxies = {"http": proxy, "https": proxy} if proxy else None
     profile = chrome_profile(user_agent)
-    try:
-        session = requests.Session(impersonate=profile)
-    except Exception:
-        session = requests.Session(impersonate="chrome")
-    if not proxy:
+
+    def build_session(cookie_pairs=None):
         try:
-            from curl_cffi import CurlOpt
-            session.curl_options = {CurlOpt.PROXY: "", CurlOpt.PROXYTYPE: 0}
+            created = requests.Session(impersonate=profile)
         except Exception:
-            pass
-    session.headers.update(extra_headers)
-    session.headers["User-Agent"] = user_agent
-    session.headers["Accept-Language"] = extra_headers.get("accept-language", "zh-CN,zh;q=0.9,en;q=0.8")
-    for name, value in cookies.items():
-        session.cookies.set(name, value, domain=".bykey.ai", path="/")
+            created = requests.Session(impersonate="chrome")
+        if not proxy:
+            try:
+                from curl_cffi import CurlOpt
+                created.curl_options = {CurlOpt.PROXY: "", CurlOpt.PROXYTYPE: 0}
+            except Exception:
+                pass
+        created.headers.update(extra_headers)
+        created.headers["User-Agent"] = user_agent
+        created.headers["Accept-Language"] = extra_headers.get("accept-language", "zh-CN,zh;q=0.9,en;q=0.8")
+        for name, value in (cookie_pairs if cookie_pairs is not None else cookies.items()):
+            created.cookies.set(name, value, domain=".bykey.ai", path="/")
+        return created
+
+    session = build_session()
 
     def request_error(error):
         code = getattr(error, "code", None)
@@ -323,20 +331,27 @@ def main():
             return "proxy"
         return "network"
 
-    def request(method, path, **kwargs):
+    def raw_request(active_session, method, path, **kwargs):
+        """Returns (response, content_type, error_code); never exits the process."""
         try:
-            response = session.request(
+            response = active_session.request(
                 method, ROOT + path, proxies=proxies, timeout=25, allow_redirects=False, verify=True, **kwargs
             )
         except Exception as error:
-            fail(request_error(error))
+            return None, None, request_error(error)
         if len(response.content) > MAX_RESPONSE:
-            fail("invalid")
+            return None, None, "invalid"
         content_type = (response.headers.get("content-type") or "").lower()
         if (response.headers.get("cf-mitigated") or "").lower() == "challenge" or (
             response.status_code in (401, 403, 429, 503) and "text/html" in content_type
         ):
-            fail("challenge")
+            return None, None, "challenge"
+        return response, content_type, None
+
+    def request(method, path, **kwargs):
+        response, content_type, error = raw_request(session, method, path, **kwargs)
+        if error:
+            fail(error)
         return response, content_type
 
     if cookies:
@@ -344,24 +359,31 @@ def main():
         # cookies (for example __cf_bm) before calling the JSON API.
         request("GET", "/", headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"})
 
-    def read_json(response, content_type):
+    def parse_json(response, content_type):
+        """Returns (value, error_code); never exits the process."""
         if "application/json" not in content_type:
             if (response.headers.get("cf-mitigated") or "").lower() == "challenge":
-                fail("challenge")
+                return None, "challenge"
             marker = response.content[:8192].lower()
             if any(part in marker for part in (
                 b"just a moment", b"cf-chl", b"challenge-platform",
                 b"enable javascript and cookies", b"checking your browser",
             )):
-                fail("challenge")
-            fail("challenge" if response.status_code in (401, 403) else "invalid")
+                return None, "challenge"
+            return None, ("challenge" if response.status_code in (401, 403) else "invalid")
         try:
             # Keep original decimal tokens as strings for exact downstream summing.
             value = json.loads(response.content.decode("utf-8"), parse_float=str)
         except Exception:
-            fail("invalid")
+            return None, "invalid"
         if not isinstance(value, dict):
-            fail("invalid")
+            return None, "invalid"
+        return value, None
+
+    def read_json(response, content_type):
+        value, error = parse_json(response, content_type)
+        if error:
+            fail(error)
         return value
 
     login, content_type = request(
@@ -522,37 +544,75 @@ def main():
         # The list endpoint can keep returning stale per-person amounts. Query each member
         # individually with customerId + mode=self (same as the upstream UI) and use that
         # row when available; keep the list row as fallback for members that reject it.
+        # Requests run in parallel so large teams stay well under the server action timeout.
         refreshed = False
-        for index, customer_id in enumerate(customer_ids):
-            if not customer_id:
-                continue
+        thread_local = threading.local()
+
+        def active_cookie_pairs():
+            # Thread sessions must reuse the logged-in cookies (e.g. hub_session).
+            try:
+                pairs = list(session.cookies.get_dict().items())
+                if pairs:
+                    return pairs
+            except Exception:
+                pass
+            try:
+                return [(cookie.name, cookie.value) for cookie in session.cookies.jar]
+            except Exception:
+                return []
+
+        def worker_session():
+            active = getattr(thread_local, "session", None)
+            if active is None:
+                active = build_session(active_cookie_pairs())
+                thread_local.session = active
+            return active
+
+        def fetch_member(task):
+            index, customer_id = task
             path = (f"/api/me/usage?view=stations&product={quote(product)}"
                     f"&from={from_date}&to={to_date}"
                     f"&customerId={quote(customer_id)}&mode=self&page=1")
-            response, content_type = request("GET", path, headers={"Accept": "application/json"})
-            if response.status_code in (401, 403):
-                fail("challenge")
-            if response.status_code == 429:
-                fail("rate_limit", 429)
+            response, content_type, error = raw_request(
+                worker_session(), "GET", path, headers={"Accept": "application/json"}
+            )
+            if error:
+                return index, customer_id, "error", error, None, None
             if response.status_code in (400, 404, 422):
-                continue
+                return index, customer_id, "fallback", None, None, None
+            if response.status_code == 429:
+                return index, customer_id, "error", "rate_limit", 429, None
             if response.status_code != 200:
-                fail("upstream", response.status_code)
-            single = read_json(response, content_type)
-            if single.get("product") != product:
-                fail("invalid")
-            if single.get("personRows") != 1:
-                fail("invalid")
-            single_people = single.get("people")
-            if not isinstance(single_people, list) or len(single_people) != 1:
-                fail("invalid")
-            person, returned_id = usage_person(single_people[0])
-            if returned_id and returned_id != customer_id:
-                fail("invalid")
-            if person["username"] in seen and person["username"] != people[index]["username"]:
-                fail("invalid")
-            people[index] = person
-            refreshed = True
+                return index, customer_id, "error", "upstream", response.status_code, None
+            body, parse_error = parse_json(response, content_type)
+            if parse_error:
+                return index, customer_id, "error", parse_error, None, None
+            return index, customer_id, "ok", None, None, body
+
+        tasks = [(index, customer_id) for index, customer_id in enumerate(customer_ids) if customer_id]
+        if tasks:
+            with ThreadPoolExecutor(max_workers=min(MAX_USAGE_WORKERS, len(tasks))) as pool:
+                for index, customer_id, kind, code, status, body in pool.map(fetch_member, tasks):
+                    if kind == "error":
+                        if isinstance(status, int):
+                            fail(code, status)
+                        fail(code)
+                    if kind == "fallback":
+                        continue
+                    if body.get("product") != product:
+                        fail("invalid")
+                    if body.get("personRows") != 1:
+                        fail("invalid")
+                    single_people = body.get("people")
+                    if not isinstance(single_people, list) or len(single_people) != 1:
+                        fail("invalid")
+                    person, returned_id = usage_person(single_people[0])
+                    if returned_id and returned_id != customer_id:
+                        fail("invalid")
+                    if person["username"] in seen and person["username"] != people[index]["username"]:
+                        fail("invalid")
+                    people[index] = person
+                    refreshed = True
 
         if refreshed:
             total = sum_usage_total(people, total)
