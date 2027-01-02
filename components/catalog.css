@@ -862,10 +862,16 @@ article.pf-row:focus-within .pf-station-follow {
   word-break: break-word;
 }
 .pf-cycle-note {
-  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0edff;
+  border: 1px solid #bfd7fb;
   font-size: 11px;
-  font-weight: 600;
-  color: var(--sp-operational-ink);
+  font-weight: 650;
+  color: #1d5bb8;
   white-space: nowrap;
 }
 
